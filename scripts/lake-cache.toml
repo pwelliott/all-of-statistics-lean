@@ -1,0 +1,18 @@
+# Lake cache service configuration for Tau Ceti's trusted public artifact cache.
+# Used via: LAKE_CONFIG=scripts/lake-cache.toml lake ...
+
+cache.defaultService = "tauceti-trusted"
+
+[[cache.service]]
+name = "tauceti-trusted"
+kind = "s3"
+artifactEndpoint = "https://trusted-cache.taucetiproject.org/artifacts"
+revisionEndpoint = "https://trusted-cache.taucetiproject.org/revisions"
+hasPackageScopes = true
+
+[[cache.service]]
+name = "tauceti-public"
+kind = "s3"
+artifactEndpoint = "https://cache.taucetiproject.org/artifacts"
+revisionEndpoint = "https://cache.taucetiproject.org/revisions"
+hasPackageScopes = true

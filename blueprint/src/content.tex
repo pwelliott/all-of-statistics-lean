@@ -1,0 +1,131 @@
+\part{Probability}
+
+\chapter{Probability}
+\label{ch:probability}
+
+This chapter formalizes the foundational probability rules from Chapter~1 of
+Larry Wasserman's \emph{All of Statistics}, built on Mathlib's measure-theoretic
+probability spaces (\texttt{MeasureTheory.IsProbabilityMeasure}) and conditional
+probability (\texttt{ProbabilityTheory.cond}).
+
+\begin{lemma}[Complement Rule]
+  \label{lem:prob_compl}
+  \lean{AllOfStatistics.Ch01.prob_compl}
+  \leanok
+  Let $(\Omega, \mathcal{F}, \PP)$ be a probability space and $A \in \mathcal{F}$.
+  Then
+  \[
+    \PP(A^c) = 1 - \PP(A).
+  \]
+\end{lemma}
+\begin{proof}
+  \leanok
+  Immediate from finite additivity of $\PP$ on the disjoint partition
+  $\Omega = A \cup A^c$ and $\PP(\Omega) = 1$.
+\end{proof}
+
+\begin{theorem}[Law of Total Probability (Binary Partition)]
+  \label{thm:total_prob_two}
+  \lean{AllOfStatistics.Ch01.law_of_total_probability_two}
+  \leanok
+  Let $(\Omega, \mathcal{F}, \PP)$ be a probability space and $A, B \in \mathcal{F}$.
+  Then
+  \[
+    \PP(A) = \PP(A \mid B)\,\PP(B) + \PP(A \mid B^c)\,\PP(B^c).
+  \]
+\end{theorem}
+\begin{proof}
+  \leanok
+  Decompose $A = (A \cap B) \cup (A \cap B^c)$ into disjoint measurable sets and
+  rewrite each term via the multiplication rule for conditional probability.
+\end{proof}
+
+\begin{theorem}[Bayes' Theorem]
+  \label{thm:bayes}
+  \lean{AllOfStatistics.Ch01.bayes_theorem}
+  \leanok
+  Let $(\Omega, \mathcal{F}, \PP)$ be a probability space and $A, B \in \mathcal{F}$
+  with $\PP(A) \neq 0$. Then
+  \[
+    \PP(B \mid A) = \frac{\PP(A \mid B)\,\PP(B)}{\PP(A)}.
+  \]
+\end{theorem}
+\begin{proof}
+  \leanok
+  Both $\PP(B \mid A)\,\PP(A)$ and $\PP(A \mid B)\,\PP(B)$ equal $\PP(A \cap B)$
+  by definition of conditional probability.
+\end{proof}
+
+\part{Statistical Inference}
+
+\chapter{Models, Statistical Inference and Learning}
+\label{ch:models}
+
+This chapter introduces the core Lean abstractions for Chapter~6 of
+\emph{All of Statistics}: statistical models, point estimators, bias, variance,
+and mean squared error.
+
+\begin{definition}[Parametric Statistical Model]
+  \label{def:parametric_model}
+  \lean{AllOfStatistics.Ch06.ParametricModel}
+  \leanok
+  A parametric statistical model indexed by a measurable parameter space $\Theta$
+  on a sample space $\Omega$ is a Markov kernel
+  $P : \Theta \rightsquigarrow \Omega$ assigning to each $\theta \in \Theta$ a
+  probability measure $P_\theta$ on $\Omega$.
+\end{definition}
+
+\begin{definition}[Bias of an Estimator]
+  \label{def:bias}
+  \lean{AllOfStatistics.Ch06.bias}
+  \leanok
+  For a real-valued estimator $\hat{\theta} : \Omega \to \R$ of a scalar quantity
+  $\theta \in \R$ under a probability measure $\PP$, the bias is
+  \[
+    \Bias(\hat{\theta}) = \E[\hat{\theta}] - \theta.
+  \]
+\end{definition}
+
+\begin{definition}[Mean Squared Error]
+  \label{def:mse}
+  \lean{AllOfStatistics.Ch06.mse}
+  \leanok
+  For a real-valued estimator $\hat{\theta} : \Omega \to \R$ of $\theta \in \R$
+  under a probability measure $\PP$, the mean squared error is
+  \[
+    \MSE(\hat{\theta}) = \E\bigl[(\hat{\theta} - \theta)^2\bigr].
+  \]
+\end{definition}
+
+\begin{lemma}[MSE as Decision-Theoretic Risk]
+  \label{lem:mse_tauceti_risk}
+  \lean{AllOfStatistics.Ch06.mse_eq_tauceti_risk}
+  \uses{def:mse}
+  \leanok
+  For a model $P : \R \to \mathcal{M}(\Omega)$ and a measurable estimator
+  $\hat{\theta} : \Omega \to \R$, $\MSE(\hat{\theta})$ equals the
+  decision-theoretic risk \texttt{TauCeti.risk} under squared-error loss
+  $L(\theta, a) = (a - \theta)^2$ for the deterministic rule $\delta_{\hat{\theta}}$.
+\end{lemma}
+\begin{proof}
+  \leanok
+  Immediate from pushforward integration along $\hat{\theta}$.
+\end{proof}
+
+\begin{theorem}[Bias--Variance Decomposition]
+  \label{thm:bias_variance}
+  \lean{AllOfStatistics.Ch06.mse_eq_bias_sq_add_variance}
+  \uses{def:bias, def:mse}
+  \leanok
+  Suppose $\hat{\theta} \in L^2(\PP)$ is a square-integrable real-valued estimator
+  of $\theta \in \R$. Then
+  \[
+    \MSE(\hat{\theta}) = \Bias(\hat{\theta})^2 + \Var(\hat{\theta}).
+  \]
+\end{theorem}
+\begin{proof}
+  \leanok
+  Write $\hat{\theta} - \theta = (\hat{\theta} - \E[\hat{\theta}]) + (\E[\hat{\theta}] - \theta)$,
+  expand the square, use linearity of expectation, and note that
+  $\E[\hat{\theta} - \E[\hat{\theta}]] = 0$ eliminates the cross term.
+\end{proof}

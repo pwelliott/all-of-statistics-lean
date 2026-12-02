@@ -1,0 +1,25 @@
+name: Lean Action CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+      - name: Verify axioms (fail on sorryAx)
+        run: |
+          lake env lean --stdin <<'EOF' | tee /tmp/axioms.txt
+          import AllOfStatistics
+          #print axioms AllOfStatistics.Ch01.prob_compl
+          #print axioms AllOfStatistics.Ch01.law_of_total_probability_two
+          #print axioms AllOfStatistics.Ch01.bayes_theorem
+          #print axioms AllOfStatistics.Ch06.mse_eq_tauceti_risk
+          #print axioms AllOfStatistics.Ch06.mse_eq_bias_sq_add_variance
+          EOF
+          ! grep -q "sorryAx" /tmp/axioms.txt
