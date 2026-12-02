@@ -44,8 +44,10 @@ probability (\texttt{ProbabilityTheory.cond}).
   \label{thm:bayes}
   \lean{AllOfStatistics.Ch01.bayes_theorem}
   \leanok
-  Let $(\Omega, \mathcal{F}, \PP)$ be a probability space and $A, B \in \mathcal{F}$
-  with $\PP(A) \neq 0$. Then
+  Let $(\Omega, \mathcal{F}, \PP)$ be a probability space and $A, B \in \mathcal{F}$.
+  When $\PP(A) = 0$, both $\PP(B \mid A) = 0$ and $\PP(A \mid B) = 0$
+  (since $\PP(A \cap B) \le \PP(A) = 0$), so both sides reduce to $0$ via
+  $0 / 0 = 0$ in $\R_{\ge 0}^\infty$ (whereas $a / 0 = \infty$ for $a \neq 0$):
   \[
     \PP(B \mid A) = \frac{\PP(A \mid B)\,\PP(B)}{\PP(A)}.
   \]
@@ -56,31 +58,146 @@ probability (\texttt{ProbabilityTheory.cond}).
   by definition of conditional probability.
 \end{proof}
 
+\setcounter{chapter}{4}
+\chapter{Convergence of Random Variables}
+\label{ch:convergence}
+
+This chapter establishes the shared stochastic order calculus ($o_p$ and $O_p$)
+in \texttt{AllOfStatistics.Foundations.StochasticOrder} and formalizes key limit
+theorems from Chapter~5 of \emph{All of Statistics}: the Weak Law of Large
+Numbers, Slutsky's Theorem, and the Univariate and Multivariate Delta Methods.
+
+\begin{definition}[Little-$o_p$ Notation]
+  \label{def:is_little_op}
+  \lean{AllOfStatistics.IsLittleOP}
+  \leanok
+  For a family $X_i : \Omega \to E$ into a seminormed group $E$, a measure $\mu$,
+  a filter $l$, and scalar rates $r_i \in \R$, we write $X_i = o_p(r_i)$ along $l$
+  if for every $\delta > 0$,
+  \[
+    \mu\{\omega \mid \delta\,|r_i| < \|X_i(\omega)\|\} \longrightarrow 0 \quad \text{along } l.
+  \]
+\end{definition}
+
+\begin{definition}[Big-$O_p$ Notation]
+  \label{def:is_big_op}
+  \lean{AllOfStatistics.IsBigOP}
+  \leanok
+  We write $X_i = O_p(r_i)$ along $l$ under $\mu$ if for every $\varepsilon > 0$
+  there exists $M > 0$ such that eventually along $l$,
+  \[
+    \mu\{\omega \mid M\,|r_i| < \|X_i(\omega)\|\} \le \varepsilon.
+  \]
+\end{definition}
+
+\begin{lemma}[$o_p(1)$ Equivalence to Convergence in Probability]
+  \label{lem:is_little_op_one}
+  \lean{AllOfStatistics.isLittleOP_one_iff_tendstoInMeasure}
+  \uses{def:is_little_op}
+  \leanok
+  $X_i = o_p(1)$ along $l$ if and only if $X_i \to 0$ in probability
+  (\texttt{TendstoInMeasure}).
+\end{lemma}
+\begin{proof}
+  \leanok
+  Compare strict and non-strict norm exceedance events via $\varepsilon/2 < \varepsilon$.
+\end{proof}
+
+\begin{lemma}[Tightness from Convergence in Distribution]
+  \label{lem:is_big_op_tendsto_dist}
+  \lean{AllOfStatistics.IsBigOP.of_tendstoInDistribution}
+  \uses{def:is_big_op}
+  \leanok
+  If $X_i \rightsquigarrow Z$ in distribution under probability measures, then $X_i = O_p(1)$.
+\end{lemma}
+\begin{proof}
+  \leanok
+  Approximate $\mathbf{1}_{\{\|x\| > K+1\}}$ below and $\mathbf{1}_{\{\|x\| > K\}}$ above
+  by a bounded continuous ramp function and apply the Portmanteau characterization of
+  weak convergence.
+\end{proof}
+
+\begin{theorem}[Weak Law of Large Numbers]
+  \label{thm:wlln}
+  \lean{AllOfStatistics.Ch05.weak_law_of_large_numbers}
+  \leanok
+  If $X_0, X_1, \dots$ are pairwise independent identically distributed integrable
+  real random variables, then $\bar{X}_n = \frac{1}{n}\sum_{k < n} X_k \to \E[X_0]$
+  in probability.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Follows directly from Mathlib's Strong Law of Large Numbers (\texttt{strong\_law\_ae\_real})
+  and almost-sure convergence implying convergence in measure.
+\end{proof}
+
+\begin{theorem}[Slutsky's Theorem (Addition and Multiplication)]
+  \label{thm:slutsky}
+  \lean{AllOfStatistics.Ch05.slutsky_add, AllOfStatistics.Ch05.slutsky_mul}
+  \leanok
+  If $X_i \rightsquigarrow Z$ in distribution and $Y_i \to c$ in probability, then
+  $X_i + Y_i \rightsquigarrow Z + c$ and $X_i Y_i \rightsquigarrow c Z$ in distribution.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridged from Mathlib's \texttt{TendstoInDistribution} joint-convergence and
+  continuous-mapping APIs.
+\end{proof}
+
+\begin{theorem}[General (Multivariate / Normed-Space) Delta Method]
+  \label{thm:delta_method}
+  \lean{AllOfStatistics.Ch05.delta_method}
+  \uses{def:is_little_op, def:is_big_op, lem:is_little_op_one, lem:is_big_op_tendsto_dist}
+  \leanok
+  Suppose $a_i \to +\infty$, $a_i (T_i - \theta) \rightsquigarrow Z$ in distribution in a
+  normed space $E$, and $g : E \to F$ is Fr\'echet differentiable at $\theta$ with
+  derivative $L : E \to_L F$. Assuming each $g \circ T_i$ is $\mu$-a.e.\ measurable,
+  \[
+    a_i \bigl(g(T_i) - g(\theta)\bigr) \rightsquigarrow L(Z) \quad \text{in distribution.}
+  \]
+\end{theorem}
+\begin{proof}
+  \leanok
+  By Lemma~\ref{lem:is_big_op_tendsto_dist}, $a_i(T_i - \theta) = O_p(1)$, so $T_i - \theta \to 0$
+  in probability. Combining Fr\'echet differentiability of $g$ at $\theta$ with the
+  $O_p(1) \cdot o_p(1)$ bound shows $a_i(g(T_i) - g(\theta)) - L(a_i(T_i - \theta)) \to 0$
+  in probability, while $L(a_i(T_i - \theta)) \rightsquigarrow L(Z)$ by Continuous Mapping.
+\end{proof}
+
+\begin{theorem}[Univariate and Gaussian Delta Method]
+  \label{thm:delta_method_real}
+  \lean{AllOfStatistics.Ch05.delta_method_real, AllOfStatistics.Ch05.delta_method_gaussianReal}
+  \uses{thm:delta_method}
+  \leanok
+  In $1$D, if $a_i(T_i - \theta) \rightsquigarrow Z$ and $g'(\theta)$ exists, then
+  $a_i(g(T_i) - g(\theta)) \rightsquigarrow g'(\theta) Z$. In particular, if
+  $\sqrt{n}(T_n - \theta) \rightsquigarrow \mathcal{N}(0, v)$, then
+  $\sqrt{n}(g(T_n) - g(\theta)) \rightsquigarrow \mathcal{N}(0, g'(\theta)^2 v)$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Specialize Theorem~\ref{thm:delta_method} to $E = F = \R$ and apply scaling of
+  Mathlib's Gaussian law \texttt{gaussianReal}.
+\end{proof}
+
 \part{Statistical Inference}
 
 \chapter{Models, Statistical Inference and Learning}
 \label{ch:models}
 
 This chapter introduces the core Lean abstractions for Chapter~6 of
-\emph{All of Statistics}: statistical models, point estimators, bias, variance,
-and mean squared error.
-
-\begin{definition}[Parametric Statistical Model]
-  \label{def:parametric_model}
-  \lean{AllOfStatistics.Ch06.ParametricModel}
-  \leanok
-  A parametric statistical model indexed by a measurable parameter space $\Theta$
-  on a sample space $\Omega$ is a Markov kernel
-  $P : \Theta \rightsquigarrow \Omega$ assigning to each $\theta \in \Theta$ a
-  probability measure $P_\theta$ on $\Omega$.
-\end{definition}
+\emph{All of Statistics}. Parametric statistical models are standardized directly
+on bare functions $P : \Theta \to \mathcal{M}(\Omega)$ (and Markov kernels
+\texttt{Kernel} $\Theta$ $\Omega$ when measurability in $\theta$ is needed),
+matching Tau Ceti's decision-theoretic and inference APIs without an extra
+wrapper structure.
 
 \begin{definition}[Bias of an Estimator]
   \label{def:bias}
   \lean{AllOfStatistics.Ch06.bias}
   \leanok
   For a real-valued estimator $\hat{\theta} : \Omega \to \R$ of a scalar quantity
-  $\theta \in \R$ under a probability measure $\PP$, the bias is
+  $\theta \in \R$ under a measure $\mu$, the bias is
   \[
     \Bias(\hat{\theta}) = \E[\hat{\theta}] - \theta.
   \]
@@ -91,7 +208,7 @@ and mean squared error.
   \lean{AllOfStatistics.Ch06.mse}
   \leanok
   For a real-valued estimator $\hat{\theta} : \Omega \to \R$ of $\theta \in \R$
-  under a probability measure $\PP$, the mean squared error is
+  under a measure $\mu$, the mean squared error is
   \[
     \MSE(\hat{\theta}) = \E\bigl[(\hat{\theta} - \theta)^2\bigr].
   \]
@@ -128,4 +245,501 @@ and mean squared error.
   Write $\hat{\theta} - \theta = (\hat{\theta} - \E[\hat{\theta}]) + (\E[\hat{\theta}] - \theta)$,
   expand the square, use linearity of expectation, and note that
   $\E[\hat{\theta} - \E[\hat{\theta}]] = 0$ eliminates the cross term.
+\end{proof}
+
+\begin{definition}[Weak Consistency, Asymptotic Coverage, and Asymptotic Level]
+  \label{def:asymptotic_inference}
+  \lean{AllOfStatistics.Ch06.IsWeaklyConsistent, AllOfStatistics.Ch06.HasAsymptoticCoverage, AllOfStatistics.Ch06.HasAsymptoticLevel}
+  \leanok
+  \begin{itemize}
+    \item $T_n$ is weakly consistent for $\theta$ if $T_n \to \theta$ in probability.
+    \item A sequence of measurable confidence sets $C_n$ on observation spaces $X_n$ has
+      asymptotic coverage $1-\alpha$ under probability measures $P_{n,\theta}$ if each $P_{n,\theta}$
+      is a probability measure and for every $\theta$ and $\varepsilon > 0$, eventually
+      $\PP_{n,\theta}(\theta \in C_n) \ge 1 - \alpha - \varepsilon$.
+    \item A sequence of tests $\varphi_n$ on observation spaces $X_n$ has asymptotic level
+      $\alpha$ for $H_0$ under probability measures $P_{n,\theta}$ if each $P_{n,\theta}$
+      is a probability measure and for every $\theta \in H_0$ and $\varepsilon > 0$, eventually
+      $\E_{n,\theta}[\varphi_n] \le \alpha + \varepsilon$.
+  \end{itemize}
+\end{definition}
+
+\begin{lemma}[Finite-Sample Coverage/Level Implies Asymptotic Coverage/Level]
+  \label{lem:finite_to_asymp}
+  \lean{AllOfStatistics.Ch06.hasAsymptoticCoverage_of_forall_hasConfidenceCoverage, AllOfStatistics.Ch06.hasAsymptoticLevel_of_forall_hasTestLevel}
+  \uses{def:asymptotic_inference}
+  \leanok
+  Any sequence of exact $(1-\alpha)$-confidence sets (resp.\ level-$\alpha$ tests)
+  satisfies \texttt{HasAsymptoticCoverage} (resp.\ \texttt{HasAsymptoticLevel}).
+\end{lemma}
+\begin{proof}
+  \leanok
+  Immediate from the finite-sample inequalities plus $\varepsilon > 0$.
+\end{proof}
+
+\begin{theorem}[Vanishing MSE Implies Weak Consistency]
+  \label{thm:mse_consistent}
+  \lean{AllOfStatistics.Ch06.isWeaklyConsistent_of_mse_tendsto_zero}
+  \uses{def:mse, def:asymptotic_inference}
+  \leanok
+  If $T_n \in L^2(\mu)$ for every $n$ and $\MSE(T_n) \to 0$, then $T_n$ is weakly
+  consistent for $\theta$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Apply Markov's inequality to $(T_n - \theta)^2$.
+\end{proof}
+
+\chapter{Estimating the CDF and Statistical Functionals}
+\label{ch:ecdf}
+
+This chapter formalizes the empirical cumulative distribution function (ECDF) in both
+its sequential and finite-sample forms, measurability of the Kolmogorov distance, and
+pointwise unbiasedness and strong consistency.
+
+\begin{definition}[Sequential and Finite-Sample Empirical CDF]
+  \label{def:empirical_cdf}
+  \lean{AllOfStatistics.Ch07.empiricalCDF, AllOfStatistics.Ch07.finiteEmpiricalCDF}
+  \leanok
+  The sequential ECDF $\hat{F}_n(\omega)$ of $X_0, \dots, X_n$ and the finite-sample
+  ECDF of $x : \kappa \to \R$ ($\kappa$ finite nonempty) are defined as
+  \texttt{ProbabilityTheory.cdf} of Tau Ceti's \texttt{empiricalMeasure} and
+  \texttt{empiricalMeasureOfFintype}, respectively.
+\end{definition}
+
+\begin{lemma}[Explicit ECDF Evaluation and Measurability]
+  \label{lem:ecdf_eval}
+  \lean{AllOfStatistics.Ch07.finiteEmpiricalCDF_apply, AllOfStatistics.Ch07.empiricalCDF_apply, AllOfStatistics.Ch07.empiricalCDF_eq_finiteEmpiricalCDF, AllOfStatistics.Ch07.measurable_empiricalCDF_apply}
+  \uses{def:empirical_cdf}
+  \leanok
+  $\hat{F}_n(\omega)(t) = \frac{1}{n+1}\sum_{i=0}^{n} \mathbf{1}_{X_i(\omega) \le t}$,
+  matching \texttt{finiteEmpiricalCDF} on the prefix $\operatorname{Fin}(n+1)$, and
+  $\omega \mapsto \hat{F}_n(\omega)(t)$ is measurable whenever $X_0,\dots,X_n$ are measurable.
+\end{lemma}
+\begin{proof}
+  \leanok
+  Rewrites using Tau Ceti's \texttt{empiricalMeasure\_apply\_toReal} and
+  \texttt{empiricalMeasureOfFintype\_apply}.
+\end{proof}
+
+\begin{lemma}[Measurability of Kolmogorov Distance]
+  \label{lem:kolmogorov_meas}
+  \lean{AllOfStatistics.Ch07.measurable_kolmogorovDist_empirical}
+  \uses{lem:ecdf_eval}
+  \leanok
+  For measurable $X_i : \Omega \to \R$ and any measure $\nu$ on $\R$, the Kolmogorov
+  distance $\omega \mapsto d_K(\hat{\PP}_n(\omega), \nu)$ is measurable.
+\end{lemma}
+\begin{proof}
+  \leanok
+  Apply Tau Ceti's \texttt{measurable\_kolmogorovDist} using measurability at rational
+  thresholds $q \in \mathbb{Q}$.
+\end{proof}
+
+\begin{theorem}[Pointwise Unbiasedness and Strong Consistency of the ECDF]
+  \label{thm:ecdf_unbiased_consistent}
+  \lean{AllOfStatistics.Ch07.integral_empiricalCDF_eq_cdf, AllOfStatistics.Ch07.empiricalCDF_tendsto_ae}
+  \uses{lem:ecdf_eval}
+  \leanok
+  For identically distributed observations $X_i$, $\E[\hat{F}_n(t)] = F(t)$ for every $n$
+  and $t \in \R$. If the $X_i$ are additionally pairwise independent, then
+  $\hat{F}_n(t) \to F(t)$ almost surely for every $t \in \R$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Linearity of expectation gives unbiasedness; Etemadi's SLLN applied to the bounded
+  indicators $\mathbf{1}_{X_i \le t}$ yields almost-sure convergence.
+\end{proof}
+
+\chapter{The Bootstrap}
+\label{ch:bootstrap}
+
+This chapter models the nonparametric bootstrap measure on finite samples and verifies
+the exact bootstrap mean and variance formulas for the sample mean.
+
+\begin{definition}[Nonparametric Bootstrap Measure and Sample Mean]
+  \label{def:bootstrap}
+  \lean{AllOfStatistics.Ch08.bootstrapMeasure, AllOfStatistics.Ch08.sampleMean}
+  \leanok
+  Given a nonempty finite sample $x : \kappa \to \alpha$, the bootstrap resampling measure
+  \texttt{bootstrapMeasure x} is the product probability measure $\PP_* = \hat{F}^{\otimes \kappa}$
+  on $\kappa \to \alpha$ with coordinates drawn independently from
+  \texttt{empiricalMeasureOfFintype x}. For $x : \kappa \to \R$, \texttt{sampleMean x} is
+  $|\kappa|^{-1}\sum_i x_i$.
+\end{definition}
+
+\begin{theorem}[Bootstrap Expectation and Variance of the Sample Mean]
+  \label{thm:bootstrap_mean_var}
+  \lean{AllOfStatistics.Ch08.integral_id_empiricalMeasureOfFintype, AllOfStatistics.Ch08.integral_sampleMean_bootstrapMeasure, AllOfStatistics.Ch08.variance_coord_bootstrapMeasure, AllOfStatistics.Ch08.variance_id_empiricalMeasureOfFintype, AllOfStatistics.Ch08.variance_coord_eq_bootstrapMeasure, AllOfStatistics.Ch08.variance_sampleMean_bootstrapMeasure}
+  \uses{def:bootstrap}
+  \leanok
+  Under \texttt{bootstrapMeasure x}:
+  \begin{enumerate}
+    \item $\E_*[\bar{X}^*] = \bar{x}$,
+    \item $\Var_*[X_i^*] = \Var_{\hat{F}}(\mathrm{id}) = |\kappa|^{-1} \sum_j (x_j - \bar{x})^2$,
+    \item $\Var_*[\bar{X}^*] = |\kappa|^{-1} \Var_{\hat{F}}(\mathrm{id})$.
+  \end{enumerate}
+\end{theorem}
+\begin{proof}
+  \leanok
+  Use coordinatewise measure preservation into \texttt{empiricalMeasureOfFintype x}
+  and Mathlib's product-measure variance identity \texttt{variance\_sum\_pi}.
+\end{proof}
+
+\chapter{Parametric Inference}
+\label{ch:parametric}
+
+This chapter covers finite-sample parametric lower bounds (Cram\'er--Rao) and
+maximum likelihood equivariance from Chapter~9 of \emph{All of Statistics}.
+
+\begin{definition}[Regular Density Model]
+  \label{def:regular_density_model}
+  \lean{AllOfStatistics.Ch09.RegularDensityModel}
+  \leanok
+  A bundle packaging local regularity hypotheses in a neighborhood of $\theta \in \R$ for a family
+  $P : \R \to \mathcal{M}(X)$ with $\mu$-densities $f_t$: for $t$ in a neighborhood of $\theta$,
+  $P_t$ is a probability measure with \texttt{TauCeti.HasDensity} $P_t\,\mu\,f_t$; $t \mapsto f_t(x)$ is
+  $\mu$-a.e.\ differentiable at $\theta$, differentiation under $\int f_t\,d\mu$ holds,
+  and the Fisher information $I(\theta) = \texttt{TauCeti.fisherInformation P f }\theta$ is positive.
+\end{definition}
+
+\begin{theorem}[Cram\'er--Rao Lower Bound]
+  \label{thm:cramer_rao}
+  \lean{AllOfStatistics.Ch09.cramer_rao_of_hasDerivAt, AllOfStatistics.Ch09.cramer_rao_unbiased, AllOfStatistics.Ch09.cramer_rao_mse_unbiased}
+  \uses{def:regular_density_model, thm:bias_variance}
+  \leanok
+  Under \texttt{RegularDensityModel P $\mu$ f $\theta$}, for any $W \in L^2(P_\theta)$
+  whose expectation satisfies differentiation under the integral sign with derivative $d$,
+  $\Var_{P_\theta}(W) \ge d^2 / I(\theta)$. In particular, any regular estimator that is
+  locally unbiased in a neighborhood of $\theta$ has $\MSE(W) = \Var_{P_\theta}(W) \ge I(\theta)^{-1}$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridges to Tau Ceti's \texttt{sq\_deriv\_le\_variance\_mul\_fisherInformation} and
+  Theorem~\ref{thm:bias_variance}.
+\end{proof}
+
+\begin{definition}[Maximum Likelihood Estimator]
+  \label{def:is_mle}
+  \lean{AllOfStatistics.Ch09.IsMLE}
+  \leanok
+  $\hat{\theta} : X \to \Theta$ is an MLE for $f : \Theta \to X \to \R$ if
+  $f(\theta, x) \le f(\hat{\theta}(x), x)$ for all $x, \theta$.
+\end{definition}
+
+\begin{theorem}[Equivariance of the MLE]
+  \label{thm:mle_equivariance}
+  \lean{AllOfStatistics.Ch09.isMLE_comp_of_equiv}
+  \uses{def:is_mle}
+  \leanok
+  If $\hat{\theta}$ is an MLE for $f$ and $g : \Theta \simeq \Psi$ is a bijection, then
+  $g \circ \hat{\theta}$ is an MLE for the reparameterized likelihood $\psi \mapsto f(g^{-1}(\psi))$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Evaluate the defining maximization inequality at $\theta = g^{-1}(\psi)$.
+\end{proof}
+
+\chapter{Hypothesis Testing}
+\label{ch:testing}
+
+This chapter formalizes valid p-values, Bonferroni FWER control, test--confidence set
+duality, Benjamini--Hochberg FDR rejection counts, and the Neyman--Pearson lemma.
+
+\begin{definition}[Valid p-Value]
+  \label{def:valid_pvalue}
+  \lean{AllOfStatistics.Ch10.IsValidPValue}
+  \leanok
+  A measurable statistic $p : X \to \R$ is a valid p-value for $H_0 \subseteq \Theta$
+  under $P : \Theta \to \mathcal{M}(X)$ if $P_\theta(\{x \mid p(x) \le \alpha\}) \le \alpha$
+  for all $\theta \in H_0$ and $\alpha \in [0, 1]$.
+\end{definition}
+
+\begin{theorem}[Valid p-Value Threshold Test and Bonferroni FWER Control]
+  \label{thm:pvalue_bonferroni}
+  \lean{AllOfStatistics.Ch10.hasTestLevel_of_isValidPValue, AllOfStatistics.Ch10.bonferroni_fwer_control}
+  \uses{def:valid_pvalue}
+  \leanok
+  For any valid p-value $p$ and $\alpha \in [0, 1]$, $\mathbf{1}_{p \le \alpha}$ has
+  level $\alpha$ (\texttt{TauCeti.HasTestLevel}). Moreover, given $m > 0$ valid p-values
+  $p_1,\dots,p_m$, the Bonferroni rejection rule controls FWER at level $\alpha$:
+  $\PP(\exists i, p_i \le \alpha/m) \le \alpha$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Follows from measurability of sublevel sets and finite subadditivity over $\operatorname{Fin} m$.
+\end{proof}
+
+\begin{theorem}[Test--Confidence Set Duality, BH Rejection Count, and Neyman--Pearson]
+  \label{thm:testing_tauceti_bridges}
+  \lean{AllOfStatistics.Ch10.confidence_test_duality, AllOfStatistics.Ch10.benjamini_hochberg_card_eq, AllOfStatistics.Ch10.neyman_pearson_lemma}
+  \leanok
+  \begin{enumerate}
+    \item $C$ has confidence coverage $1-\alpha$ iff rejecting when $\theta \notin C(X)$ has level $\alpha$ for $H_0 = \{\theta\}$.
+    \item For $\alpha \ge 0$, the Benjamini--Hochberg procedure rejects $|\{i \mid p_i \le k_\alpha \alpha / m\}| = k_\alpha$ hypotheses.
+    \item For $\alpha \in (0, 1]$ and densities $f_0, f_1$, there exists a level-$\alpha$ likelihood-ratio test maximizing power under $P_1$.
+  \end{enumerate}
+\end{theorem}
+\begin{proof}
+  \leanok
+  Direct bridges to Tau Ceti's \texttt{hasConfidenceCoverage\_iff\_forall\_hasTestLevel},
+  \texttt{card\_filter\_eq\_benjaminiHochbergCount}, and \texttt{exists\_neyman\_pearson\_test}.
+\end{proof}
+
+\chapter{Bayesian Inference}
+\label{ch:bayes}
+
+This chapter establishes that the posterior mean is measurable and uniquely minimizes
+squared-error Bayes risk among measurable estimators with finite joint second-moment risk
+under $\pi \otimes_m P$. Requiring joint integrability on $\pi \otimes_m P$ prevents
+Bochner integral junk values ($0$ on non-integrable fibers) from distorting risk comparisons.
+
+\begin{definition}[Posterior Mean]
+  \label{def:posterior_mean}
+  \lean{AllOfStatistics.Ch11.posteriorMean}
+  \leanok
+  For a Markov kernel $P : \operatorname{Kernel} \R\, X$ and finite prior $\pi$ on $\R$,
+  the posterior mean is $\delta^*(x) = \int \theta\, d((P^\dagger\pi)(x))$.
+\end{definition}
+
+\begin{lemma}[Measurability and $L^2$ Posterior Moment Properties]
+  \label{lem:posterior_mean_l2}
+  \lean{AllOfStatistics.Ch11.measurable_posteriorMean, AllOfStatistics.Ch11.risk_deterministic_sq, AllOfStatistics.Ch11.integrable_fst_sq_compProd_iff, AllOfStatistics.Ch11.ae_integrable_sq_posterior, AllOfStatistics.Ch11.integrable_posteriorMean_sq, AllOfStatistics.Ch11.integrable_posteriorMean_sub_sq_compProd}
+  \uses{def:posterior_mean}
+  \leanok
+  \texttt{posteriorMean P $\pi$} is measurable; when $\int \theta^2\,d\pi < \infty$, the
+  posterior $(P^\dagger\pi)(x)$ has finite second moment for $(P\circ_m\pi)$-a.e.\ $x$,
+  and $\delta^*$ is square-integrable under both the marginal law and $\pi \otimes_m P$.
+\end{lemma}
+\begin{proof}
+  \leanok
+  Kernel integration measurability plus Fubini--Tonelli and Bayes' disintegration
+  (\texttt{compProd\_posterior\_eq\_map\_swap}).
+\end{proof}
+
+\begin{theorem}[Pythagorean Excess Risk Identity and Posterior Mean Optimality]
+  \label{thm:posterior_mean_bayes}
+  \lean{AllOfStatistics.Ch11.integral_risk_posteriorMean_eq_add, AllOfStatistics.Ch11.integral_risk_posteriorMean_le, AllOfStatistics.Ch11.posteriorMean_isBayesRule, AllOfStatistics.Ch11.ae_eq_posteriorMean_of_integral_risk_le}
+  \uses{def:posterior_mean, lem:posterior_mean_l2}
+  \leanok
+  Assume $\int_{\R \times X} \theta^2\,d(\pi \otimes_m P) < \infty$. For any measurable
+  $\delta : X \to \R$ with $\int (\delta(x) - \theta)^2\,d(\pi \otimes_m P) < \infty$,
+  \[
+    \int R(\delta, \theta)\,d\pi(\theta)
+    = \int \bigl(\delta(x) - \delta^*(x)\bigr)^2\,d(P \circ_m \pi)(x)
+    + \int R(\delta^*, \theta)\,d\pi(\theta).
+  \]
+  Hence $\delta^*$ is a Bayes rule (\texttt{TauCeti.IsBayesRule}) over this class and is
+  $(P \circ_m \pi)$-a.e.\ unique.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Disintegrate $\pi \otimes_m P = ((P \circ_m \pi) \otimes_m P^\dagger\pi).\mathrm{swap}$ and
+  expand $(\delta(x) - \theta)^2$ around the conditional mean $\delta^*(x)$ fiberwise.
+\end{proof}
+
+\chapter{Statistical Decision Theory}
+\label{ch:decision_theory}
+
+This chapter formalizes optimality criteria for decision rules (minimaxity and
+admissibility of unique Bayes rules) and the James--Stein theorem in $\R^p$ ($p \ge 3$).
+
+\begin{theorem}[Constant-Risk Bayes Rules are Minimax; Unique Bayes Rules are Admissible]
+  \label{thm:minimax_admissible}
+  \lean{AllOfStatistics.Ch12.isMinimaxRule_of_isBayesRule_const_risk, AllOfStatistics.Ch12.isAdmissible_of_unique_bayes}
+  \leanok
+  Under suitable $\pi$-integrability hypotheses:
+  \begin{enumerate}
+    \item A Bayes rule under a probability prior $\pi$ with constant risk is minimax.
+    \item A Bayes rule whose risk function is unique among Bayes rules for $\pi$ is admissible.
+  \end{enumerate}
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridged to Tau Ceti's \texttt{IsMinimaxRule.of\_isBayesRule\_of\_risk\_le} and
+  \texttt{IsBayesRule.isAdmissibleRisk\_of\_unique}.
+\end{proof}
+
+\begin{definition}[James--Stein Estimator and Gaussian Squared-Error Risk]
+  \label{def:james_stein}
+  \lean{AllOfStatistics.Ch12.jamesSteinEstimator, AllOfStatistics.Ch12.measurable_jamesSteinEstimator, AllOfStatistics.Ch12.GaussianL2Estimator, AllOfStatistics.Ch12.integrable_sq_id, AllOfStatistics.Ch12.integrable_sq_jamesSteinEstimator, AllOfStatistics.Ch12.gaussianSqErrorRisk, AllOfStatistics.Ch12.gaussianSqErrorRisk_eq_tauceti_risk, AllOfStatistics.Ch12.gaussianSqErrorRisk_id}
+  \leanok
+  On $\R^p$ (\texttt{EuclideanSpace $\R$ (Fin p)}), the James--Stein estimator is
+  $\delta_{\mathrm{JS}}(x) = \bigl(1 - (p - 2)/\|x\|^2\bigr) x$. Under
+  $X \sim \mathcal{N}(\theta, I_p)$, both $\mathrm{id}$ and $\delta_{\mathrm{JS}}$ (for $p \ge 3$)
+  lie in \texttt{GaussianL2Estimator p} (measurable estimators with finite squared-error
+  risk at every $\theta$), and $\mathrm{id}$ has constant squared-error risk $p$.
+\end{definition}
+
+\begin{theorem}[James--Stein Dominance and Inadmissibility of the Gaussian MLE]
+  \label{thm:james_stein}
+  \lean{AllOfStatistics.Ch12.james_stein_dominates_mle, AllOfStatistics.Ch12.mle_not_isAdmissibleRisk_of_three_le}
+  \uses{def:james_stein}
+  \leanok
+  For $p \ge 3$ and $X \sim \mathcal{N}(\theta, I_p)$,
+  \[
+    R(\delta_{\mathrm{JS}}, \theta) = p - (p - 2)^2\,\E_\theta\bigl[\|X\|^{-2}\bigr] < p = R(\mathrm{id}, \theta)
+  \]
+  for every $\theta \in \R^p$. Consequently, the Gaussian MLE $\mathrm{id}$ is inadmissible
+  within \texttt{GaussianL2Estimator p}.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridged to Tau Ceti's \texttt{james\_stein\_risk\_eq\_and\_lt}.
+\end{proof}
+
+\part{Statistical Models and Methods}
+
+\chapter{Linear and Logistic Regression}
+\label{ch:regression}
+
+This chapter establishes the algebraic/Euclidean foundation for linear regression via the
+normal equations characterization of ordinary least squares (OLS).
+
+\begin{definition}[OLS Residual Sum of Squares Objective]
+  \label{def:ols_objective}
+  \lean{AllOfStatistics.Ch13.olsObjective}
+  \leanok
+  For design matrix $X \in \R^{n \times p}$, response $y \in \R^n$, and coefficient
+  vector $\beta \in \R^p$, the OLS objective is $\|y - X\beta\|_2^2$.
+\end{definition}
+
+\begin{theorem}[Normal Equations Characterization of OLS Minimizers]
+  \label{thm:ols_normal_eq}
+  \lean{AllOfStatistics.Ch13.ols_minimizer_iff_normal_eq}
+  \uses{def:ols_objective}
+  \leanok
+  A vector $\hat{\beta} \in \R^p$ globally minimizes $\|y - X\beta\|_2^2$ if and only if
+  it satisfies the normal equations $X^\top X \hat{\beta} = X^\top y$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Expand $\|y - X(\hat{\beta} + \delta)\|_2^2 = \|y - X\hat{\beta}\|_2^2 - 2\langle X^\top(y - X\hat{\beta}), \delta\rangle + \|X\delta\|_2^2$
+  and test along the negative gradient direction $\delta = t\,X^\top(y - X\hat{\beta})$.
+\end{proof}
+
+\setcounter{chapter}{15}
+\chapter{Causal Inference}
+\label{ch:causal}
+
+This chapter formalizes potential outcomes, causal consistency, identification of the
+average treatment effect (ATE) by randomization, and doubly robust AIPW estimation.
+
+\begin{definition}[Observed Outcome and Average Treatment Effect (ATE)]
+  \label{def:causal_ate}
+  \lean{AllOfStatistics.Ch16.obsOutcome, AllOfStatistics.Ch16.ate}
+  \leanok
+  Given treatment $A : \Omega \to \mathrm{Bool}$ and potential outcomes $Y_0, Y_1 : \Omega \to \R$,
+  causal consistency defines $Y = A Y_1 + (1 - A) Y_0$, and the ATE is
+  $\theta = \E[Y_1] - \E[Y_0]$.
+\end{definition}
+
+\begin{theorem}[Randomization Eliminates Confounding]
+  \label{thm:randomization_ate}
+  \lean{AllOfStatistics.Ch16.cond_exp_eq_exp_of_indep, AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep}
+  \uses{def:causal_ate}
+  \leanok
+  If treatment $A$ is independent of $(Y_0, Y_1)$ and both treatment arms have nonzero
+  probability, then
+  \[
+    \E[Y \mid A = \mathrm{true}] - \E[Y \mid A = \mathrm{false}] = \E[Y_1] - \E[Y_0].
+  \]
+\end{theorem}
+\begin{proof}
+  \leanok
+  Under conditioning on $A = b$, $Y = Y_b$ a.e., and independence gives $\E[Y_b \mid A = b] = \E[Y_b]$.
+\end{proof}
+
+\begin{theorem}[Doubly Robust AIPW Identification Bridge]
+  \label{thm:aipw_bridge}
+  \lean{AllOfStatistics.Ch16.aipw_double_robustness_bridge, AllOfStatistics.Ch16.aipw_causal_mean_eq}
+  \uses{def:causal_ate}
+  \leanok
+  Under strong ignorability and positivity, the augmented inverse probability weighted
+  (AIPW) score identifies $\E[Y_1]$ from $(A, X, Y_{\mathrm{obs}})$ whenever either the
+  propensity score $\pi$ or the outcome regression $m$ is correctly specified.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Push $(A, X, Y_1)$ forward to $\mathrm{Bool} \times \mathcal{X} \times \R$ and apply
+  Tau Ceti's missing-at-random AIPW theorem \texttt{integral\_aipwScore\_eq}.
+\end{proof}
+
+\chapter{Directed Graphs and Conditional Independence}
+\label{ch:dags}
+
+This chapter establishes the finite DAG abstraction, recursive DAG factorization, and
+Markov chain conditional independence on Tau Ceti's denominator-free
+\texttt{GraphicalModel.CondIndep}.
+
+\begin{definition}[Finite DAG and Recursive Factorization]
+  \label{def:dag_factorization}
+  \lean{AllOfStatistics.Ch17.DAG, AllOfStatistics.Ch17.DAG.parents, AllOfStatistics.Ch17.FactorsOverDAG}
+  \leanok
+  A finite DAG $G$ on vertex type $V$ carries a decidable edge relation $u \to v$ and
+  acyclic rank witness $\mathrm{rank}(u) < \mathrm{rank}(v)$. A distribution $p$ on
+  $\prod_v X_v$ factors over $G$ if $p(x) = \prod_v f_v(x_{\mathrm{pa}(v)}, x_v)$ for
+  normalized conditional factors $f_v$.
+\end{definition}
+
+\begin{lemma}[Basic DAG Order Properties]
+  \label{lem:dag_props}
+  \lean{AllOfStatistics.Ch17.DAG.mem_parents, AllOfStatistics.Ch17.DAG.irrefl, AllOfStatistics.Ch17.DAG.asymm}
+  \uses{def:dag_factorization}
+  \leanok
+  A DAG has no self-loops and no $2$-cycles, and $u \in \mathrm{pa}(v) \iff u \to v$.
+\end{lemma}
+\begin{proof}
+  \leanok
+  Strict monotonicity of the rank witness along edges rules out cycles of length $1$ or $2$.
+\end{proof}
+
+\begin{theorem}[3-Node Markov Chain Conditional Independence]
+  \label{thm:markov_chain_ci}
+  \lean{AllOfStatistics.Ch17.markov_chain_condIndep, AllOfStatistics.Ch17.chainDAG3, AllOfStatistics.Ch17.condIndep_of_factorsOver_chainDAG3}
+  \uses{def:dag_factorization}
+  \leanok
+  Any finite distribution factoring as $p(x) = p_0(x_a)\,k_1(x_a, x_b)\,k_2(x_b, x_c)$
+  (and in particular any law factoring over the $3$-node chain DAG $0 \to 1 \to 2$)
+  satisfies $a \indep c \mid b$ (\texttt{TauCeti.GraphicalModel.CondIndep}).
+\end{theorem}
+\begin{proof}
+  \leanok
+  Marginalize over all coordinates outside $\{a, b, c\}$ and verify Tau Ceti's
+  denominator-free marginal factorization identity explicitly.
+\end{proof}
+
+\setcounter{chapter}{21}
+\chapter{Classification}
+\label{ch:classification}
+
+This chapter formalizes binary $0$--$1$ classification risk and optimality of the
+Bayes classifier using Tau Ceti's \texttt{IsRegressionFunction}.
+
+\begin{definition}[$0$--$1$ Classification Risk and Bayes Classifier]
+  \label{def:bayes_classifier}
+  \lean{AllOfStatistics.Ch22.classRisk, AllOfStatistics.Ch22.bayesClassifier, AllOfStatistics.Ch22.measurable_bayesClassifier}
+  \leanok
+  For a measure $P$ on $X \times \mathrm{Bool}$, the $0$--$1$ risk of $h : X \to \mathrm{Bool}$
+  is $R(h) = P(\{h(X) \neq Y\})$. For regression function $\eta : X \to \R$, the Bayes
+  classifier is $h^*(x) = \mathbf{1}_{\{\eta(x) \ge 1/2\}}$, which is measurable whenever
+  $\eta$ is measurable.
+\end{definition}
+
+\begin{theorem}[Bayes Classifier Optimality]
+  \label{thm:bayes_classifier_opt}
+  \lean{AllOfStatistics.Ch22.classRisk_eq_integral, AllOfStatistics.Ch22.classRisk_bayesClassifier_eq_integral_min, AllOfStatistics.Ch22.classRisk_bayesClassifier_le}
+  \uses{def:bayes_classifier}
+  \leanok
+  If $P$ is finite and $\eta$ is a regression function for $P$
+  (\texttt{TauCeti.IsRegressionFunction P $\eta$}), then for any measurable $h : X \to \mathrm{Bool}$,
+  \[
+    R(h) = \int \bigl(\mathbf{1}_{h(x)}(1-\eta(x)) + (1-\mathbf{1}_{h(x)})\eta(x)\bigr)\,dP_X(x),
+  \]
+  and $h^*$ minimizes $R(h)$ with Bayes risk $R(h^*) = \int \min(\eta(x), 1 - \eta(x))\,dP_X(x)$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Decompose $\{h(X) \neq Y\}$ over $h(X) = \mathrm{false}$ and $h(X) = \mathrm{true}$,
+  integrate via \texttt{IsRegressionFunction}, and compare pointwise against $\min(\eta, 1-\eta)$.
 \end{proof}
