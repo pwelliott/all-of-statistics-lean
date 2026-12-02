@@ -49,8 +49,8 @@ theorem law_of_total_probability_two {A B : Set Ω} (hB : MeasurableSet B) :
 For measurable events `A` and `B`,
 `ℙ(B | A) = ℙ(A | B) * ℙ(B) / ℙ(A)`.
 
-In Mathlib's `ℝ≥0∞`, `x / 0 = 0` and `μ[B | A] = 0` when `μ A = 0`, so this
-identity even holds without assuming `μ A ≠ 0`! -/
+When `μ A = 0`, both `μ[B | A] = 0` and `μ[A | B] = 0` (since `μ (A ∩ B) ≤ μ A = 0`),
+so both sides reduce to `0` via `0 / 0 = 0` in `ℝ≥0∞` (whereas `a / 0 = ∞` for `a ≠ 0`). -/
 theorem bayes_theorem {A B : Set Ω} (hA : MeasurableSet A) (hB : MeasurableSet B) :
     μ[B | A] = μ[A | B] * μ B / μ A := by
   rw [ProbabilityTheory.cond_eq_inv_mul_cond_mul hA hB μ, ENNReal.div_eq_inv_mul, mul_assoc]
