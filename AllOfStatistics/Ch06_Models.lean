@@ -5,9 +5,12 @@ Authors: All of Statistics Formalization Contributors
 -/
 module
 
+public import Mathlib.MeasureTheory.Function.ConvergenceInMeasure
 public import Mathlib.Probability.Kernel.Defs
 public import Mathlib.Probability.Moments.Variance
+public import TauCeti.Statistics.Experiments.ConfidenceSets
 public import TauCeti.Statistics.Experiments.Risk
+public import TauCeti.Statistics.Experiments.Tests
 
 /-!
 # Chapter 6: Models, Statistical Inference and Learning
@@ -17,34 +20,25 @@ Core abstractions for statistical inference from Chapter 6 of Larry Wasserman's
 
 ## Design Notes
 
-* **Parametric statistical models**: A family `{P_θ : θ ∈ Θ}` of probability
-  distributions on a sample space `Ω` is modeled using Mathlib's Markov kernel
-  (`ProbabilityTheory.Kernel Θ Ω` with `[ProbabilityTheory.IsMarkovKernel P]`).
-  Using kernels ensures measurability in `θ`, which integrates cleanly with
-  both Mathlib (`Mathlib.Probability.Kernel.Posterior`, `Mathlib.Probability.Decision`)
-  and Tau Ceti (`TauCeti.Statistics.Experiments.*`).
+* **Parametric statistical models**: Standardized directly on bare functions
+  `P : Θ → Measure Ω` for frequentist APIs (matching Tau Ceti's `risk`, `testPower`,
+  `HasTestLevel`, `HasConfidenceCoverage`, and `fisherInformation`), and Markov kernels
+  `ProbabilityTheory.Kernel Θ Ω` (which coerce automatically to `Θ → Measure Ω`) when
+  measurability in `θ` is needed (e.g., Bayesian integration).
 * **Bias, Variance, and MSE**: Defined for real-valued estimators `θ_hat : Ω → ℝ`
   using Mathlib's Bochner integral `μ[θ_hat]` and variance `Var[θ_hat; μ]`, and
   linked directly to `TauCeti.risk` under squared-error loss.
+* **Asymptotic inference**: Weak consistency (`IsWeaklyConsistent`), asymptotic
+  confidence coverage (`HasAsymptoticCoverage`), asymptotic test level
+  (`HasAsymptoticLevel`), and consistency from `MSE → 0` (Wasserman, Theorem 6.14).
 -/
 
 @[expose] public section
 
-open MeasureTheory ProbabilityTheory
-open scoped MeasureTheory ProbabilityTheory
+open Filter MeasureTheory ProbabilityTheory
+open scoped MeasureTheory ProbabilityTheory Topology
 
 namespace AllOfStatistics.Ch06
-
-/-- A **parametric statistical model** indexed by a measurable parameter space `Θ`
-on a sample space `Ω` is a Markov kernel assigning to each `θ : Θ` a probability
-measure `P θ` on `Ω`. -/
-structure ParametricModel (Θ Ω : Type*) [MeasurableSpace Θ] [MeasurableSpace Ω] where
-  /-- The family of sampling distributions `θ ↦ P_θ`. -/
-  kernel : Kernel Θ Ω
-  /-- Each `P_θ` is a probability measure. -/
-  isMarkov : IsMarkovKernel kernel := by infer_instance
-
-attribute [instance] ParametricModel.isMarkov
 
 section PointEstimation
 
@@ -111,5 +105,83 @@ theorem mse_eq_bias_sq_add_variance {μ : Measure Ω} [IsProbabilityMeasure μ]
   ring
 
 end PointEstimation
+
+section Asymptotics
+
+/-- **Weak consistency** of a sequence of estimators `T` for a parameter `θ` under
+measure `μ` (Wasserman, Definition 6.12): `T_n → θ` in probability (`TendstoInMeasure`). -/
+def IsWeaklyConsistent {Ω E : Type*} [MeasurableSpace Ω] [PseudoMetricSpace E]
+    (μ : Measure Ω) (T : ℕ → Ω → E) (θ : E) : Prop :=
+  TendstoInMeasure μ T Filter.atTop (fun _ ↦ θ)
+
+/-- **Asymptotic confidence coverage** `1 - α` for a sequence of confidence sets `C n`
+under sampling models `P n` on observation spaces `X n` (Wasserman, Section 6.3.2):
+each `P n θ` is a probability measure, each `{x | θ ∈ C n x}` is measurable, and for every `θ`
+and `ε > 0`, eventually `1 - α - ε ≤ (P n θ).real {x | θ ∈ C n x}`. -/
+def HasAsymptoticCoverage {Θ : Type*} {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    (P : ∀ n, Θ → Measure (X n)) (C : ∀ n, X n → Set Θ) (α : ℝ) : Prop :=
+  (∀ n θ, IsProbabilityMeasure (P n θ)) ∧
+    (∀ n θ, MeasurableSet {x | θ ∈ C n x}) ∧
+      ∀ θ, ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
+        1 - α - ε ≤ (P n θ).real {x | θ ∈ C n x}
+
+/-- **Asymptotic test level** `α` for a sequence of randomized tests `φ n` on null
+hypothesis `H₀` under sampling models `P n` on observation spaces `X n`:
+each `P n θ` is a probability measure, each `φ n` is a statistical test, and for every
+`θ ∈ H₀` and `ε > 0`, eventually `TauCeti.testPower (P n) (φ n) θ ≤ α + ε`. -/
+def HasAsymptoticLevel {Θ : Type*} {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    (P : ∀ n, Θ → Measure (X n)) (H₀ : Set Θ) (α : ℝ) (φ : ∀ n, X n → ℝ) : Prop :=
+  (∀ n θ, IsProbabilityMeasure (P n θ)) ∧
+    (∀ n, TauCeti.IsStatisticalTest (φ n)) ∧
+      ∀ θ ∈ H₀, ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
+        TauCeti.testPower (P n) (φ n) θ ≤ α + ε
+
+/-- Exact `(1 - α)` finite-sample confidence coverage at every `n` implies asymptotic
+coverage `1 - α`. -/
+theorem hasAsymptoticCoverage_of_forall_hasConfidenceCoverage {Θ : Type*} {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Θ → Measure (X n)}
+    [∀ n θ, IsProbabilityMeasure (P n θ)] {C : ∀ n, X n → Set Θ} {α : ℝ}
+    (h : ∀ n, TauCeti.HasConfidenceCoverage (P n) (C n) α) :
+    HasAsymptoticCoverage P C α :=
+  ⟨inferInstance, fun n θ ↦ (h n).measurableSet θ, fun θ _ _ ↦
+    Eventually.of_forall fun n ↦ by linarith [(h n).le_measureReal θ]⟩
+
+/-- Exact finite-sample level `α` at every `n` implies asymptotic level `α`. -/
+theorem hasAsymptoticLevel_of_forall_hasTestLevel {Θ : Type*} {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Θ → Measure (X n)}
+    [∀ n θ, IsProbabilityMeasure (P n θ)] {H₀ : Set Θ} {α : ℝ} {φ : ∀ n, X n → ℝ}
+    (h : ∀ n, TauCeti.HasTestLevel (P n) H₀ α (φ n)) :
+    HasAsymptoticLevel P H₀ α φ :=
+  ⟨inferInstance, fun n ↦ (h n).isStatisticalTest, fun θ hθ _ _ ↦
+    Eventually.of_forall fun n ↦ by linarith [(h n).testPower_le hθ]⟩
+
+/-- **Consistency from vanishing MSE** (Wasserman, Theorem 6.14):
+If `T_n` is square-integrable under probability measure `μ` for every `n` and
+`MSE(T_n) → 0` as `n → ∞`, then `T_n` is weakly consistent for `θ`. -/
+theorem isWeaklyConsistent_of_mse_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {T : ℕ → Ω → ℝ} {θ : ℝ}
+    (hT : ∀ n, MemLp (T n) 2 μ)
+    (hmse : Tendsto (fun n ↦ mse μ (T n) θ) Filter.atTop (𝓝 0)) :
+    IsWeaklyConsistent μ T θ := by
+  rw [IsWeaklyConsistent, tendstoInMeasure_iff_measureReal_dist]
+  intro ε hε
+  have hbound : ∀ n, μ.real {ω | ε ≤ dist (T n ω) θ} ≤ mse μ (T n) θ / ε ^ 2 := by
+    intro n
+    have h_int : Integrable (fun ω ↦ (T n ω - θ) ^ 2) μ := by
+      simpa [pow_two] using ((hT n).sub (memLp_const θ)).integrable_sq
+    have h_nonneg : 0 ≤ᵐ[μ] fun ω ↦ (T n ω - θ) ^ 2 :=
+      Eventually.of_forall fun _ ↦ sq_nonneg _
+    have h_markov := mul_meas_ge_le_integral_of_nonneg h_nonneg h_int (ε ^ 2)
+    have h_set : {ω | ε ≤ dist (T n ω) θ} = {ω | ε ^ 2 ≤ (T n ω - θ) ^ 2} := by
+      ext ω
+      simp only [Set.mem_ofPred_eq, Real.dist_eq]
+      rw [sq_le_sq, abs_of_pos hε]
+    rw [h_set, mse]
+    exact (le_div_iff₀' (sq_pos_of_pos hε)).2 h_markov
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds ?_
+    (fun _ ↦ measureReal_nonneg) hbound
+  simpa using hmse.div_const (ε ^ 2)
+
+end Asymptotics
 
 end AllOfStatistics.Ch06
