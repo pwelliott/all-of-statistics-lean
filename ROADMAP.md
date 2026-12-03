@@ -50,7 +50,7 @@ Running Spikes 1–5 end-to-end resolved four architectural and Lean 4.37 issues
 
 ## 3. Execution Waves (Chapters 1–24)
 
-- **Wave 1 — Part I Complete (Ch. 1–5):** Probability, random variables & distributions, expectation & moments, concentration inequalities, convergence & asymptotics.
+- **Wave 1 — Part I Complete (Ch. 1–5):** *(Complete)* Probability, random variables & distributions, expectation & moments, concentration inequalities, convergence & asymptotics (`Foundations/StochasticOrder.lean`, `Ch01`–`Ch05`).
 - **Wave 2 — Core Inference & High-Leverage Tau Ceti Bridges (Ch. 6, 10, 12, 14, 23, 24):** Models/consistency, testing/Neyman–Pearson/BH, decision theory/James–Stein, MVN/multinomial, Markov chains, Monte Carlo & Metropolis–Hastings.
 - **Wave 3 — Modeling & Graphical/Causal Core (Ch. 13, 15, 16, 17, 18, 19):** OLS & Gauss–Markov, contingency tables & Fisher's exact test, causal inference & IPW/AIPW, DAGs & d-separation, undirected graphs & Hammersley–Clifford, log-linear models.
 - **Wave 4 — Deep Analytic Pillars (Ch. 7, 8, 9, 11, 20, 21, 22):** Glivenko–Cantelli & sharp-constant DKW, bootstrap asymptotics, MLE asymptotic normality & Wilks' LRT, Bernstein–von Mises, KDE MISE asymptotics, Sobolev ellipsoids & Pinsker's theorem, VC uniform convergence.

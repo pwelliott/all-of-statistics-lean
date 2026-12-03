@@ -40,9 +40,9 @@ probability (\texttt{ProbabilityTheory.cond}).
   rewrite each term via the multiplication rule for conditional probability.
 \end{proof}
 
-\begin{theorem}[Bayes' Theorem]
+\begin{theorem}[Bayes' Theorem (Two-Event and Finite Partition)]
   \label{thm:bayes}
-  \lean{AllOfStatistics.Ch01.bayes_theorem}
+  \lean{AllOfStatistics.Ch01.bayes_theorem, AllOfStatistics.Ch01.bayes_theorem_finset}
   \leanok
   Let $(\Omega, \mathcal{F}, \PP)$ be a probability space and $A, B \in \mathcal{F}$.
   When $\PP(A) = 0$, both $\PP(B \mid A) = 0$ and $\PP(A \mid B) = 0$
@@ -51,21 +51,165 @@ probability (\texttt{ProbabilityTheory.cond}).
   \[
     \PP(B \mid A) = \frac{\PP(A \mid B)\,\PP(B)}{\PP(A)}.
   \]
+  More generally, for a finite measurable partition $\{B_i\}_{i \in s}$ of $\Omega$
+  and $j \in s$, $\PP(B_j \mid A) = \frac{\PP(A \mid B_j)\,\PP(B_j)}{\sum_{i \in s}\PP(A \mid B_i)\,\PP(B_i)}$.
 \end{theorem}
 \begin{proof}
   \leanok
   Both $\PP(B \mid A)\,\PP(A)$ and $\PP(A \mid B)\,\PP(B)$ equal $\PP(A \cap B)$
-  by definition of conditional probability.
+  by definition of conditional probability; substituting the finite Law of Total
+  Probability yields the partition version.
 \end{proof}
 
-\setcounter{chapter}{4}
+\begin{lemma}[Probability Axioms, Boole's Inequality, Continuity, and Independence]
+  \label{lem:ch01_foundations}
+  \lean{AllOfStatistics.Ch01.prob_empty, AllOfStatistics.Ch01.prob_mono, AllOfStatistics.Ch01.prob_le_one, AllOfStatistics.Ch01.prob_union_add_inter, AllOfStatistics.Ch01.prob_union_real_eq_add_sub, AllOfStatistics.Ch01.prob_union_le, AllOfStatistics.Ch01.prob_biUnion_le, AllOfStatistics.Ch01.prob_iUnion_le, AllOfStatistics.Ch01.tendsto_prob_iUnion_of_monotone, AllOfStatistics.Ch01.tendsto_prob_iInter_of_antitone, AllOfStatistics.Ch01.prob_inter_eq_mul_of_indepSet, AllOfStatistics.Ch01.indepSet_compl_right, AllOfStatistics.Ch01.indepSet_compl_left, AllOfStatistics.Ch01.prob_cond_eq_of_indepSet, AllOfStatistics.Ch01.prob_inter_eq_cond_mul, AllOfStatistics.Ch01.law_of_total_probability_countable, AllOfStatistics.Ch01.law_of_total_probability_finset, AllOfStatistics.Ch01.prob_limsup_eq_zero_of_tsum_lt_top}
+  \leanok
+  Every probability measure satisfies monotonicity, inclusion--exclusion, finite and
+  countable Boole union bounds, continuity from below and above, complement
+  stability of independence, the multiplication rule, countable/finite laws of total
+  probability, and the First Borel--Cantelli lemma.
+\end{lemma}
+\begin{proof}
+  \leanok
+  Derived from Mathlib's measure-theoretic subadditivity, monotone/antitone continuity,
+  and Tau Ceti's countable fiber conditional disintegration.
+\end{proof}
+
+\chapter{Random Variables}
+\label{ch:random_variables}
+
+This chapter formalizes cumulative distribution functions (CDFs), quantile functions,
+inverse transform sampling, named distribution closures, joint independence, and
+density change-of-variables formulas from Chapter~2 of \emph{All of Statistics}.
+
+\begin{theorem}[CDF Properties, Uniqueness, and Density Identities]
+  \label{thm:ch02_cdf}
+  \lean{AllOfStatistics.Ch02.cdf_eq_real, AllOfStatistics.Ch02.eq_of_cdf, AllOfStatistics.Ch02.cdf_mono, AllOfStatistics.Ch02.cdf_right_continuous, AllOfStatistics.Ch02.cdf_tendsto_atBot, AllOfStatistics.Ch02.cdf_tendsto_atTop, AllOfStatistics.Ch02.prob_Ioc_eq_cdf_sub, AllOfStatistics.Ch02.prob_Ioi_eq_one_sub_cdf, AllOfStatistics.Ch02.prob_singleton_eq_cdf_sub_leftLim, AllOfStatistics.Ch02.cdf_continuous_of_hasDensity, AllOfStatistics.Ch02.cdf_sub_eq_integral_of_hasDensity, AllOfStatistics.Ch02.prob_Ioc_eq_integral_of_hasDensity, AllOfStatistics.Ch02.hasDerivAt_cdf_of_hasDensity}
+  \leanok
+  The CDF $F(x) = \PP(X \le x)$ uniquely determines a real probability law, is
+  nondecreasing and right-continuous with limits $0$ and $1$, evaluates half-open
+  intervals, tails, and point masses via jumps $F(x) - F(x^-)$, and satisfies
+  $F(b) - F(a) = \int_a^b f(t)\,dt$ and $F'(x) = f(x)$ under a Lebesgue density $f$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Combines Mathlib's Stieltjes measure CDF API with Tau Ceti's density-to-CDF
+  differentiability and integral theorems.
+\end{proof}
+
+\begin{theorem}[Quantiles, Inverse Transform Sampling, and Named Closures]
+  \label{thm:ch02_quantile_closures}
+  \lean{AllOfStatistics.Ch02.quantile_le_iff_le_cdf, AllOfStatistics.Ch02.inverse_transform_sampling, AllOfStatistics.Ch02.hasLaw_quantile_of_isUniform, AllOfStatistics.Ch02.probability_integral_transform, AllOfStatistics.Ch02.gaussianReal_map_affine, AllOfStatistics.Ch02.hasLaw_add_gaussianReal, AllOfStatistics.Ch02.poissonMeasure_conv, AllOfStatistics.Ch02.hasLaw_add_poissonMeasure, AllOfStatistics.Ch02.hasLaw_add_map_cast_poissonMeasure, AllOfStatistics.Ch02.binomial_conv, AllOfStatistics.Ch02.hasLaw_add_binomial, AllOfStatistics.Ch02.hasLaw_add_map_cast_binomial}
+  \leanok
+  For $q \in (0, 1)$, $F^{-1}(q) \le x \iff q \le F(x)$; pushing $\mathrm{Uniform}(0,1)$
+  forward through $F^{-1}$ recovers $\mu$, and continuous CDFs map laws to
+  $\mathrm{Uniform}(0,1)$. Moreover, independent Gaussian, Poisson, and Binomial
+  families are closed under convolution (and Gaussian laws under affine maps).
+\end{theorem}
+\begin{proof}
+  \leanok
+  Follows from Mathlib's Galois quantile characterization and Tau Ceti's convolution
+  and affine pushforward lemmas.
+\end{proof}
+
+\begin{theorem}[Independence Factorization and Transformations of Variables]
+  \label{thm:ch02_joint_transforms}
+  \lean{AllOfStatistics.Ch02.indepFun_iff_map_prod_eq_prod_map, AllOfStatistics.Ch02.cdf_joint_eq_mul_of_indepFun, AllOfStatistics.Ch02.hasDensity_prod_of_indepFun, AllOfStatistics.Ch02.hasDensity_pi_of_iIndepFun, AllOfStatistics.Ch02.cdf_strictMono_transform, AllOfStatistics.Ch02.cdf_strictMono_eq_zero_of_forall_lt, AllOfStatistics.Ch02.cdf_strictMono_eq_one_of_forall_le, AllOfStatistics.Ch02.cdf_orderIso_transform, AllOfStatistics.Ch02.hasDensity_affine_of_hasDensity, AllOfStatistics.Ch02.hasDensity_map_equiv_of_hasDerivAt}
+  \leanok
+  Independence characterizes product laws, joint CDF factorization, and product
+  densities. Strictly increasing maps transform CDFs by inversion, while affine and
+  differentiable measurable equivalences transform $1$D Lebesgue densities via
+  $y \mapsto |h'(y)|\,f(e^{-1}(y))$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Applies Mathlib's product independence equivalences and Tau Ceti's change-of-variables
+  formulas for Lebesgue densities.
+\end{proof}
+
+\chapter{Expectation}
+\label{ch:expectation}
+
+This chapter formalizes LOTUS, linearity, variance and covariance identities,
+sample mean and sample variance unbiasedness, conditional expectation and
+variance (Eve's law), moment generating functions, and positive semidefinite
+covariance matrices from Chapter~3 of \emph{All of Statistics}.
+
+\begin{theorem}[LOTUS, Linearity, Variance, Covariance, and Sample Moments]
+  \label{thm:ch03_moments}
+  \lean{AllOfStatistics.Ch03.lotus_pushforward, AllOfStatistics.Ch03.lotus_hasDensity, AllOfStatistics.Ch03.lotus_hasDensity_mul, AllOfStatistics.Ch03.expectation_indicator, AllOfStatistics.Ch03.expectation_affine, AllOfStatistics.Ch03.expectation_finset_sum, AllOfStatistics.Ch03.expectation_mul_of_indepFun, AllOfStatistics.Ch03.variance_eq_sub_sq, AllOfStatistics.Ch03.variance_affine, AllOfStatistics.Ch03.covariance_eq_sub, AllOfStatistics.Ch03.covariance_eq_zero_of_indepFun, AllOfStatistics.Ch03.variance_add, AllOfStatistics.Ch03.variance_finset_sum_of_indep, AllOfStatistics.Ch03.abs_covariance_le_sqrt_mul, AllOfStatistics.Ch03.correlation, AllOfStatistics.Ch03.abs_correlation_le_one, AllOfStatistics.Ch03.sampleVariance, AllOfStatistics.Ch03.integral_sampleMean_pi, AllOfStatistics.Ch03.variance_sampleMean_pi, AllOfStatistics.Ch03.integral_sampleVariance_pi}
+  \leanok
+  Expectation satisfies pushforward/density LOTUS, linearity, and product
+  factorization under independence. Variance and covariance satisfy the computational
+  formulas, sum expansions, Cauchy--Schwarz bounds ($|\rho| \le 1$), and
+  unbiasedness of both the sample mean and Bessel-corrected sample variance $S^2$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridged to Mathlib's Bochner integral and variance APIs and Tau Ceti's finite-sample
+  moment identities on product measures.
+\end{proof}
+
+\begin{theorem}[Conditional Moments, MGFs, and Covariance Matrix Positivity]
+  \label{thm:ch03_cond_mgf}
+  \lean{AllOfStatistics.Ch03.law_of_iterated_expectations, AllOfStatistics.Ch03.condExp_condExp_tower, AllOfStatistics.Ch03.law_of_total_variance, AllOfStatistics.Ch03.conditional_law_of_total_variance, AllOfStatistics.Ch03.mgf_affine, AllOfStatistics.Ch03.mgf_add_of_indepFun, AllOfStatistics.Ch03.posSemidef_covMatrix_map}
+  \leanok
+  Conditional expectation obeys the law of iterated expectations and tower property;
+  conditional variance obeys Eve's law $\Var(X) = \E[\Var(X \mid m)] + \Var(\E[X \mid m])$;
+  MGFs transform multiplicatively under affine maps and independent sums; and covariance
+  matrices are positive semidefinite.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Uses Mathlib's \texttt{condExp}, \texttt{condVar}, and \texttt{mgf} lemmas together
+  with Tau Ceti's \texttt{posSemidef\_covMatrix\_map}.
+\end{proof}
+
+\chapter{Inequalities}
+\label{ch:inequalities}
+
+This chapter formalizes concentration and expectation inequalities from Chapter~4
+of \emph{All of Statistics}, along with Bernstein, McDiarmid, and KL divergence
+positivity.
+
+\begin{theorem}[Markov, Chebyshev, Chernoff, Hoeffding, Bernstein, and McDiarmid]
+  \label{thm:ch04_concentration}
+  \lean{AllOfStatistics.Ch04.markov_inequality, AllOfStatistics.Ch04.chebyshev_inequality, AllOfStatistics.Ch04.chebyshev_second_moment, AllOfStatistics.Ch04.chernoff_upper_bound, AllOfStatistics.Ch04.chernoff_lower_bound, AllOfStatistics.Ch04.hoeffding_lemma, AllOfStatistics.Ch04.hoeffding_inequality_sum_upper, AllOfStatistics.Ch04.hoeffding_inequality_sum_two_sided, AllOfStatistics.Ch04.hoeffding_inequality_mean, AllOfStatistics.Ch04.hoeffding_inequality_mean_const_mean, AllOfStatistics.Ch04.bernstein_inequality_upper, AllOfStatistics.Ch04.bernstein_inequality_two_sided, AllOfStatistics.Ch04.mcdiarmid_inequality_upper, AllOfStatistics.Ch04.mcdiarmid_inequality_two_sided}
+  \leanok
+  Formalizes Markov's and Chebyshev's moment bounds, Chernoff's MGF tail bounds,
+  Hoeffding's lemma and finite-sum / sample-mean concentration inequalities,
+  Bernstein's variance-aware tail bounds, and McDiarmid's bounded-differences
+  inequalities.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Proved via Mathlib's sub-Gaussian MGF infrastructure and Tau Ceti's second-moment,
+  Bernstein, and McDiarmid APIs.
+\end{proof}
+
+\begin{theorem}[Cauchy--Schwarz, Jensen, and Kullback--Leibler Nonnegativity]
+  \label{thm:ch04_expectation_kl}
+  \lean{AllOfStatistics.Ch04.cauchy_schwarz_rv_sq, AllOfStatistics.Ch04.cauchy_schwarz_rv, AllOfStatistics.Ch04.jensen_inequality, AllOfStatistics.Ch04.sq_expectation_le_expectation_sq, AllOfStatistics.Ch04.klDiv_nonneg, AllOfStatistics.Ch04.integral_llr_nonneg, AllOfStatistics.Ch04.klDiv_eq_zero_iff}
+  \leanok
+  Establishes Cauchy--Schwarz $\E[|XY|] \le \sqrt{\E[X^2]\E[Y^2]}$ for $X, Y \in L^2$,
+  Jensen's inequality $g(\E[X]) \le \E[g(X)]$ for convex $g$, and nonnegativity /
+  identity characterization $D_{\mathrm{KL}}(\mu \mathbin{\|} \nu) = 0 \iff \mu = \nu$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridged to Tau Ceti's Bochner Cauchy--Schwarz theorem and Mathlib's convex
+  integral and Kullback--Leibler divergence APIs.
+\end{proof}
+
 \chapter{Convergence of Random Variables}
 \label{ch:convergence}
 
 This chapter establishes the shared stochastic order calculus ($o_p$ and $O_p$)
-in \texttt{AllOfStatistics.Foundations.StochasticOrder} and formalizes key limit
-theorems from Chapter~5 of \emph{All of Statistics}: the Weak Law of Large
-Numbers, Slutsky's Theorem, and the Univariate and Multivariate Delta Methods.
+in \texttt{AllOfStatistics.Foundations.StochasticOrder} and formalizes limit
+theorems from Chapter~5 of \emph{All of Statistics}: modes of convergence,
+continuous mapping, Slutsky's theorem, WLLN, SLLN, univariate/multivariate CLTs,
+and the Univariate and Multivariate Delta Methods.
 
 \begin{definition}[Little-$o_p$ Notation]
   \label{def:is_little_op}
@@ -131,17 +275,34 @@ Numbers, Slutsky's Theorem, and the Univariate and Multivariate Delta Methods.
   and almost-sure convergence implying convergence in measure.
 \end{proof}
 
-\begin{theorem}[Slutsky's Theorem (Addition and Multiplication)]
+\begin{theorem}[Slutsky's Theorem (Addition, Multiplication, and Division)]
   \label{thm:slutsky}
-  \lean{AllOfStatistics.Ch05.slutsky_add, AllOfStatistics.Ch05.slutsky_mul}
+  \lean{AllOfStatistics.Ch05.slutsky_add, AllOfStatistics.Ch05.slutsky_mul, AllOfStatistics.Ch05.slutsky_div}
   \leanok
   If $X_i \rightsquigarrow Z$ in distribution and $Y_i \to c$ in probability, then
-  $X_i + Y_i \rightsquigarrow Z + c$ and $X_i Y_i \rightsquigarrow c Z$ in distribution.
+  $X_i + Y_i \rightsquigarrow Z + c$, $X_i Y_i \rightsquigarrow c Z$, and (when
+  $c \neq 0$) $X_i / Y_i \rightsquigarrow Z / c$ in distribution.
 \end{theorem}
 \begin{proof}
   \leanok
   Bridged from Mathlib's \texttt{TendstoInDistribution} joint-convergence and
-  continuous-mapping APIs.
+  continuous-mapping APIs, plus continuous inversion at $c \neq 0$.
+\end{proof}
+
+\begin{theorem}[Modes of Convergence, Continuous Mapping, SLLN, and CLT]
+  \label{thm:ch05_modes_clt}
+  \lean{AllOfStatistics.IsBigOP.smul_isBigOP, AllOfStatistics.IsBigOP.mul_isBigOP, AllOfStatistics.isBigOP_iff_inv_smul, AllOfStatistics.IsLittleOP.of_tendsto_ae, AllOfStatistics.IsLittleOP.of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_ae, AllOfStatistics.Ch05.tendstoInDistribution_of_tendstoInMeasure, AllOfStatistics.Ch05.tendstoInMeasure_const_of_tendstoInDistribution_const, AllOfStatistics.Ch05.continuous_mapping_ae, AllOfStatistics.Ch05.continuous_mapping_prob, AllOfStatistics.Ch05.continuous_mapping_dist, AllOfStatistics.Ch05.strong_law_of_large_numbers, AllOfStatistics.Ch05.central_limit_theorem, AllOfStatistics.Ch05.central_limit_theorem_standardized, AllOfStatistics.Ch05.multivariate_central_limit_theorem}
+  \uses{def:is_little_op, def:is_big_op}
+  \leanok
+  Establishes $O_p \cdot O_p$ algebra, a.e./$L^2 \implies o_p(1)$ and in-probability
+  convergence, in-probability $\implies$ in-distribution (and converse at constants),
+  the Continuous Mapping Theorem in all three modes, the Strong Law of Large Numbers,
+  and both the univariate and multivariate Central Limit Theorems.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Combines Mathlib's \texttt{strong\_law\_ae\_real}, univariate CLT, and Portmanteau
+  lemmas with Tau Ceti's multivariate CLT.
 \end{proof}
 
 \begin{theorem}[General (Multivariate / Normed-Space) Delta Method]
