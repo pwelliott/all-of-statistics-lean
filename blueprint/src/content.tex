@@ -451,6 +451,30 @@ wrapper structure.
   Apply Markov's inequality to $(T_n - \theta)^2$.
 \end{proof}
 
+\begin{definition}[Asymptotic Normality and Normal Confidence Interval]
+  \label{def:normal_ci}
+  \lean{AllOfStatistics.Ch06.IsAsymptoticallyNormal, AllOfStatistics.Ch06.normalQuantile, AllOfStatistics.Ch06.normalConfidenceInterval}
+  \leanok
+  An estimator sequence $\hat{\theta}_n$ is asymptotically Normal with standard error $se_n$
+  if $(\hat{\theta}_n - \theta) / se_n \to^d \mathcal{N}(0, 1)$, and the normal-based
+  $(1-\alpha)$-interval is $(\hat{\theta} - z_{\alpha/2} se, \hat{\theta} + z_{\alpha/2} se)$
+  for $z_u = \Phi^{-1}(u)$.
+\end{definition}
+
+\begin{theorem}[Asymptotic Coverage of the Normal Confidence Interval]
+  \label{thm:normal_ci_coverage}
+  \lean{AllOfStatistics.Ch06.normalQuantile_pos, AllOfStatistics.Ch06.measureReal_gaussianReal_Ioo_quantile, AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal, AllOfStatistics.Ch06.normalConfidenceInterval_asymptotic_coverage, AllOfStatistics.Ch06.hasAsymptoticCoverage_normalConfidenceInterval}
+  \uses{def:asymptotic_inference, def:normal_ci}
+  \leanok
+  For $\alpha \in (0, 1)$, $se_n > 0$, and an asymptotically Normal estimator sequence,
+  $\PP(\theta \in C_n) \to 1 - \alpha$ as $n \to \infty$, giving \texttt{HasAsymptoticCoverage}.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Apply Portmanteau convergence on continuity intervals $(-z_{\alpha/2}, z_{\alpha/2})$ for
+  the atomless standard Normal limit.
+\end{proof}
+
 \chapter{Estimating the CDF and Statistical Functionals}
 \label{ch:ecdf}
 
@@ -647,6 +671,48 @@ duality, Benjamini--Hochberg FDR rejection counts, and the Neyman--Pearson lemma
   \texttt{card\_filter\_eq\_benjaminiHochbergCount}, and \texttt{exists\_neyman\_pearson\_test}.
 \end{proof}
 
+\begin{definition}[Test Size and the Wald Test]
+  \label{def:wald_test}
+  \lean{AllOfStatistics.Ch10.testSize, AllOfStatistics.Ch10.waldStat, AllOfStatistics.Ch10.waldRejectionRegion, AllOfStatistics.Ch10.waldTest, AllOfStatistics.Ch10.waldPValue}
+  \uses{def:normal_ci}
+  \leanok
+  Test size is $\sup_{\theta \in H_0} \beta(\theta)$. The two-sided Wald statistic is
+  $W = (\hat{\theta} - \theta_0)/se$, rejecting when $|W| > z_{\alpha/2}$, with two-sided
+  p-value $p(w) = 2\Phi(-|w|)$.
+\end{definition}
+
+\begin{theorem}[Wald Test Size, Power, Duality, and Continuous p-Value Uniformity]
+  \label{thm:wald_and_pvalues}
+  \lean{AllOfStatistics.Ch10.waldTest_asymptotic_size, AllOfStatistics.Ch10.waldTest_exact_normal_power, AllOfStatistics.Ch10.wald_reject_iff_not_mem_closed_interval, AllOfStatistics.Ch10.wald_reject_ge_iff_not_mem_normalCI, AllOfStatistics.Ch10.waldPValue_eq_tail_prob, AllOfStatistics.Ch10.waldPValue_le_iff, AllOfStatistics.Ch10.pvalue_uniform_of_continuous_cdf, AllOfStatistics.Ch10.pvalue_cdf_eq_self}
+  \uses{def:wald_test, thm:normal_ci_coverage}
+  \leanok
+  Under asymptotic Normality at $\theta_0$, the Wald test has asymptotic size $\alpha$; for
+  exact $\mathcal{N}(\theta_*, se^2)$ draws its power is
+  $1 - \Phi((\theta_0 - \theta_*)/se + z_{\alpha/2}) + \Phi((\theta_0 - \theta_*)/se - z_{\alpha/2})$;
+  rejection coincides with $\theta_0$ lying outside the Normal confidence interval; and for
+  continuous $F_{T}$, $1 - F_T(T) \sim \mathrm{Uniform}(0, 1)$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Portmanteau convergence for complementary intervals, Gaussian CDF standardization, and
+  probability integral transform symmetry under $u \mapsto 1 - u$.
+\end{proof}
+
+\begin{theorem}[Benjamini--Hochberg FDR Control]
+  \label{thm:bh_fdr_control}
+  \lean{AllOfStatistics.Ch10.bhRejected, AllOfStatistics.Ch10.bhFDP, AllOfStatistics.Ch10.bhFDR, AllOfStatistics.Ch10.bhCount_update_zero_eq_of_mem, AllOfStatistics.Ch10.bhCount_update_zero_pos, AllOfStatistics.Ch10.bhFDP_le_sum_leaveOneOut, AllOfStatistics.Ch10.benjamini_hochberg_fdr_control}
+  \uses{def:valid_pvalue, thm:testing_tauceti_bridges}
+  \leanok
+  For $m > 0$ mutually independent p-values that are valid on $H_0$ and $\alpha \in [0, 1]$,
+  the Benjamini--Hochberg procedure controls false discovery rate at
+  $\operatorname{FDR} = \E[\operatorname{FDP}] \le (|H_0|/m)\,\alpha \le \alpha$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Leave-one-out decoupling $R_i = k(p_{-i}, 0)$, independence of $p_i$ from $R_i$, and validity
+  on each conditional stratum $R_i = r$.
+\end{proof}
+
 \chapter{Bayesian Inference}
 \label{ch:bayes}
 
@@ -749,6 +815,30 @@ admissibility of unique Bayes rules) and the James--Stein theorem in $\R^p$ ($p 
   Bridged to Tau Ceti's \texttt{james\_stein\_risk\_eq\_and\_lt}.
 \end{proof}
 
+\begin{definition}[Maximum Risk, Bayes Risk, and Strong Inadmissibility]
+  \label{def:decision_risk_criteria}
+  \lean{AllOfStatistics.Ch12.maxRisk, AllOfStatistics.Ch12.bayesRisk, AllOfStatistics.Ch12.IsStronglyInadmissible, AllOfStatistics.Ch12.isBayesRule_risk_iff_isBayesEstimator}
+  \leanok
+  Defines $\sup_\theta R(\delta,\theta)$, $\int R(\delta,\theta)\,d\pi(\theta)$, strong
+  inadmissibility ($\forall \theta,\, R(\delta',\theta) < R(\delta,\theta)$), and the bridge
+  to Mathlib's \texttt{IsBayesEstimator}.
+\end{definition}
+
+\begin{theorem}[Minimaxity, Admissibility, Blyth's Method, and Complete Class Theorem]
+  \label{thm:decision_theory_general}
+  \lean{AllOfStatistics.Ch12.isMinimaxRule_of_isBayesRule_of_risk_le, AllOfStatistics.Ch12.isAdmissible_of_isBayesRule_continuous, AllOfStatistics.Ch12.isMinimaxRule_of_isAdmissible_const_risk, AllOfStatistics.Ch12.not_isStronglyInadmissible_of_isMinimaxRule, AllOfStatistics.Ch12.isAdmissible_of_blyth, AllOfStatistics.Ch12.complete_class_finite}
+  \uses{def:decision_risk_criteria, thm:minimax_admissible}
+  \leanok
+  Least-favorable Bayes rules are minimax; full-support continuous Bayes rules and Blyth
+  limits are admissible; constant-risk admissible rules are minimax; minimax rules cannot be
+  strongly inadmissible; and on finite parameter spaces, admissible risk points are Bayes.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Supporting-hyperplane separation for finite complete classes and risk-integration arguments
+  on continuous open-pos priors.
+\end{proof}
+
 \part{Statistical Models and Methods}
 
 \chapter{Linear and Logistic Regression}
@@ -777,6 +867,50 @@ normal equations characterization of ordinary least squares (OLS).
   \leanok
   Expand $\|y - X(\hat{\beta} + \delta)\|_2^2 = \|y - X\hat{\beta}\|_2^2 - 2\langle X^\top(y - X\hat{\beta}), \delta\rangle + \|X\delta\|_2^2$
   and test along the negative gradient direction $\delta = t\,X^\top(y - X\hat{\beta})$.
+\end{proof}
+
+\chapter{Multivariate Models}
+\label{ch:multivariate}
+
+This chapter formalizes affine mean/covariance transforms, multivariate Normal characterizations
+and joint MLE optimality, and Multinomial moments, MLE, and asymptotic Normality.
+
+\begin{definition}[Random Vector Moments and Multivariate Sample Statistics]
+  \label{def:mvn_stats}
+  \lean{AllOfStatistics.Ch14.rvMeanVec, AllOfStatistics.Ch14.rvCovMatrix, AllOfStatistics.Ch14.mvnSampleMean, AllOfStatistics.Ch14.mvnSampleCov, AllOfStatistics.Ch14.mvnLogLik, AllOfStatistics.Ch14.multinomialMLE}
+  \leanok
+  Mean vector, covariance matrix, sample mean $\bar{X}$, sample covariance $\hat{S}$,
+  MVN log-likelihood $\ell(\mu, V)$, and Multinomial cell MLE $\hat{p} = X/n$.
+\end{definition}
+
+\begin{theorem}[Multivariate Normal Affine Properties and Joint MLE]
+  \label{thm:mvn_theory}
+  \lean{AllOfStatistics.Ch14.expectation_dotProduct_rv, AllOfStatistics.Ch14.variance_dotProduct_rv, AllOfStatistics.Ch14.expectation_mulVec_rv, AllOfStatistics.Ch14.covMatrix_mulVec_rv, AllOfStatistics.Ch14.mvn_affine, AllOfStatistics.Ch14.mvn_linear, AllOfStatistics.Ch14.mvn_eq_add_sqrt_stdGaussian, AllOfStatistics.Ch14.mvn_mean_eq, AllOfStatistics.Ch14.mvn_covMatrix_eq, AllOfStatistics.Ch14.mvn_marginal_coord, AllOfStatistics.Ch14.mvn_indep_block_iff, AllOfStatistics.Ch14.mvn_quadForm_decomposition, AllOfStatistics.Ch14.mvn_mle_mean_unique_minimizer, AllOfStatistics.Ch14.mvn_mle_joint_le}
+  \uses{def:mvn_stats}
+  \leanok
+  Establishes $\E[AX] = A\E[X]$, $\Var(AX) = A\,\Var(X)\,A^\top$, MVN closure under affine
+  maps, square-root standardization, coordinate marginals, block independence iff zero
+  cross-covariance, and joint maximization of $\ell(\mu, V)$ at $(\bar{X}, \hat{S})$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Euclidean covariance linearity, Tau Ceti Gaussian affine identities, and eigenvalue
+  trace--determinant inequality $\log\det B + \operatorname{tr}(B^{-1}) \ge d$ via Hermitian
+  square roots.
+\end{proof}
+
+\begin{theorem}[Multinomial Moments, Cell MLE, and Asymptotic Normality]
+  \label{thm:multinomial_theory}
+  \lean{AllOfStatistics.Ch14.multinomial_marginal_binomial, AllOfStatistics.Ch14.multinomial_mean, AllOfStatistics.Ch14.multinomial_mean_euclidean, AllOfStatistics.Ch14.multinomial_variance, AllOfStatistics.Ch14.multinomial_covariance, AllOfStatistics.Ch14.multinomial_covMatrix, AllOfStatistics.Ch14.multinomialMLE_nonneg, AllOfStatistics.Ch14.multinomialMLE_sum_eq_one, AllOfStatistics.Ch14.multinomial_mle_maximizes_logLik, AllOfStatistics.Ch14.multinomial_mle_asymptotically_normal}
+  \uses{def:mvn_stats}
+  \leanok
+  Marginals of $\mathrm{Multinomial}(n, p)$ are $\mathrm{Binomial}(n, p_j)$ with covariance matrix
+  $n(\mathrm{diag}(p) - pp^\top)$; $\hat{p} = X/n$ maximizes the multinomial log-likelihood; and
+  $\sqrt{n}(\hat{p}_n - p) \to^d \mathcal{N}(0, \mathrm{diag}(p) - pp^\top)$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Tau Ceti Multinomial moment theorems, Gibbs inequality $\log u \le u - 1$, and multivariate CLT.
 \end{proof}
 
 \setcounter{chapter}{15}
@@ -903,4 +1037,93 @@ Bayes classifier using Tau Ceti's \texttt{IsRegressionFunction}.
   \leanok
   Decompose $\{h(X) \neq Y\}$ over $h(X) = \mathrm{false}$ and $h(X) = \mathrm{true}$,
   integrate via \texttt{IsRegressionFunction}, and compare pointwise against $\min(\eta, 1-\eta)$.
+\end{proof}
+
+\chapter{Stochastic Processes}
+\label{ch:stochastic_processes}
+
+This chapter formalizes discrete-time Markov chains (Markov property, Chapman--Kolmogorov,
+classification, state-space decomposition, detailed balance, and the ergodic convergence theorem)
+and homogeneous/inhomogeneous Poisson processes.
+
+\begin{definition}[Transition Probabilities, Communication, Stationarity, and Ergodicity]
+  \label{def:markov_chain}
+  \lean{AllOfStatistics.Ch23.transitionProb, AllOfStatistics.Ch23.nStepTransitionProb, AllOfStatistics.Ch23.Reaches, AllOfStatistics.Ch23.Communicates, AllOfStatistics.Ch23.IsErgodicState, AllOfStatistics.Ch23.IsErgodicChain, AllOfStatistics.Ch23.IsStationaryDistribution, AllOfStatistics.Ch23.HasLimitingDistribution}
+  \leanok
+  $n$-step transition masses, reachability $i \to j$, communication $i \leftrightarrow j$,
+  invariant measures $\pi P = \pi$, limiting distributions, and ergodic (positive recurrent
+  aperiodic) Markov chains.
+\end{definition}
+
+\begin{theorem}[Markov Property, Chapman--Kolmogorov, and Classification]
+  \label{thm:markov_classification}
+  \lean{AllOfStatistics.Ch23.markov_property_condExp, AllOfStatistics.Ch23.markov_property_event, AllOfStatistics.Ch23.chapman_kolmogorov, AllOfStatistics.Ch23.chapman_kolmogorov_discrete, AllOfStatistics.Ch23.marginal_distribution_eq, AllOfStatistics.Ch23.marginal_prob_discrete, AllOfStatistics.Ch23.communicates_equivalence, AllOfStatistics.Ch23.isIrreducible_iff_forall_communicates, AllOfStatistics.Ch23.communicatingClass_partition, AllOfStatistics.Ch23.recurrence_series_criterion, AllOfStatistics.Ch23.recurrence_facts, AllOfStatistics.Ch23.decomposition_theorem, AllOfStatistics.Ch23.state_recurrence_trichotomy, AllOfStatistics.Ch23.tendsto_zero_of_isNullRecurrent, AllOfStatistics.Ch23.isPositiveRecurrent_of_isRecurrent_of_finite, AllOfStatistics.Ch23.period_eq_of_communicates}
+  \uses{def:markov_chain}
+  \leanok
+  Establishes the path-space Markov property, general and discrete Chapman--Kolmogorov equations,
+  $\mu_n = \mu_0 P^n$, equivalence class partition, series criterion for recurrence/transience,
+  closed recurrent class decomposition, finite-chain positive recurrence, and class invariance of
+  period and recurrence.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridged to Tau Ceti's kernel power, reachability, closed-class, recurrence, and classification
+  modules.
+\end{proof}
+
+\begin{theorem}[Detailed Balance and the Ergodic Markov Chain Theorem]
+  \label{thm:markov_ergodic}
+  \lean{AllOfStatistics.Ch23.isErgodicChain_iff_of_isIrreducible, AllOfStatistics.Ch23.stationary_iff_shift_measurePreserving, AllOfStatistics.Ch23.invariant_of_detailed_balance, AllOfStatistics.Ch23.ergodic_markov_chain_convergence}
+  \uses{def:markov_chain, thm:markov_classification}
+  \leanok
+  Detailed balance implies stationarity; any irreducible ergodic chain admits a unique
+  stationary distribution $\pi$, converges to $\pi$ in total variation and pointwise, and
+  satisfies $\frac{1}{N}\sum_{n=1}^N g(X_n) \to \E_\pi[g]$ almost surely for every bounded $g$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Cycle occupation invariance, independent-square coupling in total variation, visit-frequency
+  strong law, and finite-support truncation for bounded observables.
+\end{proof}
+
+\begin{theorem}[Poisson Processes, Exponential Sojourn Times, and Gamma Waiting Times]
+  \label{thm:poisson_processes}
+  \lean{AllOfStatistics.Ch23.poisson_random_measure_increments_and_moments, AllOfStatistics.Ch23.homogeneous_poisson_process_of_exp_sojourn, AllOfStatistics.Ch23.occurrence_times_and_gaps_identDistrib}
+  \leanok
+  Inhomogeneous Poisson random measures yield independent Poisson counts with mean and variance
+  equal to integrated intensity; i.i.d.\ $\mathrm{Exp}(r)$ sojourn times yield a homogeneous
+  rate-$r$ Poisson process with $\mathrm{Gamma}(n, r)$ arrivals, and vice versa.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridged to Tau Ceti's \texttt{IsPoissonRandomMeasure} and exponential renewal modules.
+\end{proof}
+
+\chapter{Simulation Methods}
+\label{ch:simulation}
+
+This chapter formalizes basic Monte Carlo integration, variance optimality of importance
+sampling, and detailed balance / stationarity of the Metropolis--Hastings sampler.
+
+\begin{definition}[Monte Carlo Estimator and Optimal Importance Sampling Density]
+  \label{def:mc_is}
+  \lean{AllOfStatistics.Ch24.mcEstimate, AllOfStatistics.Ch24.importanceWeight, AllOfStatistics.Ch24.importanceEstimate, AllOfStatistics.Ch24.optimalImportanceDensity}
+  \leanok
+  Basic Monte Carlo average $\frac{1}{n}\sum h(X_i)$, importance weight $h f / g$, importance
+  sampling estimator, and optimal proposal $g^*(x) = |h(x)| f(x) / \int |h| f\,d\nu$.
+\end{definition}
+
+\begin{theorem}[Monte Carlo LLN/CLT, Optimal Importance Sampling, and Metropolis--Hastings]
+  \label{thm:mc_is_mh}
+  \lean{AllOfStatistics.Ch24.mcEstimate_unbiased, AllOfStatistics.Ch24.mcEstimate_variance, AllOfStatistics.Ch24.mcEstimate_tendsto_ae, AllOfStatistics.Ch24.mcEstimate_clt, AllOfStatistics.Ch24.importanceSampling_integral_eq, AllOfStatistics.Ch24.importanceSampling_unbiased, AllOfStatistics.Ch24.optimalImportanceDensity_nonneg, AllOfStatistics.Ch24.integral_optimalImportanceDensity_eq_one, AllOfStatistics.Ch24.isProbabilityMeasure_optimalImportance, AllOfStatistics.Ch24.importanceSampling_second_moment_ge, AllOfStatistics.Ch24.importanceSampling_optimal_second_moment, AllOfStatistics.Ch24.importanceSampling_optimal_variance, AllOfStatistics.Ch24.metropolisHastings_isMarkovKernel, AllOfStatistics.Ch24.metropolisHastings_isReversible_iff, AllOfStatistics.Ch24.metropolisHastings_invariant_of_reversible, AllOfStatistics.Ch24.mh_acceptance_bounds, AllOfStatistics.Ch24.mh_detailed_balance, AllOfStatistics.Ch24.mh_kernel_isMarkov, AllOfStatistics.Ch24.mh_kernel_isReversible, AllOfStatistics.Ch24.mh_kernel_invariant}
+  \uses{def:mc_is}
+  \leanok
+  Unbiasedness, $O(1/n)$ variance, SLLN, and CLT for basic Monte Carlo; Jensen lower bound
+  and variance minimization of $g^*$ in importance sampling; and Markovicity, reversibility,
+  detailed balance, and stationarity for general and finite Metropolis--Hastings kernels.
+\end{theorem}
+\begin{proof}
+  \leanok
+  SLLN/CLT applied to $h(X_i)$, Jensen's inequality on $|h(X)f(X)/g(X)|$, and Tau Ceti's
+  general and finite-matrix Metropolis--Hastings reversibility theorems.
 \end{proof}
