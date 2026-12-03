@@ -844,29 +844,68 @@ admissibility of unique Bayes rules) and the James--Stein theorem in $\R^p$ ($p 
 \chapter{Linear and Logistic Regression}
 \label{ch:regression}
 
-This chapter establishes the algebraic/Euclidean foundation for linear regression via the
-normal equations characterization of ordinary least squares (OLS).
+This chapter formalizes simple and multiple linear regression by ordinary least squares (OLS),
+Gaussian MLE equivalence, sampling covariance, Gauss--Markov optimality, weak consistency,
+prediction variance, training-error optimism, and Mallows' $C_p$ / Gaussian AIC risk
+unbiasedness.
 
-\begin{definition}[OLS Residual Sum of Squares Objective]
+\begin{definition}[Simple and Multiple OLS Estimators and Risk Criteria]
   \label{def:ols_objective}
-  \lean{AllOfStatistics.Ch13.olsObjective}
+  \lean{AllOfStatistics.Ch13.olsObjective, AllOfStatistics.Ch13.sampleMeanVec, AllOfStatistics.Ch13.slrSxx, AllOfStatistics.Ch13.slrSxy, AllOfStatistics.Ch13.slrObjective, AllOfStatistics.Ch13.slrBeta1, AllOfStatistics.Ch13.slrBeta0, AllOfStatistics.Ch13.slrRSS, AllOfStatistics.Ch13.slrSigmaSqHat, AllOfStatistics.Ch13.slrGaussianLogLik, AllOfStatistics.Ch13.multipleOLS, AllOfStatistics.Ch13.linearSmootherCp}
   \leanok
-  For design matrix $X \in \R^{n \times p}$, response $y \in \R^n$, and coefficient
-  vector $\beta \in \R^p$, the OLS objective is $\|y - X\beta\|_2^2$.
+  Defines the Euclidean OLS objective $\|y - X\beta\|_2^2$, closed-form simple linear
+  regression estimators $(\hat{\beta}_0, \hat{\beta}_1, \hat{\sigma}^2)$, Gaussian
+  log-likelihood $\ell$, multiple OLS estimator $\hat{\beta} = (X^\top X)^{-1} X^\top Y$,
+  and Mallows' $C_p$ / Gaussian AIC smoother risk criterion.
 \end{definition}
 
-\begin{theorem}[Normal Equations Characterization of OLS Minimizers]
-  \label{thm:ols_normal_eq}
-  \lean{AllOfStatistics.Ch13.ols_minimizer_iff_normal_eq}
+\begin{theorem}[Simple OLS Minimizer, Moments, Unbiased $\hat{\sigma}^2$, and MLE Equivalence]
+  \label{thm:slr_theory}
+  \lean{AllOfStatistics.Ch13.slr_ols_unique_minimizer, AllOfStatistics.Ch13.slr_ols_mean_and_cov, AllOfStatistics.Ch13.slr_sigmaSqHat_unbiased, AllOfStatistics.Ch13.slr_ols_eq_mle, AllOfStatistics.Ch13.slr_prediction_variance, AllOfStatistics.Ch13.slr_ols_weakly_consistent}
   \uses{def:ols_objective}
   \leanok
-  A vector $\hat{\beta} \in \R^p$ globally minimizes $\|y - X\beta\|_2^2$ if and only if
-  it satisfies the normal equations $X^\top X \hat{\beta} = X^\top y$.
+  For $S_{xx} > 0$, $(\hat{\beta}_0, \hat{\beta}_1)$ uniquely minimizes the residual sum of
+  squares and maximizes the Gaussian likelihood; under zero-mean uncorrelated errors of
+  variance $\sigma^2$, $\hat{\beta}$ is unbiased with exact covariance matrix,
+  $\E[\mathrm{RSS}/(n-2)] = \sigma^2$, prediction error variance equals
+  $\sigma^2(1 + n^{-1} + (x_* - \bar{x})^2/S_{xx})$, and $(\hat{\beta}_0, \hat{\beta}_1)$
+  is weakly consistent when sampling variances tend to zero.
 \end{theorem}
 \begin{proof}
   \leanok
-  Expand $\|y - X(\hat{\beta} + \delta)\|_2^2 = \|y - X\hat{\beta}\|_2^2 - 2\langle X^\top(y - X\hat{\beta}), \delta\rangle + \|X\delta\|_2^2$
-  and test along the negative gradient direction $\delta = t\,X^\top(y - X\hat{\beta})$.
+  Orthogonal residual decomposition against $1$ and $x$, exact expectation of quadratic
+  forms, Gibbs bound for Gaussian $\hat{\sigma}^2_{\mathrm{MLE}} = \mathrm{RSS}/n$, and MSE convergence.
+\end{proof}
+
+\begin{theorem}[Normal Equations, Multiple OLS Covariance, and Gauss--Markov BLUE]
+  \label{thm:ols_normal_eq}
+  \lean{AllOfStatistics.Ch13.ols_minimizer_iff_normal_eq, AllOfStatistics.Ch13.multipleOLS_unique_minimizer, AllOfStatistics.Ch13.multipleOLS_mean_and_covMatrix, AllOfStatistics.Ch13.gauss_markov_blue}
+  \uses{def:ols_objective}
+  \leanok
+  Characterizes OLS minimizers by $X^\top X \hat{\beta} = X^\top y$; for $X^\top X \succ 0$,
+  $\hat{\beta} = (X^\top X)^{-1} X^\top Y$ is the unique minimizer with $\E[\hat{\beta}] = \beta$
+  and $\Var(\hat{\beta}) = \sigma^2 (X^\top X)^{-1}$, and achieves minimum variance among all
+  linear unbiased estimators $w^\top Y$ ($X^\top w = c_0$) of $c_0^\top \beta$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Expand the Euclidean objective along $X^\top(y - X\hat{\beta})$, invert positive-definite
+  $X^\top X$, apply Ch.~14 affine covariance transforms, and orthogonally decompose $w = w_{\mathrm{OLS}} + (w - w_{\mathrm{OLS}})$.
+\end{proof}
+
+\begin{theorem}[Training Error Optimism Identity and Unbiasedness of Mallows' $C_p$]
+  \label{thm:optimism_cp}
+  \lean{AllOfStatistics.Ch13.training_error_optimism_and_bias, AllOfStatistics.Ch13.linearSmoother_cp_unbiased}
+  \uses{def:ols_objective}
+  \leanok
+  For independent training and test vectors $Y, Y^*$ with matched marginal moments,
+  $\E[R_{\mathrm{tr}}] - \E[R_{\mathrm{test}}] = -(2/n)\sum_i \Cov(\hat{Y}_i, Y_i)$, and
+  for any linear smoother $\hat{Y} = L Y$ with $\Var(Y) = \sigma^2 I_n$, Mallows' $C_p$
+  is an exact unbiased estimator of prediction risk $\E[R_{\mathrm{test}}]$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Expand squared residuals and substitute $\sum_i \Cov((LY)_i, Y_i) = \sigma^2 \operatorname{tr}(L)$.
 \end{proof}
 
 \chapter{Multivariate Models}
@@ -913,95 +952,239 @@ and joint MLE optimality, and Multinomial moments, MLE, and asymptotic Normality
   Tau Ceti Multinomial moment theorems, Gibbs inequality $\log u \le u - 1$, and multivariate CLT.
 \end{proof}
 
-\setcounter{chapter}{15}
+\chapter{Inference About Independence}
+\label{ch:independence}
+
+This chapter formalizes $2\times 2$ and $I\times J$ contingency table independence tests,
+exact nonnegativity and $\chi^2_1$ asymptotics for Pearson's $\chi^2$ and likelihood ratio
+$G^2$, delta-method asymptotics for odds ratios, discrete--continuous CDF equivalence,
+two-sample Kolmogorov--Smirnov distance bounds, and the rare-disease odds-ratio approximation.
+
+\begin{definition}[Contingency Table Odds Ratio, $\chi^2$, LRT $G^2$, and Relative Risk]
+  \label{def:contingency_stats}
+  \lean{AllOfStatistics.Ch15.rowSum, AllOfStatistics.Ch15.colSum, AllOfStatistics.Ch15.tableTotal, AllOfStatistics.Ch15.expectedCount, AllOfStatistics.Ch15.oddsRatio, AllOfStatistics.Ch15.logOddsRatio, AllOfStatistics.Ch15.pearsonChiSq, AllOfStatistics.Ch15.lrtStatistic, AllOfStatistics.Ch15.condCDF, AllOfStatistics.Ch15.ksTwoSampleDist, AllOfStatistics.Ch15.relativeRisk}
+  \leanok
+  Defines $2\times 2$ odds ratio $\psi$ and log-odds ratio $\gamma = \log\psi$, Pearson
+  $\chi^2$ and LRT $G^2$ statistics against expected counts $E_{ij} = r_i c_j / N$,
+  conditional CDFs, two-sample KS distance $\sup_t |\hat{F}_1(t) - \hat{F}_2(t)|$, and relative risk.
+\end{definition}
+
+\begin{theorem}[Contingency Table Independence, $\chi^2_1$ Limits, and Odds-Ratio Delta Method]
+  \label{thm:contingency_tests}
+  \lean{AllOfStatistics.Ch15.indep_iff_oddsRatio_eq_one, AllOfStatistics.Ch15.indep_iff_logOddsRatio_eq_zero, AllOfStatistics.Ch15.chiSq_lrt_nonneg, AllOfStatistics.Ch15.chiSq_eq_zero_iff_indep, AllOfStatistics.Ch15.lrt_eq_zero_iff_indep, AllOfStatistics.Ch15.abs_lrtStatistic_sub_pearsonChiSq_le, AllOfStatistics.Ch15.pearsonChiSq_asymptotically_chiSq, AllOfStatistics.Ch15.lrtStatistic_asymptotically_chiSq, AllOfStatistics.Ch15.logOddsRatio_mle_asymptotically_normal, AllOfStatistics.Ch15.oddsRatio_mle_asymptotically_normal}
+  \uses{def:contingency_stats}
+  \leanok
+  Proves independence iff $\psi = 1$ iff $\gamma = 0$, nonnegativity and zero-iff-independence
+  for Pearson's $\chi^2$ and LRT $G^2$ on general $I \times J$ tables, $\chi^2_1$ limiting
+  distributions in $2\times 2$ tables under independence, and asymptotic Normality of
+  $\hat{\gamma}_n$ and $\hat{\psi}_n$ with standard error $(p_{00}^{-1} + p_{01}^{-1} + p_{10}^{-1} + p_{11}^{-1})^{1/2}$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Gibbs KL divergence bounds, cubic Taylor approximation $|G^2 - \chi^2| = O(\|\delta\|^3)$,
+  and Ch.~5 Delta Method applied to Ch.~14 Multinomial MLE asymptotics.
+\end{proof}
+
+\begin{theorem}[Discrete--Continuous CDFs, Two-Sample KS Bounds, and Rare-Disease Limit]
+  \label{thm:discrete_cont_ks_rare}
+  \lean{AllOfStatistics.Ch15.discrete_continuous_indep_iff_eq_cdf, AllOfStatistics.Ch15.discrete_continuous_indep_iff_condCDF_eq_cdf, AllOfStatistics.Ch15.ksTwoSampleDist_le_add_kolmogorovDist, AllOfStatistics.Ch15.relativeRisk_div_oddsRatio, AllOfStatistics.Ch15.rare_disease_oddsRatio_approx_relRisk}
+  \uses{def:contingency_stats}
+  \leanok
+  Discrete $Y$ and real $Z$ are independent iff conditional CDFs $P(Z \le z \mid Y = y)$ coincide
+  across all $y$; the two-sample KS distance satisfies triangle bounds via one-sample KS errors;
+  and relative risk satisfies $\mathrm{RR}/\psi \to 1$ as disease prevalence tends to zero.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Unpack conditional measures on finite fibers, apply triangle inequality on $\mathrm{kolmogorovDist}$,
+  and bound healthy-arm conditional ratios by disease prevalence.
+\end{proof}
+
 \chapter{Causal Inference}
 \label{ch:causal}
 
-This chapter formalizes potential outcomes, causal consistency, identification of the
-average treatment effect (ATE) by randomization, and doubly robust AIPW estimation.
+This chapter formalizes potential outcomes, causal consistency, the failure of association to
+imply causation, identification of conditional and marginal causal effects by randomization,
+back-door adjustment under conditional ignorability, and doubly robust AIPW estimation.
 
-\begin{definition}[Observed Outcome and Average Treatment Effect (ATE)]
+\begin{definition}[Observed Outcome, ATE, CATE, and Observational Mean Differences]
   \label{def:causal_ate}
-  \lean{AllOfStatistics.Ch16.obsOutcome, AllOfStatistics.Ch16.ate}
+  \lean{AllOfStatistics.Ch16.obsOutcome, AllOfStatistics.Ch16.ate, AllOfStatistics.Ch16.condMeanDiff, AllOfStatistics.Ch16.cate, AllOfStatistics.Ch16.condMeanDiffGiven}
   \leanok
   Given treatment $A : \Omega \to \mathrm{Bool}$ and potential outcomes $Y_0, Y_1 : \Omega \to \R$,
-  causal consistency defines $Y = A Y_1 + (1 - A) Y_0$, and the ATE is
-  $\theta = \E[Y_1] - \E[Y_0]$.
+  causal consistency defines $Y = A Y_1 + (1 - A) Y_0$, with ATE $\theta = \E[Y_1] - \E[Y_0]$
+  and conditional causal effect $\theta(x) = \E[Y_1 - Y_0 \mid X = x]$.
 \end{definition}
 
-\begin{theorem}[Randomization Eliminates Confounding]
+\begin{theorem}[Association $\neq$ Causation and Randomization Identification]
   \label{thm:randomization_ate}
-  \lean{AllOfStatistics.Ch16.cond_exp_eq_exp_of_indep, AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep}
+  \lean{AllOfStatistics.Ch16.cond_exp_eq_exp_of_indep, AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep, AllOfStatistics.Ch16.ate_eq_condMeanDiff_of_indep, AllOfStatistics.Ch16.association_not_causation, AllOfStatistics.Ch16.randomization_cond_causal_effect, AllOfStatistics.Ch16.cond_causal_effect_not_identifiable_without_randomization}
   \uses{def:causal_ate}
   \leanok
-  If treatment $A$ is independent of $(Y_0, Y_1)$ and both treatment arms have nonzero
-  probability, then
-  \[
-    \E[Y \mid A = \mathrm{true}] - \E[Y \mid A = \mathrm{false}] = \E[Y_1] - \E[Y_0].
-  \]
+  Constructs explicit confounded counterexamples on $\mathrm{Fin}\,4$ separating ATE/CATE
+  from observational regression differences, and proves randomization $A \indep (Y_0, Y_1, X)$
+  identifies both marginal $\theta$ and conditional $\theta(x)$.
 \end{theorem}
 \begin{proof}
   \leanok
-  Under conditioning on $A = b$, $Y = Y_b$ a.e., and independence gives $\E[Y_b \mid A = b] = \E[Y_b]$.
+  Evaluate explicit uniform $\mathrm{Fin}\,4$ tables for counterexamples; condition on $A = b$
+  and $X = x$ using independence to equate observed and potential conditional means.
 \end{proof}
 
-\begin{theorem}[Doubly Robust AIPW Identification Bridge]
+\begin{theorem}[Back-Door Adjustment, Ignorability--MAR Bridge, and AIPW Identification]
   \label{thm:aipw_bridge}
-  \lean{AllOfStatistics.Ch16.aipw_double_robustness_bridge, AllOfStatistics.Ch16.aipw_causal_mean_eq}
+  \lean{AllOfStatistics.Ch16.condIndep_isMissingAtRandom_of_finite, AllOfStatistics.Ch16.backdoor_adjustment_formula, AllOfStatistics.Ch16.backdoor_adjustment_cate, AllOfStatistics.Ch16.aipw_double_robustness_bridge, AllOfStatistics.Ch16.aipw_causal_mean_eq}
   \uses{def:causal_ate}
   \leanok
-  Under strong ignorability and positivity, the augmented inverse probability weighted
-  (AIPW) score identifies $\E[Y_1]$ from $(A, X, Y_{\mathrm{obs}})$ whenever either the
-  propensity score $\pi$ or the outcome regression $m$ is correctly specified.
+  Under conditional ignorability $(Y_0, Y_1) \indep A \mid Z$ and arm positivity on finite $Z$,
+  bridges causal ignorability to Tau Ceti's \texttt{IsMissingAtRandom}, proves marginal and
+  conditional back-door adjustment formulas, and proves doubly robust AIPW identification.
 \end{theorem}
 \begin{proof}
   \leanok
-  Push $(A, X, Y_1)$ forward to $\mathrm{Bool} \times \mathcal{X} \times \R$ and apply
-  Tau Ceti's missing-at-random AIPW theorem \texttt{integral\_aipwScore\_eq}.
+  Disintegrate over finite confounder fibers $Z = z$ and apply Tau Ceti's
+  \texttt{IsMissingAtRandom} and \texttt{integral\_aipwScore\_eq}.
 \end{proof}
 
 \chapter{Directed Graphs and Conditional Independence}
 \label{ch:dags}
 
-This chapter establishes the finite DAG abstraction, recursive DAG factorization, and
-Markov chain conditional independence on Tau Ceti's denominator-free
-\texttt{GraphicalModel.CondIndep}.
+This chapter formalizes the semi-graphoid and positive-law graphoid axioms, recursive DAG
+factorization, equivalence with the local Markov property, d-separation soundness via
+ancestral moralization, and the Verma--Pearl characterization of DAG Markov equivalence.
 
-\begin{definition}[Finite DAG and Recursive Factorization]
+\begin{definition}[Graphoid Axioms, Finite DAGs, Local Markov, d-Separation, and Colliders]
   \label{def:dag_factorization}
-  \lean{AllOfStatistics.Ch17.DAG, AllOfStatistics.Ch17.DAG.parents, AllOfStatistics.Ch17.FactorsOverDAG}
+  \lean{AllOfStatistics.Ch17.IsSemiGraphoid, AllOfStatistics.Ch17.IsGraphoid, AllOfStatistics.Ch17.DAG, AllOfStatistics.Ch17.DAG.parents, AllOfStatistics.Ch17.FactorsOverDAG, AllOfStatistics.Ch17.IsLocalMarkovDAG, AllOfStatistics.Ch17.DAG.skeleton, AllOfStatistics.Ch17.DAG.IsDSeparated, AllOfStatistics.Ch17.DAG.IsUnshieldedCollider, AllOfStatistics.Ch17.MarkovEquivalent}
   \leanok
-  A finite DAG $G$ on vertex type $V$ carries a decidable edge relation $u \to v$ and
-  acyclic rank witness $\mathrm{rank}(u) < \mathrm{rank}(v)$. A distribution $p$ on
-  $\prod_v X_v$ factors over $G$ if $p(x) = \prod_v f_v(x_{\mathrm{pa}(v)}, x_v)$ for
-  normalized conditional factors $f_v$.
+  Defines semi-graphoid and positive-law graphoid structures, finite ranked DAGs $G$,
+  recursive factorization $p(x) = \prod_v f_v(x_{\mathrm{pa}(v)}, x_v)$, local Markov
+  independence $v \indep \mathrm{nd}(v) \mid \mathrm{pa}(v)$, active trails and d-separation,
+  unshielded colliders, and Markov equivalence.
 \end{definition}
 
-\begin{lemma}[Basic DAG Order Properties]
+\begin{lemma}[Graphoid Axioms and DAG Local Markov Equivalence]
   \label{lem:dag_props}
-  \lean{AllOfStatistics.Ch17.DAG.mem_parents, AllOfStatistics.Ch17.DAG.irrefl, AllOfStatistics.Ch17.DAG.asymm}
+  \lean{AllOfStatistics.Ch17.condIndep_semigraphoid, AllOfStatistics.Ch17.condIndep_intersection_pos, AllOfStatistics.Ch17.condIndep_graphoid_axioms, AllOfStatistics.Ch17.DAG.mem_parents, AllOfStatistics.Ch17.DAG.irrefl, AllOfStatistics.Ch17.DAG.asymm, AllOfStatistics.Ch17.factorsOverDAG_iff_localMarkov, AllOfStatistics.Ch17.markov_chain_condIndep, AllOfStatistics.Ch17.condIndep_of_factorsOver_chainDAG3}
   \uses{def:dag_factorization}
   \leanok
-  A DAG has no self-loops and no $2$-cycles, and $u \in \mathrm{pa}(v) \iff u \to v$.
+  Verifies all semi-graphoid and positive-law intersection axioms for \texttt{TauCeti.GraphicalModel.CondIndep}
+  and proves that a normalized PMF factors over a DAG $G$ if and only if it satisfies the local
+  Markov property.
 \end{lemma}
 \begin{proof}
   \leanok
-  Strict monotonicity of the rank witness along edges rules out cycles of length $1$ or $2$.
+  Wrap Tau Ceti's semi-graphoid and intersection theorems, marginalize over ancestral sets
+  for factorization $\Rightarrow$ local Markov, and apply topological-order chain rule for converse.
 \end{proof}
 
-\begin{theorem}[3-Node Markov Chain Conditional Independence]
+\begin{theorem}[d-Separation Soundness and Verma--Pearl Markov Equivalence]
   \label{thm:markov_chain_ci}
-  \lean{AllOfStatistics.Ch17.markov_chain_condIndep, AllOfStatistics.Ch17.chainDAG3, AllOfStatistics.Ch17.condIndep_of_factorsOver_chainDAG3}
-  \uses{def:dag_factorization}
+  \lean{AllOfStatistics.Ch17.DAG.isDSeparated_iff_isMoralSeparated, AllOfStatistics.Ch17.condIndep_of_isMoralSeparated, AllOfStatistics.Ch17.d_separation_sound, AllOfStatistics.Ch17.markovEquivalent_iff_sameSkeletonAndColliders, AllOfStatistics.Ch17.markovEquivalent_iff_sameDSeparations, AllOfStatistics.Ch17.sameDSeparations_iff_sameSkeletonAndColliders}
+  \uses{def:dag_factorization, lem:dag_props}
   \leanok
-  Any finite distribution factoring as $p(x) = p_0(x_a)\,k_1(x_a, x_b)\,k_2(x_b, x_c)$
-  (and in particular any law factoring over the $3$-node chain DAG $0 \to 1 \to 2$)
-  satisfies $a \indep c \mid b$ (\texttt{TauCeti.GraphicalModel.CondIndep}).
+  Establishes equivalence of d-separation and separation in the ancestral moral graph
+  $\mathcal{M}(\mathrm{An}(A \cup B \cup S))$, hence soundness of d-separation for all
+  factoring laws, and proves two DAGs are Markov equivalent iff they share the same
+  skeleton and unshielded colliders.
 \end{theorem}
 \begin{proof}
   \leanok
-  Marginalize over all coordinates outside $\{a, b, c\}$ and verify Tau Ceti's
-  denominator-free marginal factorization identity explicitly.
+  Transfer active trails to moralized paths for soundness, prove Verma--Pearl preservation of
+  d-separation, and use Boolean equality/XOR collider distributions for necessity.
+\end{proof}
+
+\chapter{Undirected Graphs}
+\label{ch:undirected_graphs}
+
+This chapter formalizes pairwise, local, and global Markov properties for finite undirected
+graphs, their equivalence for strictly positive distributions, and the Hammersley--Clifford
+theorem characterizing Gibbs clique factorizations.
+
+\begin{definition}[Graph Separation, Undirected Markov Properties, and Gibbs Factorization]
+  \label{def:undirected_markov}
+  \lean{AllOfStatistics.Ch18.IsSeparated, AllOfStatistics.Ch18.IsPairwiseMarkov, AllOfStatistics.Ch18.IsLocalMarkov, AllOfStatistics.Ch18.IsGlobalMarkov, AllOfStatistics.Ch18.IsClique, AllOfStatistics.Ch18.GibbsFactorizes}
+  \leanok
+  On a finite \texttt{SimpleGraph V}, defines path separation $A \perp_G B \mid S$, pairwise,
+  local, and global Markov properties on \texttt{TauCeti.GraphicalModel.CondIndep}, cliques,
+  and positive clique-potential factorization $p(x) = \prod_C \psi_C(x)$.
+\end{definition}
+
+\begin{theorem}[Equivalence of Pairwise, Local, and Global Markov Properties]
+  \label{thm:undirected_markov_equiv}
+  \lean{AllOfStatistics.Ch18.IsGlobalMarkov.isLocalMarkov, AllOfStatistics.Ch18.IsLocalMarkov.isPairwiseMarkov, AllOfStatistics.Ch18.IsPairwiseMarkov.isGlobalMarkov_of_pos, AllOfStatistics.Ch18.pairwiseMarkov_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.localMarkov_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.pairwiseMarkov_iff_localMarkov_of_pos}
+  \uses{def:undirected_markov}
+  \leanok
+  Global $\Rightarrow$ local $\Rightarrow$ pairwise holds unconditionally, and for every
+  strictly positive finite law all three undirected Markov properties coincide.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Backward induction on $|V \setminus (A \cup B \cup S)|$ applying positive-law
+  intersection and weak union across graph-separating cuts.
+\end{proof}
+
+\begin{theorem}[Hammersley--Clifford Theorem]
+  \label{thm:hammersley_clifford}
+  \lean{AllOfStatistics.Ch18.GibbsFactorizes.isPairwiseMarkov, AllOfStatistics.Ch18.IsPairwiseMarkov.gibbsFactorizes_of_pos, AllOfStatistics.Ch18.hammersley_clifford, AllOfStatistics.Ch18.gibbsFactorizes_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.gibbsFactorizes_iff_localMarkov_of_pos}
+  \uses{thm:undirected_markov_equiv}
+  \leanok
+  A strictly positive finite distribution $p$ factorizes into positive potentials over the
+  cliques of $G$ if and only if $p$ is pairwise (equivalently local or global) Markov with
+  respect to $G$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Construct M\"obius log-potentials $U_A(x) = \sum_{B \subseteq A} (-1)^{|A \setminus B|} \log p(x_B, x_{0,A^c})$,
+  prove $\sum_A U_A = \log p$, and cancel non-clique potentials via pairwise Markov ratios.
+\end{proof}
+
+\chapter{Log-Linear Models}
+\label{ch:loglinear}
+
+This chapter formalizes the hierarchical M\"obius log-linear expansion and uniqueness,
+conditional independence via vanishing cross-terms and product factorizations, hierarchical
+vs. graphical models, deviance monotonicity, and Wilks $\chi^2_\nu$ convergence.
+
+\begin{definition}[M\"obius Interaction Terms, Log-Linear Models, and Deviance]
+  \label{def:loglinear_models}
+  \lean{AllOfStatistics.Ch19.mobiusLogLinearCoeff, AllOfStatistics.Ch19.InLogLinearModel, AllOfStatistics.Ch19.IsHierarchicalModel, AllOfStatistics.Ch19.interactionGraph, AllOfStatistics.Ch19.IsGraphicalModel, AllOfStatistics.Ch19.tableLogLik, AllOfStatistics.Ch19.saturatedLogLik, AllOfStatistics.Ch19.submodelLogLik, AllOfStatistics.Ch19.deviance}
+  \leanok
+  Defines M\"obius interaction coefficients $\psi_A(x)$ normalized to baseline $x_0$,
+  hierarchical and graphical interaction classes, table log-likelihoods, and model deviance
+  $D(M) = 2(\hat{\ell}_{\mathrm{sat}} - \hat{\ell}(M))$.
+\end{definition}
+
+\begin{theorem}[Log-Linear Expansion, Conditional Independence, and Model Hierarchy]
+  \label{thm:loglinear_structure}
+  \lean{AllOfStatistics.Ch19.log_linear_expansion, AllOfStatistics.Ch19.log_linear_unique, AllOfStatistics.Ch19.condIndep_iff_factorization, AllOfStatistics.Ch19.condIndep_iff_cross_psi_zero, AllOfStatistics.Ch19.graphical_is_hierarchical, AllOfStatistics.Ch19.hierarchical_not_graphical_counterexample}
+  \uses{def:loglinear_models}
+  \leanok
+  Every positive PMF admits a unique baseline-normalized expansion $\log p(x) = \sum_A \psi_A(x)$;
+  $X_b \indep X_c \mid X_a$ iff $p$ splits as $g(x_a, x_b)h(x_a, x_c)$ iff all cross-terms
+  $\psi_t$ ($t \cap b \neq \emptyset, t \cap c \neq \emptyset$) vanish; every graphical model
+  is hierarchical; and the $K_3$ pairwise model witnesses that the converse fails.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Apply M\"obius inversion on finite powersets, compare log-linear coefficients of factors via
+  uniqueness, and verify clique containment vs.\ $\{0,1,2\}$ on $\mathrm{Fin}\,3$.
+\end{proof}
+
+\begin{theorem}[Deviance Properties and Wilks $\chi^2_\nu$ Calibration]
+  \label{thm:loglinear_deviance_wilks}
+  \lean{AllOfStatistics.Ch19.deviance_nonneg, AllOfStatistics.Ch19.deviance_antitone_in_model, AllOfStatistics.Ch19.deviance_eq_two_sum_log_ratio, AllOfStatistics.Ch19.wilks_subspace_chiSquared, AllOfStatistics.Ch19.wilks_deviance_of_quad_approx, AllOfStatistics.Ch19.pearson_chiSquared_tendstoInDistribution, AllOfStatistics.Ch19.deviance_point_null_tendstoInDistribution}
+  \uses{def:loglinear_models}
+  \leanok
+  Deviance is nonnegative, antitone under model nesting $M_0 \subseteq M_1$, equals
+  $2\sum_x n(x)\log(n(x)/\hat{\mu}(x))$ at any submodel MLE, and both quadratic score
+  projections onto $K \le (\mathrm{span}\,\sqrt{p})^\perp$ and point-null table deviances
+  converge in distribution to $\chi^2_\nu$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Apply Gibbs' inequality against empirical frequencies, monotone supremum bounds, Fisher
+  whitening of Ch.~14 Multinomial CLT limits, and cubic Taylor remainders.
 \end{proof}
 
 \setcounter{chapter}{21}

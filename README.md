@@ -24,10 +24,13 @@ A Lean 4 formalization of Larry Wasserman's *All of Statistics: A Concise Course
 - [`AllOfStatistics/Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) — Chapter 10 (*Hypothesis Testing and p-values*): Test size, Wald test size/power/duality, valid p-values & uniform null, Bonferroni FWER, Benjamini–Hochberg FDR control, Neyman–Pearson.
 - [`AllOfStatistics/Ch11_Bayes.lean`](AllOfStatistics/Ch11_Bayes.lean) — Chapter 11 (*Bayesian Inference*): Posterior mean, measurability, Pythagorean excess Bayes risk, Bayes-rule optimality under squared error.
 - [`AllOfStatistics/Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean) — Chapter 12 (*Statistical Decision Theory*): Minimaxity, admissibility, Blyth's method, finite complete class theorem, James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).
-- [`AllOfStatistics/Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) — Chapter 13 (*Linear and Logistic Regression*): OLS residual sum of squares and normal equations characterization.
+- [`AllOfStatistics/Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) — Chapter 13 (*Linear and Logistic Regression*): Simple & multiple OLS, Gaussian MLE equivalence, Gauss–Markov BLUE theorem, weak consistency, prediction variance, training-error optimism & Mallows' `C_p`.
 - [`AllOfStatistics/Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) — Chapter 14 (*Multivariate Models*): Affine mean/covariance transforms, MVN properties & joint MLE, Multinomial moments, MLE & asymptotic Normality.
-- [`AllOfStatistics/Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) — Chapter 16 (*Causal Inference*): Potential outcomes, causal consistency, randomization eliminates confounding, AIPW double robustness.
-- [`AllOfStatistics/Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean) — Chapter 17 (*Directed Graphs and Conditional Independence*): Finite DAGs, recursive DAG factorization, and 3-node Markov chain conditional independence.
+- [`AllOfStatistics/Ch15_ContingencyTables.lean`](AllOfStatistics/Ch15_ContingencyTables.lean) — Chapter 15 (*Inference About Independence*): 2×2 and I×J contingency table χ²/G² independence tests, delta-method odds ratios, discrete–continuous CDFs, two-sample KS distance, rare-disease limit.
+- [`AllOfStatistics/Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) — Chapter 16 (*Causal Inference*): Potential outcomes, confounded counterexamples, randomization ATE/CATE identification, back-door adjustment, TauCeti MAR bridge & AIPW double robustness.
+- [`AllOfStatistics/Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean) — Chapter 17 (*Directed Graphs and Conditional Independence*): Graphoid axioms, recursive DAG factorization ↔ local Markov equivalence, d-separation soundness via moralization, Verma–Pearl Markov equivalence.
+- [`AllOfStatistics/Ch18_UndirectedGraphs.lean`](AllOfStatistics/Ch18_UndirectedGraphs.lean) — Chapter 18 (*Undirected Graphs*): Pairwise/local/global Markov properties on undirected graphs, positive-law equivalence, and Hammersley–Clifford via Möbius potentials.
+- [`AllOfStatistics/Ch19_LogLinearModels.lean`](AllOfStatistics/Ch19_LogLinearModels.lean) — Chapter 19 (*Log-Linear Models*): Möbius log-linear expansion & uniqueness, Lemma 19.5 / Thm 19.4, graphical vs. hierarchical (`K₃` counterexample), deviance monotonicity & Wilks `χ²_ν`.
 - [`AllOfStatistics/Ch22_Classification.lean`](AllOfStatistics/Ch22_Classification.lean) — Chapter 22 (*Classification*): Binary 0–1 classification risk, Bayes classifier, and Bayes risk optimality.
 - [`AllOfStatistics/Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) — Chapter 23 (*Probability Redux: Stochastic Processes*): Markov chains (Chapman–Kolmogorov, recurrence, decomposition, detailed balance, ergodic theorem) and Poisson processes.
 - [`AllOfStatistics/Ch24_Simulation.lean`](AllOfStatistics/Ch24_Simulation.lean) — Chapter 24 (*Simulation Methods*): Basic Monte Carlo (SLLN/CLT), optimal importance sampling variance theorem, and Metropolis–Hastings detailed balance & stationarity.
@@ -66,7 +69,7 @@ A Lean 4 formalization of Larry Wasserman's *All of Statistics: A Concise Course
 
 Every numbered **Definition**, **Lemma**, and **Theorem** from Wasserman's *All of Statistics* (244 numbered items across Chapters 1–24) is indexed below alongside links to its Lean proof where formalized. Informal examples, warnings, heuristic rules of thumb, and end-of-chapter exercises are intentionally omitted.
 
-**Status legend:** ✅ Proved (**96**/244) · 🚧 Partial (**21**/244) · ⬜ Not yet formalized (**127**/244)
+**Status legend:** ✅ Proved (**128**/244) · 🚧 Partial (**25**/244) · ⬜ Not yet formalized (**91**/244)
 
 ### Progress Overview
 
@@ -84,19 +87,19 @@ Every numbered **Definition**, **Lemma**, and **Theorem** from Wasserman's *All 
 | 10 | Hypothesis Testing and p-values | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | 11 | 1 | 5 | 17 |
 | 11 | Bayesian Inference | [`Ch11_Bayes.lean`](AllOfStatistics/Ch11_Bayes.lean) | 0 | 0 | 1 | 1 |
 | 12 | Statistical Decision Theory | [`Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean) | 10 | 1 | 3 | 14 |
-| 13 | Linear and Logistic Regression | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | 0 | 1 | 9 | 10 |
+| 13 | Linear and Logistic Regression | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | 8 | 2 | 0 | 10 |
 | 14 | Multivariate Models | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | 5 | 1 | 0 | 6 |
-| 15 | Inference About Independence | — | 0 | 0 | 9 | 9 |
-| 16 | Causal Inference | [`Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) | 1 | 0 | 3 | 4 |
-| 17 | Directed Graphs and Conditional Independence | [`Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean) | 0 | 1 | 5 | 6 |
-| 18 | Undirected Graphs | — | 0 | 0 | 2 | 2 |
-| 19 | Log-Linear Models | — | 0 | 0 | 8 | 8 |
+| 15 | Inference About Independence | [`Ch15_ContingencyTables.lean`](AllOfStatistics/Ch15_ContingencyTables.lean) | 7 | 2 | 0 | 9 |
+| 16 | Causal Inference | [`Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) | 4 | 0 | 0 | 4 |
+| 17 | Directed Graphs and Conditional Independence | [`Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean) | 5 | 1 | 0 | 6 |
+| 18 | Undirected Graphs | [`Ch18_UndirectedGraphs.lean`](AllOfStatistics/Ch18_UndirectedGraphs.lean) | 2 | 0 | 0 | 2 |
+| 19 | Log-Linear Models | [`Ch19_LogLinearModels.lean`](AllOfStatistics/Ch19_LogLinearModels.lean) | 7 | 1 | 0 | 8 |
 | 20 | Nonparametric Curve Estimation | — | 0 | 0 | 15 | 15 |
 | 21 | Smoothing Using Orthogonal Functions | — | 0 | 0 | 8 | 8 |
 | 22 | Classification | [`Ch22_Classification.lean`](AllOfStatistics/Ch22_Classification.lean) | 2 | 1 | 14 | 17 |
 | 23 | Probability Redux: Stochastic Processes | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | 20 | 2 | 1 | 23 |
 | 24 | Simulation Methods | [`Ch24_Simulation.lean`](AllOfStatistics/Ch24_Simulation.lean) | 1 | 0 | 0 | 1 |
-| **All** | **Chapters 1–24** | — | **96** | **21** | **127** | **244** |
+| **All** | **Chapters 1–24** | — | **128** | **25** | **91** | **244** |
 
 ### Shared Foundations & Unnumbered Supporting Results
 
@@ -391,23 +394,23 @@ Module: [`AllOfStatistics/Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_Decisi
 ### Part III: Statistical Models and Methods
 
 <details>
-<summary><strong>Chapter 13: Linear and Logistic Regression</strong> — 0/10 proved, 1 partial (+ 1 unnumbered)</summary>
+<summary><strong>Chapter 13: Linear and Logistic Regression</strong> — 8/10 proved, 2 partial (+ 1 unnumbered)</summary>
 
 Module: [`AllOfStatistics/Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean)
 
 | Ref | Kind | Name / Topic | Status | Lean Proof |
 | --- | --- | --- | --- | --- |
-| 13.1 | Definition | Simple linear regression model | ⬜ Not yet formalized | — |
-| 13.3 | Definition | Least squares estimates minimizing RSS | ⬜ Not yet formalized | — |
-| 13.4 | Theorem | Closed-form simple OLS slope/intercept & unbiased σ̂² estimator | ⬜ Not yet formalized | — |
-| 13.7 | Theorem | Equivalence of OLS and MLE under Gaussian errors | ⬜ Not yet formalized | — |
-| 13.8 | Theorem | Conditional mean and covariance matrix of simple OLS estimators | ⬜ Not yet formalized | — |
-| 13.9 | Theorem | Consistency, asymptotic Normality & CIs for simple OLS estimators | ⬜ Not yet formalized | — |
-| 13.11 | Theorem | Approximate 1 - α prediction interval for a new response Y_* | ⬜ Not yet formalized | — |
-| 13.13 | Theorem | Multiple regression OLS normal equations (XᵀX)⁻¹XᵀY & covariance | 🚧 Partial | [`ols_minimizer_iff_normal_eq`](AllOfStatistics/Ch13_Regression.lean#L65) (OLS normal equations `XᵀX β̂ = Xᵀy` proved; `(XᵀX)⁻¹` covariance & sampling distribution pending) |
-| 13.15 | Theorem | Downward bias of training error as an estimate of prediction risk | ⬜ Not yet formalized | — |
-| 13.18 | Theorem | AIC model selection as approximately unbiased risk estimator | ⬜ Not yet formalized | — |
-| Ch. 13 | Definition | OLS residual sum of squares objective & normal equations equivalence | ✅ Proved | [`olsObjective`](AllOfStatistics/Ch13_Regression.lean#L38), [`ols_minimizer_iff_normal_eq`](AllOfStatistics/Ch13_Regression.lean#L65) |
+| 13.1 | Definition | Simple linear regression model | ✅ Proved | [`slrObjective`](AllOfStatistics/Ch13_Regression.lean#L157), [`slr_ols_mean_and_cov`](AllOfStatistics/Ch13_Regression.lean#L399) |
+| 13.3 | Definition | Least squares estimates minimizing RSS | ✅ Proved | [`slrObjective`](AllOfStatistics/Ch13_Regression.lean#L157), [`slr_ols_unique_minimizer`](AllOfStatistics/Ch13_Regression.lean#L280) |
+| 13.4 | Theorem | Closed-form simple OLS slope/intercept & unbiased σ̂² estimator | ✅ Proved | [`slrBeta0`](AllOfStatistics/Ch13_Regression.lean#L167), [`slrBeta1`](AllOfStatistics/Ch13_Regression.lean#L162), [`slrRSS`](AllOfStatistics/Ch13_Regression.lean#L171), [`slrSigmaSqHat`](AllOfStatistics/Ch13_Regression.lean#L175), [`slr_ols_unique_minimizer`](AllOfStatistics/Ch13_Regression.lean#L280), [`slr_sigmaSqHat_unbiased`](AllOfStatistics/Ch13_Regression.lean#L543) |
+| 13.7 | Theorem | Equivalence of OLS and MLE under Gaussian errors | ✅ Proved | [`slrGaussianLogLik`](AllOfStatistics/Ch13_Regression.lean#L659), [`slr_ols_eq_mle`](AllOfStatistics/Ch13_Regression.lean#L667) |
+| 13.8 | Theorem | Conditional mean and covariance matrix of simple OLS estimators | ✅ Proved | [`slr_ols_mean_and_cov`](AllOfStatistics/Ch13_Regression.lean#L399) |
+| 13.9 | Theorem | Consistency, asymptotic Normality & CIs for simple OLS estimators | 🚧 Partial | [`slr_ols_weakly_consistent`](AllOfStatistics/Ch13_Regression.lean#L790) (Weak consistency of `β̂₀, β̂₁` proved; asymptotic Normality & Wald CIs pending) |
+| 13.11 | Theorem | Approximate 1 - α prediction interval for a new response Y_* | 🚧 Partial | [`slr_prediction_variance`](AllOfStatistics/Ch13_Regression.lean#L708) (Exact prediction error variance `σ²(1 + n⁻¹ + (x_* - x̄)²/S_xx)` proved; asymptotic coverage pending) |
+| 13.13 | Theorem | Multiple regression OLS normal equations (XᵀX)⁻¹XᵀY & covariance | ✅ Proved | [`multipleOLS`](AllOfStatistics/Ch13_Regression.lean#L820), [`ols_minimizer_iff_normal_eq`](AllOfStatistics/Ch13_Regression.lean#L90), [`multipleOLS_unique_minimizer`](AllOfStatistics/Ch13_Regression.lean#L827), [`multipleOLS_mean_and_covMatrix`](AllOfStatistics/Ch13_Regression.lean#L861), [`gauss_markov_blue`](AllOfStatistics/Ch13_Regression.lean#L929) |
+| 13.15 | Theorem | Downward bias of training error as an estimate of prediction risk | ✅ Proved | [`training_error_optimism_and_bias`](AllOfStatistics/Ch13_Regression.lean#L998) |
+| 13.18 | Theorem | AIC model selection as approximately unbiased risk estimator | ✅ Proved | [`linearSmootherCp`](AllOfStatistics/Ch13_Regression.lean#L1063), [`linearSmoother_cp_unbiased`](AllOfStatistics/Ch13_Regression.lean#L1072) (Exact unbiasedness of Mallows' `C_p` / Gaussian AIC smoother risk estimator) |
+| Ch. 13 | Theorem | Gauss–Markov Theorem (OLS is BLUE among linear unbiased estimators) | ✅ Proved | [`olsObjective`](AllOfStatistics/Ch13_Regression.lean#L63), [`multipleOLS`](AllOfStatistics/Ch13_Regression.lean#L820), [`gauss_markov_blue`](AllOfStatistics/Ch13_Regression.lean#L929) |
 
 </details>
 
@@ -428,77 +431,84 @@ Module: [`AllOfStatistics/Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivar
 </details>
 
 <details>
-<summary><strong>Chapter 15: Inference About Independence</strong> — 0/9 proved</summary>
+<summary><strong>Chapter 15: Inference About Independence</strong> — 7/9 proved, 2 partial</summary>
+
+Module: [`AllOfStatistics/Ch15_ContingencyTables.lean`](AllOfStatistics/Ch15_ContingencyTables.lean)
 
 | Ref | Kind | Name / Topic | Status | Lean Proof |
 | --- | --- | --- | --- | --- |
-| 15.1 | Definition | Odds ratio ψ and log odds ratio γ in a 2×2 table | ⬜ Not yet formalized | — |
-| 15.2 | Theorem | Independence equivalence in 2×2 tables (Y ⫫ Z ⇔ ψ = 1 ⇔ γ = 0) | ⬜ Not yet formalized | — |
-| 15.3 | Theorem | 2×2 Likelihood ratio test for independence (G² ~ χ²₁) | ⬜ Not yet formalized | — |
-| 15.4 | Theorem | Pearson's χ² test for independence in 2×2 tables | ⬜ Not yet formalized | — |
-| 15.6 | Theorem | MLEs and delta-method standard errors for ψ and γ | ⬜ Not yet formalized | — |
-| 15.9 | Theorem | Likelihood ratio test for independence in I × J contingency tables | ⬜ Not yet formalized | — |
-| 15.11 | Theorem | Independence of discrete Y and continuous Z via equality of CDFs | ⬜ Not yet formalized | — |
-| 15.12 | Theorem | Two-sample Kolmogorov–Smirnov test limiting distribution | ⬜ Not yet formalized | — |
-| 15.13 | Theorem | Rare-disease approximation of relative risk by the odds ratio | ⬜ Not yet formalized | — |
+| 15.1 | Definition | Odds ratio ψ and log odds ratio γ in a 2×2 table | ✅ Proved | [`oddsRatio`](AllOfStatistics/Ch15_ContingencyTables.lean#L100), [`logOddsRatio`](AllOfStatistics/Ch15_ContingencyTables.lean#L105) |
+| 15.2 | Theorem | Independence equivalence in 2×2 tables (Y ⫫ Z ⇔ ψ = 1 ⇔ γ = 0) | ✅ Proved | [`indep_iff_oddsRatio_eq_one`](AllOfStatistics/Ch15_ContingencyTables.lean#L123), [`indep_iff_logOddsRatio_eq_zero`](AllOfStatistics/Ch15_ContingencyTables.lean#L173) |
+| 15.3 | Theorem | 2×2 Likelihood ratio test for independence (G² ~ χ²₁) | ✅ Proved | [`lrtStatistic`](AllOfStatistics/Ch15_ContingencyTables.lean#L190), [`chiSq_lrt_nonneg`](AllOfStatistics/Ch15_ContingencyTables.lean#L308), [`lrt_eq_zero_iff_indep`](AllOfStatistics/Ch15_ContingencyTables.lean#L341), [`lrtStatistic_asymptotically_chiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L1492) |
+| 15.4 | Theorem | Pearson's χ² test for independence in 2×2 tables | ✅ Proved | [`pearsonChiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L184), [`chiSq_lrt_nonneg`](AllOfStatistics/Ch15_ContingencyTables.lean#L308), [`chiSq_eq_zero_iff_indep`](AllOfStatistics/Ch15_ContingencyTables.lean#L321), [`pearsonChiSq_asymptotically_chiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L1170) |
+| 15.6 | Theorem | MLEs and delta-method standard errors for ψ and γ | ✅ Proved | [`logOddsRatio_mle_asymptotically_normal`](AllOfStatistics/Ch15_ContingencyTables.lean#L715), [`oddsRatio_mle_asymptotically_normal`](AllOfStatistics/Ch15_ContingencyTables.lean#L858) |
+| 15.9 | Theorem | Likelihood ratio test for independence in I × J contingency tables | 🚧 Partial | [`lrtStatistic`](AllOfStatistics/Ch15_ContingencyTables.lean#L190), [`pearsonChiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L184), [`chiSq_lrt_nonneg`](AllOfStatistics/Ch15_ContingencyTables.lean#L308), [`lrt_eq_zero_iff_indep`](AllOfStatistics/Ch15_ContingencyTables.lean#L341), [`abs_lrtStatistic_sub_pearsonChiSq_le`](AllOfStatistics/Ch15_ContingencyTables.lean#L484), [`lrtStatistic_asymptotically_chiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L1492) (Nonnegativity, zero-iff-independence & cubic agreement for general `I × J` proved; `χ²((I-1)(J-1))` convergence proved for `2×2`) |
+| 15.11 | Theorem | Independence of discrete Y and continuous Z via equality of CDFs | ✅ Proved | [`condCDF`](AllOfStatistics/Ch15_ContingencyTables.lean#L1817), [`discrete_continuous_indep_iff_eq_cdf`](AllOfStatistics/Ch15_ContingencyTables.lean#L1825), [`discrete_continuous_indep_iff_condCDF_eq_cdf`](AllOfStatistics/Ch15_ContingencyTables.lean#L1922) |
+| 15.12 | Theorem | Two-sample Kolmogorov–Smirnov test limiting distribution | 🚧 Partial | [`ksTwoSampleDist`](AllOfStatistics/Ch15_ContingencyTables.lean#L1952), [`ksTwoSampleDist_eq_iSup`](AllOfStatistics/Ch15_ContingencyTables.lean#L1959), [`ksTwoSampleDist_le_add_kolmogorovDist`](AllOfStatistics/Ch15_ContingencyTables.lean#L1988), [`measurable_ksTwoSampleDist`](AllOfStatistics/Ch15_ContingencyTables.lean#L2021) (Two-sample KS distance, measurability & finite-sample triangle bounds formalized; Brownian-bridge limit pending) |
+| 15.13 | Theorem | Rare-disease approximation of relative risk by the odds ratio | ✅ Proved | [`relativeRisk`](AllOfStatistics/Ch15_ContingencyTables.lean#L2062), [`relativeRisk_div_oddsRatio`](AllOfStatistics/Ch15_ContingencyTables.lean#L2068), [`rare_disease_oddsRatio_approx_relRisk`](AllOfStatistics/Ch15_ContingencyTables.lean#L2144) |
 
 </details>
 
 <details>
-<summary><strong>Chapter 16: Causal Inference</strong> — 1/4 proved (+ 1 unnumbered)</summary>
+<summary><strong>Chapter 16: Causal Inference</strong> — 4/4 proved (+ 1 unnumbered)</summary>
 
 Module: [`AllOfStatistics/Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean)
 
 | Ref | Kind | Name / Topic | Status | Lean Proof |
 | --- | --- | --- | --- | --- |
-| 16.1 | Theorem | Association is not causation (θ ≠ α in general) | ⬜ Not yet formalized | — |
-| 16.3 | Theorem | Randomization eliminates confounding (θ = α and consistent estimation) | ✅ Proved | [`ate_eq_diff_cond_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L87), [`cond_exp_eq_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L59) |
-| 16.4 | Theorem | Randomization identifies conditional causal effect θ(x) = r(x) | ⬜ Not yet formalized | — |
-| 16.6 | Theorem | Back-door / conditional ignorability adjustment formula for θ(x) | ⬜ Not yet formalized | — |
+| 16.1 | Theorem | Association is not causation (θ ≠ α in general) | ✅ Proved | [`condMeanDiff`](AllOfStatistics/Ch16_CausalInference.lean#L230), [`association_not_causation`](AllOfStatistics/Ch16_CausalInference.lean#L287) |
+| 16.3 | Theorem | Randomization eliminates confounding (θ = α and consistent estimation) | ✅ Proved | [`ate_eq_diff_cond_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L87), [`cond_exp_eq_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L59), [`ate_eq_condMeanDiff_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L235) |
+| 16.4 | Theorem | Randomization identifies conditional causal effect θ(x) = r(x) | ✅ Proved | [`cate`](AllOfStatistics/Ch16_CausalInference.lean#L344), [`condMeanDiffGiven`](AllOfStatistics/Ch16_CausalInference.lean#L350), [`randomization_cond_causal_effect`](AllOfStatistics/Ch16_CausalInference.lean#L406), [`cond_causal_effect_not_identifiable_without_randomization`](AllOfStatistics/Ch16_CausalInference.lean#L444) |
+| 16.6 | Theorem | Back-door / conditional ignorability adjustment formula for θ(x) | ✅ Proved | [`backdoor_adjustment_formula`](AllOfStatistics/Ch16_CausalInference.lean#L810), [`backdoor_adjustment_cate`](AllOfStatistics/Ch16_CausalInference.lean#L866), [`condIndep_isMissingAtRandom_of_finite`](AllOfStatistics/Ch16_CausalInference.lean#L643) |
 | §16.4 | Theorem | AIPW double robustness & causal mean identification under ignorability | ✅ Proved | [`obsOutcome`](AllOfStatistics/Ch16_CausalInference.lean#L48), [`ate`](AllOfStatistics/Ch16_CausalInference.lean#L52), [`aipw_double_robustness_bridge`](AllOfStatistics/Ch16_CausalInference.lean#L114), [`aipw_causal_mean_eq`](AllOfStatistics/Ch16_CausalInference.lean#L195) |
 
 </details>
 
 <details>
-<summary><strong>Chapter 17: Directed Graphs and Conditional Independence</strong> — 0/6 proved, 1 partial (+ 1 unnumbered)</summary>
+<summary><strong>Chapter 17: Directed Graphs and Conditional Independence</strong> — 5/6 proved, 1 partial (+ 1 unnumbered)</summary>
 
 Module: [`AllOfStatistics/Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean)
 
 | Ref | Kind | Name / Topic | Status | Lean Proof |
 | --- | --- | --- | --- | --- |
-| 17.1 | Definition | Conditional independence X ⫫ Y \| Z | ⬜ Not yet formalized | — |
-| 17.2 | Theorem | Graphoid / conditional independence axioms | ⬜ Not yet formalized | — |
-| 17.3 | Definition | Distribution Markov (factorizes) over a DAG G | 🚧 Partial | [`FactorsOverDAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L85), [`condIndep_of_factorsOver_chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L260) (Finite recursive DAG factorization & 3-chain Markov property) |
-| 17.6 | Theorem | Local Markov condition equivalence to DAG factorization | ⬜ Not yet formalized | — |
-| 17.10 | Theorem | d-separation theorem (faithful Markov distributions) | ⬜ Not yet formalized | — |
-| 17.13 | Theorem | Markov equivalence of DAGs via skeleton & unshielded colliders | ⬜ Not yet formalized | — |
-| §17.3 | Definition | Finite DAG structure & 3-node Markov chain conditional independence | ✅ Proved | [`DAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L45), [`chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L255), [`markov_chain_condIndep`](AllOfStatistics/Ch17_GraphicalModels.lean#L208), [`condIndep_of_factorsOver_chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L260) |
+| 17.1 | Definition | Conditional independence X ⫫ Y \| Z | ✅ Proved | [`condIndep_symmetry`](AllOfStatistics/Ch17_GraphicalModels.lean#L340), [`condIndep_graphoid_axioms`](AllOfStatistics/Ch17_GraphicalModels.lean#L381) (Via `TauCeti.GraphicalModel.CondIndep`) |
+| 17.2 | Theorem | Graphoid / conditional independence axioms | ✅ Proved | [`IsSemiGraphoid`](AllOfStatistics/Ch17_GraphicalModels.lean#L311), [`IsGraphoid`](AllOfStatistics/Ch17_GraphicalModels.lean#L327), [`condIndep_semigraphoid`](AllOfStatistics/Ch17_GraphicalModels.lean#L362), [`condIndep_intersection_pos`](AllOfStatistics/Ch17_GraphicalModels.lean#L372), [`condIndep_graphoid_axioms`](AllOfStatistics/Ch17_GraphicalModels.lean#L381) |
+| 17.3 | Definition | Distribution Markov (factorizes) over a DAG G | ✅ Proved | [`DAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L48), [`FactorsOverDAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L88), [`factorsOverDAG_sum_eq_one`](AllOfStatistics/Ch17_GraphicalModels.lean#L639) |
+| 17.6 | Theorem | Local Markov condition equivalence to DAG factorization | ✅ Proved | [`IsLocalMarkovDAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L516), [`factorsOverDAG_iff_localMarkov`](AllOfStatistics/Ch17_GraphicalModels.lean#L851) |
+| 17.10 | Theorem | d-separation theorem (faithful Markov distributions) | 🚧 Partial | [`IsDSeparated`](AllOfStatistics/Ch17_GraphicalModels.lean#L898), [`isDSeparated_iff_isMoralSeparated`](AllOfStatistics/Ch17_GraphicalModels.lean#L1834), [`d_separation_sound`](AllOfStatistics/Ch17_GraphicalModels.lean#L2180) (d-separation equivalent to ancestral moral-graph separation & sound for all factoring laws; completeness requires faithfulness) |
+| 17.13 | Theorem | Markov equivalence of DAGs via skeleton & unshielded colliders | ✅ Proved | [`IsUnshieldedCollider`](AllOfStatistics/Ch17_GraphicalModels.lean#L2195), [`MarkovEquivalent`](AllOfStatistics/Ch17_GraphicalModels.lean#L3243), [`markovEquivalent_iff_sameSkeletonAndColliders`](AllOfStatistics/Ch17_GraphicalModels.lean#L3768), [`sameDSeparations_iff_sameSkeletonAndColliders`](AllOfStatistics/Ch17_GraphicalModels.lean#L3783) |
+| §17.3 | Definition | Finite DAG structure & 3-node Markov chain conditional independence | ✅ Proved | [`DAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L48), [`chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L258), [`markov_chain_condIndep`](AllOfStatistics/Ch17_GraphicalModels.lean#L211), [`condIndep_of_factorsOver_chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L263) |
 
 </details>
 
 <details>
-<summary><strong>Chapter 18: Undirected Graphs</strong> — 0/2 proved</summary>
+<summary><strong>Chapter 18: Undirected Graphs</strong> — 2/2 proved (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch18_UndirectedGraphs.lean`](AllOfStatistics/Ch18_UndirectedGraphs.lean)
 
 | Ref | Kind | Name / Topic | Status | Lean Proof |
 | --- | --- | --- | --- | --- |
-| 18.1 | Theorem | Graph separation implies conditional independence under pairwise Markov | ⬜ Not yet formalized | — |
-| 18.3 | Theorem | Equivalence of pairwise and global Markov properties for positive laws | ⬜ Not yet formalized | — |
+| 18.1 | Theorem | Graph separation implies conditional independence under pairwise Markov | ✅ Proved | [`IsSeparated`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L68), [`IsPairwiseMarkov`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L111), [`IsGlobalMarkov`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L125), [`IsPairwiseMarkov.isGlobalMarkov_of_pos`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L408), [`GibbsFactorizes.isGlobalMarkov`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L627) |
+| 18.3 | Theorem | Equivalence of pairwise and global Markov properties for positive laws | ✅ Proved | [`pairwiseMarkov_iff_globalMarkov_of_pos`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L416), [`localMarkov_iff_globalMarkov_of_pos`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L423) |
+| §18.3 | Theorem | Hammersley–Clifford Theorem (Gibbs clique factorization ↔ Markov properties) | ✅ Proved | [`IsClique`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L446), [`GibbsFactorizes`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L454), [`hammersley_clifford`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L1126), [`gibbsFactorizes_iff_globalMarkov_of_pos`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L1133), [`gibbsFactorizes_iff_localMarkov_of_pos`](AllOfStatistics/Ch18_UndirectedGraphs.lean#L1140) |
 
 </details>
 
 <details>
-<summary><strong>Chapter 19: Log-Linear Models</strong> — 0/8 proved</summary>
+<summary><strong>Chapter 19: Log-Linear Models</strong> — 7/8 proved, 1 partial</summary>
+
+Module: [`AllOfStatistics/Ch19_LogLinearModels.lean`](AllOfStatistics/Ch19_LogLinearModels.lean)
 
 | Ref | Kind | Name / Topic | Status | Lean Proof |
 | --- | --- | --- | --- | --- |
-| 19.1 | Theorem | Hierarchical log-linear expansion of a positive joint PMF | ⬜ Not yet formalized | — |
-| 19.4 | Theorem | Conditional independence criterion via vanishing cross ψ-terms | ⬜ Not yet formalized | — |
-| 19.5 | Lemma | Product factorization characterization of X_b ⫫ X_c \| X_a | ⬜ Not yet formalized | — |
-| 19.6 | Definition | Graphical log-linear model | ⬜ Not yet formalized | — |
-| 19.8 | Definition | Hierarchical log-linear model | ⬜ Not yet formalized | — |
-| 19.9 | Lemma | Every graphical log-linear model is hierarchical | ⬜ Not yet formalized | — |
-| 19.13 | Definition | Deviance of a log-linear submodel | ⬜ Not yet formalized | — |
-| 19.14 | Theorem | Asymptotic χ²_ν null distribution of the deviance | ⬜ Not yet formalized | — |
+| 19.1 | Theorem | Hierarchical log-linear expansion of a positive joint PMF | ✅ Proved | [`mobiusLogLinearCoeff`](AllOfStatistics/Ch19_LogLinearModels.lean#L79), [`log_linear_expansion`](AllOfStatistics/Ch19_LogLinearModels.lean#L238), [`log_linear_unique`](AllOfStatistics/Ch19_LogLinearModels.lean#L300) |
+| 19.4 | Theorem | Conditional independence criterion via vanishing cross ψ-terms | ✅ Proved | [`condIndep_iff_cross_psi_zero`](AllOfStatistics/Ch19_LogLinearModels.lean#L543) |
+| 19.5 | Lemma | Product factorization characterization of X_b ⫫ X_c \| X_a | ✅ Proved | [`condIndep_iff_factorization`](AllOfStatistics/Ch19_LogLinearModels.lean#L502) |
+| 19.6 | Definition | Graphical log-linear model | ✅ Proved | [`interactionGraph`](AllOfStatistics/Ch19_LogLinearModels.lean#L678), [`IsGraphicalModel`](AllOfStatistics/Ch19_LogLinearModels.lean#L687), [`isGraphicalModel_iff_exists_simpleGraph`](AllOfStatistics/Ch19_LogLinearModels.lean#L692) |
+| 19.8 | Definition | Hierarchical log-linear model | ✅ Proved | [`IsHierarchicalModel`](AllOfStatistics/Ch19_LogLinearModels.lean#L664), [`downwardClosure`](AllOfStatistics/Ch19_LogLinearModels.lean#L658), [`isHierarchicalModel_downwardClosure`](AllOfStatistics/Ch19_LogLinearModels.lean#L668) |
+| 19.9 | Lemma | Every graphical log-linear model is hierarchical | ✅ Proved | [`graphical_is_hierarchical`](AllOfStatistics/Ch19_LogLinearModels.lean#L729), [`hierarchical_not_graphical_counterexample`](AllOfStatistics/Ch19_LogLinearModels.lean#L743) |
+| 19.13 | Definition | Deviance of a log-linear submodel | ✅ Proved | [`tableLogLik`](AllOfStatistics/Ch19_LogLinearModels.lean#L795), [`saturatedLogLik`](AllOfStatistics/Ch19_LogLinearModels.lean#L804), [`submodelLogLik`](AllOfStatistics/Ch19_LogLinearModels.lean#L874), [`deviance`](AllOfStatistics/Ch19_LogLinearModels.lean#L881), [`deviance_nonneg`](AllOfStatistics/Ch19_LogLinearModels.lean#L896), [`deviance_antitone_in_model`](AllOfStatistics/Ch19_LogLinearModels.lean#L910), [`deviance_eq_two_sum_log_ratio`](AllOfStatistics/Ch19_LogLinearModels.lean#L1032) |
+| 19.14 | Theorem | Asymptotic χ²_ν null distribution of the deviance | 🚧 Partial | [`wilks_subspace_chiSquared`](AllOfStatistics/Ch19_LogLinearModels.lean#L1355), [`wilks_deviance_of_quad_approx`](AllOfStatistics/Ch19_LogLinearModels.lean#L1395), [`pearson_chiSquared_tendstoInDistribution`](AllOfStatistics/Ch19_LogLinearModels.lean#L1480), [`deviance_point_null_tendstoInDistribution`](AllOfStatistics/Ch19_LogLinearModels.lean#L1633) (Point-null table deviance `G² →ᵈ χ²_{k-1}` and quadratic subspace Wilks `χ²_ν` proved; general composite log-linear MLE expansion pending) |
 
 </details>
 
