@@ -19,6 +19,9 @@ public import AllOfStatistics.Ch10_Testing
 public import AllOfStatistics.Ch11_Bayes
 public import AllOfStatistics.Ch12_DecisionTheory
 public import AllOfStatistics.Ch13_Regression
+public import AllOfStatistics.Ch14_Multivariate
 public import AllOfStatistics.Ch16_CausalInference
 public import AllOfStatistics.Ch17_GraphicalModels
 public import AllOfStatistics.Ch22_Classification
+public import AllOfStatistics.Ch23_StochasticProcesses
+public import AllOfStatistics.Ch24_Simulation

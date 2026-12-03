@@ -5,12 +5,17 @@ Authors: All of Statistics Formalization Contributors
 -/
 module
 
+public import AllOfStatistics.Ch05_Convergence
 public import Mathlib.MeasureTheory.Function.ConvergenceInMeasure
 public import Mathlib.Probability.Kernel.Defs
 public import Mathlib.Probability.Moments.Variance
+public import TauCeti.Probability.Distributions.Gaussian.Cdf
+public import TauCeti.Probability.Distributions.Gaussian.Quantile
 public import TauCeti.Statistics.Experiments.ConfidenceSets
 public import TauCeti.Statistics.Experiments.Risk
 public import TauCeti.Statistics.Experiments.Tests
+
+import Mathlib.MeasureTheory.Measure.Portmanteau
 
 /-!
 # Chapter 6: Models, Statistical Inference and Learning
@@ -30,12 +35,14 @@ Core abstractions for statistical inference from Chapter 6 of Larry Wasserman's
   linked directly to `TauCeti.risk` under squared-error loss.
 * **Asymptotic inference**: Weak consistency (`IsWeaklyConsistent`), asymptotic
   confidence coverage (`HasAsymptoticCoverage`), asymptotic test level
-  (`HasAsymptoticLevel`), and consistency from `MSE → 0` (Wasserman, Theorem 6.10).
+  (`HasAsymptoticLevel`), consistency from `MSE → 0` (Wasserman, Theorem 6.10),
+  asymptotic normality (Wasserman, Definition 6.12), and asymptotic `1 - α` coverage
+  of the Normal-based confidence interval (Wasserman, Theorem 6.16).
 -/
 
 @[expose] public section
 
-open Filter MeasureTheory ProbabilityTheory
+open Filter MeasureTheory ProbabilityTheory Set
 open scoped MeasureTheory ProbabilityTheory Topology
 
 namespace AllOfStatistics.Ch06
@@ -181,6 +188,139 @@ theorem isWeaklyConsistent_of_mse_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds ?_
     (fun _ ↦ measureReal_nonneg) hbound
   simpa using hmse.div_const (ε ^ 2)
+
+/-- **Asymptotic Normality of an Estimator** (Wasserman, Definition 6.12):
+`θ_hat` is asymptotically Normal with standard error `se` under `μ` if
+`(θ_hat n - θ) / se n →ᵈ N(0, 1)`. -/
+def IsAsymptoticallyNormal {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    [IsProbabilityMeasure μ] (θ_hat se : ℕ → Ω → ℝ) (θ : ℝ) : Prop :=
+  TendstoInDistribution (fun n ω ↦ (θ_hat n ω - θ) / se n ω) Filter.atTop (id : ℝ → ℝ)
+    (fun _ ↦ μ) (gaussianReal 0 1)
+
+/-- **Standard Normal Quantile `z_u = Φ⁻¹(u)`** (Wasserman, Section 6.3.2 & 10.2). -/
+noncomputable def normalQuantile (u : ℝ) : ℝ :=
+  (gaussianReal 0 1).quantile u
+
+/-- **Normal-Based `(1 - α)` Confidence Interval** (Wasserman, Theorem 6.16):
+`C_n = (θ_hat - z_{α/2} se, θ_hat + z_{α/2} se)`, where `z_{α/2} = Φ⁻¹(1 - α/2)`. -/
+noncomputable def normalConfidenceInterval (θ_hat se α : ℝ) : Set ℝ :=
+  Set.Ioo (θ_hat - normalQuantile (1 - α / 2) * se)
+    (θ_hat + normalQuantile (1 - α / 2) * se)
+
+/-- **Portmanteau Convergence on `gaussianReal 0 1`-Continuity Sets**:
+if `Z n →ᵈ N(0, 1)` under probability measures `μ n` and `(gaussianReal 0 1) (frontier s) = 0`
+for measurable `s`, then `(μ n).real {ω | Z n ω ∈ s} → (gaussianReal 0 1).real s`. -/
+theorem tendsto_measureReal_of_null_frontier_gaussianReal {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {μ : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (μ n)]
+    {Z : ∀ n, X n → ℝ}
+    (h : TendstoInDistribution Z Filter.atTop (id : ℝ → ℝ) μ (gaussianReal 0 1))
+    {s : Set ℝ} (hs : MeasurableSet s) (hfront : gaussianReal 0 1 (frontier s) = 0) :
+    Tendsto (fun n ↦ (μ n).real {ω | Z n ω ∈ s}) Filter.atTop
+      (𝓝 ((gaussianReal 0 1).real s)) := by
+  have hlim := MeasureTheory.ProbabilityMeasure.tendsto_measure_of_null_frontier_of_tendsto'
+    h.tendsto (by simpa [Measure.map_id] using hfront)
+  have hreal := (ENNReal.tendsto_toReal (measure_ne_top (gaussianReal 0 1) s)).comp
+    (by simpa [Measure.map_id] using hlim)
+  refine hreal.congr fun n ↦ ?_
+  dsimp only [Function.comp_apply]
+  rw [measureReal_def, Measure.map_apply_of_aemeasurable (h.forall_aemeasurable n) hs]
+  rfl
+
+/-- **Standard Normal Quantile Positivity** for upper-tail levels `u ∈ (1/2, 1)`. -/
+theorem normalQuantile_pos {u : ℝ} (hu₁ : (1 : ℝ) / 2 < u) (hu₂ : u < 1) :
+    0 < normalQuantile u := by
+  have hcdf : cdf (gaussianReal 0 1) 0 < cdf (gaussianReal 0 1) (normalQuantile u) := by
+    rw [TauCeti.Probability.cdf_gaussianReal_self 0 one_ne_zero, normalQuantile,
+      TauCeti.Probability.cdf_quantile_gaussianReal 0 one_ne_zero ⟨by linarith, hu₂⟩]
+    exact hu₁
+  exact (TauCeti.Probability.strictMono_cdf_gaussianReal 0 one_ne_zero).lt_iff_lt.mp hcdf
+
+/-- **Standard Normal Central Interval Mass**:
+for `α ∈ (0, 1)` and `z = Φ⁻¹(1 - α/2)`, `(gaussianReal 0 1).real (Ioo (-z) z) = 1 - α`. -/
+theorem measureReal_gaussianReal_Ioo_quantile {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) :
+    (gaussianReal 0 1).real (Set.Ioo (-normalQuantile (1 - α / 2)) (normalQuantile (1 - α / 2))) =
+      1 - α := by
+  let z := normalQuantile (1 - α / 2)
+  have hu : 1 - α / 2 ∈ Set.Ioo (0 : ℝ) 1 := ⟨by linarith [hα.2], by linarith [hα.1]⟩
+  have hz_pos : 0 < z := normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  change (gaussianReal 0 1).real (Set.Ioo (-z) z) = 1 - α
+  rw [TauCeti.Probability.measureReal_gaussianReal_eq_cdf_zero_one 0 one_ne_zero
+    (by linarith : -z ≤ z) Subset.rfl Ioo_subset_Icc_self]
+  simp only [sub_zero, NNReal.coe_one, Real.sqrt_one, div_one,
+    TauCeti.Probability.cdf_gaussianReal_zero_one_neg]
+  dsimp only [z]
+  rw [normalQuantile, TauCeti.Probability.cdf_quantile_gaussianReal 0 one_ne_zero hu]
+  ring
+
+private lemma gaussianReal_frontier_Ioo_eq_zero {a b : ℝ} (hab : a < b) :
+    gaussianReal 0 1 (frontier (Set.Ioo a b)) = 0 := by
+  have : NullSingletonClass (gaussianReal 0 1) := nullSingletonClass_gaussianReal one_ne_zero
+  rw [frontier_Ioo hab, ← Set.singleton_union]
+  exact measure_union_null (measure_singleton a) (measure_singleton b)
+
+private lemma mem_normalCI_iff_div_mem_Ioo {θ θ_hat se α : ℝ} (hse : 0 < se) :
+    θ ∈ normalConfidenceInterval θ_hat se α ↔
+      (θ_hat - θ) / se ∈ Set.Ioo (-normalQuantile (1 - α / 2)) (normalQuantile (1 - α / 2)) := by
+  simp only [normalConfidenceInterval, Set.mem_Ioo]
+  rw [lt_div_iff₀ hse, div_lt_iff₀ hse]
+  constructor <;> intro ⟨h1, h2⟩ <;> exact ⟨by linarith, by linarith⟩
+
+/-- **Asymptotic Coverage of the Normal-Based Confidence Interval** (Wasserman, Theorem 6.16):
+if `θ_hat` is asymptotically Normal with positive standard error `se`, and `α ∈ (0, 1)`, then
+`ℙ(θ ∈ (θ_hatₙ - z_{α/2} seₙ, θ_hatₙ + z_{α/2} seₙ)) → 1 - α` as `n → ∞`. -/
+theorem normalConfidenceInterval_asymptotic_coverage {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {θ_hat se : ℕ → Ω → ℝ} {θ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse : ∀ n ω, 0 < se n ω)
+    (hnorm : IsAsymptoticallyNormal μ θ_hat se θ) :
+    Tendsto (fun n ↦ μ.real {ω | θ ∈ normalConfidenceInterval (θ_hat n ω) (se n ω) α})
+      Filter.atTop (𝓝 (1 - α)) := by
+  let z := normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z := normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  have hfront : gaussianReal 0 1 (frontier (Set.Ioo (-z) z)) = 0 :=
+    gaussianReal_frontier_Ioo_eq_zero (by linarith)
+  have hlim := tendsto_measureReal_of_null_frontier_gaussianReal (X := fun _ ↦ Ω)
+    (μ := fun _ ↦ μ) hnorm measurableSet_Ioo hfront
+  rw [measureReal_gaussianReal_Ioo_quantile hα] at hlim
+  refine hlim.congr fun n ↦ ?_
+  congr 1
+  ext ω
+  simp only [Set.mem_ofPred_eq]
+  exact (mem_normalCI_iff_div_mem_Ioo (hse n ω)).symm
+
+/-- **Normal-Based Confidence Interval Has Asymptotic Coverage `1 - α`** (Wasserman, Theorem 6.16):
+packaged version matching `AllOfStatistics.Ch06.HasAsymptoticCoverage`. -/
+theorem hasAsymptoticCoverage_normalConfidenceInterval {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, ℝ → Measure (X n)}
+    [∀ n θ, IsProbabilityMeasure (P n θ)] {θ_hat se : ∀ n, X n → ℝ} {α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse_pos : ∀ n x, 0 < se n x)
+    (hmeas_hat : ∀ n, Measurable (θ_hat n)) (hmeas_se : ∀ n, Measurable (se n))
+    (hnorm : ∀ θ : ℝ, TendstoInDistribution (fun n x ↦ (θ_hat n x - θ) / se n x) Filter.atTop
+      (id : ℝ → ℝ) (fun n ↦ P n θ) (gaussianReal 0 1)) :
+    HasAsymptoticCoverage P (fun n x ↦ normalConfidenceInterval (θ_hat n x) (se n x) α) α := by
+  refine ⟨inferInstance, fun n θ ↦ ?_, fun θ ε hε ↦ ?_⟩
+  · have hm_lo : Measurable fun x ↦ θ_hat n x - normalQuantile (1 - α / 2) * se n x :=
+      (hmeas_hat n).sub (measurable_const.mul (hmeas_se n))
+    have hm_hi : Measurable fun x ↦ θ_hat n x + normalQuantile (1 - α / 2) * se n x :=
+      (hmeas_hat n).add (measurable_const.mul (hmeas_se n))
+    change MeasurableSet {x | θ_hat n x - normalQuantile (1 - α / 2) * se n x < θ ∧
+      θ < θ_hat n x + normalQuantile (1 - α / 2) * se n x}
+    exact (measurableSet_lt hm_lo measurable_const).inter
+      (measurableSet_lt measurable_const hm_hi)
+  · let z := normalQuantile (1 - α / 2)
+    have hz_pos : 0 < z := normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+    have hfront : gaussianReal 0 1 (frontier (Set.Ioo (-z) z)) = 0 :=
+      gaussianReal_frontier_Ioo_eq_zero (by linarith)
+    have hlim := tendsto_measureReal_of_null_frontier_gaussianReal (X := X)
+      (hnorm θ) measurableSet_Ioo hfront
+    rw [measureReal_gaussianReal_Ioo_quantile hα] at hlim
+    have hcov : Tendsto (fun n ↦ (P n θ).real {x | θ ∈ normalConfidenceInterval (θ_hat n x)
+        (se n x) α}) Filter.atTop (𝓝 (1 - α)) := by
+      refine hlim.congr fun n ↦ ?_
+      congr 1
+      ext x
+      simp only [Set.mem_ofPred_eq]
+      exact (mem_normalCI_iff_div_mem_Ioo (hse_pos n x)).symm
+    exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
 
 end Asymptotics
 
