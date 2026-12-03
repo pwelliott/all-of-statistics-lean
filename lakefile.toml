@@ -16,3 +16,5 @@ rev = "main-2026-12-02"
 
 [[lean_lib]]
 name = "AllOfStatistics"
+globs = ["AllOfStatistics.*"]
+leanOptions = { warningAsError = true }
