@@ -6,6 +6,9 @@ Authors: All of Statistics Formalization Contributors
 module
 
 public import TauCeti.Probability.GraphicalModel.CondIndep
+public import TauCeti.Probability.GraphicalModel.ChainRule
+public import TauCeti.Probability.GraphicalModel.Intersection
+public import Mathlib.Combinatorics.SimpleGraph.Basic
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -298,5 +301,3500 @@ theorem condIndep_of_factorsOver_chainDAG3 {X : Fin 3 → Type*} [∀ v, Fintype
     rfl
   simp only [p0, k1, k2]
   rw [h0, h1, h2]
+
+section GraphoidAxioms
+
+/-! ### Graphoid and Semi-Graphoid Axioms (Wasserman, Definition 17.1 & Theorem 17.2) -/
+
+/-- A **semi-graphoid** is a ternary independence relation satisfying Dawid's four axioms:
+symmetry, decomposition, weak union, and contraction (Wasserman, Definition 17.1). -/
+structure IsSemiGraphoid {V : Type*} [DecidableEq V]
+    (indep : Finset V → Finset V → Finset V → Prop) : Prop where
+  /-- Symmetry: `X ⊥ Y | Z → Y ⊥ X | Z`. -/
+  symm : ∀ {X Y Z}, indep X Y Z → indep Y X Z
+  /-- Decomposition: `X ⊥ (Y ∪ W) | Z → X ⊥ Y | Z`. -/
+  decomp : ∀ {X Y W Z}, indep X (Y ∪ W) Z → indep X Y Z
+  /-- Weak union: `X ⊥ (Y ∪ W) | Z → X ⊥ W | (Z ∪ Y)`. -/
+  weakUnion : ∀ {X Y W Z}, indep X (Y ∪ W) Z → indep X W (Z ∪ Y)
+  /-- Contraction: `X ⊥ Y | Z` and `X ⊥ W | (Z ∪ Y)` imply `X ⊥ (Y ∪ W) | Z`. -/
+  contraction : ∀ {X Y W Z}, indep X Y Z → indep X W (Z ∪ Y) → indep X (Y ∪ W) Z
+
+/-- A **graphoid** extends a semi-graphoid with the intersection axiom on disjoint variable sets
+`Y` and `W` (Wasserman, Definition 17.1). Note that `Disjoint Y W` is required here because
+`Finset V` sets are not implicitly assumed disjoint, and intersection fails on overlapping sets
+even for positive distributions (see
+`TauCeti.GraphicalModel.exists_pos_condIndep_and_not_condIndep`). -/
+structure IsGraphoid {V : Type*} [DecidableEq V]
+    (indep : Finset V → Finset V → Finset V → Prop) :
+    Prop extends IsSemiGraphoid indep where
+  /-- Intersection: `Disjoint Y W → X ⊥ Y | (Z ∪ W) → X ⊥ W | (Z ∪ Y) → X ⊥ (Y ∪ W) | Z`. -/
+  intersection : ∀ {X Y W Z}, Disjoint Y W →
+    indep X Y (Z ∪ W) → indep X W (Z ∪ Y) → indep X (Y ∪ W) Z
+
+section
+
+variable {V : Type*} [Fintype V] [DecidableEq V] {X : V → Type*} [∀ v, Fintype (X v)]
+  [∀ v, DecidableEq (X v)]
+
+/-- **Symmetry** for conditional independence (Wasserman, Theorem 17.2). -/
+theorem condIndep_symmetry {p : (∀ v, X v) → ℝ≥0} {A B S : Finset V}
+    (h : CondIndep p A B S) : CondIndep p B A S :=
+  h.symm
+
+/-- **Decomposition** for conditional independence (Wasserman, Theorem 17.2). -/
+theorem condIndep_decomposition {p : (∀ v, X v) → ℝ≥0} {A B D S : Finset V}
+    (h : CondIndep p A (B ∪ D) S) : CondIndep p A B S :=
+  (condIndep_union_iff.1 h).1
+
+/-- **Weak Union** for conditional independence (Wasserman, Theorem 17.2). -/
+theorem condIndep_weakUnion {p : (∀ v, X v) → ℝ≥0} {A B D S : Finset V}
+    (h : CondIndep p A (B ∪ D) S) : CondIndep p A D (S ∪ B) :=
+  (condIndep_union_iff.1 h).2
+
+/-- **Contraction** for conditional independence (Wasserman, Theorem 17.2). -/
+theorem condIndep_contraction {p : (∀ v, X v) → ℝ≥0} {A B D S : Finset V}
+    (h1 : CondIndep p A B S) (h2 : CondIndep p A D (S ∪ B)) :
+    CondIndep p A (B ∪ D) S :=
+  condIndep_union_iff.2 ⟨h1, h2⟩
+
+/-- Every finite law `p` satisfies the **semi-graphoid axioms**
+(symmetry, decomposition, weak union, contraction) for `TauCeti.GraphicalModel.CondIndep`. -/
+theorem condIndep_semigraphoid (p : (∀ v, X v) → ℝ≥0) :
+    IsSemiGraphoid (CondIndep p) where
+  symm h := condIndep_symmetry h
+  decomp h := condIndep_decomposition h
+  weakUnion h := condIndep_weakUnion h
+  contraction h1 h2 := condIndep_contraction h1 h2
+
+/-- **Intersection** (5th graphoid axiom) for strictly positive finite laws
+(Wasserman, Theorem 17.2): if `∀ x, 0 < p x`, `Disjoint Y W`, `A ⊥ Y | (Z ∪ W)`, and
+`A ⊥ W | (Z ∪ Y)`, then `A ⊥ (Y ∪ W) | Z`. -/
+theorem condIndep_intersection_pos {p : (∀ v, X v) → ℝ≥0} (hp : ∀ x, 0 < p x)
+    {A Y W Z : Finset V} (hYW : Disjoint Y W)
+    (hAY : CondIndep p A Y (Z ∪ W)) (hAW : CondIndep p A W (Z ∪ Y)) :
+    CondIndep p A (Y ∪ W) Z :=
+  condIndep_union_of_pos hp hYW hAY hAW
+
+/-- **Graphoid Axioms** (Wasserman, Theorem 17.2): every strictly positive finite law satisfies
+all five graphoid axioms (symmetry, decomposition, weak union, contraction, and intersection on
+disjoint sets `Y` and `W`). -/
+theorem condIndep_graphoid_axioms {p : (∀ v, X v) → ℝ≥0} (hp : ∀ x, 0 < p x) :
+    IsGraphoid (CondIndep p) where
+  toIsSemiGraphoid := condIndep_semigraphoid p
+  intersection hYW hAY hAW := condIndep_intersection_pos hp hYW hAY hAW
+
+end
+
+end GraphoidAxioms
+
+/-! ### DAG Ancestry, Local Markov Property, and Theorem 17.6 -/
+
+namespace DAG
+
+variable {V : Type*} [Fintype V] [DecidableEq V] (G : DAG V)
+
+/-- Directed reachability `u →* v` (zero or more directed edges) in `G`. -/
+def IsReachable (u v : V) : Prop :=
+  Relation.ReflTransGen G.edge u v
+
+/-- A vertex `w` reachable from `u` in `G` has topological rank at least `rank u`. -/
+theorem rank_le_of_isReachable {rank : V → ℕ}
+    (hrank : ∀ a b, G.edge a b → rank a < rank b) {u v : V}
+    (h : G.IsReachable u v) : rank u ≤ rank v := by
+  induction h with
+  | refl => exact le_rfl
+  | tail _ hbc ih => exact ih.trans (hrank _ _ hbc).le
+
+/-- A vertex reachable from `u` via at least one directed edge has strictly larger rank. -/
+theorem rank_lt_of_transGen {rank : V → ℕ}
+    (hrank : ∀ a b, G.edge a b → rank a < rank b) {u v : V}
+    (h : Relation.TransGen G.edge u v) : rank u < rank v := by
+  induction h with
+  | single hab => exact hrank _ _ hab
+  | tail _ hbc ih => exact ih.trans (hrank _ _ hbc)
+
+/-- A DAG has no nonempty directed cycles. -/
+theorem transGen_irrefl (v : V) : ¬ Relation.TransGen G.edge v v := by
+  obtain ⟨rank, hrank⟩ := G.acyclic
+  intro h
+  exact (G.rank_lt_of_transGen hrank h).false
+
+/-- Strict **descendants** `{w | v →+ w}` of a vertex `v` in `G` (excluding `v` itself). -/
+noncomputable def descendants (v : V) : Finset V :=
+  letI : DecidablePred (fun w ↦ Relation.TransGen G.edge v w) := Classical.decPred _
+  univ.filter (fun w ↦ Relation.TransGen G.edge v w)
+
+@[simp]
+theorem mem_descendants {v w : V} : w ∈ G.descendants v ↔ Relation.TransGen G.edge v w := by
+  simp [descendants]
+
+/-- **Non-descendants** of `v` in `G`: all vertices other than `v` and its strict descendants,
+equivalently `{w | ¬ IsReachable G v w}`. -/
+noncomputable def nonDescendants (v : V) : Finset V :=
+  letI : DecidablePred (fun w ↦ ¬ G.IsReachable v w) := Classical.decPred _
+  univ.filter (fun w ↦ ¬ G.IsReachable v w)
+
+@[simp]
+theorem mem_nonDescendants {v w : V} : w ∈ G.nonDescendants v ↔ ¬ G.IsReachable v w := by
+  simp [nonDescendants]
+
+theorem mem_nonDescendants_iff_ne_and_not_mem_descendants {v w : V} :
+    w ∈ G.nonDescendants v ↔ w ≠ v ∧ w ∉ G.descendants v := by
+  simp only [mem_nonDescendants, IsReachable, mem_descendants,
+    Relation.reflTransGen_iff_eq_or_transGen, not_or]
+
+theorem self_notMem_descendants (v : V) : v ∉ G.descendants v := by
+  rw [mem_descendants]
+  exact G.transGen_irrefl v
+
+theorem self_notMem_nonDescendants (v : V) : v ∉ G.nonDescendants v := by
+  rw [mem_nonDescendants]
+  exact fun h ↦ h Relation.ReflTransGen.refl
+
+theorem parents_subset_nonDescendants (v : V) : G.parents v ⊆ G.nonDescendants v := by
+  intro u hu
+  rw [mem_nonDescendants]
+  obtain ⟨rank, hrank⟩ := G.acyclic
+  intro hreach
+  have h1 : rank u < rank v := hrank u v (G.mem_parents.1 hu)
+  have h2 : rank v ≤ rank u := G.rank_le_of_isReachable hrank hreach
+  exact Nat.not_lt_of_ge h2 h1
+
+/-- A set `A : Finset V` is **ancestral** (downward-closed) in `G` if `pa(v) ⊆ A` for every
+`v ∈ A`. -/
+def IsAncestral (A : Finset V) : Prop :=
+  ∀ v ∈ A, G.parents v ⊆ A
+
+/-- The **ancestral closure** `An(S)` of `S : Finset V`: all vertices in `V` that have a
+directed path (of length `≥ 0`) to some vertex in `S`. -/
+noncomputable def ancestralClosure (S : Finset V) : Finset V :=
+  letI : DecidablePred (fun u ↦ ∃ w ∈ S, G.IsReachable u w) := Classical.decPred _
+  univ.filter (fun u ↦ ∃ w ∈ S, G.IsReachable u w)
+
+@[simp]
+theorem mem_ancestralClosure {S : Finset V} {u : V} :
+    u ∈ G.ancestralClosure S ↔ ∃ w ∈ S, G.IsReachable u w := by
+  simp [ancestralClosure]
+
+theorem subset_ancestralClosure (S : Finset V) : S ⊆ G.ancestralClosure S := by
+  intro u hu
+  exact G.mem_ancestralClosure.2 ⟨u, hu, Relation.ReflTransGen.refl⟩
+
+theorem isAncestral_ancestralClosure (S : Finset V) :
+    G.IsAncestral (G.ancestralClosure S) := by
+  intro v hv u hu
+  obtain ⟨w, hwS, hvw⟩ := G.mem_ancestralClosure.1 hv
+  exact G.mem_ancestralClosure.2 ⟨w, hwS, Relation.ReflTransGen.head (G.mem_parents.1 hu) hvw⟩
+
+theorem isAncestral_empty : G.IsAncestral ∅ := fun _ hv ↦ by simp at hv
+
+theorem isAncestral_univ : G.IsAncestral univ := fun _ _ _ _ ↦ mem_univ _
+
+theorem isAncestral_nonDescendants (v : V) : G.IsAncestral (G.nonDescendants v) := by
+  intro w hw u hu
+  rw [mem_nonDescendants] at hw ⊢
+  intro hreach
+  exact hw (Relation.ReflTransGen.tail hreach (G.mem_parents.1 hu))
+
+theorem isAncestral_insert_nonDescendants (v : V) :
+    G.IsAncestral (insert v (G.nonDescendants v)) := by
+  intro w hw u hu
+  rcases mem_insert.1 hw with hwv | hw'
+  · rw [hwv] at hu
+    exact mem_insert_of_mem (G.parents_subset_nonDescendants v hu)
+  · exact mem_insert_of_mem (G.isAncestral_nonDescendants v w hw' hu)
+
+end DAG
+
+section LocalMarkov
+
+variable {V : Type*} [Fintype V] [DecidableEq V] {X : V → Type*} [∀ v, Fintype (X v)]
+  [∀ v, DecidableEq (X v)]
+
+/-- The **Local Markov Property** for a DAG `G` (Wasserman, Definition 17.5 / Theorem 17.6):
+every variable `v` is conditionally independent of its non-descendants given its parents. -/
+def IsLocalMarkovDAG (G : DAG V) (p : (∀ v, X v) → ℝ≥0) : Prop :=
+  ∀ v : V, CondIndep p {v} (G.nonDescendants v) (G.parents v)
+
+/-- Conditioning on `pa(v)`, independence from `nonDescendants(v)` is equivalent to
+independence from `nonDescendants(v) \ pa(v)` since `pa(v) ⊆ nonDescendants(v)`. -/
+theorem isLocalMarkovDAG_iff_sdiff {G : DAG V} {p : (∀ v, X v) → ℝ≥0} :
+    IsLocalMarkovDAG G p ↔
+      ∀ v : V, CondIndep p {v} (G.nonDescendants v \ G.parents v) (G.parents v) := by
+  refine forall_congr' fun v ↦ ?_
+  have hunion : G.nonDescendants v \ G.parents v ∪ G.parents v = G.nonDescendants v :=
+    sdiff_union_of_subset (G.parents_subset_nonDescendants v)
+  constructor
+  · intro h
+    exact h.mono_right sdiff_subset
+  · intro h
+    rw [← hunion]
+    have hsub : G.parents v ⊆ G.nonDescendants v \ G.parents v ∪ G.parents v := subset_union_right
+    rw [union_comm (G.nonDescendants v \ G.parents v) (G.parents v)] at hsub ⊢
+    rw [union_comm (G.parents v)]
+    exact condIndep_union_iff.2 ⟨h, (condIndep_of_subset hsub).symm⟩
+
+private theorem sum_margin_update (p : (∀ v, X v) → ℝ≥0)
+    {T : Finset V} {s : V} (hs : s ∈ T) (x : ∀ v, X v) :
+    ∑ y : X s, margin p T (Function.update x s y) = margin p (T.erase s) x := by
+  have hsum := sum_margin_eq_margin_sdiff (p := p) (singleton_subset_iff.2 hs) x
+  rw [sdiff_singleton_eq_erase] at hsum
+  rw [← hsum]
+  refine Finset.sum_bij (fun y _ ↦ Function.update x s y) ?_ ?_ ?_ (fun _ _ ↦ rfl)
+  · intro y _
+    simp only [mem_filter, mem_univ, true_and]
+    intro w hw
+    have hws : w ≠ s := by simpa using hw
+    simp [Function.update, hws]
+  · intro y1 _ y2 _ h
+    simpa using congr_fun h s
+  · intro z hz
+    simp only [mem_filter, mem_univ, true_and] at hz
+    refine ⟨z s, mem_univ _, funext fun w ↦ ?_⟩
+    by_cases hw : w = s
+    · subst hw; simp
+    · have hws : w ∉ ({s} : Finset V) := by simpa using hw
+      simp [Function.update, hw, hz w hws]
+
+/-- If `p` factors over a DAG `G` with normalized conditional tables `f`, then the margin on any
+ancestral set `A` equals the partial product `∏ v ∈ A, f v (x|_{pa(v)}) (x v)`. -/
+theorem margin_of_factorsOverDAG_ancestral {G : DAG V} {p : (∀ v, X v) → ℝ≥0}
+    {f : ∀ v : V, ((u : G.parents v) → X u) → X v → ℝ≥0}
+    (hfsum : ∀ v pa, ∑ y : X v, f v pa y = 1)
+    (hp : ∀ x, p x = ∏ v : V, f v (fun u ↦ x u.val) (x v))
+    {A : Finset V} (hA : G.IsAncestral A) (x : ∀ v, X v) :
+    margin p A x = ∏ v ∈ A, f v (fun u ↦ x u.val) (x v) := by
+  obtain ⟨rank, hrank⟩ := G.acyclic
+  suffices h : ∀ k (B : Finset V), #(univ \ B) = k → G.IsAncestral B →
+      ∀ y, margin p B y = ∏ v ∈ B, f v (fun u ↦ y u.val) (y v) from
+    h #(univ \ A) A rfl hA x
+  intro k
+  induction k with
+  | zero =>
+    intro B hcard _ y
+    have hBuniv : B = univ := by
+      rw [card_eq_zero, sdiff_eq_empty_iff_subset] at hcard
+      exact eq_univ_iff_forall.2 fun v ↦ hcard (mem_univ v)
+    rw [hBuniv, margin_univ, hp]
+  | succ k ih =>
+    intro B hcard hB y
+    have hne : (univ \ B).Nonempty := by
+      rw [← card_pos, hcard]
+      exact Nat.succ_pos k
+    obtain ⟨s, hs, hsmin⟩ := (univ \ B).exists_min_image rank hne
+    have hsB : s ∉ B := (mem_sdiff.1 hs).2
+    let B' := insert s B
+    have hB' : G.IsAncestral B' := by
+      intro v hv u hu
+      rcases mem_insert.1 hv with hvs | hvB
+      · rw [hvs] at hu
+        have hlt : rank u < rank s := hrank u s (G.mem_parents.1 hu)
+        have huNotDiff : u ∉ univ \ B := fun huDiff ↦
+          Nat.not_lt_of_ge (hsmin u huDiff) hlt
+        simp only [mem_sdiff, mem_univ, true_and, not_not] at huNotDiff
+        exact mem_insert_of_mem huNotDiff
+      · exact mem_insert_of_mem (hB v hvB hu)
+    have hcard' : #(univ \ B') = k := by
+      have hdiff : univ \ B' = (univ \ B).erase s := by
+        ext w
+        simp [B', mem_sdiff, mem_erase]
+      rw [hdiff, card_erase_of_mem hs, hcard]
+      simp
+    have hsum := sum_margin_update p (mem_insert_self s B) y
+    change ∑ ys : X s, margin p B' (Function.update y s ys) = margin p (B'.erase s) y at hsum
+    rw [show B'.erase s = B from erase_insert hsB] at hsum
+    rw [← hsum]
+    have hterm : ∀ ys : X s, margin p B' (Function.update y s ys) =
+        f s (fun u ↦ y u.val) ys * ∏ v ∈ B, f v (fun u ↦ y u.val) (y v) := by
+      intro ys
+      rw [ih B' hcard' hB' (Function.update y s ys), prod_insert hsB]
+      have hs_pa : (fun u : G.parents s ↦ Function.update y s ys u.val) =
+          fun u : G.parents s ↦ y u.val := by
+        ext u
+        have hgu : G.edge u.val s := G.mem_parents.1 u.property
+        have hus : u.val ≠ s := fun heq ↦ by rw [heq] at hgu; exact G.irrefl s hgu
+        simp [Function.update, hus]
+      have hrest : ∏ v ∈ B, f v (fun u ↦ Function.update y s ys u.val)
+            (Function.update y s ys v) =
+          ∏ v ∈ B, f v (fun u ↦ y u.val) (y v) := by
+        refine prod_congr rfl fun v hv ↦ ?_
+        have hvs : v ≠ s := fun heq ↦ hsB (heq ▸ hv)
+        have hpa : (fun u : G.parents v ↦ Function.update y s ys u.val) =
+            fun u : G.parents v ↦ y u.val := by
+          ext u
+          have huB : u.val ∈ B := hB v hv u.property
+          have hus : u.val ≠ s := fun heq ↦ hsB (heq ▸ huB)
+          simp [Function.update, hus]
+        rw [hpa, Function.update_of_ne hvs]
+      simp [hs_pa, hrest]
+    simp_rw [hterm, ← sum_mul, hfsum, one_mul]
+
+end LocalMarkov
+
+section FactorsSum
+
+variable {V : Type*} [Fintype V] [DecidableEq V] {X : V → Type*} [∀ v, Fintype (X v)]
+
+/-- Any law factoring over a DAG sums to `1`. -/
+theorem factorsOverDAG_sum_eq_one {G : DAG V} {p : (∀ v, X v) → ℝ≥0}
+    (hfac : FactorsOverDAG G p) : ∑ x, p x = 1 := by
+  classical
+  obtain ⟨f, hfsum, hp⟩ := hfac
+  by_cases hne : Nonempty (∀ v, X v)
+  · obtain ⟨x⟩ := hne
+    have h0 := margin_of_factorsOverDAG_ancestral hfsum hp G.isAncestral_empty x
+    simpa [margin_empty] using h0
+  · exfalso
+    have hEx : ∃ v : V, IsEmpty (X v) := by
+      by_contra hAll
+      push Not at hAll
+      exact hne ⟨fun v ↦ Classical.arbitrary (X v)⟩
+    obtain ⟨rank, hrank⟩ := G.acyclic
+    let E : Finset V := univ.filter (fun v ↦ IsEmpty (X v))
+    have hE : E.Nonempty := by
+      obtain ⟨v, hv⟩ := hEx
+      exact ⟨v, mem_filter.2 ⟨mem_univ v, hv⟩⟩
+    obtain ⟨v, hvE, hvmin⟩ := E.exists_min_image rank hE
+    have hv_empty : IsEmpty (X v) := (mem_filter.1 hvE).2
+    have hpa_ne : ∀ u : G.parents v, Nonempty (X u.val) := by
+      intro u
+      by_contra hu
+      have huE : u.val ∈ E := mem_filter.2 ⟨mem_univ _, not_nonempty_iff.1 hu⟩
+      have hgu : G.edge u.val v := G.mem_parents.1 u.property
+      exact Nat.not_lt_of_ge (hvmin u.val huE) (hrank u.val v hgu)
+    have h0 := hfsum v (fun u ↦ Classical.choice (hpa_ne u))
+    simp only [sum_empty, Finset.univ_eq_empty_iff.2 hv_empty] at h0
+    exact zero_ne_one h0
+
+end FactorsSum
+
+section LocalMarkovCont
+
+variable {V : Type*} [Fintype V] [DecidableEq V] {X : V → Type*} [∀ v, Fintype (X v)]
+  [∀ v, DecidableEq (X v)]
+
+/-- Forward direction of Theorem 17.6: if `p` factors over `G`, then `p` satisfies the local
+Markov property `IsLocalMarkovDAG G p`. -/
+theorem factorsOverDAG_implies_localMarkov {G : DAG V} {p : (∀ v, X v) → ℝ≥0}
+    (hfac : FactorsOverDAG G p) : IsLocalMarkovDAG G p := by
+  obtain ⟨f, hfsum, hp⟩ := hfac
+  intro v
+  rw [condIndep_iff]
+  intro x
+  let ND := G.nonDescendants v
+  let Pa := G.parents v
+  have hvND : v ∉ ND := G.self_notMem_nonDescendants v
+  have hPaND : Pa ⊆ ND := G.parents_subset_nonDescendants v
+  have hND_anc : G.IsAncestral ND := G.isAncestral_nonDescendants v
+  have hvND_anc : G.IsAncestral (insert v ND) := G.isAncestral_insert_nonDescendants v
+  have hmND : ∀ y, margin p ND y = ∏ w ∈ ND, f w (fun u ↦ y u.val) (y w) :=
+    margin_of_factorsOverDAG_ancestral hfsum hp hND_anc
+  have hmvND : ∀ y, margin p (insert v ND) y =
+      f v (fun u ↦ y u.val) (y v) * margin p ND y := by
+    intro y
+    rw [margin_of_factorsOverDAG_ancestral hfsum hp hvND_anc y, prod_insert hvND, hmND y]
+  have hmvPa : margin p (insert v Pa) x = f v (fun u ↦ x u.val) (x v) * margin p Pa x := by
+    have hsub1 : ND \ Pa ⊆ insert v ND := sdiff_subset.trans (subset_insert v ND)
+    have hsub2 : ND \ Pa ⊆ ND := sdiff_subset
+    have h1 := sum_margin_eq_margin_sdiff (p := p) hsub1 x
+    have h2 := sum_margin_eq_margin_sdiff (p := p) hsub2 x
+    have hs1 : insert v ND \ (ND \ Pa) = insert v Pa := by
+      ext w
+      simp only [mem_sdiff, mem_insert]
+      by_cases hwv : w = v
+      · subst hwv; simp [hvND]
+      · have : w ∈ Pa → w ∈ ND := fun h ↦ hPaND h
+        tauto
+    have hs2 : ND \ (ND \ Pa) = Pa := Finset.sdiff_sdiff_eq_self hPaND
+    rw [hs1] at h1
+    rw [hs2] at h2
+    rw [← h1, ← h2, mul_sum]
+    refine sum_congr rfl fun y hy ↦ ?_
+    simp only [mem_filter, mem_univ, true_and, mem_sdiff, not_and, not_not] at hy
+    rw [hmvND y]
+    have hyv : y v = x v := hy v (fun hv_in ↦ False.elim (hvND hv_in))
+    have hypa : (fun u : G.parents v ↦ y u.val) = fun u : G.parents v ↦ x u.val := by
+      ext u
+      exact hy u.val (fun _ ↦ u.property)
+    rw [hyv, hypa]
+  have hunion1 : {v} ∪ ND ∪ Pa = insert v ND := by
+    ext w
+    simp only [mem_union, mem_singleton, mem_insert]
+    tauto
+  have hunion2 : {v} ∪ Pa = insert v Pa := by ext w; simp
+  have hunion3 : ND ∪ Pa = ND := union_eq_left.2 hPaND
+  rw [hunion1, hunion2, hunion3, hmvND x, hmvPa]
+  ring
+
+/-- Backward direction of Theorem 17.6: any normalized law (`∑ x, p x = 1`) satisfying the
+local Markov property `IsLocalMarkovDAG G p` factors over `G`. -/
+theorem localMarkov_implies_factorsOverDAG {G : DAG V} {p : (∀ v, X v) → ℝ≥0}
+    (hp : ∑ x, p x = 1) (hlm : IsLocalMarkovDAG G p) : FactorsOverDAG G p := by
+  have hne : Nonempty (∀ v, X v) := by
+    by_contra hempty
+    have hEmpty : IsEmpty (∀ v, X v) := not_nonempty_iff.1 hempty
+    rw [Finset.univ_eq_empty_iff.2 hEmpty, sum_empty] at hp
+    exact zero_ne_one hp
+  obtain ⟨x0⟩ := hne
+  let basePa : ∀ v : V, ((u : G.parents v) → X u) → ∀ w : V, X w :=
+    fun v pa w ↦ if h : w ∈ G.parents v then pa ⟨w, h⟩ else x0 w
+  let f : ∀ v : V, ((u : G.parents v) → X u) → X v → ℝ≥0 := fun v pa y ↦
+    let z := basePa v pa
+    if margin p (G.parents v) z = 0 then
+      if y = x0 v then 1 else 0
+    else
+      margin p (insert v (G.parents v)) (Function.update z v y) / margin p (G.parents v) z
+  refine ⟨f, ?_, ?_⟩
+  · intro v pa
+    dsimp only [f]
+    set z := basePa v pa
+    by_cases hz : margin p (G.parents v) z = 0
+    · simp [hz]
+    · simp only [hz, ↓reduceIte]
+      simp_rw [div_eq_mul_inv]
+      rw [← sum_mul, sum_margin_update p (mem_insert_self v (G.parents v)) z]
+      have hv_not_pa : v ∉ G.parents v := fun hv ↦ G.irrefl v (G.mem_parents.1 hv)
+      rw [erase_insert hv_not_pa, ← div_eq_mul_inv]
+      exact div_self hz
+  · obtain ⟨rank, hrank⟩ := G.acyclic
+    suffices h : ∀ k (A : Finset V), #A = k → G.IsAncestral A →
+        ∀ x, margin p A x = ∏ v ∈ A, f v (fun u ↦ x u.val) (x v) by
+      intro x
+      simpa [margin_univ] using h #univ univ rfl G.isAncestral_univ x
+    intro k
+    induction k with
+    | zero =>
+      intro A hcard _ x
+      rw [card_eq_zero.1 hcard, margin_empty, hp, prod_empty]
+    | succ k ih =>
+      intro A hcard hA x
+      have hAne : A.Nonempty := by rw [← card_pos, hcard]; exact Nat.succ_pos k
+      obtain ⟨v, hvA, hvmax⟩ := A.exists_max_image rank hAne
+      let A' := A.erase v
+      have hcard' : #A' = k := by rw [card_erase_of_mem hvA, hcard]; simp
+      have hA' : G.IsAncestral A' := by
+        intro w hw u hu
+        have hwA : w ∈ A := erase_subset _ _ hw
+        have huA : u ∈ A := hA w hwA hu
+        have hwu : w ≠ v := (mem_erase.1 hw).1
+        have huv : u ≠ v := by
+          intro heq
+          subst heq
+          exact Nat.not_lt_of_ge (hvmax w hwA) (hrank u w (G.mem_parents.1 hu))
+        exact mem_erase.2 ⟨huv, huA⟩
+      have hpa_sub : G.parents v ⊆ A' := by
+        intro u hu
+        have huA : u ∈ A := hA v hvA hu
+        have hgu : G.edge u v := G.mem_parents.1 hu
+        have huv : u ≠ v := fun heq ↦ G.irrefl v (heq ▸ hgu)
+        exact mem_erase.2 ⟨huv, huA⟩
+      have hA'_sub_nd : A' ⊆ G.nonDescendants v := by
+        intro w hw
+        rw [DAG.mem_nonDescendants]
+        intro hreach
+        rcases Relation.reflTransGen_iff_eq_or_transGen.1 hreach with rfl | htrans
+        · exact (mem_erase.1 hw).1 rfl
+        · exact Nat.not_lt_of_ge (hvmax w (erase_subset _ _ hw))
+            (G.rank_lt_of_transGen hrank htrans)
+      have hci := condIndep_iff.1 ((hlm v).mono_right hA'_sub_nd) x
+      have hunion1 : {v} ∪ A' ∪ G.parents v = A := by
+        ext w
+        simp only [mem_union, mem_singleton, A', mem_erase]
+        by_cases hw : w = v
+        · subst hw; simp [hvA]
+        · have : w ∈ G.parents v → w ∈ A := fun h ↦ hA v hvA h
+          tauto
+      have hunion2 : {v} ∪ G.parents v = insert v (G.parents v) := by ext w; simp
+      have hunion3 : A' ∪ G.parents v = A' := union_eq_left.2 hpa_sub
+      rw [hunion1, hunion2, hunion3] at hci
+      have hprod : ∏ w ∈ A, f w (fun u ↦ x u.val) (x w) =
+          f v (fun u ↦ x u.val) (x v) * ∏ w ∈ A', f w (fun u ↦ x u.val) (x w) := by
+        rw [← insert_erase hvA, prod_insert (notMem_erase v A)]
+      rw [hprod, ← ih A' hcard' hA' x]
+      by_cases hmA' : margin p A' x = 0
+      · have hmA : margin p A x = 0 :=
+          margin_eq_zero_of_subset (erase_subset v A) hmA'
+        rw [hmA, hmA', mul_zero]
+      · have hmpa : margin p (G.parents v) x ≠ 0 := by
+          intro h0
+          exact hmA' (margin_eq_zero_of_subset hpa_sub h0)
+        have hz_eq_pa : margin p (G.parents v) (basePa v (fun u ↦ x u.val)) =
+            margin p (G.parents v) x := by
+          refine dependsOn_margin fun w hw ↦ ?_
+          exact dite_eq_left hw
+        have hz_eq_ins : margin p (insert v (G.parents v))
+              (Function.update (basePa v (fun u ↦ x u.val)) v (x v)) =
+            margin p (insert v (G.parents v)) x := by
+          refine dependsOn_margin fun w hw ↦ ?_
+          rcases mem_insert.1 hw with rfl | hwpa
+          · simp
+          · have hgw : G.edge w v := G.mem_parents.1 hwpa
+            have hwv : w ≠ v := fun heq ↦ G.irrefl v (heq ▸ hgw)
+            rw [Function.update_of_ne hwv]
+            exact dite_eq_left hwpa
+        have hfv : f v (fun u ↦ x u.val) (x v) =
+            margin p (insert v (G.parents v)) x / margin p (G.parents v) x := by
+          simp [f, hz_eq_pa, hz_eq_ins, hmpa]
+        rw [hfv]
+        symm
+        calc margin p (insert v (G.parents v)) x / margin p (G.parents v) x * margin p A' x
+            = (margin p (insert v (G.parents v)) x * margin p A' x) / margin p (G.parents v) x := by
+              rw [div_mul_eq_mul_div]
+          _ = (margin p (G.parents v) x * margin p A x) / margin p (G.parents v) x := by
+              rw [hci]
+          _ = margin p A x := mul_div_cancel_left₀ _ hmpa
+
+/-- **Theorem 17.6** (Wasserman, *All of Statistics*): for a normalized finite probability mass
+function `p` (`∑ x, p x = 1`), `p` factors over a DAG `G` if and only if `p` satisfies the
+local Markov property with respect to `G`. Normalization is assumed because `FactorsOverDAG`
+enforces normalized conditional factors summing to `1`, whereas `CondIndep` is scale-invariant. -/
+theorem factorsOverDAG_iff_localMarkov {G : DAG V} {p : (∀ v, X v) → ℝ≥0}
+    (hp : ∑ x, p x = 1) :
+    FactorsOverDAG G p ↔ IsLocalMarkovDAG G p :=
+  ⟨factorsOverDAG_implies_localMarkov, localMarkov_implies_factorsOverDAG hp⟩
+
+end LocalMarkovCont
+
+/-! ### d-Separation, Moralization, and Theorem 17.10 -/
+
+namespace DAG
+
+variable {V : Type*} [Fintype V] [DecidableEq V] (G : DAG V)
+
+private theorem list_getElem_congr {α : Type*} {l : List α} {i j : ℕ}
+    (hi : i < l.length) (hj : j < l.length) (hij : i = j) : l[i] = l[j] := by
+  subst hij; rfl
+
+/-- The **skeleton** (undirected underlying graph) of a DAG `G`: vertices `u` and `v` are
+adjacent iff `u → v` or `v → u` in `G`. -/
+def skeleton : SimpleGraph V where
+  Adj u v := G.edge u v ∨ G.edge v u
+  symm := ⟨fun _ _ h ↦ h.symm⟩
+  loopless := ⟨fun v h ↦ by rcases h with h | h <;> exact G.irrefl v h⟩
+
+@[simp]
+theorem skeleton_adj {u v : V} : G.skeleton.Adj u v ↔ G.edge u v ∨ G.edge v u :=
+  Iff.rfl
+
+/-- An undirected walk `l` in `G.skeleton` is **active** (d-connecting) given `S : Finset V`
+when:
+1. Only interior colliders `l[i]` (`l[i - 1] → l[i] ← l[i + 1]`) may belong to `S`, and
+2. Every interior collider has a descendant in `S` (`∃ s ∈ S, IsReachable G l[i] s`). -/
+def IsActiveWalk (S : Finset V) (l : List V) : Prop :=
+  l ≠ [] ∧ l.IsChain G.skeleton.Adj ∧
+    (∀ (i : ℕ) (_hi : i < l.length), l[i] ∈ S →
+      ∃ (h0 : 0 < i) (h1 : i + 1 < l.length),
+        G.edge l[i - 1] l[i] ∧ G.edge l[i + 1] l[i]) ∧
+    (∀ (i : ℕ) (_h0 : 0 < i) (_h1 : i + 1 < l.length),
+      G.edge l[i - 1] l[i] → G.edge l[i + 1] l[i] →
+        ∃ s ∈ S, G.IsReachable l[i] s)
+
+/-- An **active trail** given `S` is a simple (`Nodup`) active walk given `S`. -/
+def IsActiveTrail (S : Finset V) (l : List V) : Prop :=
+  l.Nodup ∧ G.IsActiveWalk S l
+
+/-- **d-Separation** (Wasserman, Definition 17.8): `A` and `B` are d-separated by `S` in `G`
+if there is no active trail given `S` from any vertex in `A` to any vertex in `B`. -/
+def IsDSeparated (A B S : Finset V) : Prop :=
+  ∀ (l : List V) (hl : l ≠ []), l.head hl ∈ A → l.getLast hl ∈ B →
+    ¬ G.IsActiveTrail S l
+
+theorem isDSeparated_comm {A B S : Finset V} :
+    G.IsDSeparated A B S ↔ G.IsDSeparated B A S := by
+  suffices h : ∀ X Y : Finset V, G.IsDSeparated X Y S → G.IsDSeparated Y X S from
+    ⟨h A B, h B A⟩
+  intro X Y hsep l hl hhead hlast hact
+  refine hsep l.reverse (List.reverse_ne_nil_iff.2 hl) ?_ ?_ ?_
+  · simpa [List.head_reverse] using hlast
+  · simpa [List.getLast_reverse] using hhead
+  · rcases hact with ⟨hnodup, _, hchain, hnoncol, hcol⟩
+    refine ⟨List.nodup_reverse.2 hnodup, List.reverse_ne_nil_iff.2 hl, ?_, ?_, ?_⟩
+    · rw [List.isChain_reverse]
+      exact hchain.imp fun _ _ h ↦ h.symm
+    · intro i hi his
+      have hi' : l.length - 1 - i < l.length := by
+        simp only [List.length_reverse] at hi
+        omega
+      rw [List.getElem_reverse] at his
+      obtain ⟨h0', h1', he1, he2⟩ := hnoncol (l.length - 1 - i) hi' his
+      simp only [List.length_reverse] at hi
+      have h0 : 0 < i := by omega
+      have h1 : i + 1 < l.reverse.length := by simp; omega
+      refine ⟨h0, h1, ?_, ?_⟩
+      · rw [List.getElem_reverse, List.getElem_reverse]
+        rw [list_getElem_congr (by omega) (by omega)
+          (by omega : l.length - 1 - (i - 1) = l.length - 1 - i + 1)]
+        exact he2
+      · rw [List.getElem_reverse, List.getElem_reverse]
+        rw [list_getElem_congr (by omega) (by omega)
+          (by omega : l.length - 1 - (i + 1) = l.length - 1 - i - 1)]
+        exact he1
+    · intro i h0 h1 he1 he2
+      simp only [List.length_reverse] at h1
+      rw [List.getElem_reverse, List.getElem_reverse] at he1 he2
+      rw [list_getElem_congr (by omega) (by omega)
+        (by omega : l.length - 1 - (i - 1) = l.length - 1 - i + 1)] at he1
+      rw [list_getElem_congr (by omega) (by omega)
+        (by omega : l.length - 1 - (i + 1) = l.length - 1 - i - 1)] at he2
+      rw [List.getElem_reverse]
+      exact hcol (l.length - 1 - i) (by omega) (by omega) he2 he1
+
+/-- Every vertex `v` is d-separated from its non-descendants `G.nonDescendants v` by its
+parents `G.parents v`. -/
+theorem isDSeparated_nonDescendants (v : V) :
+    G.IsDSeparated {v} (G.nonDescendants v) (G.parents v) := by
+  intro l hl hhead hlast ⟨_, _, hchain, hnoncol, hcol⟩
+  have hpos : 0 < l.length := List.length_pos_of_ne_nil hl
+  have hl0 : l[0] = v := by
+    have hv := hhead
+    rw [List.head_eq_getElem_zero hl] at hv
+    simpa using hv
+  have hlen : 2 ≤ l.length := by
+    by_contra hlt
+    have h1 : l.length = 1 := by omega
+    have hlast_eq : l.getLast hl = l[0] := by
+      rw [List.getLast_eq_getElem hl]
+      exact list_getElem_congr (by omega) (by omega) (by omega)
+    rw [hlast_eq, hl0] at hlast
+    exact G.self_notMem_nonDescendants v hlast
+  rw [List.isChain_iff_getElem] at hchain
+  have hed01 : G.edge v l[1] := by
+    have hadj := hchain 0 (by omega)
+    rw [hl0, skeleton_adj] at hadj
+    rcases hadj with h01 | h10
+    · exact h01
+    · exfalso
+      have hmem : l[1] ∈ G.parents v := G.mem_parents.2 h10
+      obtain ⟨_, _, he01, _⟩ := hnoncol 1 (by omega) hmem
+      rw [hl0] at he01
+      exact G.asymm he01 h10
+  have hdir : ∀ k (_hk : 1 ≤ k) (_hk2 : k < l.length),
+      G.edge l[k - 1] l[k] ∧ Relation.TransGen G.edge v l[k] := by
+    intro k
+    induction k with
+    | zero => intro hk; omega
+    | succ k ih =>
+      intro hk hk2
+      rcases eq_or_lt_of_le hk with hk1 | hk1
+      · have hk0 : k = 0 := by omega
+        subst hk0
+        simpa [hl0] using ⟨hed01, Relation.TransGen.single hed01⟩
+      · obtain ⟨hed_prev, htrans_prev⟩ := ih (by omega) (by omega)
+        have hadj := hchain k hk2
+        rw [skeleton_adj] at hadj
+        have hnot_rev : ¬ G.edge l[k + 1] l[k] := by
+          intro hrev
+          obtain ⟨s, hs, hreach⟩ := hcol k (by omega) hk2 hed_prev hrev
+          have hsv : G.edge s v := G.mem_parents.1 hs
+          have hcyc : Relation.TransGen G.edge v v := by
+            rcases Relation.reflTransGen_iff_eq_or_transGen.1
+              (hreach : Relation.ReflTransGen G.edge l[k] s) with hks | htr
+            · rw [hks] at hsv
+              exact Relation.TransGen.tail htrans_prev hsv
+            · exact Relation.TransGen.tail (htrans_prev.trans htr) hsv
+          exact G.transGen_irrefl v hcyc
+        have hed_cur : G.edge l[k] l[k + 1] := hadj.resolve_right hnot_rev
+        exact ⟨hed_cur, Relation.TransGen.tail htrans_prev hed_cur⟩
+  obtain ⟨_, htrans_last⟩ := hdir (l.length - 1) (by omega) (by omega)
+  rw [List.getLast_eq_getElem hl] at hlast
+  rw [mem_nonDescendants] at hlast
+  exact hlast htrans_last.to_reflTransGen
+
+/-- Semi-active walk given `(An, S)`: like an active walk, except every interior collider is
+only required to belong to `An` rather than having a descendant in `S`. -/
+private def IsSemiActiveWalk (An S : Finset V) (l : List V) : Prop :=
+  l ≠ [] ∧ l.IsChain G.skeleton.Adj ∧
+    (∀ (i : ℕ) (_hi : i < l.length), l[i] ∈ S →
+      ∃ (h0 : 0 < i) (h1 : i + 1 < l.length),
+        G.edge l[i - 1] l[i] ∧ G.edge l[i + 1] l[i]) ∧
+    (∀ (i : ℕ) (_h0 : 0 < i) (_h1 : i + 1 < l.length),
+      G.edge l[i - 1] l[i] → G.edge l[i + 1] l[i] →
+        l[i] ∈ An)
+
+/-- Adjacency in the **moral graph** on `An`: distinct `u, v ∈ An` joined by a directed edge
+or sharing a common child `w ∈ An`. -/
+def moralAdj (An : Finset V) (u v : V) : Prop :=
+  u ∈ An ∧ v ∈ An ∧ u ≠ v ∧
+    (G.edge u v ∨ G.edge v u ∨ ∃ w ∈ An, G.edge u w ∧ G.edge v w)
+
+theorem moralAdj_symm {An : Finset V} {u v : V} (h : G.moralAdj An u v) :
+    G.moralAdj An v u := by
+  rcases h with ⟨hu, hv, huv, hrest⟩
+  refine ⟨hv, hu, huv.symm, ?_⟩
+  rcases hrest with h1 | h2 | ⟨w, hw, h1, h2⟩
+  · exact Or.inr (Or.inl h1)
+  · exact Or.inl h2
+  · exact Or.inr (Or.inr ⟨w, hw, h2, h1⟩)
+
+/-- **Moral graph separation**: `A` and `B` are separated by `S` in the moralized ancestral
+graph `moral(G[An(A ∪ B ∪ S)])`. -/
+def IsMoralSeparated (A B S : Finset V) : Prop :=
+  ∀ (l : List V) (hl : l ≠ []), l.head hl ∈ A → l.getLast hl ∈ B →
+    l.IsChain (G.moralAdj (G.ancestralClosure (A ∪ B ∪ S))) →
+    (∀ v ∈ l, v ∈ G.ancestralClosure (A ∪ B ∪ S) ∧ v ∉ S) → False
+
+private theorem activeTrail_exists_of_activeWalk {S : Finset V} :
+    ∀ n (l : List V), l.length = n → G.IsActiveWalk S l →
+      ∃ t : List V, ∃ (ht : t ≠ []) (hl : l ≠ []),
+        t.head ht = l.head hl ∧ t.getLast ht = l.getLast hl ∧ G.IsActiveTrail S t := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    intro l hlen hwalk
+    by_cases hnodup : l.Nodup
+    · exact ⟨l, hwalk.1, hwalk.1, rfl, rfl, hnodup, hwalk⟩
+    · have hinj : ¬ Function.Injective (fun i : Fin l.length ↦ l[i.val]) := by
+        simpa [List.nodup_iff_injective_getElem] using hnodup
+      rw [Function.Injective] at hinj
+      push Not at hinj
+      obtain ⟨i₀, j₀, hij_eq, hij_ne⟩ := hinj
+      have hlt_or : i₀.val < j₀.val ∨ j₀.val < i₀.val :=
+        lt_or_gt_of_ne (fun h ↦ hij_ne (Fin.ext h))
+      obtain ⟨i, j, hi_lt_j, hj_len, hij⟩ :
+          ∃ (i j : ℕ) (_hi : i < j) (_hj : j < l.length), l[i] = l[j] := by
+        rcases hlt_or with hlt | hlt
+        · exact ⟨i₀.val, j₀.val, hlt, j₀.isLt, hij_eq⟩
+        · exact ⟨j₀.val, i₀.val, hlt, i₀.isLt, hij_eq.symm⟩
+      have hi_len : i < l.length := hi_lt_j.trans hj_len
+      rcases hwalk with ⟨hl_ne, hchain, hnoncol, hcol⟩
+      rw [List.isChain_iff_getElem] at hchain
+      let l₁ := l.take (i + 1)
+      let l₂ := l.drop (j + 1)
+      let l' := l₁ ++ l₂
+      have hl1_len : l₁.length = i + 1 := List.length_take_of_le hi_len
+      have hl'_len : l'.length = i + 1 + (l.length - (j + 1)) := by
+        simp [l', l₁, l₂, hl1_len, List.length_drop]
+      have hl'_lt : l'.length < l.length := by omega
+      have hl'_ne : l' ≠ [] := by
+        intro h0
+        have : l'.length = 0 := by simp [h0]
+        omega
+      have hl'_get_left : ∀ k (hk : k ≤ i),
+          have hk' : k < l'.length := by omega
+          l'[k] = l[k] := by
+        intro k hk hk'
+        have hk1 : k < l₁.length := by omega
+        rw [List.getElem_append_left hk1, List.getElem_take]
+      have hl'_get_right : ∀ k (hk1 : i ≤ k) (hk2 : k < l'.length),
+          l'[k] = l[k + (j - i)] := by
+        intro k hk1 hk2
+        rcases eq_or_lt_of_le hk1 with hki | hk_gt
+        · subst hki
+          rw [hl'_get_left i (le_refl i)]
+          simpa only [list_getElem_congr (by omega) (by omega)
+            (by omega : j = i + (j - i))] using hij
+        · have hk_ge : l₁.length ≤ k := by omega
+          rw [List.getElem_append_right hk_ge, List.getElem_drop]
+          exact list_getElem_congr (by omega) (by omega) (by omega)
+      have hl'_head : l'.head hl'_ne = l.head hl_ne := by
+        rw [List.head_eq_getElem_zero, List.head_eq_getElem_zero]
+        exact hl'_get_left 0 (Nat.zero_le i)
+      have hl'_last : l'.getLast hl'_ne = l.getLast hl_ne := by
+        rw [List.getLast_eq_getElem, List.getLast_eq_getElem]
+        have hk1 : i ≤ l'.length - 1 := by omega
+        rw [hl'_get_right (l'.length - 1) hk1 (Nat.sub_lt (Nat.pos_of_ne_zero (by omega)) one_pos)]
+        exact list_getElem_congr (by omega) (by omega) (by omega)
+      have hl'_chain : l'.IsChain G.skeleton.Adj := by
+        rw [List.isChain_iff_getElem]
+        intro k hk
+        by_cases hki : k < i
+        · rw [hl'_get_left k (by omega), hl'_get_left (k + 1) (by omega)]
+          exact hchain k (by omega)
+        · have hk_ge : i ≤ k := by omega
+          rw [hl'_get_right k hk_ge (by omega), hl'_get_right (k + 1) (by omega) hk]
+          rw [list_getElem_congr (by omega) (by omega)
+            (by omega : k + 1 + (j - i) = k + (j - i) + 1)]
+          exact hchain (k + (j - i)) (by omega)
+      have hl'_noncol : ∀ k (hk : k < l'.length), l'[k] ∈ S →
+          ∃ (h0 : 0 < k) (h1 : k + 1 < l'.length),
+            G.edge l'[k - 1] l'[k] ∧ G.edge l'[k + 1] l'[k] := by
+        intro k hk hmem
+        by_cases hki : k < i
+        · rw [hl'_get_left k (by omega)] at hmem
+          obtain ⟨h0, _, he1, he2⟩ := hnoncol k (by omega) hmem
+          have hk1 : k + 1 < l'.length := by omega
+          refine ⟨h0, hk1, ?_, ?_⟩
+          · rw [hl'_get_left (k - 1) (by omega), hl'_get_left k (by omega)]; exact he1
+          · rw [hl'_get_left (k + 1) (by omega), hl'_get_left k (by omega)]; exact he2
+        · by_cases hk_eq : k = i
+          · subst hk_eq
+            rw [hl'_get_left k (le_refl k)] at hmem
+            obtain ⟨h0, _, he1, _⟩ := hnoncol k (by omega) hmem
+            have hmem_j : l[j] ∈ S := hij ▸ hmem
+            obtain ⟨_, _, _, he2j⟩ := hnoncol j hj_len hmem_j
+            have hk1 : k + 1 < l'.length := by omega
+            refine ⟨h0, hk1, ?_, ?_⟩
+            · rw [hl'_get_left (k - 1) (by omega), hl'_get_left k (le_refl k)]; exact he1
+            · rw [hl'_get_right (k + 1) (by omega) hk1, hl'_get_left k (le_refl k)]
+              rw [list_getElem_congr (by omega) (by omega)
+                (by omega : k + 1 + (j - k) = j + 1), hij]
+              exact he2j
+          · have hk_gt : i < k := by omega
+            rw [hl'_get_right k (by omega) hk] at hmem
+            obtain ⟨_, _, he1, he2⟩ := hnoncol (k + (j - i)) (by omega) hmem
+            have hk0 : 0 < k := by omega
+            have hk1 : k + 1 < l'.length := by omega
+            refine ⟨hk0, hk1, ?_, ?_⟩
+            · rw [hl'_get_right (k - 1) (by omega) (by omega), hl'_get_right k (by omega) hk]
+              rw [list_getElem_congr (by omega) (by omega)
+                (by omega : k - 1 + (j - i) = k + (j - i) - 1)]
+              exact he1
+            · rw [hl'_get_right (k + 1) (by omega) hk1, hl'_get_right k (by omega) hk]
+              rw [list_getElem_congr (by omega) (by omega)
+                (by omega : k + 1 + (j - i) = k + (j - i) + 1)]
+              exact he2
+      have hl'_col : ∀ k (h0 : 0 < k) (h1 : k + 1 < l'.length),
+          G.edge l'[k - 1] l'[k] → G.edge l'[k + 1] l'[k] →
+            ∃ s ∈ S, G.IsReachable l'[k] s := by
+        intro k h0 h1 he1 he2
+        by_cases hki : k < i
+        · rw [hl'_get_left (k - 1) (by omega), hl'_get_left k (by omega)] at he1
+          rw [hl'_get_left (k + 1) (by omega), hl'_get_left k (by omega)] at he2
+          rw [hl'_get_left k (by omega)]
+          exact hcol k h0 (by omega) he1 he2
+        · by_cases hk_eq : k = i
+          · subst hk_eq
+            rw [hl'_get_left (k - 1) (by omega), hl'_get_left k (le_refl k)] at he1
+            rw [hl'_get_right (k + 1) (by omega) h1, hl'_get_left k (le_refl k)] at he2
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : k + 1 + (j - k) = j + 1)] at he2
+            rw [hl'_get_left k (le_refl k)]
+            by_cases hed_k : G.edge l[k + 1] l[k]
+            · exact hcol k h0 (by omega) he1 hed_k
+            · by_cases hed_j : G.edge l[j - 1] l[j]
+              · have he2' : G.edge l[j + 1] l[j] := hij ▸ he2
+                obtain ⟨s, hs, hreach⟩ := hcol j (by omega) (by omega) hed_j he2'
+                exact ⟨s, hs, hij ▸ hreach⟩
+              · have h_kj1 : k + 1 < j := by
+                  by_contra hge
+                  have hkj : k + 1 = j := by omega
+                  have hadj := hchain k (by omega)
+                  rw [list_getElem_congr (by omega) (by omega) hkj, hij] at hadj
+                  rw [skeleton_adj] at hadj
+                  rcases hadj with hself | hself <;> exact G.irrefl l[j] hself
+                have h_out : G.edge l[k] l[k + 1] :=
+                  ((skeleton_adj G).1 (hchain k (by omega))).resolve_right hed_k
+                have hed_j' : ¬ G.edge l[j - 1] l[j - 1 + 1] := by
+                  intro hbad
+                  rw [list_getElem_congr (by omega) (by omega)
+                    (by omega : j - 1 + 1 = j)] at hbad
+                  exact hed_j hbad
+                have h_in : G.edge l[j] l[j - 1] := by
+                  have hsym := ((skeleton_adj G).1 (hchain (j - 1) (by omega))).resolve_left hed_j'
+                  rwa [list_getElem_congr (by omega) (by omega)
+                    (by omega : j - 1 + 1 = j)] at hsym
+                have hex : ∃ m, k < m ∧ m < j ∧
+                    ∀ _hm : m + 1 < l.length, ¬ G.edge l[m] l[m + 1] := by
+                  refine ⟨j - 1, by omega, by omega, fun _ hbad ↦ ?_⟩
+                  rw [list_getElem_congr (by omega) (by omega)
+                    (by omega : j - 1 + 1 = j)] at hbad
+                  exact G.asymm h_in hbad
+                classical
+                let m := Nat.find hex
+                have hm_spec : k < m ∧ m < j ∧
+                    ∀ _hm : m + 1 < l.length, ¬ G.edge l[m] l[m + 1] := Nat.find_spec hex
+                have hm_not : ¬ G.edge l[m] l[m + 1] := hm_spec.2.2 (by omega)
+                have hm_min : ∀ r (_hrm : r < m) (_hkr : k < r) (_hrj : r < j)
+                    (hrl : r + 1 < l.length), G.edge l[r] l[r + 1] := by
+                  intro r hrm hkr hrj hrl
+                  by_contra hbad
+                  exact Nat.find_min hex hrm ⟨hkr, hrj, fun _ ↦ hbad⟩
+                have hreach_m : ∀ r (_hkr : k ≤ r) (_hrm : r ≤ m) (_hrl : r < l.length),
+                    G.IsReachable l[k] l[r] := by
+                  intro r hkr hrm hrl
+                  induction r with
+                  | zero =>
+                    have hk0 : k = 0 := by omega
+                    subst hk0
+                    exact Relation.ReflTransGen.refl
+                  | succ r ihr =>
+                    rcases eq_or_lt_of_le hkr with rfl | hlt_r
+                    · exact Relation.ReflTransGen.refl
+                    · have hprev := ihr (by omega) (by omega) (by omega)
+                      have h_ed : G.edge l[r] l[r + 1] := by
+                        by_cases hkr' : k = r
+                        · rw [list_getElem_congr (by omega) (by omega) hkr'.symm]
+                          rw [list_getElem_congr (by omega) (by omega) (by omega : r + 1 = k + 1)]
+                          exact h_out
+                        · exact hm_min r (by omega) (by omega) (by omega) (by omega)
+                      exact Relation.ReflTransGen.tail hprev h_ed
+                have hmk_reach : G.IsReachable l[k] l[m] :=
+                  hreach_m m hm_spec.1.le (le_refl m) (by omega)
+                have hm_prev : G.edge l[m - 1] l[m] := by
+                  by_cases hmk1 : k = m - 1
+                  · rw [list_getElem_congr (by omega) (by omega) hmk1.symm]
+                    rw [list_getElem_congr (by omega) (by omega) (by omega : m = k + 1)]
+                    exact h_out
+                  · have h_ed := hm_min (m - 1) (by omega) (by omega) (by omega) (by omega)
+                    rwa [list_getElem_congr (by omega) (by omega)
+                      (by omega : m - 1 + 1 = m)] at h_ed
+                have hm_next : G.edge l[m + 1] l[m] :=
+                  ((skeleton_adj G).1 (hchain m (by omega))).resolve_left hm_not
+                obtain ⟨s, hs, hms⟩ := hcol m (by omega) (by omega) hm_prev hm_next
+                exact ⟨s, hs, hmk_reach.trans hms⟩
+          · have hk_gt : i < k := by omega
+            rw [hl'_get_right (k - 1) (by omega) (by omega),
+              hl'_get_right k (by omega) (by omega)] at he1
+            rw [hl'_get_right (k + 1) (by omega) h1,
+              hl'_get_right k (by omega) (by omega)] at he2
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : k - 1 + (j - i) = k + (j - i) - 1)] at he1
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : k + 1 + (j - i) = k + (j - i) + 1)] at he2
+            rw [hl'_get_right k (by omega) (by omega)]
+            exact hcol (k + (j - i)) (by omega) (by omega) he1 he2
+      obtain ⟨t, ht, hne_l', hhead', hlast', hact'⟩ :=
+        ih l'.length (hlen ▸ hl'_lt) l' rfl ⟨hl'_ne, hl'_chain, hl'_noncol, hl'_col⟩
+      refine ⟨t, ht, hl_ne, ?_, ?_, hact'⟩
+      · simpa [hl'_head] using hhead'
+      · simpa [hl'_last] using hlast'
+
+private theorem directedChain_of_isReachable {u v : V} (h : G.IsReachable u v) :
+    ∃ d : List V, ∃ hd : d ≠ [],
+      d.IsChain G.edge ∧ d.head hd = u ∧ d.getLast hd = v := by
+  induction h using Relation.ReflTransGen.head_induction_on with
+  | refl =>
+    exact ⟨[v], by simp, List.isChain_singleton _, rfl, rfl⟩
+  | @head a b hab hbc ih =>
+    obtain ⟨d, hd, hchain, hhead, hlast⟩ := ih
+    rcases d with _ | ⟨x, xs⟩
+    · exact absurd rfl hd
+    · simp only [List.head_cons] at hhead
+      subst hhead
+      refine ⟨a :: x :: xs, by simp, ?_, rfl, ?_⟩
+      · exact List.isChain_cons_cons.2 ⟨hab, hchain⟩
+      · simpa using hlast
+
+private theorem semiActiveWalk_of_moralPath {An S : Finset V}
+    (l : List V) (hl : l ≠ []) (hchain : l.IsChain (G.moralAdj An))
+    (hmem : ∀ v ∈ l, v ∈ An ∧ v ∉ S) :
+    ∃ w : List V, ∃ hw : w ≠ [],
+      w.head hw = l.head hl ∧ w.getLast hw = l.getLast hl ∧ G.IsSemiActiveWalk An S w := by
+  induction l with
+  | nil => exact absurd rfl hl
+  | cons a rest ih =>
+    rcases rest with _ | ⟨b, bs⟩
+    · refine ⟨[a], by simp, rfl, rfl, by simp, List.isChain_singleton _, ?_, ?_⟩
+      · intro i hi his
+        have hi0 : i = 0 := by simpa using hi
+        subst hi0
+        exact absurd his (hmem a (by simp)).2
+      · intro i h0 h1
+        simp only [List.length_singleton] at h1
+        omega
+    · have hadj : G.moralAdj An a b := (List.isChain_cons_cons.1 hchain).1
+      have hchain_rest : (b :: bs).IsChain (G.moralAdj An) := (List.isChain_cons_cons.1 hchain).2
+      have hmem_rest : ∀ v ∈ b :: bs, v ∈ An ∧ v ∉ S := fun v hv ↦ hmem v (by simp [hv])
+      obtain ⟨w, hw, hhead_w, hlast_w, hw_ne, hw_chain, hw_noncol, hw_col⟩ :=
+        ih (by simp) hchain_rest hmem_rest
+      rcases w with _ | ⟨wb, wbs⟩
+      · exact absurd rfl hw_ne
+      simp only [List.head_cons] at hhead_w
+      have hwb : wb = b := by simpa using hhead_w
+      subst hwb
+      have ha_mem : a ∈ An ∧ a ∉ S := hmem a (by simp)
+      have hb_mem : wb ∈ An ∧ wb ∉ S := hmem wb (by simp)
+      rcases hadj with ⟨_, _, _, hed⟩
+      by_cases hskel : G.skeleton.Adj a wb
+      · refine ⟨a :: wb :: wbs, by simp, rfl, by simpa using hlast_w, by simp,
+          List.isChain_cons_cons.2 ⟨hskel, hw_chain⟩, ?_, ?_⟩
+        · intro i hi his
+          rcases i with _ | i
+          · exact absurd his ha_mem.2
+          · simp only [List.getElem_cons_succ] at his
+            obtain ⟨h0', h1', he1, he2⟩ := hw_noncol i (by simpa using hi) his
+            refine ⟨Nat.succ_pos i, by simpa using h1', ?_, ?_⟩
+            · rcases i with _ | i'
+              · omega
+              · simpa using he1
+            · simpa using he2
+        · intro i h0 h1 he1 he2
+          rcases i with _ | i
+          · omega
+          · rcases i with _ | i'
+            · simpa using hb_mem.1
+            · exact hw_col (i' + 1) (Nat.succ_pos i') (by simpa using h1)
+                (by simpa using he1) (by simpa using he2)
+      · have hw_ex : ∃ c ∈ An, G.edge a c ∧ G.edge wb c := by
+          rcases hed with h1 | h2 | h3
+          · exact absurd ((skeleton_adj G).2 (Or.inl h1)) hskel
+          · exact absurd ((skeleton_adj G).2 (Or.inr h2)) hskel
+          · exact h3
+        obtain ⟨c, hcAn, hac, hbc⟩ := hw_ex
+        refine ⟨a :: c :: wb :: wbs, by simp, rfl, by simpa using hlast_w, by simp, ?_, ?_, ?_⟩
+        · refine List.isChain_cons_cons.2 ⟨(skeleton_adj G).2 (Or.inl hac),
+            List.isChain_cons_cons.2 ⟨(skeleton_adj G).2 (Or.inr hbc), hw_chain⟩⟩
+        · intro i hi his
+          rcases i with _ | i
+          · exact absurd his ha_mem.2
+          · rcases i with _ | i
+            · exact ⟨one_pos, by simp, hac, hbc⟩
+            · simp only [List.getElem_cons_succ] at his
+              obtain ⟨h0', h1', he1, he2⟩ := hw_noncol i (by simpa using hi) his
+              refine ⟨by omega, by simpa using h1', ?_, ?_⟩
+              · rcases i with _ | i'
+                · omega
+                · simpa using he1
+              · simpa using he2
+        · intro i h0 h1 he1 he2
+          rcases i with _ | i
+          · omega
+          · rcases i with _ | i
+            · simpa using hcAn
+            · rcases i with _ | i'
+              · exfalso
+                simp only [List.getElem_cons_succ, List.getElem_cons_zero] at he1
+                exact G.asymm hbc he1
+              · exact hw_col (i' + 1) (Nat.succ_pos i') (by simpa using h1)
+                  (by simpa using he1) (by simpa using he2)
+
+private noncomputable def badColliders (S : Finset V) (l : List V) : Finset ℕ :=
+  let P : ℕ → Prop := fun i ↦ ∃ (h0 : 0 < i) (h1 : i + 1 < l.length),
+    G.edge l[i - 1] l[i] ∧ G.edge l[i + 1] l[i] ∧ ¬ ∃ s ∈ S, G.IsReachable l[i] s
+  letI : DecidablePred P := Classical.decPred P
+  (Finset.range l.length).filter P
+
+private theorem mem_badColliders {S : Finset V} {l : List V} {i : ℕ} :
+    i ∈ G.badColliders S l ↔ ∃ (h0 : 0 < i) (h1 : i + 1 < l.length),
+      G.edge l[i - 1] l[i] ∧ G.edge l[i + 1] l[i] ∧ ¬ ∃ s ∈ S, G.IsReachable l[i] s := by
+  simp only [badColliders, Finset.mem_filter, Finset.mem_range, and_iff_right_iff_imp]
+  rintro ⟨_, h1, _⟩
+  omega
+
+private theorem activeWalk_of_semiActiveWalk {A B S : Finset V} :
+    ∀ k (l : List V) (hl : l ≠ []),
+      (G.badColliders S l).card = k →
+      l.head hl ∈ A → l.getLast hl ∈ B →
+      G.IsSemiActiveWalk (G.ancestralClosure (A ∪ B ∪ S)) S l →
+      ∃ w : List V, ∃ hw : w ≠ [], w.head hw ∈ A ∧ w.getLast hw ∈ B ∧ G.IsActiveWalk S w := by
+  intro k
+  induction k using Nat.strong_induction_on with
+  | ind k ih =>
+    intro l hl hcard hhead hlast ⟨hl_ne, hchain, hnoncol, hcol⟩
+    by_cases hzero : (G.badColliders S l).card = 0
+    · refine ⟨l, hl, hhead, hlast, hl_ne, hchain, hnoncol, ?_⟩
+      intro i h0 h1 he1 he2
+      by_contra hnot
+      have hmem : i ∈ G.badColliders S l := (G.mem_badColliders).2 ⟨h0, h1, he1, he2, hnot⟩
+      rw [Finset.card_eq_zero.1 hzero] at hmem
+      simp at hmem
+    · have hne_bad : (G.badColliders S l).Nonempty := Finset.card_pos.1 (Nat.pos_of_ne_zero hzero)
+      obtain ⟨i, hi_bad⟩ := hne_bad
+      obtain ⟨h0i, h1i, he1i, he2i, hnotS⟩ := (G.mem_badColliders).1 hi_bad
+      have hiAn : l[i] ∈ G.ancestralClosure (A ∪ B ∪ S) := hcol i h0i h1i he1i he2i
+      obtain ⟨z, hzABS, hreach_z⟩ := G.mem_ancestralClosure.1 hiAn
+      have hz_notS : z ∉ S := fun hzS ↦ hnotS ⟨z, hzS, hreach_z⟩
+      have hzAB : z ∈ A ∪ B := by
+        rcases Finset.mem_union.1 hzABS with hzAB | hzS
+        · exact hzAB
+        · exact False.elim (hz_notS hzS)
+      obtain ⟨d, hd_ne, hd_chain, hd_head, hd_last⟩ := G.directedChain_of_isReachable hreach_z
+      have hd_len_pos : 0 < d.length := List.length_pos_of_ne_nil hd_ne
+      have hd_notS : ∀ j (hj : j < d.length), d[j] ∉ S := by
+        intro j hj hjS
+        have hreach_j : G.IsReachable l[i] d[j] := by
+          rw [← hd_head, List.head_eq_getElem_zero hd_ne]
+          clear hjS
+          induction j with
+          | zero => exact Relation.ReflTransGen.refl
+          | succ j ihj =>
+            have hed : G.edge d[j] d[j + 1] := (List.isChain_iff_getElem.1 hd_chain) j hj
+            exact Relation.ReflTransGen.tail (ihj (by omega)) hed
+        exact hnotS ⟨d[j], hjS, hreach_j⟩
+      have hd0 : d[0] = l[i] := by
+        rw [← List.head_eq_getElem_zero hd_ne]
+        exact hd_head
+      have hd_last_el : d[d.length - 1] = z := by
+        rw [← List.getLast_eq_getElem hd_ne]
+        exact hd_last
+      have hi_notS : l[i] ∉ S := by
+        rw [← hd0]
+        exact hd_notS 0 hd_len_pos
+      rw [List.isChain_iff_getElem] at hchain hd_chain
+      rcases Finset.mem_union.1 hzAB with hzA | hzB
+      · let r := d.length
+        let l' := d.reverse ++ l.drop (i + 1)
+        have hl'_len : l'.length = r + (l.length - (i + 1)) := by
+          simp [l', r, List.length_drop]
+        have hl'_ne : l' ≠ [] := by
+          intro h0
+          have : l'.length = 0 := by simp [h0]
+          omega
+        have hl'_get_left : ∀ m (hm : m < r),
+            have hm' : m < l'.length := by omega
+            l'[m] = d[r - 1 - m] := by
+          intro m hm hm'
+          have hm1 : m < d.reverse.length := by simpa [r] using hm
+          rw [List.getElem_append_left hm1, List.getElem_reverse]
+        have hl'_get_right : ∀ m (hm1 : r - 1 ≤ m) (hm2 : m < l'.length),
+            l'[m] = l[m + i + 1 - r] := by
+          intro m hm1 hm2
+          rcases eq_or_lt_of_le hm1 with hmr | hm_gt
+          · have hmr' : m = r - 1 := hmr.symm
+            subst hmr'
+            rw [hl'_get_left (r - 1) (by omega)]
+            rw [list_getElem_congr (by omega) (by omega) (by omega : r - 1 - (r - 1) = 0), hd0]
+            exact list_getElem_congr (by omega) (by omega) (by omega)
+          · have hlen_rev : d.reverse.length = r := by simp [r]
+            have hm_ge : d.reverse.length ≤ m := by omega
+            rw [List.getElem_append_right hm_ge, List.getElem_drop]
+            exact list_getElem_congr (by omega) (by omega) (by omega)
+        have hl'_head : l'.head hl'_ne ∈ A := by
+          rw [List.head_eq_getElem_zero, hl'_get_left 0 hd_len_pos]
+          rw [list_getElem_congr (by omega) (by omega) (by omega : r - 1 - 0 = r - 1)]
+          rwa [hd_last_el]
+        have hl'_last : l'.getLast hl'_ne ∈ B := by
+          rw [List.getLast_eq_getElem, hl'_get_right (l'.length - 1) (by omega) (by omega)]
+          rw [list_getElem_congr (by omega) (by omega) (by omega : l'.length - 1 + i + 1 - r =
+            l.length - 1)]
+          rwa [← List.getLast_eq_getElem hl_ne]
+        have hl'_chain : l'.IsChain G.skeleton.Adj := by
+          rw [List.isChain_iff_getElem]
+          intro m hm
+          by_cases hmr : m + 1 < r
+          · rw [hl'_get_left m (by omega), hl'_get_left (m + 1) hmr]
+            have hed : G.edge d[r - 1 - (m + 1)] d[r - 1 - m] := by
+              have hc := hd_chain (r - 1 - (m + 1)) (by omega)
+              rwa [list_getElem_congr (by omega) (by omega)
+                (by omega : r - 1 - (m + 1) + 1 = r - 1 - m)] at hc
+            exact (skeleton_adj G).2 (Or.inr hed)
+          · have hm1 : r - 1 ≤ m := by omega
+            rw [hl'_get_right m hm1 (by omega), hl'_get_right (m + 1) (by omega) hm]
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : m + 1 + i + 1 - r = m + i + 1 - r + 1)]
+            exact hchain (m + i + 1 - r) (by omega)
+        have hl'_noncol : ∀ m (hm : m < l'.length), l'[m] ∈ S →
+            ∃ (h0 : 0 < m) (h1 : m + 1 < l'.length),
+              G.edge l'[m - 1] l'[m] ∧ G.edge l'[m + 1] l'[m] := by
+          intro m hm hmem
+          by_cases hmr : m < r
+          · rw [hl'_get_left m hmr] at hmem
+            exact absurd hmem (hd_notS _ (by omega))
+          · have hm_gt : r ≤ m := by omega
+            rw [hl'_get_right m (by omega) hm] at hmem
+            obtain ⟨_, _, he1, he2⟩ := hnoncol (m + i + 1 - r) (by omega) hmem
+            have hm0 : 0 < m := by omega
+            have hm1 : m + 1 < l'.length := by omega
+            refine ⟨hm0, hm1, ?_, ?_⟩
+            · rw [hl'_get_right (m - 1) (by omega) (by omega), hl'_get_right m (by omega) hm]
+              rw [list_getElem_congr (by omega) (by omega)
+                (by omega : m - 1 + i + 1 - r = m + i + 1 - r - 1)]
+              exact he1
+            · rw [hl'_get_right (m + 1) (by omega) hm1, hl'_get_right m (by omega) hm]
+              rw [list_getElem_congr (by omega) (by omega)
+                (by omega : m + 1 + i + 1 - r = m + i + 1 - r + 1)]
+              exact he2
+        have hl'_not_col_left : ∀ m (_hm0 : 0 < m) (_hmr : m < r) (_hm_len : m < l'.length),
+            ¬ G.edge l'[m - 1] l'[m] := by
+          intro m hm0 hmr hm_len he1
+          rw [hl'_get_left (m - 1) (by omega), hl'_get_left m hmr] at he1
+          have hed : G.edge d[r - 1 - m] d[r - 1 - (m - 1)] := by
+            have hc := hd_chain (r - 1 - m) (by omega)
+            rwa [list_getElem_congr (by omega) (by omega)
+              (by omega : r - 1 - m + 1 = r - 1 - (m - 1))] at hc
+          exact G.asymm hed he1
+        have hl'_col : ∀ m (h0 : 0 < m) (h1 : m + 1 < l'.length),
+            G.edge l'[m - 1] l'[m] → G.edge l'[m + 1] l'[m] →
+              l'[m] ∈ G.ancestralClosure (A ∪ B ∪ S) := by
+          intro m h0 h1 he1 he2
+          by_cases hmr : m < r
+          · exact False.elim (hl'_not_col_left m h0 hmr (by omega) he1)
+          · have hm_gt : r ≤ m := by omega
+            rw [hl'_get_right (m - 1) (by omega) (by omega),
+              hl'_get_right m (by omega) (by omega)] at he1
+            rw [hl'_get_right (m + 1) (by omega) h1,
+              hl'_get_right m (by omega) (by omega)] at he2
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : m - 1 + i + 1 - r = m + i + 1 - r - 1)] at he1
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : m + 1 + i + 1 - r = m + i + 1 - r + 1)] at he2
+            rw [hl'_get_right m (by omega) (by omega)]
+            exact hcol (m + i + 1 - r) (by omega) (by omega) he1 he2
+        have hbad_sub : (G.badColliders S l').card < k := by
+          rw [← hcard]
+          let f : ℕ → ℕ := fun m ↦ m + i + 1 - r
+          have hm_ge_of_mem : ∀ m ∈ G.badColliders S l', r ≤ m := by
+            intro m hm
+            obtain ⟨hm0, hm1, he1, _⟩ := (G.mem_badColliders).1 hm
+            by_contra hlt
+            exact hl'_not_col_left m hm0 (by omega) (by omega) he1
+          have hmaps : ∀ m ∈ G.badColliders S l', f m ∈ (G.badColliders S l).erase i := by
+            intro m hm
+            have hm_ge : r ≤ m := hm_ge_of_mem m hm
+            obtain ⟨hm0, hm1, he1, he2, hnot⟩ := (G.mem_badColliders).1 hm
+            rw [hl'_get_right (m - 1) (by omega) (by omega),
+              hl'_get_right m (by omega) (by omega)] at he1
+            rw [hl'_get_right (m + 1) (by omega) hm1,
+              hl'_get_right m (by omega) (by omega)] at he2
+            rw [hl'_get_right m (by omega) (by omega)] at hnot
+            dsimp only [f] at *
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : m - 1 + i + 1 - r = m + i + 1 - r - 1)] at he1
+            rw [list_getElem_congr (by omega) (by omega)
+              (by omega : m + 1 + i + 1 - r = m + i + 1 - r + 1)] at he2
+            refine Finset.mem_erase.2 ⟨by omega, (G.mem_badColliders).2 ?_⟩
+            exact ⟨by omega, by omega, he1, he2, hnot⟩
+          have hinj : ∀ m₁ ∈ G.badColliders S l', ∀ m₂ ∈ G.badColliders S l',
+              f m₁ = f m₂ → m₁ = m₂ := by
+            intro m₁ hm1 m₂ hm2 hfeq
+            have h1' : r ≤ m₁ := hm_ge_of_mem m₁ hm1
+            have h2' : r ≤ m₂ := hm_ge_of_mem m₂ hm2
+            dsimp [f] at hfeq
+            omega
+          have hle := Finset.card_le_card_of_injOn f hmaps hinj
+          have herase : ((G.badColliders S l).erase i).card < (G.badColliders S l).card :=
+            Finset.card_erase_lt_of_mem hi_bad
+          exact hle.trans_lt herase
+        exact ih (G.badColliders S l').card hbad_sub l' hl'_ne rfl hl'_head hl'_last
+          ⟨hl'_ne, hl'_chain, hl'_noncol, hl'_col⟩
+      · let l' := l.take i ++ d
+        have hl'_len : l'.length = i + d.length := by
+          simp [l', List.length_take, Nat.min_eq_left (by omega : i ≤ l.length)]
+        have hl'_ne : l' ≠ [] := by
+          intro h0
+          have : l'.length = 0 := by simp [h0]
+          omega
+        have hl'_get_left : ∀ m (hm : m ≤ i),
+            have hm' : m < l'.length := by omega
+            l'[m] = l[m] := by
+          intro m hm hm'
+          have hlen_take : (l.take i).length = i := List.length_take_of_le (by omega)
+          rcases eq_or_lt_of_le hm with hmi | hlt
+          · have hm_ge : (l.take i).length ≤ m := by omega
+            rw [List.getElem_append_right hm_ge]
+            rw [list_getElem_congr (by omega) (by omega) (by omega : m - (l.take i).length = 0),
+              hd0]
+            exact list_getElem_congr (by omega) (by omega) hmi.symm
+          · have hm1 : m < (l.take i).length := by omega
+            rw [List.getElem_append_left hm1, List.getElem_take]
+        have hl'_get_right : ∀ m (hm1 : i ≤ m) (hm2 : m < l'.length),
+            l'[m] = d[m - i] := by
+          intro m hm1 hm2
+          have hlen_take : (l.take i).length = i := List.length_take_of_le (by omega)
+          have hm_ge : (l.take i).length ≤ m := by omega
+          rw [List.getElem_append_right hm_ge]
+          exact list_getElem_congr (by omega) (by omega) (by omega)
+        have hl'_head : l'.head hl'_ne ∈ A := by
+          rw [List.head_eq_getElem_zero, hl'_get_left 0 (Nat.zero_le i)]
+          rwa [← List.head_eq_getElem_zero hl_ne]
+        have hl'_last : l'.getLast hl'_ne ∈ B := by
+          rw [List.getLast_eq_getElem, hl'_get_right (l'.length - 1) (by omega) (by omega)]
+          rw [list_getElem_congr (by omega) (by omega)
+            (by omega : l'.length - 1 - i = d.length - 1)]
+          rwa [hd_last_el]
+        have hl'_chain : l'.IsChain G.skeleton.Adj := by
+          rw [List.isChain_iff_getElem]
+          intro m hm
+          by_cases hmi : m < i
+          · rw [hl'_get_left m (by omega), hl'_get_left (m + 1) (by omega)]
+            exact hchain m (by omega)
+          · have hm_ge : i ≤ m := by omega
+            rw [hl'_get_right m hm_ge (by omega), hl'_get_right (m + 1) (by omega) hm]
+            rw [list_getElem_congr (by omega) (by omega) (by omega : m + 1 - i = m - i + 1)]
+            exact (skeleton_adj G).2 (Or.inl (hd_chain (m - i) (by omega)))
+        have hl'_noncol : ∀ m (hm : m < l'.length), l'[m] ∈ S →
+            ∃ (h0 : 0 < m) (h1 : m + 1 < l'.length),
+              G.edge l'[m - 1] l'[m] ∧ G.edge l'[m + 1] l'[m] := by
+          intro m hm hmem
+          by_cases hmi : m < i
+          · rw [hl'_get_left m (by omega)] at hmem
+            obtain ⟨h0, _, he1, he2⟩ := hnoncol m (by omega) hmem
+            have hm1 : m + 1 < l'.length := by omega
+            refine ⟨h0, hm1, ?_, ?_⟩
+            · rw [hl'_get_left (m - 1) (by omega), hl'_get_left m (by omega)]; exact he1
+            · rw [hl'_get_left (m + 1) (by omega), hl'_get_left m (by omega)]; exact he2
+          · have hm_ge : i ≤ m := by omega
+            rw [hl'_get_right m hm_ge hm] at hmem
+            exact absurd hmem (hd_notS (m - i) (by omega))
+        have hl'_col : ∀ m (h0 : 0 < m) (h1 : m + 1 < l'.length),
+            G.edge l'[m - 1] l'[m] → G.edge l'[m + 1] l'[m] →
+              l'[m] ∈ G.ancestralClosure (A ∪ B ∪ S) := by
+          intro m h0 h1 he1 he2
+          by_cases hmi : m < i
+          · rw [hl'_get_left (m - 1) (by omega), hl'_get_left m (by omega)] at he1
+            rw [hl'_get_left (m + 1) (by omega), hl'_get_left m (by omega)] at he2
+            rw [hl'_get_left m (by omega)]
+            exact hcol m h0 (by omega) he1 he2
+          · exfalso
+            have hm_ge : i ≤ m := by omega
+            rw [hl'_get_right m hm_ge (by omega), hl'_get_right (m + 1) (by omega) h1] at he2
+            have hed : G.edge d[m - i] d[m - i + 1] := hd_chain (m - i) (by omega)
+            rw [list_getElem_congr (by omega) (by omega) (by omega : m - i + 1 = m + 1 - i)] at hed
+            exact G.asymm hed he2
+        have hbad_sub : (G.badColliders S l').card < k := by
+          rw [← hcard]
+          have hsub : G.badColliders S l' ⊆ (G.badColliders S l).erase i := by
+            intro m hm
+            obtain ⟨hm0, hm1, he1, he2, hnot⟩ := (G.mem_badColliders).1 hm
+            have hmi : m < i := by
+              by_contra hge
+              have hm_ge : i ≤ m := by omega
+              rw [hl'_get_right m hm_ge (by omega), hl'_get_right (m + 1) (by omega) hm1] at he2
+              have hed : G.edge d[m - i] d[m - i + 1] := hd_chain (m - i) (by omega)
+              rw [list_getElem_congr (by omega) (by omega)
+                (by omega : m - i + 1 = m + 1 - i)] at hed
+              exact G.asymm hed he2
+            rw [hl'_get_left (m - 1) (by omega), hl'_get_left m (by omega)] at he1
+            rw [hl'_get_left (m + 1) (by omega), hl'_get_left m (by omega)] at he2
+            rw [hl'_get_left m (by omega)] at hnot
+            exact Finset.mem_erase.2 ⟨by omega,
+              (G.mem_badColliders).2 ⟨hm0, by omega, he1, he2, hnot⟩⟩
+          exact (Finset.card_le_card hsub).trans_lt (Finset.card_erase_lt_of_mem hi_bad)
+        exact ih (G.badColliders S l').card hbad_sub l' hl'_ne rfl hl'_head hl'_last
+          ⟨hl'_ne, hl'_chain, hl'_noncol, hl'_col⟩
+
+private theorem mem_ancestralClosure_of_activeTrail {A B S : Finset V}
+    (t : List V) (ht : t ≠ []) (hhead : t.head ht ∈ A) (hlast : t.getLast ht ∈ B)
+    (hact : G.IsActiveTrail S t) :
+    ∀ (i : ℕ) (_hi : i < t.length), t[i] ∈ G.ancestralClosure (A ∪ B ∪ S) := by
+  obtain ⟨rank, hrank⟩ := G.acyclic
+  let M : ℕ := Finset.univ.sup rank + 1
+  have hM : ∀ v : V, rank v < M := fun v ↦ Nat.lt_succ_of_le (Finset.le_sup (Finset.mem_univ v))
+  rcases hact with ⟨_, _, hchain, _, hcol⟩
+  rw [List.isChain_iff_getElem] at hchain
+  suffices h : ∀ d i (hi : i < t.length), M - rank t[i] = d →
+      t[i] ∈ G.ancestralClosure (A ∪ B ∪ S) from
+    fun i hi ↦ h (M - rank t[i]) i hi rfl
+  intro d
+  induction d using Nat.strong_induction_on with
+  | ind d ih =>
+    intro i hi hdiff
+    by_cases hi0 : i = 0
+    · subst hi0
+      rw [← List.head_eq_getElem_zero ht]
+      exact G.subset_ancestralClosure _ (Finset.mem_union_left _ (Finset.mem_union_left _ hhead))
+    · by_cases hilast : i + 1 = t.length
+      · rw [list_getElem_congr (by omega) (by omega) (by omega : i = t.length - 1)]
+        rw [← List.getLast_eq_getElem ht]
+        exact G.subset_ancestralClosure _ (Finset.mem_union_left _ (Finset.mem_union_right _ hlast))
+      · have h0 : 0 < i := Nat.pos_of_ne_zero hi0
+        have h1 : i + 1 < t.length := by omega
+        by_cases hcol_i : G.edge t[i - 1] t[i] ∧ G.edge t[i + 1] t[i]
+        · obtain ⟨s, hs, hreach⟩ := hcol i h0 h1 hcol_i.1 hcol_i.2
+          exact G.mem_ancestralClosure.2 ⟨s, Finset.mem_union_right _ hs, hreach⟩
+        · have hout : G.edge t[i] t[i - 1] ∨ G.edge t[i] t[i + 1] := by
+            have hadj1 := (skeleton_adj G).1 (hchain (i - 1) (by omega))
+            have hadj2 := (skeleton_adj G).1 (hchain i h1)
+            rw [list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)] at hadj1
+            rcases hadj1 with h1' | h1' <;> rcases hadj2 with h2' | h2'
+            · exact Or.inr h2'
+            · exact absurd ⟨h1', h2'⟩ hcol_i
+            · exact Or.inl h1'
+            · exact Or.inl h1'
+          rcases hout with hleft | hright
+          · have hlt : rank t[i] < rank t[i - 1] := hrank _ _ hleft
+            have hsub : M - rank t[i - 1] < d := by
+              have := hM t[i - 1]
+              omega
+            have hprev := ih (M - rank t[i - 1]) hsub (i - 1) (by omega) rfl
+            exact G.isAncestral_ancestralClosure _ t[i - 1] hprev (G.mem_parents.2 hleft)
+          · have hlt : rank t[i] < rank t[i + 1] := hrank _ _ hright
+            have hsub : M - rank t[i + 1] < d := by
+              have := hM t[i + 1]
+              omega
+            have hnext := ih (M - rank t[i + 1]) hsub (i + 1) h1 rfl
+            exact G.isAncestral_ancestralClosure _ t[i + 1] hnext (G.mem_parents.2 hright)
+
+private theorem moralPath_of_activeTrail_aux {An S : Finset V} :
+    ∀ n (t : List V) (ht : t ≠ []), t.length = n → t.Nodup → t.IsChain G.skeleton.Adj →
+      (∀ v ∈ t, v ∈ An) →
+      (∀ (i : ℕ) (_hi : i < t.length), t[i] ∈ S →
+        ∃ (h0 : 0 < i) (h1 : i + 1 < t.length),
+          G.edge t[i - 1] t[i] ∧ G.edge t[i + 1] t[i]) →
+      ∃ l : List V, ∃ hl : l ≠ [], l.head hl = t.head ht ∧ l.getLast hl = t.getLast ht ∧
+        l.IsChain (G.moralAdj An) ∧ (∀ v ∈ l, v ∈ An ∧ v ∉ S) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    intro t ht hlen hnodup hchain hAn hnoncol
+    rcases t with _ | ⟨a, rest⟩
+    · exact absurd rfl ht
+    rcases rest with _ | ⟨b, bs⟩
+    · have haS : a ∉ S := fun ha ↦ by
+        obtain ⟨h0, h1, _⟩ := hnoncol 0 (by simp) ha
+        omega
+      refine ⟨[a], by simp, rfl, rfl, List.isChain_singleton _, fun v hv ↦ ?_⟩
+      simp only [List.mem_singleton] at hv
+      rw [hv]
+      exact ⟨hAn a (by simp), haS⟩
+    rcases bs with _ | ⟨c, cs⟩
+    · have haS : a ∉ S := fun ha ↦ by
+        obtain ⟨h0, _, _⟩ := hnoncol 0 (by simp) ha
+        omega
+      have hbS : b ∉ S := fun hb ↦ by
+        obtain ⟨_, h1, _⟩ := hnoncol 1 (by simp) hb
+        simp only [List.length_cons, List.length_nil] at h1
+        omega
+      have hab : a ≠ b := by
+        simpa using (List.nodup_cons.1 hnodup).1
+      have hadj : G.moralAdj An a b := by
+        refine ⟨hAn a (by simp), hAn b (by simp), hab, ?_⟩
+        rcases (skeleton_adj G).1 (List.isChain_cons_cons.1 hchain).1 with h1 | h2
+        · exact Or.inl h1
+        · exact Or.inr (Or.inl h2)
+      refine ⟨[a, b], by simp, rfl, rfl, List.isChain_cons_cons.2 ⟨hadj, List.isChain_singleton _⟩,
+        fun v hv ↦ ?_⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+      rcases hv with rfl | rfl
+      · exact ⟨hAn _ (by simp), haS⟩
+      · exact ⟨hAn _ (by simp), hbS⟩
+    · have haS : a ∉ S := fun ha ↦ by
+        obtain ⟨h0, _, _⟩ := hnoncol 0 (by simp) ha
+        omega
+      by_cases hbS : b ∈ S
+      · obtain ⟨_, _, heab, hecb⟩ := hnoncol 1 (by simp) hbS
+        simp only [List.getElem_cons_succ, List.getElem_cons_zero] at heab hecb
+        have hcS : c ∉ S := fun hc ↦ by
+          obtain ⟨_, _, hebc, _⟩ := hnoncol 2 (by simp) hc
+          simp only [List.getElem_cons_succ, List.getElem_cons_zero] at hebc
+          exact G.asymm hecb hebc
+        have hac : a ≠ c := by
+          have := (List.nodup_cons.1 hnodup).1
+          intro heq
+          apply this
+          simp [heq]
+        have hadj_ac : G.moralAdj An a c :=
+          ⟨hAn a (by simp), hAn c (by simp), hac,
+            Or.inr (Or.inr ⟨b, hAn b (by simp), heab, hecb⟩)⟩
+        have hc_nodup : (c :: cs).Nodup := (List.nodup_cons.1 (List.nodup_cons.1 hnodup).2).2
+        have hc_chain : (c :: cs).IsChain G.skeleton.Adj :=
+          (List.isChain_cons_cons.1 (List.isChain_cons_cons.1 hchain).2).2
+        have hc_An : ∀ v ∈ c :: cs, v ∈ An := fun v hv ↦ hAn v (by simp [hv])
+        have hc_noncol : ∀ (i : ℕ) (hi : i < (c :: cs).length), (c :: cs)[i] ∈ S →
+            ∃ (h0 : 0 < i) (h1 : i + 1 < (c :: cs).length),
+              G.edge (c :: cs)[i - 1] (c :: cs)[i] ∧ G.edge (c :: cs)[i + 1] (c :: cs)[i] := by
+          intro i hi his
+          rcases i with _ | i
+          · exact absurd his hcS
+          · obtain ⟨_, h1', he1, he2⟩ := hnoncol (i + 3) (by simpa using hi) (by simpa using his)
+            have h1'' : i + 1 + 1 < (c :: cs).length := by
+              simp only [List.length_cons] at h1' ⊢
+              omega
+            refine ⟨Nat.succ_pos i, h1'', ?_, ?_⟩
+            · rcases i with _ | i'
+              · simpa using he1
+              · simpa using he1
+            · simpa using he2
+        obtain ⟨l', hl', hhead', hlast', hchain', hmem'⟩ :=
+          ih (c :: cs).length (by simp [← hlen]) (c :: cs) (by simp) rfl hc_nodup hc_chain hc_An
+            hc_noncol
+        rcases l' with _ | ⟨x, xs⟩
+        · exact absurd rfl hl'
+        simp only [List.head_cons] at hhead'
+        have hxc : x = c := by simpa using hhead'
+        subst hxc
+        refine ⟨a :: x :: xs, by simp, rfl, by simpa using hlast',
+          List.isChain_cons_cons.2 ⟨hadj_ac, hchain'⟩, fun v hv ↦ ?_⟩
+        rcases List.mem_cons.1 hv with rfl | hv'
+        · exact ⟨hAn _ (by simp), haS⟩
+        · exact hmem' v hv'
+      · have hab : a ≠ b := by
+          have := (List.nodup_cons.1 hnodup).1
+          intro heq
+          apply this
+          simp [heq]
+        have hadj_ab : G.moralAdj An a b := by
+          refine ⟨hAn a (by simp), hAn b (by simp), hab, ?_⟩
+          rcases (skeleton_adj G).1 (List.isChain_cons_cons.1 hchain).1 with h1 | h2
+          · exact Or.inl h1
+          · exact Or.inr (Or.inl h2)
+        have hb_nodup : (b :: c :: cs).Nodup := (List.nodup_cons.1 hnodup).2
+        have hb_chain : (b :: c :: cs).IsChain G.skeleton.Adj :=
+          (List.isChain_cons_cons.1 hchain).2
+        have hb_An : ∀ v ∈ b :: c :: cs, v ∈ An := fun v hv ↦ hAn v (by simp [hv])
+        have hb_noncol : ∀ (i : ℕ) (hi : i < (b :: c :: cs).length), (b :: c :: cs)[i] ∈ S →
+            ∃ (h0 : 0 < i) (h1 : i + 1 < (b :: c :: cs).length),
+              G.edge (b :: c :: cs)[i - 1] (b :: c :: cs)[i] ∧
+              G.edge (b :: c :: cs)[i + 1] (b :: c :: cs)[i] := by
+          intro i hi his
+          rcases i with _ | i
+          · exact absurd his hbS
+          · obtain ⟨_, h1', he1, he2⟩ := hnoncol (i + 2) (by simpa using hi) (by simpa using his)
+            refine ⟨Nat.succ_pos i, by simpa using h1', ?_, ?_⟩
+            · rcases i with _ | i'
+              · simpa using he1
+              · simpa using he1
+            · simpa using he2
+        obtain ⟨l', hl', hhead', hlast', hchain', hmem'⟩ :=
+          ih (b :: c :: cs).length (by simp [← hlen]) (b :: c :: cs) (by simp) rfl hb_nodup hb_chain
+            hb_An hb_noncol
+        rcases l' with _ | ⟨x, xs⟩
+        · exact absurd rfl hl'
+        simp only [List.head_cons] at hhead'
+        have hxb : x = b := by simpa using hhead'
+        subst hxb
+        refine ⟨a :: x :: xs, by simp, rfl, by simpa using hlast',
+          List.isChain_cons_cons.2 ⟨hadj_ab, hchain'⟩, fun v hv ↦ ?_⟩
+        rcases List.mem_cons.1 hv with rfl | hv'
+        · exact ⟨hAn _ (by simp), haS⟩
+        · exact hmem' v hv'
+
+/-- Equivalence of trail **d-separation** and separation in the **moralized ancestral graph**
+`moral(G[An(A ∪ B ∪ S)])` (Lauritzen–Dawid–Larsen–Leimer / Verma–Pearl). -/
+theorem isDSeparated_iff_isMoralSeparated {A B S : Finset V} :
+    G.IsDSeparated A B S ↔ G.IsMoralSeparated A B S := by
+  constructor
+  · intro hdsep l hl hhead hlast hchain hmem
+    obtain ⟨w, hw, hwhead, hwlast, hsemi⟩ :=
+      G.semiActiveWalk_of_moralPath l hl hchain hmem
+    rw [← hwhead] at hhead
+    rw [← hwlast] at hlast
+    obtain ⟨w', hw', hw'head, hw'last, hact⟩ :=
+      G.activeWalk_of_semiActiveWalk (G.badColliders S w).card w hw rfl hhead hlast hsemi
+    obtain ⟨t, ht, hne, hthead, htlast, htrail⟩ :=
+      G.activeTrail_exists_of_activeWalk w'.length w' rfl hact
+    rw [← hthead] at hw'head
+    rw [← htlast] at hw'last
+    exact hdsep t ht hw'head hw'last htrail
+  · intro hmsep t ht hhead hlast htrail
+    have hAn : ∀ v ∈ t, v ∈ G.ancestralClosure (A ∪ B ∪ S) := by
+      intro v hv
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hv
+      exact G.mem_ancestralClosure_of_activeTrail t ht hhead hlast htrail i hi
+    rcases htrail with ⟨hnodup, _, hchain, hnoncol, _⟩
+    obtain ⟨l, hl, hlhead, hllast, hlchain, hlmem⟩ :=
+      G.moralPath_of_activeTrail_aux t.length t ht rfl hnodup hchain hAn hnoncol
+    rw [← hlhead] at hhead
+    rw [← hllast] at hlast
+    exact hmsep l hl hhead hlast hlchain hlmem
+
+end DAG
+
+section DSeparationSound
+
+variable {V : Type*} [Fintype V] [DecidableEq V] {X : V → Type*} [∀ v, Fintype (X v)]
+  [∀ v, DecidableEq (X v)]
+
+private theorem condIndep_sdiff_iff {p : (∀ v, X v) → ℝ≥0} (A B S : Finset V) :
+    CondIndep p A B S ↔ CondIndep p (A \ S) (B \ S) S := by
+  have hA : A \ S ∪ (A ∩ S) = A := Finset.sdiff_union_inter A S
+  have hB : B \ S ∪ (B ∩ S) = B := Finset.sdiff_union_inter B S
+  have h1 : CondIndep p A B S ↔ CondIndep p (A \ S) B S := by
+    conv_lhs => rw [← hA]
+    rw [condIndep_comm, condIndep_union_iff, condIndep_comm (A := B),
+      condIndep_comm (A := B)]
+    have htriv : CondIndep p (A ∩ S) B (S ∪ (A \ S)) :=
+      condIndep_of_subset (Finset.inter_subset_right.trans subset_union_left)
+    exact ⟨fun h ↦ h.1, fun h ↦ ⟨h, htriv⟩⟩
+  rw [h1]
+  conv_lhs => rw [← hB]
+  rw [condIndep_union_iff]
+  have htriv2 : CondIndep p (A \ S) (B ∩ S) (S ∪ (B \ S)) :=
+    (condIndep_of_subset (Finset.inter_subset_right.trans subset_union_left)).symm
+  exact ⟨fun h ↦ h.1, fun h ↦ ⟨h, htriv2⟩⟩
+
+private noncomputable def patchCfg (x : ∀ v, X v) {U : Finset V}
+    (z : (w : U) → X w.val) (v : V) : X v :=
+  if h : v ∈ U then z ⟨v, h⟩ else x v
+
+private theorem sum_margin_patch (p : (∀ v, X v) → ℝ≥0) {An U : Finset V} (hU : U ⊆ An)
+    (x : ∀ v, X v) :
+    margin p (An \ U) x = ∑ z : ((w : U) → X w.val), margin p An (patchCfg x z) := by
+  rw [← sum_margin_eq_margin_sdiff (p := p) hU x]
+  symm
+  refine Finset.sum_bij (fun z _ ↦ patchCfg x z) ?_ ?_ ?_ (fun _ _ ↦ rfl)
+  · intro z _
+    simp only [mem_filter, mem_univ, true_and]
+    intro v hv
+    simp [patchCfg, hv]
+  · intro z1 _ z2 _ h
+    ext w
+    have h' := congr_fun h w.val
+    simp only [patchCfg] at h'
+    rw [dite_eq_left w.property, dite_eq_left w.property] at h'
+    exact h'
+  · intro y hy
+    simp only [mem_filter, mem_univ, true_and] at hy
+    refine ⟨fun w ↦ y w.val, mem_univ _, funext fun v ↦ ?_⟩
+    dsimp only [patchCfg]
+    split_ifs with hv
+    · rfl
+    · exact (hy v hv).symm
+
+private theorem condIndep_of_margin_ancestral_mul {p : (∀ v, X v) → ℝ≥0}
+    {CA CB S : Finset V} (hAS : Disjoint CA S) (hBS : Disjoint CB S) (hAB : Disjoint CA CB)
+    {gA gB : (∀ v, X v) → ℝ≥0}
+    (hgA : DependsOn gA (CA ∪ S : Set V)) (hgB : DependsOn gB (CB ∪ S : Set V))
+    (hm : ∀ y, margin p (CA ∪ CB ∪ S) y = gA y * gB y) :
+    CondIndep p CA CB S := by
+  classical
+  rw [condIndep_iff]
+  intro x
+  let An := CA ∪ CB ∪ S
+  have hmCB : margin p (CA ∪ S) x = gA x * ∑ zB : ((w : CB) → X w.val), gB (patchCfg x zB) := by
+    have hdiff : An \ CB = CA ∪ S := by
+      ext v
+      simp only [An, mem_sdiff, mem_union]
+      have h1 : v ∈ CA → v ∉ CB := fun h ↦ Finset.disjoint_left.1 hAB h
+      have h2 : v ∈ S → v ∉ CB := fun h ↦ Finset.disjoint_right.1 hBS h
+      tauto
+    have hsub : CB ⊆ An := subset_union_right.trans subset_union_left
+    rw [← hdiff, sum_margin_patch p hsub x]
+    have hterm : ∀ zB : ((w : CB) → X w.val),
+        margin p An (patchCfg x zB) = gA x * gB (patchCfg x zB) := by
+      intro zB
+      rw [hm (patchCfg x zB)]
+      congr 1
+      refine hgA fun v hv ↦ ?_
+      simp only [Set.mem_union, Finset.mem_coe] at hv
+      have hvCB : v ∉ CB := by
+        rcases hv with hCA | hS
+        · exact Finset.disjoint_left.1 hAB hCA
+        · exact Finset.disjoint_right.1 hBS hS
+      simp [patchCfg, hvCB]
+    simp_rw [hterm, ← mul_sum]
+  have hmCA : margin p (CB ∪ S) x = (∑ zA : ((w : CA) → X w.val), gA (patchCfg x zA)) * gB x := by
+    have hdiff : An \ CA = CB ∪ S := by
+      ext v
+      simp only [An, mem_sdiff, mem_union]
+      have h1 : v ∈ CB → v ∉ CA := fun h ↦ Finset.disjoint_right.1 hAB h
+      have h2 : v ∈ S → v ∉ CA := fun h ↦ Finset.disjoint_right.1 hAS h
+      tauto
+    have hsub : CA ⊆ An := subset_union_left.trans subset_union_left
+    rw [← hdiff, sum_margin_patch p hsub x]
+    have hterm : ∀ zA : ((w : CA) → X w.val),
+        margin p An (patchCfg x zA) = gA (patchCfg x zA) * gB x := by
+      intro zA
+      rw [hm (patchCfg x zA)]
+      congr 1
+      refine hgB fun v hv ↦ ?_
+      simp only [Set.mem_union, Finset.mem_coe] at hv
+      have hvCA : v ∉ CA := by
+        rcases hv with hCB | hS
+        · exact Finset.disjoint_right.1 hAB hCB
+        · exact Finset.disjoint_right.1 hAS hS
+      simp [patchCfg, hvCA]
+    simp_rw [hterm, ← sum_mul]
+  have hmS : margin p S x =
+      (∑ zA : ((w : CA) → X w.val), gA (patchCfg x zA)) *
+        (∑ zB : ((w : CB) → X w.val), gB (patchCfg x zB)) := by
+    have hdiff : An \ (CA ∪ CB) = S := by
+      ext v
+      simp only [An, mem_sdiff, mem_union]
+      have h1 : v ∈ S → v ∉ CA := fun h ↦ Finset.disjoint_right.1 hAS h
+      have h2 : v ∈ S → v ∉ CB := fun h ↦ Finset.disjoint_right.1 hBS h
+      tauto
+    have hsub : CA ∪ CB ⊆ An := subset_union_left
+    rw [← hdiff, sum_margin_patch p hsub x]
+    let e : (((w : CA) → X w.val) × ((w : CB) → X w.val)) ≃
+        ((w : (CA ∪ CB : Finset V)) → X w.val) :=
+      { toFun := fun p w ↦
+          if h : w.val ∈ CA then p.1 ⟨w.val, h⟩
+          else p.2 ⟨w.val, (mem_union.1 w.property).resolve_left h⟩
+        invFun := fun z ↦
+          (fun w ↦ z ⟨w.val, mem_union_left CB w.property⟩,
+           fun w ↦ z ⟨w.val, mem_union_right CA w.property⟩)
+        left_inv := fun ⟨zA, zB⟩ ↦ by
+          refine Prod.ext (funext fun w ↦ ?_) (funext fun w ↦ ?_)
+          · simp [w.property]
+          · have hnot : w.val ∉ CA := Finset.disjoint_right.1 hAB w.property
+            simp [hnot]
+        right_inv := fun z ↦ funext fun w ↦ by
+          dsimp only
+          split_ifs <;> rfl }
+    rw [← Fintype.sum_equiv e _ _ (fun _ ↦ rfl), Fintype.sum_prod_type]
+    have hterm : ∀ zA zB, margin p An (patchCfg x (e (zA, zB))) =
+        gA (patchCfg x zA) * gB (patchCfg x zB) := by
+      intro zA zB
+      rw [hm (patchCfg x (e (zA, zB)))]
+      congr 1
+      · refine hgA fun v hv ↦ ?_
+        simp only [Set.mem_union, Finset.mem_coe] at hv
+        rcases hv with hCA | hS
+        · simp [patchCfg, e, hCA]
+        · have hvCA : v ∉ CA := Finset.disjoint_right.1 hAS hS
+          have hvCB : v ∉ CB := Finset.disjoint_right.1 hBS hS
+          simp [patchCfg, hvCA, hvCB]
+      · refine hgB fun v hv ↦ ?_
+        simp only [Set.mem_union, Finset.mem_coe] at hv
+        rcases hv with hCB | hS
+        · have hvCA : v ∉ CA := Finset.disjoint_right.1 hAB hCB
+          simp [patchCfg, e, hCB, hvCA]
+        · have hvCA : v ∉ CA := Finset.disjoint_right.1 hAS hS
+          have hvCB : v ∉ CB := Finset.disjoint_right.1 hBS hS
+          simp [patchCfg, hvCA, hvCB]
+    simp_rw [hterm, sum_mul_sum]
+  rw [hmS, hm x, hmCB, hmCA]
+  ring
+
+/-- Soundness via the **moralized ancestral graph**: if `p` factors over `G` and `A` and `B`
+are separated by `S` in `moral(G[An(A ∪ B ∪ S)])`, then `A ⊥ B | S` under `p`. -/
+theorem condIndep_of_isMoralSeparated {G : DAG V} {p : (∀ v, X v) → ℝ≥0}
+    (hfac : FactorsOverDAG G p) {A B S : Finset V} (hm : G.IsMoralSeparated A B S) :
+    CondIndep p A B S := by
+  classical
+  obtain ⟨f, hfsum, hp⟩ := hfac
+  let An := G.ancestralClosure (A ∪ B ∪ S)
+  let step : V → V → Prop := fun u v ↦ u ∉ S ∧ v ∉ S ∧ G.moralAdj An u v
+  let CA : Finset V := (An \ S).filter fun v ↦ ∃ a ∈ A \ S, Relation.ReflTransGen step a v
+  let CB : Finset V := (An \ S) \ CA
+  have hS_sub : S ⊆ An := subset_union_right.trans (G.subset_ancestralClosure _)
+  have hCA_sub : CA ⊆ An \ S := Finset.filter_subset _ _
+  have hCB_sub : CB ⊆ An \ S := sdiff_subset
+  have hCA_S : Disjoint CA S := disjoint_sdiff_self_left.mono_left hCA_sub
+  have hCB_S : Disjoint CB S := disjoint_sdiff_self_left.mono_left hCB_sub
+  have hCA_CB : Disjoint CA CB := disjoint_sdiff_self_right
+  have hpart : CA ∪ CB ∪ S = An := by
+    ext v
+    simp only [mem_union, CB, mem_sdiff]
+    by_cases hvS : v ∈ S
+    · simp [hvS, hS_sub hvS]
+    · by_cases hvAn : v ∈ An
+      · by_cases hvCA : v ∈ CA <;> simp [hvS, hvAn, hvCA]
+      · have : v ∉ CA := fun h ↦ hvAn (mem_sdiff.1 (hCA_sub h)).1
+        simp [hvS, hvAn, this]
+  have hA_sub_CA : A \ S ⊆ CA := by
+    intro a ha
+    rw [mem_sdiff] at ha
+    have haAn : a ∈ An := G.subset_ancestralClosure _ (mem_union_left _ (mem_union_left _ ha.1))
+    exact Finset.mem_filter.2 ⟨mem_sdiff.2 ⟨haAn, ha.2⟩, a, mem_sdiff.2 ha,
+      Relation.ReflTransGen.refl⟩
+  have hB_sub_CB : B \ S ⊆ CB := by
+    intro b hb
+    rw [mem_sdiff] at hb
+    have hbAn : b ∈ An := G.subset_ancestralClosure _ (mem_union_left _ (mem_union_right _ hb.1))
+    refine mem_sdiff.2 ⟨mem_sdiff.2 ⟨hbAn, hb.2⟩, fun hbCA ↦ ?_⟩
+    obtain ⟨_, a, haAS, hreach⟩ := Finset.mem_filter.1 hbCA
+    have haAS' := mem_sdiff.1 haAS
+    have haAn : a ∈ An := G.subset_ancestralClosure _ (mem_union_left _ (mem_union_left _ haAS'.1))
+    have hbS : b ∉ S := hb.2
+    have hpath : ∀ {a0 : V}, a0 ∈ An → a0 ∉ S → Relation.ReflTransGen step a0 b →
+        ∃ l : List V, ∃ hl : l ≠ [], l.head hl = a0 ∧ l.getLast hl = b ∧
+          l.IsChain (G.moralAdj An) ∧ (∀ v ∈ l, v ∈ An ∧ v ∉ S) := by
+      intro a0 ha0An ha0S hreach0
+      induction hreach0 using Relation.ReflTransGen.head_induction_on with
+      | refl =>
+        exact ⟨[b], by simp, rfl, rfl, List.isChain_singleton _,
+          fun v hv ↦ by simp only [List.mem_singleton] at hv; rw [hv]; exact ⟨hbAn, hbS⟩⟩
+      | @head x y hxy hyb ih =>
+        rcases hxy with ⟨hxS, hyS, hmor⟩
+        have hxAn : x ∈ An := hmor.1
+        have hyAn : y ∈ An := hmor.2.1
+        obtain ⟨l, hl, hhead, hlast, hchain, hmem⟩ := ih hyAn hyS
+        rcases l with _ | ⟨z, zs⟩
+        · exact absurd rfl hl
+        simp only [List.head_cons] at hhead
+        have hzy : z = y := hhead
+        subst hzy
+        refine ⟨x :: z :: zs, by simp, rfl, by simpa using hlast,
+          List.isChain_cons_cons.2 ⟨hmor, hchain⟩, fun v hv ↦ ?_⟩
+        rcases List.mem_cons.1 hv with rfl | hv'
+        · exact ⟨hxAn, hxS⟩
+        · exact hmem v hv'
+    obtain ⟨l, hl, hhead, hlast, hchain, hmem⟩ := hpath haAn haAS'.2 hreach
+    rw [← hhead] at haAS'
+    rw [← hlast] at hb
+    exact hm l hl haAS'.1 hb.1 hchain hmem
+  have hno_moral : ∀ u ∈ CA, ∀ w ∈ CB, ¬ G.moralAdj An u w := by
+    intro u huCA w hwCB hmor
+    obtain ⟨huDiff, a, haAS, hreach⟩ := Finset.mem_filter.1 huCA
+    have huS : u ∉ S := (mem_sdiff.1 huDiff).2
+    have hwDiff := mem_sdiff.1 (hCB_sub hwCB)
+    have hwCA : w ∈ CA := Finset.mem_filter.2 ⟨mem_sdiff.2 hwDiff, a, haAS,
+      Relation.ReflTransGen.tail hreach ⟨huS, hwDiff.2, hmor⟩⟩
+    exact (mem_sdiff.1 hwCB).2 hwCA
+  let AnA : Finset V := An.filter fun v ↦ (insert v (G.parents v) ∩ CA).Nonempty
+  let AnB : Finset V := An \ AnA
+  let gA : (∀ v, X v) → ℝ≥0 := fun y ↦ ∏ v ∈ AnA, f v (fun u ↦ y u.val) (y v)
+  let gB : (∀ v, X v) → ℝ≥0 := fun y ↦ ∏ v ∈ AnB, f v (fun u ↦ y u.val) (y v)
+  have hAn_anc : G.IsAncestral An := G.isAncestral_ancestralClosure _
+  have hfam_sub : ∀ v ∈ An, insert v (G.parents v) ⊆ An := by
+    intro v hv w hw
+    rcases mem_insert.1 hw with rfl | hwpa
+    · exact hv
+    · exact hAn_anc v hv hwpa
+  have hfam_A : ∀ v ∈ AnA, insert v (G.parents v) ⊆ CA ∪ S := by
+    intro v hv w hw
+    have hvAn : v ∈ An := (Finset.mem_filter.1 hv).1
+    obtain ⟨u, hu⟩ := (Finset.mem_filter.1 hv).2
+    rcases mem_inter.1 hu with ⟨hufam, huCA⟩
+    have hwAn : w ∈ An := hfam_sub v hvAn hw
+    rw [← hpart] at hwAn
+    rcases mem_union.1 hwAn with hwCAB | hwS
+    · rcases mem_union.1 hwCAB with hwCA | hwCB
+      · exact mem_union_left _ hwCA
+      · exfalso
+        have huAn : u ∈ An := (mem_sdiff.1 (hCA_sub huCA)).1
+        have hwAn' : w ∈ An := (mem_sdiff.1 (hCB_sub hwCB)).1
+        have huw : u ≠ w := fun heq ↦ Finset.disjoint_left.1 hCA_CB huCA (heq ▸ hwCB)
+        have hmor : G.moralAdj An u w := by
+          refine ⟨huAn, hwAn', huw, ?_⟩
+          rcases mem_insert.1 hufam with rfl | hupa <;> rcases mem_insert.1 hw with rfl | hwpa
+          · exact absurd rfl huw
+          · exact Or.inr (Or.inl (G.mem_parents.1 hwpa))
+          · exact Or.inl (G.mem_parents.1 hupa)
+          · exact Or.inr (Or.inr ⟨v, hvAn, G.mem_parents.1 hupa, G.mem_parents.1 hwpa⟩)
+        exact hno_moral u huCA w hwCB hmor
+    · exact mem_union_right _ hwS
+  have hfam_B : ∀ v ∈ AnB, insert v (G.parents v) ⊆ CB ∪ S := by
+    intro v hv w hw
+    have hvAn : v ∈ An := (mem_sdiff.1 hv).1
+    have hvNot : ¬ (insert v (G.parents v) ∩ CA).Nonempty := fun hne ↦
+      (mem_sdiff.1 hv).2 (Finset.mem_filter.2 ⟨hvAn, hne⟩)
+    have hwAn : w ∈ An := hfam_sub v hvAn hw
+    rw [← hpart] at hwAn
+    rcases mem_union.1 hwAn with hwCAB | hwS
+    · rcases mem_union.1 hwCAB with hwCA | hwCB
+      · exact False.elim (hvNot ⟨w, mem_inter.2 ⟨hw, hwCA⟩⟩)
+      · exact mem_union_left _ hwCB
+    · exact mem_union_right _ hwS
+  have hgA : DependsOn gA (CA ∪ S : Set V) := by
+    intro y1 y2 hagree
+    refine prod_congr rfl fun v hv ↦ ?_
+    have hvSub := hfam_A v hv
+    have hv_eq : y1 v = y2 v := by
+      have hv_mem := hvSub (mem_insert_self v (G.parents v))
+      exact hagree v (by simpa using hv_mem)
+    have hpa_eq : (fun u : G.parents v ↦ y1 u.val) = fun u : G.parents v ↦ y2 u.val := by
+      ext u
+      have hu_mem := hvSub (mem_insert_of_mem u.property)
+      exact hagree u.val (by simpa using hu_mem)
+    rw [hv_eq, hpa_eq]
+  have hgB : DependsOn gB (CB ∪ S : Set V) := by
+    intro y1 y2 hagree
+    refine prod_congr rfl fun v hv ↦ ?_
+    have hvSub := hfam_B v hv
+    have hv_eq : y1 v = y2 v := by
+      have hv_mem := hvSub (mem_insert_self v (G.parents v))
+      exact hagree v (by simpa using hv_mem)
+    have hpa_eq : (fun u : G.parents v ↦ y1 u.val) = fun u : G.parents v ↦ y2 u.val := by
+      ext u
+      have hu_mem := hvSub (mem_insert_of_mem u.property)
+      exact hagree u.val (by simpa using hu_mem)
+    rw [hv_eq, hpa_eq]
+  have hm_eq : ∀ y, margin p (CA ∪ CB ∪ S) y = gA y * gB y := by
+    intro y
+    rw [hpart, margin_of_factorsOverDAG_ancestral hfsum hp hAn_anc y]
+    have hpartAn : AnA ∪ AnB = An := union_sdiff_of_subset (Finset.filter_subset _ _)
+    have hdisjAn : Disjoint AnA AnB := disjoint_sdiff_self_right
+    rw [← hpartAn, Finset.prod_union hdisjAn]
+  have hci_CA_CB : CondIndep p CA CB S :=
+    condIndep_of_margin_ancestral_mul hCA_S hCB_S hCA_CB hgA hgB hm_eq
+  exact (condIndep_sdiff_iff A B S).2 ((hci_CA_CB.mono_left hA_sub_CA).mono_right hB_sub_CB)
+
+/-- **Theorem 17.10 — Soundness of d-Separation** (Wasserman, *All of Statistics*):
+if a finite law `p` factors over a DAG `G` and `A` and `B` are d-separated by `S` in `G`, then
+`A ⊥ B | S` holds under `p`. Note that soundness holds for *all* distributions factoring over
+`G`; the converse completeness direction holds only under the additional assumption of
+faithfulness. -/
+theorem d_separation_sound {G : DAG V} {p : (∀ v, X v) → ℝ≥0}
+    (hfac : FactorsOverDAG G p) {A B S : Finset V} (hdsep : G.IsDSeparated A B S) :
+    CondIndep p A B S :=
+  condIndep_of_isMoralSeparated hfac (G.isDSeparated_iff_isMoralSeparated.1 hdsep)
+
+end DSeparationSound
+
+/-! ### Skeleton, Unshielded Colliders, Markov Equivalence, and Theorem 17.13 -/
+
+namespace DAG
+
+variable {V : Type*} [Fintype V] [DecidableEq V]
+
+/-- An **unshielded collider** (immorality / v-structure) in `G`: a triple `(a, b, c)` with
+`a ≠ c`, `a → b ← c`, and no edge between `a` and `c` in the skeleton of `G`. -/
+def IsUnshieldedCollider (G : DAG V) (a b c : V) : Prop :=
+  a ≠ c ∧ G.edge a b ∧ G.edge c b ∧ ¬ G.skeleton.Adj a c
+
+/-- Two DAGs on `V` have the **same skeleton and unshielded colliders** if they have the same
+undirected adjacencies and the same v-structures `(a, b, c)`. -/
+def SameSkeletonAndUnshieldedColliders (G₁ G₂ : DAG V) : Prop :=
+  (∀ u v, G₁.skeleton.Adj u v ↔ G₂.skeleton.Adj u v) ∧
+    (∀ a b c, G₁.IsUnshieldedCollider a b c ↔ G₂.IsUnshieldedCollider a b c)
+
+theorem sameSkeleton_iff {G₁ G₂ : DAG V} :
+    G₁.skeleton = G₂.skeleton ↔ ∀ u v, G₁.skeleton.Adj u v ↔ G₂.skeleton.Adj u v := by
+  constructor
+  · intro h u v; rw [h]
+  · intro h; ext u v; exact h u v
+
+/-- Two DAGs on `V` encode the **same d-separation relations** across all finite variable sets. -/
+def SameDSeparations (G₁ G₂ : DAG V) : Prop :=
+  ∀ A B S : Finset V, G₁.IsDSeparated A B S ↔ G₂.IsDSeparated A B S
+
+private theorem nodup_of_isChain_edge (G : DAG V) {d : List V} (hc : d.IsChain G.edge) :
+    d.Nodup := by
+  obtain ⟨rank, hrank⟩ := G.acyclic
+  rw [List.isChain_iff_getElem] at hc
+  have hmono : ∀ a b (_ha : a < d.length) (_hb : b < d.length), a < b → rank d[a] < rank d[b] := by
+    intro a b ha hb hab
+    induction b with
+    | zero => omega
+    | succ b ihb =>
+      rcases eq_or_lt_of_le (Nat.lt_succ_iff.1 hab) with rfl | hlt
+      · exact hrank _ _ (hc a hb)
+      · exact (ihb (by omega) hlt).trans (hrank _ _ (hc b hb))
+  rw [List.nodup_iff_injective_getElem]
+  intro i j hij
+  dsimp only at hij
+  rcases lt_trichotomy i.val j.val with hlt | heq | hgt
+  · have hlt_r := hmono i.val j.val i.isLt j.isLt hlt
+    rw [hij] at hlt_r
+    exact False.elim hlt_r.false
+  · exact Fin.ext heq
+  · have hlt_r := hmono j.val i.val j.isLt i.isLt hgt
+    rw [hij] at hlt_r
+    exact False.elim hlt_r.false
+
+open Classical in
+private noncomputable def minReachDist (G : DAG V) (S : Finset V) (v : V) : ℕ :=
+  if h : ∃ r : ℕ, ∃ (d : List V) (hd : d ≠ []),
+      d.length = r + 1 ∧ d.IsChain G.edge ∧ d.head hd = v ∧ d.getLast hd ∈ S then
+    Nat.find h
+  else 0
+
+private theorem exists_minReachChain (G : DAG V) {S : Finset V} {v : V}
+    (hreach : ∃ s ∈ S, G.IsReachable v s) :
+    ∃ (d : List V) (hd : d ≠ []),
+      d.length = G.minReachDist S v + 1 ∧ d.IsChain G.edge ∧
+        d.head hd = v ∧ d.getLast hd ∈ S ∧
+        (∀ r < G.minReachDist S v, ¬ ∃ (d' : List V) (hd' : d' ≠ []),
+          d'.length = r + 1 ∧ d'.IsChain G.edge ∧ d'.head hd' = v ∧ d'.getLast hd' ∈ S) := by
+  classical
+  have hex : ∃ r : ℕ, ∃ (d : List V) (hd : d ≠ []),
+      d.length = r + 1 ∧ d.IsChain G.edge ∧ d.head hd = v ∧ d.getLast hd ∈ S := by
+    obtain ⟨s, hs, hvs⟩ := hreach
+    obtain ⟨d, hd, hchain, hhead, hlast⟩ := G.directedChain_of_isReachable hvs
+    have hpos : 0 < d.length := List.length_pos_of_ne_nil hd
+    refine ⟨d.length - 1, d, hd, by omega, hchain, hhead, ?_⟩
+    rwa [hlast]
+  have hdef : G.minReachDist S v = Nat.find hex := by
+    dsimp only [minReachDist]
+    exact dite_eq_left hex
+  obtain ⟨d, hd, hlen, hchain, hhead, hlast⟩ := Nat.find_spec hex
+  refine ⟨d, hd, hdef ▸ hlen, hchain, hhead, hlast, fun r hr ↦ ?_⟩
+  rw [hdef] at hr
+  exact Nat.find_min hex hr
+
+open Classical in
+private noncomputable def colScore (G : DAG V) (S : Finset V) (t : List V) : ℕ :=
+  ∑ i ∈ Finset.range t.length,
+    if _h : 0 < i ∧ i + 1 < t.length then
+      if G.edge t[i - 1] t[i] ∧ G.edge t[i + 1] t[i] then G.minReachDist S t[i] else 0
+    else 0
+
+private def spliceAt {α : Type*} (t : List α) (p q : ℕ) : List α :=
+  t.take (p + 1) ++ t.drop (q + 1)
+
+private theorem spliceAt_length {α : Type*} {t : List α} {p q : ℕ}
+    (hp : p < q) (hq : q < t.length) :
+    (spliceAt t p q).length = p + 1 + (t.length - (q + 1)) := by
+  simp [spliceAt, List.length_take_of_le (by omega : p + 1 ≤ t.length), List.length_drop]
+
+private theorem spliceAt_ne_nil {α : Type*} {t : List α} {p q : ℕ}
+    (hp : p < q) (hq : q < t.length) : spliceAt t p q ≠ [] := by
+  intro h0
+  have hlen := spliceAt_length hp hq
+  rw [h0] at hlen
+  simp only [List.length_nil] at hlen
+  omega
+
+private theorem spliceAt_getElem_left {α : Type*} {t : List α} {p q : ℕ}
+    (hp : p < q) (hq : q < t.length) {a : ℕ} (ha : a ≤ p)
+    (ha' : a < (spliceAt t p q).length) :
+    (spliceAt t p q)[a] = t[a]'(by omega) := by
+  have htake : (t.take (p + 1)).length = p + 1 := List.length_take_of_le (by omega)
+  have h1 : a < (t.take (p + 1)).length := by omega
+  dsimp only [spliceAt] at ha' ⊢
+  rw [List.getElem_append_left h1, List.getElem_take]
+
+private theorem spliceAt_getElem_right {α : Type*} {t : List α} {p q : ℕ}
+    (hp : p < q) (hq : q < t.length) {a : ℕ} (ha1 : p + 1 ≤ a)
+    (ha2 : a < (spliceAt t p q).length) :
+    (spliceAt t p q)[a] = t[a + (q - p)]'(by have := spliceAt_length hp hq; omega) := by
+  have hlen := spliceAt_length hp hq
+  have htake : (t.take (p + 1)).length = p + 1 := List.length_take_of_le (by omega)
+  have h1 : (t.take (p + 1)).length ≤ a := by omega
+  dsimp only [spliceAt] at ha2 hlen ⊢
+  rw [List.getElem_append_right h1, List.getElem_drop]
+  exact list_getElem_congr (by omega) (by omega) (by omega)
+
+private theorem spliceAt_nodup {α : Type*} {t : List α} {p q : ℕ}
+    (hp : p < q) (_hq : q < t.length) (hnodup : t.Nodup) : (spliceAt t p q).Nodup := by
+  have hsub_drop : (t.drop (q + 1)).Sublist (t.drop (p + 1)) := by
+    have hsplit := (List.take_append_drop (q - p) (t.drop (p + 1))).symm
+    have hdrop : (t.drop (p + 1)).drop (q - p) = t.drop (q + 1) := by
+      rw [List.drop_drop]
+      congr 1
+      omega
+    rw [hdrop] at hsplit
+    rw [hsplit]
+    exact List.sublist_append_right _ _
+  have hsub : (spliceAt t p q).Sublist t := by
+    have h1 : (t.take (p + 1) ++ t.drop (q + 1)).Sublist (t.take (p + 1) ++ t.drop (p + 1)) :=
+      List.Sublist.append (List.Sublist.refl _) hsub_drop
+    rwa [List.take_append_drop (p + 1) t] at h1
+  exact hsub.nodup hnodup
+
+private theorem spliceAt_head {α : Type*} {t : List α} {p q : ℕ}
+    (hp : p < q) (hq : q < t.length) (ht : t ≠ []) :
+    (spliceAt t p q).head (spliceAt_ne_nil hp hq) = t.head ht := by
+  have hlen := spliceAt_length hp hq
+  rw [List.head_eq_getElem_zero, List.head_eq_getElem_zero]
+  exact spliceAt_getElem_left hp hq (Nat.zero_le p) (by omega)
+
+private theorem spliceAt_getLast {α : Type*} {t : List α} {p q : ℕ}
+    (hp : p < q) (hq : q + 1 < t.length) (ht : t ≠ []) :
+    (spliceAt t p q).getLast (spliceAt_ne_nil hp (by omega)) = t.getLast ht := by
+  have hlen := spliceAt_length hp (by omega : q < t.length)
+  rw [List.getLast_eq_getElem, List.getLast_eq_getElem]
+  rw [spliceAt_getElem_right hp (by omega) (by omega) (by omega)]
+  exact list_getElem_congr (by omega) (by omega) (by omega)
+
+private theorem spliceAt_chain_props (G : DAG V) {t : List V} {S : Finset V}
+    (hact : G.IsActiveTrail S t) {p q : ℕ} (hp : p < q) (hq : q + 1 < t.length)
+    (hadj : G.skeleton.Adj t[p] t[q + 1]) :
+    let t' := spliceAt t p q
+    ∃ hlen : t'.length = p + 1 + (t.length - (q + 1)),
+      t'.IsChain G.skeleton.Adj ∧
+      (∀ k (hk : k < t'.length), k < p → t'[k] ∈ S →
+        ∃ (hk0 : 0 < k) (hk1 : k + 1 < t'.length),
+          G.edge t'[k - 1] t'[k] ∧ G.edge t'[k + 1] t'[k]) ∧
+      (∀ k (hk : k < t'.length), p + 1 < k → t'[k] ∈ S →
+        ∃ (hk0 : 0 < k) (hk1 : k + 1 < t'.length),
+          G.edge t'[k - 1] t'[k] ∧ G.edge t'[k + 1] t'[k]) ∧
+      (∀ k (hk0 : 0 < k) (hk1 : k + 1 < t'.length), k < p →
+        G.edge t'[k - 1] t'[k] → G.edge t'[k + 1] t'[k] →
+          ∃ s ∈ S, G.IsReachable t'[k] s) ∧
+      (∀ k (hk0 : 0 < k) (hk1 : k + 1 < t'.length), p + 1 < k →
+        G.edge t'[k - 1] t'[k] → G.edge t'[k + 1] t'[k] →
+          ∃ s ∈ S, G.IsReachable t'[k] s) := by
+  rcases hact with ⟨_, _, hchain, hnoncol, hcol⟩
+  have hchain_idx := List.isChain_iff_getElem.1 hchain
+  have hq' : q < t.length := by omega
+  have hlen : (spliceAt t p q).length = p + 1 + (t.length - (q + 1)) := spliceAt_length hp hq'
+  refine ⟨hlen, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [List.isChain_iff_getElem]
+    intro k hk
+    by_cases hkp : k < p
+    · rw [spliceAt_getElem_left hp hq' (by omega) (by omega),
+        spliceAt_getElem_left hp hq' (by omega) hk]
+      exact hchain_idx k (by omega)
+    · by_cases hkeq : k = p
+      · subst hkeq
+        rw [spliceAt_getElem_left hp hq' (le_refl k) (by omega),
+          spliceAt_getElem_right hp hq' (le_refl (k + 1)) hk]
+        rw [list_getElem_congr (by omega) (by omega) (by omega : k + 1 + (q - k) = q + 1)]
+        exact hadj
+      · rw [spliceAt_getElem_right hp hq' (by omega) (by omega),
+          spliceAt_getElem_right hp hq' (by omega) hk]
+        rw [list_getElem_congr (by omega) (by omega) (by omega : k + 1 + (q - p) = k + (q - p) + 1)]
+        exact hchain_idx (k + (q - p)) (by omega)
+  · intro k hk hkp hmem
+    rw [spliceAt_getElem_left hp hq' (by omega) hk] at hmem
+    obtain ⟨hk0, _, he1, he2⟩ := hnoncol k (by omega) hmem
+    refine ⟨hk0, by omega, ?_, ?_⟩
+    · rw [spliceAt_getElem_left hp hq' (by omega) (by omega),
+        spliceAt_getElem_left hp hq' (by omega) hk]; exact he1
+    · rw [spliceAt_getElem_left hp hq' (by omega) (by omega),
+        spliceAt_getElem_left hp hq' (by omega) hk]; exact he2
+  · intro k hk hkp hmem
+    rw [spliceAt_getElem_right hp hq' (by omega) hk] at hmem
+    obtain ⟨_, _, he1, he2⟩ := hnoncol (k + (q - p)) (by omega) hmem
+    refine ⟨by omega, by omega, ?_, ?_⟩
+    · rw [spliceAt_getElem_right hp hq' (by omega) (by omega),
+        spliceAt_getElem_right hp hq' (by omega) hk]
+      rw [list_getElem_congr (by omega) (by omega) (by omega : k - 1 + (q - p) = k + (q - p) - 1)]
+      exact he1
+    · rw [spliceAt_getElem_right hp hq' (by omega) (by omega),
+        spliceAt_getElem_right hp hq' (by omega) hk]
+      rw [list_getElem_congr (by omega) (by omega) (by omega : k + 1 + (q - p) = k + (q - p) + 1)]
+      exact he2
+  · intro k hk0 hk1 hkp he1 he2
+    rw [spliceAt_getElem_left hp hq' (by omega) (by omega),
+      spliceAt_getElem_left hp hq' (by omega) (by omega)] at he1
+    rw [spliceAt_getElem_left hp hq' (by omega) (by omega),
+      spliceAt_getElem_left hp hq' (by omega) (by omega)] at he2
+    rw [spliceAt_getElem_left hp hq' (by omega) (by omega)]
+    exact hcol k hk0 (by omega) he1 he2
+  · intro k hk0 hk1 hkp he1 he2
+    rw [spliceAt_getElem_right hp hq' (by omega) (by omega),
+      spliceAt_getElem_right hp hq' (by omega) (by omega)] at he1
+    rw [spliceAt_getElem_right hp hq' (by omega) hk1,
+      spliceAt_getElem_right hp hq' (by omega) (by omega)] at he2
+    rw [list_getElem_congr (by omega) (by omega)
+      (by omega : k - 1 + (q - p) = k + (q - p) - 1)] at he1
+    rw [list_getElem_congr (by omega) (by omega)
+      (by omega : k + 1 + (q - p) = k + (q - p) + 1)] at he2
+    rw [spliceAt_getElem_right hp hq' (by omega) (by omega)]
+    exact hcol (k + (q - p)) (by omega) (by omega) he1 he2
+
+private def replaceAt {α : Type*} (t : List α) (i : ℕ) (x : α) : List α :=
+  t.take i ++ [x] ++ t.drop (i + 1)
+
+private theorem replaceAt_length {α : Type*} {t : List α} {i : ℕ} {x : α} (hi : i < t.length) :
+    (replaceAt t i x).length = t.length := by
+  simp [replaceAt, List.length_take_of_le (by omega : i ≤ t.length), List.length_drop]; omega
+
+private theorem replaceAt_getElem {α : Type*} {t : List α} {i : ℕ} {x : α} (hi : i < t.length)
+    {a : ℕ} (ha : a < (replaceAt t i x).length) :
+    (replaceAt t i x)[a] =
+      if a = i then x else t[a]'(by have := replaceAt_length (x := x) hi; omega) := by
+  have htake : (t.take i).length = i := List.length_take_of_le (by omega)
+  have hlen1 : (t.take i ++ [x]).length = i + 1 := by simp [htake]
+  have hlen := replaceAt_length (x := x) hi
+  dsimp only [replaceAt] at ha hlen ⊢
+  by_cases hai : a < i
+  · rw [List.getElem_append_left (by omega : a < (t.take i ++ [x]).length),
+      List.getElem_append_left (by omega : a < (t.take i).length), List.getElem_take]
+    simp [Nat.ne_of_lt hai]
+  · by_cases ha_eq : a = i
+    · subst ha_eq
+      rw [List.getElem_append_left (by omega : a < (t.take a ++ [x]).length),
+        List.getElem_append_right (by omega : (t.take a).length ≤ a)]
+      simp [htake]
+    · rw [List.getElem_append_right (by omega : (t.take i ++ [x]).length ≤ a), List.getElem_drop]
+      simp only [ha_eq, ↓reduceIte]
+      exact list_getElem_congr (by omega) (by omega) (by omega)
+
+private theorem directedChain_transfer {G₁ G₂ : DAG V}
+    (hskel : ∀ u v, G₁.skeleton.Adj u v ↔ G₂.skeleton.Adj u v)
+    (hcol : ∀ a b c, G₁.IsUnshieldedCollider a b c ↔ G₂.IsUnshieldedCollider a b c)
+    {S : Finset V} {v : V} {d : List V} (hd_ne : d ≠ [])
+    (hd_len : d.length = G₁.minReachDist S v + 1) (hd_chain : d.IsChain G₁.edge)
+    (hd_head : d.head hd_ne = v) (hd_last : d.getLast hd_ne ∈ S)
+    (hd_min : ∀ r < G₁.minReachDist S v, ¬ ∃ (d' : List V) (hd' : d' ≠ []),
+      d'.length = r + 1 ∧ d'.IsChain G₁.edge ∧ d'.head hd' = v ∧ d'.getLast hd' ∈ S)
+    (h01 : ∀ (_hlt : 1 < d.length), G₂.edge v d[1]) :
+    ∃ s ∈ S, G₂.IsReachable v s := by
+  have hd_chain_idx := List.isChain_iff_getElem.1 hd_chain
+  have hd_nodup := G₁.nodup_of_isChain_edge hd_chain
+  have hd_nodup_idx := List.nodup_iff_injective_getElem.1 hd_nodup
+  have hd0 : d[0] = v := by rw [← List.head_eq_getElem_zero hd_ne]; exact hd_head
+  rcases Nat.eq_zero_or_pos (G₁.minReachDist S v) with hr0 | hr_pos
+  · rw [hr0, zero_add] at hd_len
+    have hlast_eq : d.getLast hd_ne = d[0] := by
+      rw [List.getLast_eq_getElem hd_ne]
+      exact list_getElem_congr (by omega) (by omega) (by omega)
+    rw [hlast_eq, hd0] at hd_last
+    exact ⟨v, hd_last, Relation.ReflTransGen.refl⟩
+  · have hdir_g2 : ∀ q (_hq : q + 1 < d.length), G₂.edge d[q] d[q + 1] := by
+      intro q
+      induction q with
+      | zero =>
+        intro hq
+        rw [hd0]
+        exact h01 hq
+      | succ q ihq =>
+        intro hq
+        have hed_prev2 : G₂.edge d[q] d[q + 1] := ihq (by omega)
+        have hed_prev1 : G₁.edge d[q] d[q + 1] := hd_chain_idx q (by omega)
+        have hed_cur1 : G₁.edge d[q + 1] d[q + 2] := hd_chain_idx (q + 1) hq
+        have hadj_g2 : G₂.skeleton.Adj d[q + 1] d[q + 2] :=
+          (hskel _ _).1 ((skeleton_adj G₁).2 (Or.inl hed_cur1))
+        have hnot_skip : ¬ G₁.skeleton.Adj d[q] d[q + 2] := by
+          intro hadj_s
+          obtain ⟨rank₁, hrank₁⟩ := G₁.acyclic
+          have hed_skip : G₁.edge d[q] d[q + 2] := by
+            rcases (skeleton_adj G₁).1 hadj_s with h | h
+            · exact h
+            · have := hrank₁ _ _ hed_prev1; have := hrank₁ _ _ hed_cur1
+              have := hrank₁ _ _ h; omega
+          let d' := spliceAt d q (q + 1)
+          have hq1_lt : q + 1 < d.length := by omega
+          have hd'_len_eq : d'.length = G₁.minReachDist S v := by
+            dsimp only [d']
+            rw [spliceAt_length (by omega) hq1_lt]
+            omega
+          have hd'_ne : d' ≠ [] := spliceAt_ne_nil (by omega) hq1_lt
+          have hd'_chain : d'.IsChain G₁.edge := by
+            rw [List.isChain_iff_getElem]
+            intro a ha
+            have ha' : a + 1 < (spliceAt d q (q + 1)).length := ha
+            have hlen_sp : (spliceAt d q (q + 1)).length = d.length - 1 := by
+              rw [spliceAt_length (by omega) hq1_lt]
+              omega
+            dsimp only [d']
+            by_cases haq : a < q
+            · rw [spliceAt_getElem_left (by omega) hq1_lt (by omega) (by omega),
+                spliceAt_getElem_left (by omega) hq1_lt (by omega) ha']
+              exact hd_chain_idx a (by omega)
+            · by_cases ha_eq : a = q
+              · subst ha_eq
+                rw [spliceAt_getElem_left (by omega) hq1_lt (le_refl a) (by omega),
+                  spliceAt_getElem_right (by omega) hq1_lt (le_refl (a + 1)) ha']
+                rw [list_getElem_congr (by omega) (by omega)
+                  (by omega : a + 1 + (a + 1 - a) = a + 2)]
+                exact hed_skip
+              · rw [spliceAt_getElem_right (by omega) hq1_lt (by omega) (by omega),
+                  spliceAt_getElem_right (by omega) hq1_lt (by omega) ha']
+                rw [list_getElem_congr (by omega) (by omega)
+                  (by omega : a + 1 + (q + 1 - q) = a + (q + 1 - q) + 1)]
+                exact hd_chain_idx (a + (q + 1 - q)) (by omega)
+          have hd'_head : d'.head hd'_ne = v := by
+            rw [spliceAt_head (by omega) hq1_lt hd_ne, hd_head]
+          have hd'_last : d'.getLast hd'_ne ∈ S := by
+            rw [spliceAt_getLast (by omega) hq hd_ne]
+            exact hd_last
+          exact hd_min (G₁.minReachDist S v - 1) (by omega)
+            ⟨d', hd'_ne, by omega, hd'_chain, hd'_head, hd'_last⟩
+        have hnot_skip2 : ¬ G₂.skeleton.Adj d[q] d[q + 2] :=
+          fun h ↦ hnot_skip ((hskel _ _).2 h)
+        have hne : d[q] ≠ d[q + 2] := by
+          intro heq
+          have hfin : (⟨q, by omega⟩ : Fin d.length) = ⟨q + 2, by omega⟩ := hd_nodup_idx heq
+          have hval : q = q + 2 := congrArg Fin.val hfin
+          omega
+        have hnot_uc1 : ¬ G₁.IsUnshieldedCollider d[q] d[q + 1] d[q + 2] := fun h ↦
+          G₁.asymm hed_cur1 h.2.2.1
+        have hnot_uc2 : ¬ G₂.IsUnshieldedCollider d[q] d[q + 1] d[q + 2] := fun h ↦
+          hnot_uc1 ((hcol _ _ _).2 h)
+        rcases (skeleton_adj G₂).1 hadj_g2 with h | h
+        · exact h
+        · exact absurd ⟨hne, hed_prev2, h, hnot_skip2⟩ hnot_uc2
+    have hreach_d : ∀ q (_hq : q < d.length), G₂.IsReachable v d[q] := by
+      intro q hq
+      induction q with
+      | zero => rw [hd0]; exact Relation.ReflTransGen.refl
+      | succ q ihq => exact Relation.ReflTransGen.tail (ihq (by omega)) (hdir_g2 q hq)
+    refine ⟨d.getLast hd_ne, hd_last, ?_⟩
+    rw [List.getLast_eq_getElem hd_ne]
+    exact hreach_d (d.length - 1) (by omega)
+
+private theorem activeTrail_hd1_not_in_t {G₁ : DAG V} {A B S : Finset V}
+    {t : List V} (ht : t ≠ []) (hhead : t.head ht ∈ A) (hlast : t.getLast ht ∈ B)
+    (hact : G₁.IsActiveTrail S t)
+    (hmin_len : ∀ (t' : List V) (ht' : t' ≠ []),
+      t'.length < t.length → t'.head ht' ∈ A → t'.getLast ht' ∈ B → ¬ G₁.IsActiveTrail S t')
+    {i : ℕ} (_h0 : 0 < i) (h1 : i + 1 < t.length)
+    (he1 : G₁.edge t[i - 1] t[i]) (he2 : G₁.edge t[i + 1] t[i])
+    {d1 : V} (hed_d01 : G₁.edge t[i] d1) (hedL : G₁.edge t[i - 1] d1) (hedR : G₁.edge t[i + 1] d1)
+    (hreach_d1 : ∃ s ∈ S, G₁.IsReachable d1 s) :
+    d1 ∉ t := by
+  have hact_saved := hact
+  rcases hact with ⟨hnodup, _, _, hnoncol1, hcol1⟩
+  obtain ⟨rank₁, hrank₁⟩ := G₁.acyclic
+  intro hmem
+  obtain ⟨k, hk, htk⟩ := List.mem_iff_getElem.1 hmem
+  by_cases hk_lt : k < i - 1
+  · let t'' := spliceAt t k i
+    have hadj_ki : G₁.skeleton.Adj t[k] t[i + 1] := by
+      rw [htk]
+      exact (skeleton_adj G₁).2 (Or.inr hedR)
+    obtain ⟨ht''_len, ht''_chain, hl1, hr1, hl2, hr2⟩ :=
+      G₁.spliceAt_chain_props hact_saved (by omega : k < i) h1 hadj_ki
+    have ht''_len_eq : t''.length = t.length - (i - k) := by
+      dsimp only [t'']
+      rw [ht''_len]
+      omega
+    have ht''_ne : t'' ≠ [] := spliceAt_ne_nil (by omega) (by omega)
+    have ht''_nodup : t''.Nodup := spliceAt_nodup (by omega) (by omega) hnodup
+    have ht''_head : t''.head ht''_ne = t.head ht := spliceAt_head (by omega) (by omega) ht
+    have ht''_last : t''.getLast ht''_ne = t.getLast ht := spliceAt_getLast (by omega) h1 ht
+    have hnotS_next : t[i + 1] ∉ S := by
+      intro hmem'
+      obtain ⟨_, _, he_rev, _⟩ := hnoncol1 (i + 1) (by omega) hmem'
+      rw [list_getElem_congr (by omega) (by omega) (by omega : i + 1 - 1 = i)] at he_rev
+      exact G₁.asymm he2 he_rev
+    have ht''_act : G₁.IsActiveTrail S t'' := by
+      refine ⟨ht''_nodup, ht''_ne, ht''_chain, ?_, ?_⟩
+      · intro a ha hmem'
+        rcases lt_trichotomy a k with hlt | heq | hgt
+        · exact hl1 a ha hlt hmem'
+        · subst heq
+          rw [spliceAt_getElem_left (by omega) (by omega) (le_refl a) ha] at hmem'
+          obtain ⟨ha0, _, hea1, _⟩ := hnoncol1 a (by omega) hmem'
+          refine ⟨ha0, by omega, ?_, ?_⟩
+          · rw [spliceAt_getElem_left (by omega) (by omega) (by omega) (by omega),
+              spliceAt_getElem_left (by omega) (by omega) (le_refl a) ha]
+            exact hea1
+          · rw [spliceAt_getElem_right (by omega) (by omega) (le_refl (a + 1)) (by omega),
+              spliceAt_getElem_left (by omega) (by omega) (le_refl a) ha]
+            rw [list_getElem_congr (by omega) (by omega) (by omega : a + 1 + (i - a) = i + 1),
+              htk]
+            exact hedR
+        · rcases eq_or_lt_of_le (by omega : k + 1 ≤ a) with ha1 | ha_gt
+          · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) ha,
+              list_getElem_congr (by omega) (by omega)
+                (by omega : a + (i - k) = i + 1)] at hmem'
+            exact absurd hmem' hnotS_next
+          · exact hr1 a ha ha_gt hmem'
+      · intro a ha0 ha1 hea1 hea2
+        rcases lt_trichotomy a k with hlt | heq | hgt
+        · exact hl2 a ha0 ha1 hlt hea1 hea2
+        · subst heq
+          rw [spliceAt_getElem_left (by omega) (by omega) (le_refl a) (by omega), htk]
+          exact hreach_d1
+        · rcases eq_or_lt_of_le (by omega : k + 1 ≤ a) with ha1' | ha_gt
+          · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega),
+              list_getElem_congr (by omega) (by omega) (by omega : a + (i - k) = i + 1)]
+            obtain ⟨s, hs, hrs⟩ := hreach_d1
+            exact ⟨s, hs, Relation.ReflTransGen.head hedR hrs⟩
+          · exact hr2 a ha0 ha1 ha_gt hea1 hea2
+    exact hmin_len t'' ht''_ne (by omega) (ht''_head ▸ hhead) (ht''_last ▸ hlast) ht''_act
+  · by_cases hk_le : k ≤ i + 1
+    · have hk_range : k = i - 1 ∨ k = i ∨ k = i + 1 := by omega
+      rcases hk_range with hk_eq | hk_eq | hk_eq
+      · have htk' : t[i - 1] = d1 :=
+          (list_getElem_congr (by omega) (by omega) hk_eq.symm).trans htk
+        have h1r := hrank₁ _ _ he1
+        have h2r := hrank₁ _ _ hed_d01
+        rw [← htk'] at h2r
+        omega
+      · have htk' : t[i] = d1 :=
+          (list_getElem_congr (by omega) (by omega) hk_eq.symm).trans htk
+        rw [← htk'] at hed_d01
+        exact G₁.irrefl t[i] hed_d01
+      · have htk' : t[i + 1] = d1 :=
+          (list_getElem_congr (by omega) (by omega) hk_eq.symm).trans htk
+        have h1r := hrank₁ _ _ he2
+        have h2r := hrank₁ _ _ hed_d01
+        rw [← htk'] at h2r
+        omega
+    · have hk_gt : i + 1 < k := by omega
+      let t'' := spliceAt t (i - 1) (k - 1)
+      have hadj_ik : G₁.skeleton.Adj t[i - 1] t[k - 1 + 1] := by
+        rw [list_getElem_congr (by omega) (by omega) (by omega : k - 1 + 1 = k), htk]
+        exact (skeleton_adj G₁).2 (Or.inl hedL)
+      obtain ⟨ht''_len, ht''_chain, hl1, hr1, hl2, hr2⟩ :=
+        G₁.spliceAt_chain_props hact_saved (by omega : i - 1 < k - 1) (by omega) hadj_ik
+      have ht''_len_eq : t''.length = t.length - (k - i) := by
+        dsimp only [t'']
+        rw [ht''_len]
+        omega
+      have ht''_ne : t'' ≠ [] := spliceAt_ne_nil (by omega) (by omega)
+      have ht''_nodup : t''.Nodup := spliceAt_nodup (by omega) (by omega) hnodup
+      have ht''_head : t''.head ht''_ne = t.head ht := spliceAt_head (by omega) (by omega) ht
+      have ht''_last : t''.getLast ht''_ne = t.getLast ht :=
+        spliceAt_getLast (by omega) (by omega) ht
+      have hnotS_prev : t[i - 1] ∉ S := by
+        intro hmem'
+        obtain ⟨_, _, _, he_rev⟩ := hnoncol1 (i - 1) (by omega) hmem'
+        rw [list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)] at he_rev
+        exact G₁.asymm he1 he_rev
+      have ht''_act : G₁.IsActiveTrail S t'' := by
+        refine ⟨ht''_nodup, ht''_ne, ht''_chain, ?_, ?_⟩
+        · intro a ha hmem'
+          rcases lt_trichotomy a (i - 1) with hlt | heq | hgt
+          · exact hl1 a ha hlt hmem'
+          · rw [spliceAt_getElem_left (by omega) (by omega) (le_of_eq heq) ha,
+              list_getElem_congr (by omega) (by omega) heq] at hmem'
+            exact absurd hmem' hnotS_prev
+          · rcases eq_or_lt_of_le (by omega : i ≤ a) with hia | ha_gt
+            · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) ha,
+                list_getElem_congr (by omega) (by omega)
+                  (by omega : a + (k - 1 - (i - 1)) = k)] at hmem'
+              obtain ⟨_, _, _, hek2⟩ := hnoncol1 k (by omega) hmem'
+              refine ⟨by omega, by omega, ?_, ?_⟩
+              · rw [spliceAt_getElem_left (by omega) (by omega) (by omega : a - 1 ≤ i - 1)
+                    (by omega),
+                  spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega)]
+                rw [list_getElem_congr (by omega) (by omega) (by omega : a - 1 = i - 1),
+                  list_getElem_congr (by omega) (by omega)
+                    (by omega : a + (k - 1 - (i - 1)) = k), htk]
+                exact hedL
+              · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega),
+                  spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega)]
+                rw [list_getElem_congr (by omega) (by omega)
+                  (by omega : a + 1 + (k - 1 - (i - 1)) = k + 1)]
+                rw [list_getElem_congr (by omega) (by omega)
+                  (by omega : a + (k - 1 - (i - 1)) = k)]
+                exact hek2
+            · exact hr1 a ha (by omega) hmem'
+        · intro a ha0 ha1 hea1 hea2
+          rcases lt_trichotomy a (i - 1) with hlt | heq | hgt
+          · exact hl2 a ha0 ha1 hlt hea1 hea2
+          · subst heq
+            rw [spliceAt_getElem_left (by omega) (by omega) le_rfl (by omega)]
+            obtain ⟨s, hs, hrs⟩ := hreach_d1
+            exact ⟨s, hs, Relation.ReflTransGen.head hedL hrs⟩
+          · rcases eq_or_lt_of_le (by omega : i ≤ a) with hia | ha_gt
+            · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega),
+                list_getElem_congr (by omega) (by omega)
+                  (by omega : a + (k - 1 - (i - 1)) = k), htk]
+              exact hreach_d1
+            · exact hr2 a ha0 ha1 (by omega) hea1 hea2
+      exact hmin_len t'' ht''_ne (by omega) (ht''_head ▸ hhead) (ht''_last ▸ hlast) ht''_act
+
+private theorem activeTrail_collider_reach {G₁ G₂ : DAG V}
+    (hskel : ∀ u v, G₁.skeleton.Adj u v ↔ G₂.skeleton.Adj u v)
+    (hcol : ∀ a b c, G₁.IsUnshieldedCollider a b c ↔ G₂.IsUnshieldedCollider a b c)
+    {A B S : Finset V} {t : List V} (ht : t ≠ []) (hhead : t.head ht ∈ A)
+    (hlast : t.getLast ht ∈ B) (hact : G₁.IsActiveTrail S t)
+    (hmin_len : ∀ (t' : List V) (ht' : t' ≠ []),
+      t'.length < t.length → t'.head ht' ∈ A → t'.getLast ht' ∈ B → ¬ G₁.IsActiveTrail S t')
+    (hmin_score : ∀ (t' : List V) (ht' : t' ≠ []),
+      t'.length = t.length → t'.head ht' ∈ A → t'.getLast ht' ∈ B →
+        G₁.IsActiveTrail S t' → ¬ G₁.colScore S t' < G₁.colScore S t)
+    (hcol_fwd : ∀ (j : ℕ) (_h0 : 0 < j) (_h1 : j + 1 < t.length),
+      G₁.edge t[j - 1] t[j] → G₁.edge t[j + 1] t[j] →
+        G₂.edge t[j - 1] t[j] ∧ G₂.edge t[j + 1] t[j])
+    {i : ℕ} (h0 : 0 < i) (h1 : i + 1 < t.length)
+    (he1 : G₁.edge t[i - 1] t[i]) (he2 : G₁.edge t[i + 1] t[i]) :
+    ∃ s ∈ S, G₂.IsReachable t[i] s := by
+  have hact_saved := hact
+  rcases hact with ⟨hnodup, _, hchain1, hnoncol1, hcol1⟩
+  have hchain1_idx := List.isChain_iff_getElem.1 hchain1
+  have hnodup_idx := List.nodup_iff_injective_getElem.1 hnodup
+  obtain ⟨d, hd_ne, hd_len, hd_chain, hd_head, hd_last, hd_min⟩ :=
+    G₁.exists_minReachChain (hcol1 i h0 h1 he1 he2)
+  have hd_chain_idx := List.isChain_iff_getElem.1 hd_chain
+  have hd0 : d[0] = t[i] := by rw [← List.head_eq_getElem_zero hd_ne]; exact hd_head
+  refine G₁.directedChain_transfer hskel hcol hd_ne hd_len hd_chain hd_head hd_last hd_min ?_
+  intro hd1_len
+  have hed_d01 : G₁.edge t[i] d[1] := by rw [← hd0]; exact hd_chain_idx 0 hd1_len
+  have hcol_g2 := hcol_fwd i h0 h1 he1 he2
+  have hnot_both : ¬ (G₁.skeleton.Adj t[i - 1] d[1] ∧ G₁.skeleton.Adj t[i + 1] d[1]) := by
+    rintro ⟨hadjL, hadjR⟩
+    obtain ⟨rank₁, hrank₁⟩ := G₁.acyclic
+    have hedL : G₁.edge t[i - 1] d[1] := by
+      rcases (skeleton_adj G₁).1 hadjL with h | h
+      · exact h
+      · have := hrank₁ _ _ he1; have := hrank₁ _ _ hed_d01; have := hrank₁ _ _ h; omega
+    have hedR : G₁.edge t[i + 1] d[1] := by
+      rcases (skeleton_adj G₁).1 hadjR with h | h
+      · exact h
+      · have := hrank₁ _ _ he2; have := hrank₁ _ _ hed_d01; have := hrank₁ _ _ h; omega
+    have hreach_d1 : ∃ s ∈ S, G₁.IsReachable d[1] s := by
+      refine ⟨d.getLast hd_ne, hd_last, ?_⟩
+      rw [List.getLast_eq_getElem hd_ne]
+      have htail : ∀ q (_hq1 : 1 ≤ q) (_hq2 : q < d.length), G₁.IsReachable d[1] d[q] := by
+        intro q hq1 hq2
+        induction q with
+        | zero => omega
+        | succ q ihq =>
+          rcases eq_or_lt_of_le hq1 with hq1' | hq1'
+          · have hq0 : q = 0 := by omega
+            subst hq0
+            exact Relation.ReflTransGen.refl
+          · exact Relation.ReflTransGen.tail (ihq (by omega) (by omega)) (hd_chain_idx q hq2)
+      exact htail (d.length - 1) (by omega) (by omega)
+    have hd1_not_in_t : d[1] ∉ t :=
+      G₁.activeTrail_hd1_not_in_t ht hhead hlast hact_saved hmin_len h0 h1 he1 he2 hed_d01 hedL
+        hedR hreach_d1
+    let t_rep := replaceAt t i d[1]
+    have htrep_len : t_rep.length = t.length := replaceAt_length (by omega)
+    have htrep_ne : t_rep ≠ [] := by
+      intro h0'
+      have : t_rep.length = 0 := by simp [h0']
+      omega
+    have htrep_get : ∀ a (ha : a < t_rep.length),
+        t_rep[a] = if a = i then d[1] else t[a]'(by omega) :=
+      fun a ha ↦ replaceAt_getElem (by omega) ha
+    have htrep_nodup : t_rep.Nodup := by
+      rw [List.nodup_iff_injective_getElem]
+      intro a b hab
+      dsimp only at hab
+      rw [htrep_get a.val a.isLt, htrep_get b.val b.isLt] at hab
+      apply Fin.ext
+      split_ifs at hab with ha_i hb_i hb_i
+      · exact ha_i.trans hb_i.symm
+      · exact False.elim (hd1_not_in_t (hab ▸ List.getElem_mem (by omega)))
+      · exact False.elim (hd1_not_in_t (hab.symm ▸ List.getElem_mem (by omega)))
+      · have hfin : (⟨a.val, by omega⟩ : Fin t.length) = ⟨b.val, by omega⟩ := hnodup_idx hab
+        exact Fin.mk.inj hfin
+    have htrep_chain : t_rep.IsChain G₁.skeleton.Adj := by
+      rw [List.isChain_iff_getElem]
+      intro a ha
+      rw [htrep_get a (by omega), htrep_get (a + 1) ha]
+      split_ifs with h1a h2a h2a
+      · omega
+      · subst h1a; exact (skeleton_adj G₁).2 (Or.inr hedR)
+      · rw [list_getElem_congr (by omega) (by omega) (by omega : a = i - 1)]
+        exact (skeleton_adj G₁).2 (Or.inl hedL)
+      · exact hchain1_idx a (by omega)
+    have htrep_edge_left : ∀ j (hj0 : 0 < j) (hj1 : j + 1 < t.length), j ≠ i →
+        (G₁.edge (t_rep[j - 1]'(by omega)) (t_rep[j]'(by omega)) ↔
+          G₁.edge t[j - 1] t[j]) := by
+      intro j hj0 hj1 hji
+      rw [htrep_get (j - 1) (by omega), htrep_get j (by omega)]
+      by_cases hj1i : j - 1 = i
+      · have hji1 : j = i + 1 := by omega
+        subst hji1
+        simp only [hj1i, ↓reduceIte, hji]
+        constructor
+        · intro h; exact absurd h (G₁.asymm hedR)
+        · intro h; exact absurd h (G₁.asymm he2)
+      · simp [hj1i, hji]
+    have htrep_edge_right : ∀ j (hj0 : 0 < j) (hj1 : j + 1 < t.length), j ≠ i →
+        (G₁.edge (t_rep[j + 1]'(by omega)) (t_rep[j]'(by omega)) ↔
+          G₁.edge t[j + 1] t[j]) := by
+      intro j hj0 hj1 hji
+      rw [htrep_get (j + 1) (by omega), htrep_get j (by omega)]
+      by_cases hj1i : j + 1 = i
+      · simp only [hj1i, ↓reduceIte, hji]
+        constructor
+        · intro h
+          rw [list_getElem_congr (by omega) (by omega) (by omega : j = i - 1)] at h
+          exact absurd h (G₁.asymm hedL)
+        · intro h
+          rw [list_getElem_congr (by omega) (by omega) (by omega : j = i - 1)] at h
+          exact absurd h (G₁.asymm he1)
+      · simp [hj1i, hji]
+    have htrep_act : G₁.IsActiveTrail S t_rep := by
+      refine ⟨htrep_nodup, htrep_ne, htrep_chain, ?_, ?_⟩
+      · intro j hj hmem
+        rw [htrep_get j hj] at hmem
+        by_cases hji : j = i
+        · subst hji
+          refine ⟨h0, by omega, ?_, ?_⟩
+          · rw [htrep_get (j - 1) (by omega), htrep_get j (by omega)]
+            have hne1 : j - 1 ≠ j := by omega
+            simp only [hne1, ↓reduceIte, hedL]
+          · rw [htrep_get (j + 1) (by omega), htrep_get j (by omega)]
+            have hne2 : j + 1 ≠ j := by omega
+            simp only [hne2, ↓reduceIte, hedR]
+        · simp only [hji, ↓reduceIte] at hmem
+          obtain ⟨hj0, hj1, hej1, hej2⟩ := hnoncol1 j (by omega) hmem
+          refine ⟨hj0, by omega, ?_, ?_⟩
+          · exact (htrep_edge_left j hj0 hj1 hji).2 hej1
+          · exact (htrep_edge_right j hj0 hj1 hji).2 hej2
+      · intro j hj0 hj1 hej1 hej2
+        by_cases hji : j = i
+        · subst hji
+          rw [htrep_get j (by omega)]
+          simpa using hreach_d1
+        · have hej1' := (htrep_edge_left j hj0 (by omega) hji).1 hej1
+          have hej2' := (htrep_edge_right j hj0 (by omega) hji).1 hej2
+          rw [htrep_get j (by omega)]
+          simp only [hji, ↓reduceIte]
+          exact hcol1 j hj0 (by omega) hej1' hej2'
+    have htrep_head : t_rep.head htrep_ne = t.head ht := by
+      rw [List.head_eq_getElem_zero, List.head_eq_getElem_zero, htrep_get 0 (by omega)]
+      have h0' : (0 : ℕ) ≠ i := h0.ne'.symm
+      simp only [h0', ↓reduceIte]
+    have htrep_last : t_rep.getLast htrep_ne = t.getLast ht := by
+      rw [List.getLast_eq_getElem, List.getLast_eq_getElem,
+        htrep_get (t_rep.length - 1) (by omega)]
+      have hne_i : t_rep.length - 1 ≠ i := by omega
+      simp only [hne_i, ↓reduceIte]
+      exact list_getElem_congr (by omega) (by omega) (by omega)
+    have hdist_lt : G₁.minReachDist S d[1] < G₁.minReachDist S t[i] := by
+      by_contra hge
+      have hle : G₁.minReachDist S t[i] ≤ G₁.minReachDist S d[1] := Nat.le_of_not_lt hge
+      let d_tail := d.tail
+      have hdt_ne : d_tail ≠ [] := by
+        intro h0'
+        have : d_tail.length = 0 := by simp [h0']
+        simp [d_tail] at this
+        omega
+      have hdt_len : d_tail.length = (G₁.minReachDist S t[i] - 1) + 1 := by
+        simp [d_tail, List.length_tail]; omega
+      have hdt_chain : d_tail.IsChain G₁.edge := by
+        rcases d with _ | ⟨d0, ds⟩
+        · exact absurd rfl hd_ne
+        · exact (List.isChain_cons.1 hd_chain).2
+      have hdt_head : d_tail.head hdt_ne = d[1] := by
+        rcases d with _ | ⟨d0, _ | ⟨d1, ds⟩⟩
+        · exact absurd rfl hd_ne
+        · simp at hd_len; omega
+        · rfl
+      have hdt_last : d_tail.getLast hdt_ne ∈ S := by
+        rcases d with _ | ⟨d0, _ | ⟨d1, ds⟩⟩
+        · exact absurd rfl hd_ne
+        · simp at hd_len; omega
+        · simpa [d_tail] using hd_last
+      obtain ⟨_, _, _, _, _, _, hdt_min⟩ := G₁.exists_minReachChain hreach_d1
+      exact hdt_min (G₁.minReachDist S t[i] - 1) (by omega)
+        ⟨d_tail, hdt_ne, hdt_len, hdt_chain, hdt_head, hdt_last⟩
+    have hscore_lt : G₁.colScore S t_rep < G₁.colScore S t := by
+      dsimp only [colScore]
+      have hrange : Finset.range t_rep.length = Finset.range t.length :=
+        congrArg Finset.range htrep_len
+      rw [hrange]
+      refine Finset.sum_lt_sum ?_ ?_
+      · intro j hj
+        rw [Finset.mem_range] at hj
+        by_cases hj_int : 0 < j ∧ j + 1 < t.length
+        · rw [dite_eq_left_of_eq_true
+              (eq_true (⟨hj_int.1, by omega⟩ : 0 < j ∧ j + 1 < t_rep.length)),
+            dite_eq_left_of_eq_true (eq_true hj_int)]
+          split_ifs with hc_rep hc_t
+          · by_cases hji : j = i
+            · subst hji
+              rw [htrep_get j (by omega)]
+              simp only [↓reduceIte]
+              exact hdist_lt.le
+            · rw [htrep_get j (by omega)]
+              simp only [hji, ↓reduceIte, le_rfl]
+          · exfalso
+            by_cases hji : j = i
+            · subst hji; exact hc_t ⟨he1, he2⟩
+            · exact hc_t ⟨(htrep_edge_left j hj_int.1 hj_int.2 hji).1 hc_rep.1,
+                (htrep_edge_right j hj_int.1 hj_int.2 hji).1 hc_rep.2⟩
+          · exact Nat.zero_le _
+          · exact le_rfl
+        · rw [dite_eq_right_of_eq_false
+              (eq_false (by omega : ¬ (0 < j ∧ j + 1 < t_rep.length))),
+            dite_eq_right_of_eq_false (eq_false hj_int)]
+      · refine ⟨i, Finset.mem_range.2 (by omega), ?_⟩
+        have hi_rep : 0 < i ∧ i + 1 < t_rep.length := ⟨h0, by omega⟩
+        have hi_t : 0 < i ∧ i + 1 < t.length := ⟨h0, h1⟩
+        have hc_t : G₁.edge t[i - 1] t[i] ∧ G₁.edge t[i + 1] t[i] := ⟨he1, he2⟩
+        have hc_rep : G₁.edge (t_rep[i - 1]'(by omega)) (t_rep[i]'(by omega)) ∧
+            G₁.edge (t_rep[i + 1]'(by omega)) (t_rep[i]'(by omega)) := by
+          rw [htrep_get (i - 1) (by omega), htrep_get i (by omega), htrep_get (i + 1) (by omega)]
+          have hne1 : i - 1 ≠ i := by omega
+          have hne2 : i + 1 ≠ i := by omega
+          simp only [hne1, hne2, ↓reduceIte, hedL, hedR, and_self]
+        rw [dite_eq_left_of_eq_true (eq_true hi_rep), dite_eq_left_of_eq_true (eq_true hi_t)]
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hc_rep),
+          ite_eq_left_of_eq_true _ _ (eq_true hc_t)]
+        rw [htrep_get i (by omega)]
+        simp only [↓reduceIte]
+        exact hdist_lt
+    exact hmin_score t_rep htrep_ne htrep_len (htrep_head ▸ hhead) (htrep_last ▸ hlast)
+      htrep_act hscore_lt
+  have hadj_g2 : G₂.skeleton.Adj t[i] d[1] :=
+    (hskel _ _).1 ((skeleton_adj G₁).2 (Or.inl hed_d01))
+  rcases not_and_or.1 hnot_both with hnotL | hnotR
+  · have hnotL2 : ¬ G₂.skeleton.Adj t[i - 1] d[1] := fun h ↦ hnotL ((hskel _ _).2 h)
+    have hne : t[i - 1] ≠ d[1] := by
+      intro heq
+      obtain ⟨rank₁, hrank₁⟩ := G₁.acyclic
+      have h1r := hrank₁ _ _ he1
+      have h2r := hrank₁ _ _ hed_d01
+      rw [heq] at h1r
+      omega
+    have hnot_uc1 : ¬ G₁.IsUnshieldedCollider t[i - 1] t[i] d[1] := fun h ↦
+      G₁.asymm hed_d01 h.2.2.1
+    have hnot_uc2 : ¬ G₂.IsUnshieldedCollider t[i - 1] t[i] d[1] := fun h ↦
+      hnot_uc1 ((hcol _ _ _).2 h)
+    rcases (skeleton_adj G₂).1 hadj_g2 with h | h
+    · exact h
+    · exact absurd ⟨hne, hcol_g2.1, h, hnotL2⟩ hnot_uc2
+  · have hnotR2 : ¬ G₂.skeleton.Adj t[i + 1] d[1] := fun h ↦ hnotR ((hskel _ _).2 h)
+    have hne : t[i + 1] ≠ d[1] := by
+      intro heq
+      obtain ⟨rank₁, hrank₁⟩ := G₁.acyclic
+      have h1r := hrank₁ _ _ he2
+      have h2r := hrank₁ _ _ hed_d01
+      rw [heq] at h1r
+      omega
+    have hnot_uc1 : ¬ G₁.IsUnshieldedCollider t[i + 1] t[i] d[1] := fun h ↦
+      G₁.asymm hed_d01 h.2.2.1
+    have hnot_uc2 : ¬ G₂.IsUnshieldedCollider t[i + 1] t[i] d[1] := fun h ↦
+      hnot_uc1 ((hcol _ _ _).2 h)
+    rcases (skeleton_adj G₂).1 hadj_g2 with h | h
+    · exact h
+    · exact absurd ⟨hne, hcol_g2.2, h, hnotR2⟩ hnot_uc2
+
+private theorem activeTrail_transfer_aux {G₁ G₂ : DAG V}
+    (hskel : ∀ u v, G₁.skeleton.Adj u v ↔ G₂.skeleton.Adj u v)
+    (hcol : ∀ a b c, G₁.IsUnshieldedCollider a b c ↔ G₂.IsUnshieldedCollider a b c)
+    {A B S : Finset V} (hnot : ¬ G₁.IsDSeparated A B S) :
+    ¬ G₂.IsDSeparated A B S := by
+  classical
+  have hex_len : ∃ n : ℕ, ∃ (t : List V) (ht : t ≠ []),
+      t.length = n ∧ t.head ht ∈ A ∧ t.getLast ht ∈ B ∧ G₁.IsActiveTrail S t := by
+    by_contra hnone
+    apply hnot
+    intro t ht hhead hlast hact
+    exact hnone ⟨t.length, t, ht, rfl, hhead, hlast, hact⟩
+  let m := Nat.find hex_len
+  have hex_score : ∃ c : ℕ, ∃ (t : List V) (ht : t ≠ []),
+      t.length = m ∧ t.head ht ∈ A ∧ t.getLast ht ∈ B ∧ G₁.IsActiveTrail S t ∧
+        G₁.colScore S t = c := by
+    obtain ⟨t, ht, hlen, hhead, hlast, hact⟩ := Nat.find_spec hex_len
+    exact ⟨G₁.colScore S t, t, ht, hlen, hhead, hlast, hact, rfl⟩
+  obtain ⟨t, ht, hlen, hhead, hlast, hact, hscore⟩ := Nat.find_spec hex_score
+  have hmin_len : ∀ (t' : List V) (ht' : t' ≠ []),
+      t'.length < t.length → t'.head ht' ∈ A → t'.getLast ht' ∈ B →
+        ¬ G₁.IsActiveTrail S t' := by
+    intro t' ht' hlt hhead' hlast' hact'
+    rw [hlen] at hlt
+    exact Nat.find_min hex_len hlt ⟨t', ht', rfl, hhead', hlast', hact'⟩
+  have hmin_score : ∀ (t' : List V) (ht' : t' ≠ []),
+      t'.length = t.length → t'.head ht' ∈ A → t'.getLast ht' ∈ B →
+        G₁.IsActiveTrail S t' → ¬ G₁.colScore S t' < G₁.colScore S t := by
+    intro t' ht' hlen' hhead' hlast' hact' hlt
+    rw [hscore] at hlt
+    exact Nat.find_min hex_score hlt ⟨t', ht', hlen'.trans hlen, hhead', hlast', hact', rfl⟩
+  have hact_saved := hact
+  rcases hact with ⟨hnodup, _, hchain1, hnoncol1, hcol1⟩
+  have hchain1_idx := List.isChain_iff_getElem.1 hchain1
+  have hnodup_idx := List.nodup_iff_injective_getElem.1 hnodup
+  -- Step 1: Every collider in `t` under `G₁` is unshielded, hence a collider under `G₂`.
+  have hcol_fwd : ∀ (i : ℕ) (_h0 : 0 < i) (_h1 : i + 1 < t.length),
+      G₁.edge t[i - 1] t[i] → G₁.edge t[i + 1] t[i] →
+        G₂.edge t[i - 1] t[i] ∧ G₂.edge t[i + 1] t[i] := by
+    intro i h0 h1 he1 he2
+    have hnot_adj : ¬ G₁.skeleton.Adj t[i - 1] t[i + 1] := by
+      intro hadj
+      let t' := spliceAt t (i - 1) i
+      obtain ⟨ht'_len, ht'_chain, hl1, hr1, hl2, hr2⟩ :=
+        G₁.spliceAt_chain_props hact_saved (by omega : i - 1 < i) h1 hadj
+      have ht'_len_eq : t'.length = t.length - 1 := by
+        dsimp only [t']
+        rw [ht'_len]
+        omega
+      have ht'_ne : t' ≠ [] := spliceAt_ne_nil (by omega) (by omega)
+      have ht'_nodup : t'.Nodup := spliceAt_nodup (by omega) (by omega) hnodup
+      have ht'_head : t'.head ht'_ne = t.head ht := spliceAt_head (by omega) (by omega) ht
+      have ht'_last : t'.getLast ht'_ne = t.getLast ht := spliceAt_getLast (by omega) h1 ht
+      obtain ⟨s, hs, hreach_s⟩ := hcol1 i h0 h1 he1 he2
+      have hnotS_prev : t[i - 1] ∉ S := by
+        intro hmem
+        obtain ⟨_, _, _, he_rev⟩ := hnoncol1 (i - 1) (by omega) hmem
+        rw [list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)] at he_rev
+        exact G₁.asymm he1 he_rev
+      have hnotS_next : t[i + 1] ∉ S := by
+        intro hmem
+        obtain ⟨_, _, he_rev, _⟩ := hnoncol1 (i + 1) (by omega) hmem
+        rw [list_getElem_congr (by omega) (by omega) (by omega : i + 1 - 1 = i)] at he_rev
+        exact G₁.asymm he2 he_rev
+      have hact' : G₁.IsActiveTrail S t' := by
+        refine ⟨ht'_nodup, ht'_ne, ht'_chain, ?_, ?_⟩
+        · intro k hk hmem
+          rcases lt_trichotomy k (i - 1) with hlt | heq | hgt
+          · exact hl1 k hk hlt hmem
+          · rw [spliceAt_getElem_left (by omega) (by omega) (le_of_eq heq) hk,
+              list_getElem_congr (by omega) (by omega) heq] at hmem
+            exact absurd hmem hnotS_prev
+          · rcases eq_or_lt_of_le (by omega : i ≤ k) with hki | hkgt
+            · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) hk,
+                list_getElem_congr (by omega) (by omega)
+                  (by omega : k + (i - (i - 1)) = i + 1)] at hmem
+              exact absurd hmem hnotS_next
+            · exact hr1 k hk (by omega) hmem
+        · intro k hk0 hk1 he1' he2'
+          rcases lt_trichotomy k (i - 1) with hlt | heq | hgt
+          · exact hl2 k hk0 hk1 hlt he1' he2'
+          · rw [spliceAt_getElem_left (by omega) (by omega) (le_of_eq heq) (by omega),
+              list_getElem_congr (by omega) (by omega) heq]
+            exact ⟨s, hs, Relation.ReflTransGen.head he1 hreach_s⟩
+          · rcases eq_or_lt_of_le (by omega : i ≤ k) with hki | hkgt
+            · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega),
+                list_getElem_congr (by omega) (by omega)
+                  (by omega : k + (i - (i - 1)) = i + 1)]
+              exact ⟨s, hs, Relation.ReflTransGen.head he2 hreach_s⟩
+            · exact hr2 k hk0 hk1 (by omega) he1' he2'
+      refine hmin_len t' ht'_ne (by omega) (ht'_head ▸ hhead) (ht'_last ▸ hlast) hact'
+    have hne : t[i - 1] ≠ t[i + 1] := by
+      intro heq
+      have hfin : (⟨i - 1, by omega⟩ : Fin t.length) = ⟨i + 1, by omega⟩ := hnodup_idx heq
+      have hval : i - 1 = i + 1 := congrArg Fin.val hfin
+      omega
+    have huc1 : G₁.IsUnshieldedCollider t[i - 1] t[i] t[i + 1] := ⟨hne, he1, he2, hnot_adj⟩
+    have huc2 := (hcol _ _ _).1 huc1
+    exact ⟨huc2.2.1, huc2.2.2.1⟩
+  -- Step 2: Every non-collider in `t` under `G₁` is also a non-collider under `G₂`.
+  have hnoncol_fwd : ∀ (i : ℕ) (_h0 : 0 < i) (_h1 : i + 1 < t.length),
+      ¬ (G₁.edge t[i - 1] t[i] ∧ G₁.edge t[i + 1] t[i]) →
+        ¬ (G₂.edge t[i - 1] t[i] ∧ G₂.edge t[i + 1] t[i]) := by
+    intro i h0 h1 hnot1 hcol2
+    by_cases hadj : G₁.skeleton.Adj t[i - 1] t[i + 1]
+    · let t' := spliceAt t (i - 1) i
+      obtain ⟨ht'_len, ht'_chain, hl1, hr1, hl2, hr2⟩ :=
+        G₁.spliceAt_chain_props hact_saved (by omega : i - 1 < i) h1 hadj
+      have ht'_len_eq : t'.length = t.length - 1 := by
+        dsimp only [t']
+        rw [ht'_len]
+        omega
+      have ht'_ne : t' ≠ [] := spliceAt_ne_nil (by omega) (by omega)
+      have ht'_nodup : t'.Nodup := spliceAt_nodup (by omega) (by omega) hnodup
+      have ht'_head : t'.head ht'_ne = t.head ht := spliceAt_head (by omega) (by omega) ht
+      have ht'_last : t'.getLast ht'_ne = t.getLast ht := spliceAt_getLast (by omega) h1 ht
+      have hno_bad_prev : 0 < i - 1 → i - 1 + 1 < t'.length →
+          G₁.edge t'[i - 1 - 1] t'[i - 1] → G₁.edge t'[i - 1 + 1] t'[i - 1] →
+            ∃ s ∈ S, G₁.IsReachable t'[i - 1] s := by
+        intro h0p h1p he1p he2p
+        rw [spliceAt_getElem_left (by omega) (by omega) (le_refl (i - 1)) (by omega)]
+        rw [spliceAt_getElem_left (by omega) (by omega) (by omega) (by omega),
+          spliceAt_getElem_left (by omega) (by omega) (le_refl (i - 1)) (by omega)] at he1p
+        rw [spliceAt_getElem_right (by omega) (by omega) (by omega) h1p,
+          spliceAt_getElem_left (by omega) (by omega) (le_refl (i - 1)) (by omega)] at he2p
+        rw [list_getElem_congr (by omega) (by omega)
+          (by omega : i - 1 + 1 + (i - (i - 1)) = i + 1)] at he2p
+        by_cases hed_ti : G₁.edge t[i] t[i - 1]
+        · refine hcol1 (i - 1) h0p (by omega) he1p ?_
+          rwa [list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)]
+        · have hed_it : G₁.edge t[i - 1] t[i] := by
+            have hadj0 := (skeleton_adj G₁).1 (hchain1_idx (i - 1) (by omega))
+            rw [list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)] at hadj0
+            exact hadj0.resolve_right hed_ti
+          by_contra hnone
+          have hno_i : ¬ ∃ s ∈ S, G₁.IsReachable t[i] s := by
+            rintro ⟨s, hs, hreach⟩
+            exact hnone ⟨s, hs, Relation.ReflTransGen.head hed_it hreach⟩
+          have hnot_edge : ¬ G₁.edge t[i + 1] t[i] := fun hed2 ↦ hnot1 ⟨hed_it, hed2⟩
+          have hed_next : G₁.edge t[i] t[i + 1] :=
+            ((skeleton_adj G₁).1 (hchain1_idx i h1)).resolve_right hnot_edge
+          obtain ⟨rank₁, hrank₁⟩ := G₁.acyclic
+          have h1r := hrank₁ _ _ hed_it
+          have h2r := hrank₁ _ _ hed_next
+          have h3r := hrank₁ _ _ he2p
+          omega
+      have hno_bad_next : ∀ (_h0n : 0 < i) (h1n : i + 1 < t'.length),
+          G₁.edge t'[i - 1] t'[i] → G₁.edge t'[i + 1] t'[i] →
+            ∃ s ∈ S, G₁.IsReachable t'[i] s := by
+        intro _h0n h1n he1n he2n
+        rw [spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega)]
+        rw [list_getElem_congr (by omega) (by omega) (by omega : i + (i - (i - 1)) = i + 1)]
+        rw [spliceAt_getElem_left (by omega) (by omega) (le_refl (i - 1)) (by omega),
+          spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega)] at he1n
+        rw [list_getElem_congr (by omega) (by omega)
+          (by omega : i + (i - (i - 1)) = i + 1)] at he1n
+        rw [spliceAt_getElem_right (by omega) (by omega) (by omega) h1n,
+          spliceAt_getElem_right (by omega) (by omega) (by omega) (by omega)] at he2n
+        rw [list_getElem_congr (by omega) (by omega) (by omega : i + 1 + (i - (i - 1)) = i + 2),
+          list_getElem_congr (by omega) (by omega) (by omega : i + (i - (i - 1)) = i + 1)] at he2n
+        by_cases hed_ti : G₁.edge t[i] t[i + 1]
+        · refine hcol1 (i + 1) (Nat.succ_pos i) (by omega) ?_ he2n
+          rwa [list_getElem_congr (by omega) (by omega) (by omega : i + 1 - 1 = i)]
+        · have hed_it : G₁.edge t[i + 1] t[i] :=
+            ((skeleton_adj G₁).1 (hchain1_idx i h1)).resolve_left hed_ti
+          by_contra hnone
+          have hno_i : ¬ ∃ s ∈ S, G₁.IsReachable t[i] s := by
+            rintro ⟨s, hs, hreach⟩
+            exact hnone ⟨s, hs, Relation.ReflTransGen.head hed_it hreach⟩
+          have hnot_edge : ¬ G₁.edge t[i - 1] t[i] := fun hed1 ↦ hnot1 ⟨hed1, hed_it⟩
+          have hed_prev : G₁.edge t[i] t[i - 1] := by
+            have hadj0 := (skeleton_adj G₁).1 (hchain1_idx (i - 1) (by omega))
+            rw [list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)] at hadj0
+            exact hadj0.resolve_left hnot_edge
+          obtain ⟨rank₁, hrank₁⟩ := G₁.acyclic
+          have h1r := hrank₁ _ _ hed_it
+          have h2r := hrank₁ _ _ hed_prev
+          have h3r := hrank₁ _ _ he1n
+          omega
+      by_cases hprevS : t[i - 1] ∈ S
+      · obtain ⟨_, _, he1_p, he2_p⟩ := hnoncol1 (i - 1) (by omega) hprevS
+        have he2_p' : G₁.edge t[i] t[i - 1] := by
+          rwa [list_getElem_congr (l := t) (by omega) (by omega) (by omega : i - 1 + 1 = i)]
+            at he2_p
+        obtain ⟨_, he2_g2⟩ := hcol_fwd (i - 1) (by omega) (by omega) he1_p
+          (by rwa [list_getElem_congr (l := t) (by omega) (by omega) (by omega : i - 1 + 1 = i)])
+        rw [list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)] at he2_g2
+        exact G₂.asymm he2_g2 hcol2.1
+      · by_cases hnextS : t[i + 1] ∈ S
+        · obtain ⟨_, _, he1_n, he2_n⟩ := hnoncol1 (i + 1) (by omega) hnextS
+          obtain ⟨he1_g2, _⟩ := hcol_fwd (i + 1) (by omega) (by omega)
+            (by rwa [list_getElem_congr (l := t) (by omega) (by omega) (by omega : i + 1 - 1 = i)])
+            he2_n
+          rw [list_getElem_congr (by omega) (by omega) (by omega : i + 1 - 1 = i)] at he1_g2
+          exact G₂.asymm he1_g2 hcol2.2
+        · exfalso
+          refine hmin_len t' ht'_ne (by omega) (ht'_head ▸ hhead) (ht'_last ▸ hlast) ?_
+          refine ⟨ht'_nodup, ht'_ne, ht'_chain, ?_, ?_⟩
+          · intro k hk hmem
+            rcases lt_trichotomy k (i - 1) with hlt | heq | hgt
+            · exact hl1 k hk hlt hmem
+            · rw [spliceAt_getElem_left (by omega) (by omega) (le_of_eq heq) hk,
+                list_getElem_congr (by omega) (by omega) heq] at hmem
+              exact absurd hmem hprevS
+            · rcases eq_or_lt_of_le (by omega : i ≤ k) with hki | hkgt
+              · rw [spliceAt_getElem_right (by omega) (by omega) (by omega) hk,
+                  list_getElem_congr (by omega) (by omega)
+                    (by omega : k + (i - (i - 1)) = i + 1)] at hmem
+                exact absurd hmem hnextS
+              · exact hr1 k hk (by omega) hmem
+          · intro k hk0 hk1 he1' he2'
+            rcases lt_trichotomy k (i - 1) with hlt | heq | hgt
+            · exact hl2 k hk0 hk1 hlt he1' he2'
+            · subst heq
+              exact hno_bad_prev hk0 hk1 he1' he2'
+            · rcases eq_or_lt_of_le (by omega : i ≤ k) with hki | hkgt
+              · have hki' : k = i := hki.symm
+                subst hki'
+                exact hno_bad_next hk0 hk1 he1' he2'
+              · exact hr2 k hk0 hk1 (by omega) he1' he2'
+    · have hne : t[i - 1] ≠ t[i + 1] := by
+        intro heq
+        have hfin : (⟨i - 1, by omega⟩ : Fin t.length) = ⟨i + 1, by omega⟩ := hnodup_idx heq
+        have hval : i - 1 = i + 1 := congrArg Fin.val hfin
+        omega
+      have hadj2 : ¬ G₂.skeleton.Adj t[i - 1] t[i + 1] := fun h ↦ hadj ((hskel _ _).2 h)
+      have huc2 : G₂.IsUnshieldedCollider t[i - 1] t[i] t[i + 1] := ⟨hne, hcol2.1, hcol2.2, hadj2⟩
+      have huc1 := (hcol _ _ _).2 huc2
+      exact hnot1 ⟨huc1.2.1, huc1.2.2.1⟩
+  -- Step 3: Every collider `t[i]` has a descendant in `S` in `G₂`.
+  have hreach_fwd : ∀ (i : ℕ) (_h0 : 0 < i) (_h1 : i + 1 < t.length),
+      G₁.edge t[i - 1] t[i] → G₁.edge t[i + 1] t[i] →
+        ∃ s ∈ S, G₂.IsReachable t[i] s :=
+    fun _ h0 h1 he1 he2 ↦
+      G₁.activeTrail_collider_reach hskel hcol ht hhead hlast hact_saved hmin_len hmin_score
+        hcol_fwd h0 h1 he1 he2
+  intro hdsep2
+  refine hdsep2 t ht hhead hlast ⟨hnodup, hact_saved.2.1, ?_, ?_, ?_⟩
+  · exact hchain1.imp fun _ _ h ↦ (hskel _ _).1 h
+  · intro i hi hmem
+    obtain ⟨h0, h1, he1, he2⟩ := hnoncol1 i hi hmem
+    exact ⟨h0, h1, hcol_fwd i h0 h1 he1 he2⟩
+  · intro i h0 h1 he1 he2
+    have he12 : G₁.edge t[i - 1] t[i] ∧ G₁.edge t[i + 1] t[i] := by
+      by_contra hnot1
+      exact hnoncol_fwd i h0 h1 hnot1 ⟨he1, he2⟩
+    exact hreach_fwd i h0 h1 he12.1 he12.2
+
+/-- **Verma–Pearl Lemma**: DAGs with the same skeleton and unshielded colliders have the
+exact same d-separations. -/
+theorem sameDSeparations_of_sameSkeletonAndUnshieldedColliders {G₁ G₂ : DAG V}
+    (h : SameSkeletonAndUnshieldedColliders G₁ G₂) : SameDSeparations G₁ G₂ := by
+  intro A B S
+  have hsym : SameSkeletonAndUnshieldedColliders G₂ G₁ :=
+    ⟨fun u v ↦ (h.1 u v).symm, fun a b c ↦ (h.2 a b c).symm⟩
+  constructor
+  · intro h1
+    by_contra h2
+    exact activeTrail_transfer_aux hsym.1 hsym.2 h2 h1
+  · intro h2
+    by_contra h1
+    exact activeTrail_transfer_aux h.1 h.2 h1 h2
+
+end DAG
+
+section MarkovEquivalence
+
+variable {V : Type*} [Fintype V] [DecidableEq V]
+
+/-- **Markov Equivalence** of two DAGs on `V` (Wasserman, Definition 17.12): `G₁` and `G₂`
+allow the exact same set of factorizing finite probability distributions across all finite state
+spaces `X : V → Type`. -/
+def MarkovEquivalent (G₁ G₂ : DAG V) : Prop :=
+  ∀ {X : V → Type} [∀ v, Fintype (X v)] (p : (∀ v, X v) → ℝ≥0),
+    FactorsOverDAG G₁ p ↔ FactorsOverDAG G₂ p
+
+/-- If `G₁` and `G₂` encode the same d-separations, then they are Markov equivalent
+(for all finite state spaces in any universe `u`). -/
+theorem factorsOverDAG_iff_of_sameDSeparations {G₁ G₂ : DAG V}
+    (hsep : G₁.SameDSeparations G₂) {X : V → Type*} [∀ v, Fintype (X v)]
+    (p : (∀ v, X v) → ℝ≥0) :
+    FactorsOverDAG G₁ p ↔ FactorsOverDAG G₂ p := by
+  let : ∀ v, DecidableEq (X v) := fun v ↦ Classical.decEq (X v)
+  suffices h : ∀ H₁ H₂ : DAG V, H₁.SameDSeparations H₂ →
+      FactorsOverDAG H₁ p → FactorsOverDAG H₂ p from
+    ⟨h G₁ G₂ hsep, h G₂ G₁ (fun A B S ↦ (hsep A B S).symm)⟩
+  intro H₁ H₂ hsep' hfac
+  have hsum : ∑ x, p x = 1 := factorsOverDAG_sum_eq_one hfac
+  refine (factorsOverDAG_iff_localMarkov hsum).2 fun v ↦ ?_
+  have hd2 : H₂.IsDSeparated {v} (H₂.nonDescendants v) (H₂.parents v) :=
+    H₂.isDSeparated_nonDescendants v
+  have hd1 : H₁.IsDSeparated {v} (H₂.nonDescendants v) (H₂.parents v) :=
+    (hsep' {v} (H₂.nonDescendants v) (H₂.parents v)).2 hd2
+  exact d_separation_sound hfac hd1
+
+theorem markovEquivalent_of_sameDSeparations {G₁ G₂ : DAG V}
+    (hsep : G₁.SameDSeparations G₂) : MarkovEquivalent G₁ G₂ :=
+  fun {_X} _ p ↦ factorsOverDAG_iff_of_sameDSeparations hsep p
+
+private noncomputable def splitSubsetBool (T : Finset V) :
+    (V → Bool) ≃ ((w : T) → Bool) × ((w : {w : V // w ∉ T}) → Bool) where
+  toFun y := (fun w ↦ y w.val, fun w ↦ y w.val)
+  invFun z v := if h : v ∈ T then z.1 ⟨v, h⟩ else z.2 ⟨v, h⟩
+  left_inv y := funext fun v ↦ by dsimp only; split_ifs <;> rfl
+  right_inv z := by
+    rcases z with ⟨z1, z2⟩
+    refine Prod.ext (funext fun w ↦ ?_) (funext fun w ↦ ?_)
+    · simp [w.property]
+    · simp [w.property]
+
+private theorem margin_bool_depends (T S K : Finset V) (hKS : ∀ w ∉ T, w ∈ K ↔ w ∈ S)
+    (g : ((w : T) → Bool) → ℝ≥0) (x : V → Bool) :
+    let q : (V → Bool) → ℝ≥0 := fun y ↦ g (fun w ↦ y w.val)
+    margin q K x =
+      (#(letI := Classical.decPred (fun z : ({w : V // w ∉ T} → Bool) ↦
+          ∀ w, w.val ∈ S → z w = x w.val);
+        univ.filter fun z : ({w : V // w ∉ T} → Bool) ↦ ∀ w, w.val ∈ S → z w = x w.val) : ℝ≥0) *
+        ∑ t : ((w : T) → Bool), if ∀ w : T, w.val ∈ K → t w = x w.val then g t else 0 := by
+  classical
+  intro q
+  let R := {w : V // w ∉ T}
+  let F : Finset (R → Bool) := univ.filter fun z ↦ ∀ w : R, w.val ∈ S → z w = x w.val
+  have hFK : ∀ z : R → Bool, (∀ w : R, w.val ∈ K → z w = x w.val) ↔ z ∈ F := by
+    intro z
+    simp only [F, Finset.mem_filter, mem_univ, true_and]
+    exact forall_congr' fun w ↦ by rw [hKS w.val w.property]
+  rw [margin_def, Finset.sum_filter]
+  let e := splitSubsetBool T
+  have heq : (∑ y : V → Bool, if ∀ v ∈ K, y v = x v then q y else 0) =
+      ∑ z : ((w : T) → Bool) × (R → Bool),
+        if ∀ v ∈ K, e.symm z v = x v then q (e.symm z) else 0 := by
+    rw [← Fintype.sum_equiv e.symm _ _ (fun _ ↦ rfl)]
+  rw [heq, Fintype.sum_prod_type, Finset.sum_comm]
+  have hinner : ∀ z : R → Bool,
+      (∑ t : ((w : T) → Bool), if ∀ v ∈ K, e.symm (t, z) v = x v then q (e.symm (t, z)) else 0) =
+        if z ∈ F then
+          ∑ t : ((w : T) → Bool), if ∀ w : T, w.val ∈ K → t w = x w.val then g t else 0
+        else 0 := by
+    intro z
+    by_cases hz : z ∈ F
+    · simp only [hz, ↓reduceIte]
+      refine sum_congr rfl fun t _ ↦ ?_
+      have hq : q (e.symm (t, z)) = g t := by
+        dsimp only [q]
+        congr 1
+        ext w
+        simp [e, splitSubsetBool, w.property]
+      have hcond : (∀ v ∈ K, e.symm (t, z) v = x v) ↔ (∀ w : T, w.val ∈ K → t w = x w.val) := by
+        constructor
+        · intro h w hw
+          have := h w.val hw
+          simpa [e, splitSubsetBool, w.property] using this
+        · intro h v hv
+          by_cases hvT : v ∈ T
+          · simpa [e, splitSubsetBool, hvT] using h ⟨v, hvT⟩ hv
+          · simpa [e, splitSubsetBool, hvT] using
+              (Finset.mem_filter.1 hz).2 ⟨v, hvT⟩ ((hKS v hvT).1 hv)
+      rw [if_congr hcond hq rfl]
+    · simp only [hz, ↓reduceIte]
+      refine Finset.sum_eq_zero fun t _ ↦ ?_
+      have hnot : ¬ (∀ v ∈ K, e.symm (t, z) v = x v) := by
+        intro h
+        apply hz
+        refine Finset.mem_filter.2 ⟨mem_univ _, fun w hw ↦ ?_⟩
+        have := h w.val ((hKS w.val w.property).2 hw)
+        simpa [e, splitSubsetBool, w.property] using this
+      simp [hnot]
+  simp_rw [hinner, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
+  have hFeq : F =
+      (letI := Classical.decPred (fun z : ({w : V // w ∉ T} → Bool) ↦
+          ∀ w, w.val ∈ S → z w = x w.val);
+        univ.filter fun z : ({w : V // w ∉ T} → Bool) ↦
+          ∀ w, w.val ∈ S → z w = x w.val) := by
+    ext z
+    simp [F, R]
+  rw [hFeq]
+
+private theorem card_bool_filter_ne_zero (T S : Finset V) (x : V → Bool) :
+    (#(letI := Classical.decPred (fun z : ({w : V // w ∉ T} → Bool) ↦
+        ∀ w, w.val ∈ S → z w = x w.val);
+      univ.filter fun z : ({w : V // w ∉ T} → Bool) ↦
+        ∀ w, w.val ∈ S → z w = x w.val) : ℝ≥0) ≠ 0 := by
+  classical
+  have hne : (univ.filter fun z : ({w : V // w ∉ T} → Bool) ↦
+      ∀ w, w.val ∈ S → z w = x w.val).Nonempty :=
+    ⟨fun w ↦ x w.val, Finset.mem_filter.2 ⟨mem_univ _, fun _ _ ↦ rfl⟩⟩
+  simpa using (Finset.card_pos.2 hne).ne'
+
+private theorem not_condIndep_bool_eq {u v : V} (huv : u ≠ v) {S : Finset V}
+    (huS : u ∉ S) (hvS : v ∉ S) :
+    ¬ CondIndep (fun y : V → Bool ↦ if y v = y u then (1 : ℝ≥0) else 0) {u} {v} S := by
+  intro hci
+  have hAt := condIndep_iff.1 hci (fun _ ↦ false)
+  let T : Finset V := {u, v}
+  let g : ((w : T) → Bool) → ℝ≥0 :=
+    fun t ↦ if t ⟨v, by simp [T]⟩ = t ⟨u, by simp [T]⟩ then 1 else 0
+  let e : ((w : T) → Bool) ≃ Bool × Bool :=
+    { toFun := fun t ↦ (t ⟨u, by simp [T]⟩, t ⟨v, by simp [T]⟩)
+      invFun := fun p w ↦ if w.val = u then p.1 else p.2
+      left_inv := fun t ↦ funext fun w ↦ by
+        rcases mem_insert.1 w.property with hwu | hwv
+        · have hw : (⟨u, by simp [T]⟩ : T) = w := Subtype.ext hwu.symm
+          simp [hwu, hw]
+        · have hwv' : w.val = v := mem_singleton.1 hwv
+          have hw : (⟨v, by simp [T]⟩ : T) = w := Subtype.ext hwv'.symm
+          simp [hwv', huv.symm, hw]
+      right_inv := fun ⟨a, b⟩ ↦ by simp [huv.symm] }
+  let C : ℝ≥0 :=
+    (#(letI := Classical.decPred (fun z : ({w : V // w ∉ T} → Bool) ↦
+        ∀ w, w.val ∈ S → z w = false);
+      univ.filter fun z : ({w : V // w ∉ T} → Bool) ↦ ∀ w, w.val ∈ S → z w = false) : ℝ≥0)
+  have hC0 : C ≠ 0 := card_bool_filter_ne_zero T S (fun _ ↦ false)
+  have hm_eq : ∀ K : Finset V, (∀ w ∉ T, w ∈ K ↔ w ∈ S) →
+      margin (fun y : V → Bool ↦ if y v = y u then (1 : ℝ≥0) else 0) K (fun _ ↦ false) =
+        C * ∑ p : Bool × Bool,
+          if (if u ∈ K then p.1 = false else True) ∧ (if v ∈ K then p.2 = false else True) then
+            (if p.2 = p.1 then (1 : ℝ≥0) else 0) else 0 := by
+    intro K hKS
+    have hC := margin_bool_depends T S K hKS g (fun _ ↦ false)
+    have hq_eq : (fun y : V → Bool ↦ g (fun w ↦ y w.val)) =
+        (fun y : V → Bool ↦ if y v = y u then (1 : ℝ≥0) else 0) := rfl
+    rw [hq_eq] at hC
+    rw [hC, ← Fintype.sum_equiv e.symm _ _ (fun _ ↦ rfl)]
+    congr 1
+    refine sum_congr rfl fun ⟨a, b⟩ _ ↦ ?_
+    have hg : g (e.symm (a, b)) = if b = a then 1 else 0 := by
+      simp [g, e, huv.symm]
+    have hcond : (∀ w : T, w.val ∈ K → e.symm (a, b) w = false) ↔
+        ((if u ∈ K then a = false else True) ∧ (if v ∈ K then b = false else True)) := by
+      constructor
+      · intro h
+        constructor
+        · by_cases huK : u ∈ K
+          · simpa [e, huK] using h ⟨u, by simp [T]⟩ huK
+          · simp [huK]
+        · by_cases hvK : v ∈ K
+          · simpa [e, huv.symm, hvK] using h ⟨v, by simp [T]⟩ hvK
+          · simp [hvK]
+      · rintro ⟨ha, hb⟩ w hwK
+        rcases mem_insert.1 w.property with hwu | hwv
+        · have huK : u ∈ K := hwu ▸ hwK
+          simp [e, hwu]
+          simpa [huK] using ha
+        · have hwv' : w.val = v := mem_singleton.1 hwv
+          have hvK : v ∈ K := hwv' ▸ hwK
+          simp [e, hwv', huv.symm]
+          simpa [hvK] using hb
+    rw [if_congr hcond hg rfl]
+  have hmS := hm_eq S (fun _ _ ↦ Iff.rfl)
+  have hmuS := hm_eq ({u} ∪ S) (fun w hw ↦ by
+    have : w ≠ u := fun h ↦ hw (by simp [T, h])
+    simp [this])
+  have hmvS := hm_eq ({v} ∪ S) (fun w hw ↦ by
+    have : w ≠ v := fun h ↦ hw (by simp [T, h])
+    simp [this])
+  have hmuvS := hm_eq ({u} ∪ {v} ∪ S) (fun w hw ↦ by
+    have hw1 : w ≠ u := fun h ↦ hw (by simp [T, h])
+    have hw2 : w ≠ v := fun h ↦ hw (by simp [T, h])
+    simp [hw1, hw2])
+  have hmS' : margin (fun y : V → Bool ↦ if y v = y u then (1 : ℝ≥0) else 0) S
+      (fun _ ↦ false) = C * 2 := by
+    rw [hmS, Fintype.sum_prod_type]
+    simp [huS, hvS]
+  have hmuS' : margin (fun y : V → Bool ↦ if y v = y u then (1 : ℝ≥0) else 0) ({u} ∪ S)
+      (fun _ ↦ false) = C * 1 := by
+    rw [hmuS, Fintype.sum_prod_type]
+    simp [huS, hvS, huv.symm]
+  have hmvS' : margin (fun y : V → Bool ↦ if y v = y u then (1 : ℝ≥0) else 0) ({v} ∪ S)
+      (fun _ ↦ false) = C * 1 := by
+    rw [hmvS, Fintype.sum_prod_type]
+    simp [huS, hvS, huv]
+  have hmuvS' : margin (fun y : V → Bool ↦ if y v = y u then (1 : ℝ≥0) else 0) ({u} ∪ {v} ∪ S)
+      (fun _ ↦ false) = C * 1 := by
+    rw [hmuvS, Fintype.sum_prod_type]
+    simp
+  rw [hmS', hmuS', hmvS', hmuvS'] at hAt
+  have h21 : (2 : ℝ≥0) * (C * C) = (1 : ℝ≥0) * (C * C) := by
+    calc (2 : ℝ≥0) * (C * C) = C * 2 * (C * 1) := by ring
+      _ = C * 1 * (C * 1) := hAt
+      _ = (1 : ℝ≥0) * (C * C) := by ring
+  have hCC : C * C ≠ 0 := mul_ne_zero hC0 hC0
+  have h2eq1 : (2 : ℝ≥0) = 1 := mul_right_cancel₀ hCC h21
+  norm_num at h2eq1
+
+private theorem not_condIndep_bool_xor {a b c : V} (hab : a ≠ b) (hbc : b ≠ c) (hac : a ≠ c)
+    {S : Finset V} (haS : a ∉ S) (hbS : b ∈ S) (hcS : c ∉ S) :
+    ¬ CondIndep (fun y : V → Bool ↦ if y b = xor (y a) (y c) then (1 : ℝ≥0) else 0) {a} {c} S := by
+  intro hci
+  have hAt := condIndep_iff.1 hci (fun _ ↦ false)
+  let T : Finset V := {a, b, c}
+  let g : ((w : T) → Bool) → ℝ≥0 :=
+    fun t ↦ if t ⟨b, by simp [T]⟩ = xor (t ⟨a, by simp [T]⟩) (t ⟨c, by simp [T]⟩) then 1 else 0
+  let e : ((w : T) → Bool) ≃ Bool × Bool × Bool :=
+    { toFun := fun t ↦ (t ⟨a, by simp [T]⟩, t ⟨b, by simp [T]⟩, t ⟨c, by simp [T]⟩)
+      invFun := fun p w ↦
+        if w.val = a then p.1 else if w.val = b then p.2.1 else p.2.2
+      left_inv := fun t ↦ funext fun w ↦ by
+        rcases mem_insert.1 w.property with hwa | hbc'
+        · have hw : (⟨a, by simp [T]⟩ : T) = w := Subtype.ext hwa.symm
+          simp [hwa, hw]
+        · rcases mem_insert.1 hbc' with hwb | hwc
+          · have hw : (⟨b, by simp [T]⟩ : T) = w := Subtype.ext hwb.symm
+            simp [hwb, hab.symm, hw]
+          · have hwc' : w.val = c := mem_singleton.1 hwc
+            have hw : (⟨c, by simp [T]⟩ : T) = w := Subtype.ext hwc'.symm
+            simp [hwc', hac.symm, hbc.symm, hw]
+      right_inv := fun ⟨xa, xb, xc⟩ ↦ by simp [hab.symm, hac.symm, hbc.symm] }
+  let C : ℝ≥0 :=
+    (#(letI := Classical.decPred (fun z : ({w : V // w ∉ T} → Bool) ↦
+        ∀ w, w.val ∈ S → z w = false);
+      univ.filter fun z : ({w : V // w ∉ T} → Bool) ↦ ∀ w, w.val ∈ S → z w = false) : ℝ≥0)
+  have hC0 : C ≠ 0 := card_bool_filter_ne_zero T S (fun _ ↦ false)
+  have hm_eq : ∀ K : Finset V, (∀ w ∉ T, w ∈ K ↔ w ∈ S) →
+      margin (fun y : V → Bool ↦ if y b = xor (y a) (y c) then (1 : ℝ≥0) else 0) K
+          (fun _ ↦ false) =
+        C * ∑ p : Bool × Bool × Bool,
+          if (if a ∈ K then p.1 = false else True) ∧
+             (if b ∈ K then p.2.1 = false else True) ∧
+             (if c ∈ K then p.2.2 = false else True) then
+            (if p.2.1 = xor p.1 p.2.2 then (1 : ℝ≥0) else 0) else 0 := by
+    intro K hKS
+    have hC := margin_bool_depends T S K hKS g (fun _ ↦ false)
+    have hq_eq : (fun y : V → Bool ↦ g (fun w ↦ y w.val)) =
+        (fun y : V → Bool ↦ if y b = xor (y a) (y c) then (1 : ℝ≥0) else 0) := rfl
+    rw [hq_eq] at hC
+    rw [hC, ← Fintype.sum_equiv e.symm _ _ (fun _ ↦ rfl)]
+    congr 1
+    refine sum_congr rfl fun ⟨xa, xb, xc⟩ _ ↦ ?_
+    have hg : g (e.symm (xa, xb, xc)) = if xb = xor xa xc then 1 else 0 := by
+      simp [g, e, hab.symm, hac.symm, hbc.symm]
+    have hcond : (∀ w : T, w.val ∈ K → e.symm (xa, xb, xc) w = false) ↔
+        ((if a ∈ K then xa = false else True) ∧
+         (if b ∈ K then xb = false else True) ∧
+         (if c ∈ K then xc = false else True)) := by
+      constructor
+      · intro h
+        refine ⟨?_, ?_, ?_⟩
+        · by_cases haK : a ∈ K
+          · simpa [e, haK] using h ⟨a, by simp [T]⟩ haK
+          · simp [haK]
+        · by_cases hbK : b ∈ K
+          · simpa [e, hab.symm, hbK] using h ⟨b, by simp [T]⟩ hbK
+          · simp [hbK]
+        · by_cases hcK : c ∈ K
+          · simpa [e, hac.symm, hbc.symm, hcK] using h ⟨c, by simp [T]⟩ hcK
+          · simp [hcK]
+      · rintro ⟨ha, hb, hc⟩ w hwK
+        rcases mem_insert.1 w.property with hwa | hbc'
+        · have haK : a ∈ K := hwa ▸ hwK
+          simp [e, hwa]
+          simpa [haK] using ha
+        · rcases mem_insert.1 hbc' with hwb | hwc
+          · have hbK : b ∈ K := hwb ▸ hwK
+            simp [e, hwb, hab.symm]
+            simpa [hbK] using hb
+          · have hwc' : w.val = c := mem_singleton.1 hwc
+            have hcK : c ∈ K := hwc' ▸ hwK
+            simp [e, hwc', hac.symm, hbc.symm]
+            simpa [hcK] using hc
+    rw [if_congr hcond hg rfl]
+  have hmS := hm_eq S (fun _ _ ↦ Iff.rfl)
+  have hmaS := hm_eq ({a} ∪ S) (fun w hw ↦ by
+    have : w ≠ a := fun h ↦ hw (by simp [T, h])
+    simp [this])
+  have hmcS := hm_eq ({c} ∪ S) (fun w hw ↦ by
+    have : w ≠ c := fun h ↦ hw (by simp [T, h])
+    simp [this])
+  have hmacS := hm_eq ({a} ∪ {c} ∪ S) (fun w hw ↦ by
+    have hw1 : w ≠ a := fun h ↦ hw (by simp [T, h])
+    have hw2 : w ≠ c := fun h ↦ hw (by simp [T, h])
+    simp [hw1, hw2])
+  have hbool (f : Bool → ℝ≥0) : (∑ b : Bool, f b) = f false + f true := by
+    have hu : (univ : Finset Bool) = {false, true} := by decide
+    rw [hu, Finset.sum_pair (by decide)]
+  have hmS' : margin (fun y : V → Bool ↦ if y b = xor (y a) (y c) then (1 : ℝ≥0) else 0) S
+      (fun _ ↦ false) = C * 2 := by
+    rw [hmS]
+    simp_rw [Fintype.sum_prod_type, hbool]
+    simp [haS, hbS, hcS]
+    norm_num
+  have hmaS' : margin (fun y : V → Bool ↦ if y b = xor (y a) (y c) then (1 : ℝ≥0) else 0)
+      ({a} ∪ S) (fun _ ↦ false) = C * 1 := by
+    rw [hmaS]
+    simp_rw [Fintype.sum_prod_type, hbool]
+    simp [hbS, hcS, hac.symm]
+  have hmcS' : margin (fun y : V → Bool ↦ if y b = xor (y a) (y c) then (1 : ℝ≥0) else 0)
+      ({c} ∪ S) (fun _ ↦ false) = C * 1 := by
+    rw [hmcS]
+    simp_rw [Fintype.sum_prod_type, hbool]
+    simp [haS, hbS, hac]
+  have hmacS' : margin (fun y : V → Bool ↦ if y b = xor (y a) (y c) then (1 : ℝ≥0) else 0)
+      ({a} ∪ {c} ∪ S) (fun _ ↦ false) = C * 1 := by
+    rw [hmacS]
+    simp_rw [Fintype.sum_prod_type, hbool]
+    simp [hbS]
+  rw [hmS', hmaS', hmcS', hmacS'] at hAt
+  have h21 : (2 : ℝ≥0) * (C * C) = (1 : ℝ≥0) * (C * C) := by
+    calc (2 : ℝ≥0) * (C * C) = C * 2 * (C * 1) := by ring
+      _ = C * 1 * (C * 1) := hAt
+      _ = (1 : ℝ≥0) * (C * C) := by ring
+  have hCC : C * C ≠ 0 := mul_ne_zero hC0 hC0
+  have h2eq1 : (2 : ℝ≥0) = 1 := mul_right_cancel₀ hCC h21
+  norm_num at h2eq1
+
+/-- If two DAGs are Markov equivalent, then they have the same skeleton and the same
+unshielded colliders. -/
+theorem sameSkeletonAndUnshieldedColliders_of_markovEquivalent {G₁ G₂ : DAG V}
+    (hme : MarkovEquivalent G₁ G₂) : G₁.SameSkeletonAndUnshieldedColliders G₂ := by
+  classical
+  have hskel : ∀ u v, G₁.skeleton.Adj u v ↔ G₂.skeleton.Adj u v := by
+    suffices hdir : ∀ H₁ H₂ : DAG V, MarkovEquivalent H₁ H₂ →
+        ∀ u v, H₁.edge u v → H₂.skeleton.Adj u v by
+      intro u v
+      constructor
+      · intro h
+        rcases (DAG.skeleton_adj G₁).1 h with huv | hvu
+        · exact hdir G₁ G₂ hme u v huv
+        · exact (hdir G₁ G₂ hme v u hvu).symm
+      · intro h
+        have hme' : MarkovEquivalent G₂ G₁ := fun {_X} _ p ↦ (hme p).symm
+        rcases (DAG.skeleton_adj G₂).1 h with huv | hvu
+        · exact hdir G₂ G₁ hme' u v huv
+        · exact (hdir G₂ G₁ hme' v u hvu).symm
+    intro H₁ H₂ hme' u v huv
+    by_contra hnot
+    have huv_ne : u ≠ v := fun heq ↦ H₁.irrefl v (heq ▸ huv)
+    obtain ⟨rank₂, hrank₂⟩ := H₂.acyclic
+    have hci_not : ∃ S : Finset V, u ∉ S ∧ v ∉ S ∧ H₂.IsDSeparated {u} {v} S := by
+      by_cases hle : rank₂ u ≤ rank₂ v
+      · have hu_nd : u ∈ H₂.nonDescendants v := by
+          rw [DAG.mem_nonDescendants]
+          intro hreach
+          rcases Relation.reflTransGen_iff_eq_or_transGen.1 hreach with hvu | htrans
+          · exact huv_ne hvu
+          · have hlt := H₂.rank_lt_of_transGen hrank₂ htrans
+            omega
+        have hu_not_pa : u ∉ H₂.parents v := fun h ↦
+          hnot ((DAG.skeleton_adj H₂).2 (Or.inl (H₂.mem_parents.1 h)))
+        have hv_not_pa : v ∉ H₂.parents v := fun h ↦ H₂.irrefl v (H₂.mem_parents.1 h)
+        refine ⟨H₂.parents v, hu_not_pa, hv_not_pa, ?_⟩
+        intro l hl hhead hlast hact
+        have hd := H₂.isDSeparated_nonDescendants v
+        rw [DAG.isDSeparated_comm] at hd
+        exact hd l hl ((mem_singleton.1 hhead).symm ▸ hu_nd) hlast hact
+      · have hv_nd : v ∈ H₂.nonDescendants u := by
+          rw [DAG.mem_nonDescendants]
+          intro hreach
+          rcases Relation.reflTransGen_iff_eq_or_transGen.1 hreach with huv' | htrans
+          · exact huv_ne huv'.symm
+          · have hlt := H₂.rank_lt_of_transGen hrank₂ htrans
+            omega
+        have hu_not_pa : u ∉ H₂.parents u := fun h ↦ H₂.irrefl u (H₂.mem_parents.1 h)
+        have hv_not_pa : v ∉ H₂.parents u := fun h ↦
+          hnot ((DAG.skeleton_adj H₂).2 (Or.inr (H₂.mem_parents.1 h)))
+        refine ⟨H₂.parents u, hu_not_pa, hv_not_pa, ?_⟩
+        intro l hl hhead hlast hact
+        have hd := H₂.isDSeparated_nonDescendants u
+        exact hd l hl hhead ((mem_singleton.1 hlast).symm ▸ hv_nd) hact
+    obtain ⟨S, huS, hvS, hdsep⟩ := hci_not
+    let f : ∀ w : V, ((z : H₁.parents w) → Bool) → Bool → ℝ≥0 := fun w pa y ↦
+      if h : w = v then
+        if y = pa ⟨u, h ▸ H₁.mem_parents.2 huv⟩ then 1 else 0
+      else (2⁻¹ : ℝ≥0)
+    let p : (V → Bool) → ℝ≥0 := fun x ↦ ∏ w : V, f w (fun z ↦ x z.val) (x w)
+    have hfac1 : FactorsOverDAG H₁ p := by
+      refine ⟨f, fun w pa ↦ ?_, fun _ ↦ rfl⟩
+      dsimp only [f]
+      split_ifs with hw
+      · cases pa ⟨u, hw ▸ H₁.mem_parents.2 huv⟩ <;> simp
+      · norm_num
+    have hfac2 : FactorsOverDAG H₂ p := (hme' p).1 hfac1
+    have hci_p : CondIndep p {u} {v} S := d_separation_sound hfac2 hdsep
+    let q : (V → Bool) → ℝ≥0 := fun x ↦ if x v = x u then (1 : ℝ≥0) else 0
+    have hpq : p = ((2⁻¹ : ℝ≥0) ^ (Fintype.card V - 1)) • q := by
+      ext x
+      have hv_mem : v ∈ (univ : Finset V) := mem_univ v
+      dsimp only [p]
+      rw [← Finset.mul_prod_erase univ _ hv_mem]
+      have hrest : ∏ w ∈ univ.erase v, f w (fun z ↦ x z.val) (x w) =
+          (2⁻¹ : ℝ≥0) ^ (Fintype.card V - 1) := by
+        have hterm : ∀ w ∈ univ.erase v, f w (fun z ↦ x z.val) (x w) = (2⁻¹ : ℝ≥0) := by
+          intro w hw
+          have hwv : w ≠ v := (mem_erase.1 hw).1
+          simp [f, hwv]
+        rw [Finset.prod_congr rfl hterm, Finset.prod_const, Finset.card_erase_of_mem hv_mem,
+          Finset.card_univ]
+      rw [hrest]
+      simp [f, q, Pi.smul_apply, smul_eq_mul, mul_comm]
+    have hci_q : CondIndep q {u} {v} S := by
+      rw [hpq] at hci_p
+      exact (condIndep_smul_iff (pow_ne_zero _ (by norm_num))).1 hci_p
+    exact not_condIndep_bool_eq huv_ne huS hvS hci_q
+  refine ⟨hskel, ?_⟩
+  suffices huc : ∀ H₁ H₂ : DAG V, MarkovEquivalent H₁ H₂ →
+      (∀ u v, H₁.skeleton.Adj u v ↔ H₂.skeleton.Adj u v) →
+      ∀ a b c, H₁.IsUnshieldedCollider a b c → H₂.IsUnshieldedCollider a b c by
+    intro a b c
+    exact ⟨huc G₁ G₂ hme hskel a b c,
+      huc G₂ G₁ (fun {_X} _ p ↦ (hme p).symm) (fun u v ↦ (hskel u v).symm) a b c⟩
+  intro H₁ H₂ hme' hskel' a b c ⟨hac, hab1, hcb1, hnot_ac⟩
+  by_contra hnot_uc2
+  have hadj_ab2 : H₂.skeleton.Adj a b := (hskel' a b).1 ((DAG.skeleton_adj H₁).2 (Or.inl hab1))
+  have hadj_cb2 : H₂.skeleton.Adj c b := (hskel' c b).1 ((DAG.skeleton_adj H₁).2 (Or.inl hcb1))
+  have hnot_ac2 : ¬ H₂.skeleton.Adj a c := fun h ↦ hnot_ac ((hskel' a c).2 h)
+  have hnot_both2 : ¬ (H₂.edge a b ∧ H₂.edge c b) := fun h ↦
+    hnot_uc2 ⟨hac, h.1, h.2, hnot_ac2⟩
+  have hab_ne : a ≠ b := fun h ↦ H₁.irrefl b (h ▸ hab1)
+  have hbc_ne : b ≠ c := fun h ↦ H₁.irrefl b (h ▸ hcb1)
+  obtain ⟨rank₂, hrank₂⟩ := H₂.acyclic
+  have hsep_ex : ∃ S : Finset V, a ∉ S ∧ b ∈ S ∧ c ∉ S ∧ H₂.IsDSeparated {a} {c} S := by
+    by_cases hle : rank₂ a ≤ rank₂ c
+    · have hbc2 : H₂.edge b c := by
+        by_contra hnot_bc2
+        have hcb2 : H₂.edge c b := ((DAG.skeleton_adj H₂).1 hadj_cb2).resolve_right hnot_bc2
+        have hnot_ab2 : ¬ H₂.edge a b := fun h ↦ hnot_both2 ⟨h, hcb2⟩
+        have hba2 : H₂.edge b a := ((DAG.skeleton_adj H₂).1 hadj_ab2).resolve_left hnot_ab2
+        have h1 := hrank₂ _ _ hcb2
+        have h2 := hrank₂ _ _ hba2
+        omega
+      have ha_nd : a ∈ H₂.nonDescendants c := by
+        rw [DAG.mem_nonDescendants]
+        intro hreach
+        rcases Relation.reflTransGen_iff_eq_or_transGen.1 hreach with hca | htrans
+        · exact hac hca
+        · have := H₂.rank_lt_of_transGen hrank₂ htrans; omega
+      have haS : a ∉ H₂.parents c := fun h ↦
+        hnot_ac2 ((DAG.skeleton_adj H₂).2 (Or.inl (H₂.mem_parents.1 h)))
+      have hbS : b ∈ H₂.parents c := H₂.mem_parents.2 hbc2
+      have hcS : c ∉ H₂.parents c := fun h ↦ H₂.irrefl c (H₂.mem_parents.1 h)
+      refine ⟨H₂.parents c, haS, hbS, hcS, ?_⟩
+      intro l hl hhead hlast hact
+      have hd := H₂.isDSeparated_nonDescendants c
+      rw [DAG.isDSeparated_comm] at hd
+      exact hd l hl ((mem_singleton.1 hhead).symm ▸ ha_nd) hlast hact
+    · have hba2 : H₂.edge b a := by
+        by_contra hnot_ba2
+        have hab2 : H₂.edge a b := ((DAG.skeleton_adj H₂).1 hadj_ab2).resolve_right hnot_ba2
+        have hnot_cb2 : ¬ H₂.edge c b := fun h ↦ hnot_both2 ⟨hab2, h⟩
+        have hbc2 : H₂.edge b c := ((DAG.skeleton_adj H₂).1 hadj_cb2).resolve_left hnot_cb2
+        have h1 := hrank₂ _ _ hab2
+        have h2 := hrank₂ _ _ hbc2
+        omega
+      have hc_nd : c ∈ H₂.nonDescendants a := by
+        rw [DAG.mem_nonDescendants]
+        intro hreach
+        rcases Relation.reflTransGen_iff_eq_or_transGen.1 hreach with hac' | htrans
+        · exact hac hac'.symm
+        · have := H₂.rank_lt_of_transGen hrank₂ htrans; omega
+      have haS : a ∉ H₂.parents a := fun h ↦ H₂.irrefl a (H₂.mem_parents.1 h)
+      have hbS : b ∈ H₂.parents a := H₂.mem_parents.2 hba2
+      have hcS : c ∉ H₂.parents a := fun h ↦
+        hnot_ac2 ((DAG.skeleton_adj H₂).2 (Or.inr (H₂.mem_parents.1 h)))
+      refine ⟨H₂.parents a, haS, hbS, hcS, ?_⟩
+      intro l hl hhead hlast hact
+      have hd := H₂.isDSeparated_nonDescendants a
+      exact hd l hl hhead ((mem_singleton.1 hlast).symm ▸ hc_nd) hact
+  obtain ⟨S, haS, hbS, hcS, hdsep⟩ := hsep_ex
+  let f : ∀ w : V, ((z : H₁.parents w) → Bool) → Bool → ℝ≥0 := fun w pa y ↦
+    if h : w = b then
+      if y = xor (pa ⟨a, h ▸ H₁.mem_parents.2 hab1⟩) (pa ⟨c, h ▸ H₁.mem_parents.2 hcb1⟩) then 1
+      else 0
+    else (2⁻¹ : ℝ≥0)
+  let p : (V → Bool) → ℝ≥0 := fun x ↦ ∏ w : V, f w (fun z ↦ x z.val) (x w)
+  have hfac1 : FactorsOverDAG H₁ p := by
+    refine ⟨f, fun w pa ↦ ?_, fun _ ↦ rfl⟩
+    dsimp only [f]
+    split_ifs with hw
+    · cases xor (pa ⟨a, hw ▸ H₁.mem_parents.2 hab1⟩) (pa ⟨c, hw ▸ H₁.mem_parents.2 hcb1⟩) <;>
+        simp
+    · norm_num
+  have hfac2 : FactorsOverDAG H₂ p := (hme' p).1 hfac1
+  have hci_p : CondIndep p {a} {c} S := d_separation_sound hfac2 hdsep
+  let q : (V → Bool) → ℝ≥0 := fun x ↦ if x b = xor (x a) (x c) then (1 : ℝ≥0) else 0
+  have hpq : p = ((2⁻¹ : ℝ≥0) ^ (Fintype.card V - 1)) • q := by
+    ext x
+    have hb_mem : b ∈ (univ : Finset V) := mem_univ b
+    dsimp only [p]
+    rw [← Finset.mul_prod_erase univ _ hb_mem]
+    have hrest : ∏ w ∈ univ.erase b, f w (fun z ↦ x z.val) (x w) =
+        (2⁻¹ : ℝ≥0) ^ (Fintype.card V - 1) := by
+      have hterm : ∀ w ∈ univ.erase b, f w (fun z ↦ x z.val) (x w) = (2⁻¹ : ℝ≥0) := by
+        intro w hw
+        have hwb : w ≠ b := (mem_erase.1 hw).1
+        simp [f, hwb]
+      rw [Finset.prod_congr rfl hterm, Finset.prod_const, Finset.card_erase_of_mem hb_mem,
+        Finset.card_univ]
+    rw [hrest]
+    simp [f, q, Pi.smul_apply, smul_eq_mul, mul_comm]
+  have hci_q : CondIndep q {a} {c} S := by
+    rw [hpq] at hci_p
+    exact (condIndep_smul_iff (pow_ne_zero _ (by norm_num))).1 hci_p
+  exact not_condIndep_bool_xor hab_ne hbc_ne hac haS hbS hcS hci_q
+
+/-- **Theorem 17.13 (Verma–Pearl Characterization of Markov Equivalence)**
+(Wasserman, *All of Statistics*): two DAGs on `V` are Markov equivalent (allow the exact same
+factoring distributions) if and only if they have the same skeleton and the same unshielded
+colliders. -/
+theorem markovEquivalent_iff_sameSkeletonAndColliders (G₁ G₂ : DAG V) :
+    MarkovEquivalent G₁ G₂ ↔ G₁.SameSkeletonAndUnshieldedColliders G₂ :=
+  ⟨sameSkeletonAndUnshieldedColliders_of_markovEquivalent,
+   fun h ↦ markovEquivalent_of_sameDSeparations
+     (DAG.sameDSeparations_of_sameSkeletonAndUnshieldedColliders h)⟩
+
+/-- Two DAGs are Markov equivalent if and only if they encode the exact same d-separations. -/
+theorem markovEquivalent_iff_sameDSeparations (G₁ G₂ : DAG V) :
+    MarkovEquivalent G₁ G₂ ↔ G₁.SameDSeparations G₂ :=
+  ⟨fun h ↦ DAG.sameDSeparations_of_sameSkeletonAndUnshieldedColliders
+      (sameSkeletonAndUnshieldedColliders_of_markovEquivalent h),
+   markovEquivalent_of_sameDSeparations⟩
+
+/-- Two DAGs have the same d-separations if and only if they have the same skeleton and the
+same unshielded colliders. -/
+theorem sameDSeparations_iff_sameSkeletonAndColliders (G₁ G₂ : DAG V) :
+    G₁.SameDSeparations G₂ ↔ G₁.SameSkeletonAndUnshieldedColliders G₂ :=
+  (markovEquivalent_iff_sameDSeparations G₁ G₂).symm.trans
+    (markovEquivalent_iff_sameSkeletonAndColliders G₁ G₂)
+
+/-- Universe-polymorphic lifting of `MarkovEquivalent`: if `G₁` and `G₂` are Markov
+equivalent (tested over finite state spaces in `Type`), then they allow the exact same
+factoring distributions over finite state spaces in *any* universe. -/
+theorem factorsOverDAG_iff_of_markovEquivalent {G₁ G₂ : DAG V}
+    (hme : MarkovEquivalent G₁ G₂) {X : V → Type*} [∀ v, Fintype (X v)]
+    (p : (∀ v, X v) → ℝ≥0) :
+    FactorsOverDAG G₁ p ↔ FactorsOverDAG G₂ p :=
+  factorsOverDAG_iff_of_sameDSeparations
+    ((markovEquivalent_iff_sameDSeparations G₁ G₂).1 hme) p
+
+end MarkovEquivalence
 
 end AllOfStatistics.Ch17
