@@ -222,6 +222,105 @@ theorem IsBigOP.mul_isLittleOP {X Y : ι → Ω → ℝ} {r s : ι → ℝ}
     IsLittleOP μ (fun i ω ↦ X i ω * Y i ω) l (fun i ↦ r i * s i) := by
   simpa [mul_comm] using hX.smul_isLittleOP hY
 
+/-- If `Xᵢ = O_p(rᵢ)` and `Yᵢ = O_p(sᵢ)` (with `Y` scalar-valued),
+then `Yᵢ • Xᵢ = O_p(rᵢ * sᵢ)`. -/
+theorem IsBigOP.smul_isBigOP [NormedSpace ℝ E] {X : ι → Ω → E} {Y : ι → Ω → ℝ}
+    {r s : ι → ℝ} (hX : IsBigOP μ X l r) (hY : IsBigOP μ Y l s) :
+    IsBigOP μ (fun i ω ↦ Y i ω • X i ω) l (fun i ↦ r i * s i) := by
+  intro ε hε
+  obtain ⟨MX, hMX, hFX⟩ := hX (ε / 2) (half_pos hε)
+  obtain ⟨MY, hMY, hFY⟩ := hY (ε / 2) (half_pos hε)
+  refine ⟨MX * MY, mul_pos hMX hMY, ?_⟩
+  filter_upwards [hFX, hFY] with i hiX hiY
+  have hsub : {ω | (MX * MY) * |r i * s i| < ‖Y i ω • X i ω‖} ⊆
+      {ω | MX * |r i| < ‖X i ω‖} ∪ {ω | MY * |s i| < ‖Y i ω‖} := by
+    intro ω hω
+    simp only [mem_union, mem_ofPred_eq, norm_smul, Real.norm_eq_abs, abs_mul] at hω ⊢
+    by_contra hnot
+    push Not at hnot
+    have hmul : |Y i ω| * ‖X i ω‖ ≤ (MY * |s i|) * (MX * |r i|) :=
+      mul_le_mul hnot.2 hnot.1 (norm_nonneg _) (by positivity)
+    have hsimp : (MY * |s i|) * (MX * |r i|) = (MX * MY) * (|r i| * |s i|) := by ring
+    linarith
+  calc μ {ω | (MX * MY) * |r i * s i| < ‖Y i ω • X i ω‖}
+    _ ≤ μ ({ω | MX * |r i| < ‖X i ω‖} ∪ {ω | MY * |s i| < ‖Y i ω‖}) :=
+      measure_mono hsub
+    _ ≤ μ {ω | MX * |r i| < ‖X i ω‖} + μ {ω | MY * |s i| < ‖Y i ω‖} :=
+      measure_union_le _ _
+    _ ≤ ENNReal.ofReal (ε / 2) + ENNReal.ofReal (ε / 2) := add_le_add hiX hiY
+    _ = ENNReal.ofReal ε := by
+      rw [← ENNReal.ofReal_add (half_pos hε).le (half_pos hε).le, add_halves]
+
+/-- Scalar-product specialization: `O_p(r) * O_p(s) = O_p(r * s)`. -/
+theorem IsBigOP.mul_isBigOP {X Y : ι → Ω → ℝ} {r s : ι → ℝ}
+    (hX : IsBigOP μ X l r) (hY : IsBigOP μ Y l s) :
+    IsBigOP μ (fun i ω ↦ X i ω * Y i ω) l (fun i ↦ r i * s i) := by
+  simpa [mul_comm] using hX.smul_isBigOP hY
+
+/-- Scaling characterization of `O_p(r)`: if `rᵢ ≠ 0` eventually, then `Xᵢ = O_p(rᵢ)` iff
+`(rᵢ)⁻¹ • Xᵢ = O_p(1)`. -/
+theorem isBigOP_iff_inv_smul [NormedSpace ℝ E]
+    {X : ι → Ω → E} {r : ι → ℝ} (hr : ∀ᶠ i in l, r i ≠ 0) :
+    IsBigOP μ X l r ↔ IsBigOP μ (fun i ω ↦ (r i)⁻¹ • X i ω) l (fun _ ↦ 1) := by
+  constructor <;> intro h ε hε
+  · obtain ⟨M, hM, hFM⟩ := h ε hε
+    refine ⟨M, hM, ?_⟩
+    filter_upwards [hr, hFM] with i hi hPi
+    have hset :
+        {ω | M * |(1 : ℝ)| < ‖(r i)⁻¹ • X i ω‖} = {ω | M * |r i| < ‖X i ω‖} := by
+      ext ω
+      simp only [mem_ofPred_eq, abs_one, mul_one, norm_smul, Real.norm_eq_abs, abs_inv]
+      rw [inv_mul_eq_div, lt_div_iff₀ (abs_pos.mpr hi)]
+    rwa [hset]
+  · obtain ⟨M, hM, hFM⟩ := h ε hε
+    refine ⟨M, hM, ?_⟩
+    filter_upwards [hr, hFM] with i hi hPi
+    have hset :
+        {ω | M * |r i| < ‖X i ω‖} = {ω | M * |(1 : ℝ)| < ‖(r i)⁻¹ • X i ω‖} := by
+      ext ω
+      simp only [mem_ofPred_eq, abs_one, mul_one, norm_smul, Real.norm_eq_abs, abs_inv]
+      rw [inv_mul_eq_div, lt_div_iff₀ (abs_pos.mpr hi)]
+    rwa [hset]
+
+/-- Almost sure convergence to `0` along a countably generated filter on a finite measure space
+implies `o_p(1)`. -/
+theorem IsLittleOP.of_tendsto_ae [IsFiniteMeasure μ] [l.IsCountablyGenerated]
+    {X : ι → Ω → E} (hX : ∀ i, AEStronglyMeasurable (X i) μ)
+    (hXZ : ∀ᵐ ω ∂μ, Tendsto (fun i ↦ X i ω) l (𝓝 0)) :
+    IsLittleOP μ X l (fun _ ↦ 1) := by
+  rw [isLittleOP_one_iff_tendstoInMeasure]
+  intro ε hε
+  refine tendsto_iff_seq_tendsto.2 fun u hu ↦ ?_
+  exact MeasureTheory.tendstoInMeasure_of_tendsto_ae (fun n ↦ hX (u n))
+    (hXZ.mono fun ω hω ↦ hω.comp hu) ε hε
+
+/-- Convergence to `0` in `L²` (mean square) implies `o_p(1)` along any filter on any measure
+space (by Markov's inequality). -/
+theorem IsLittleOP.of_tendsto_l2 {X : ι → Ω → E}
+    (hX : ∀ i, MemLp (X i) 2 μ)
+    (hlim : Tendsto (fun i ↦ ∫ ω, ‖X i ω‖ ^ 2 ∂μ) l (𝓝 0)) :
+    IsLittleOP μ X l (fun _ ↦ 1) := by
+  rw [isLittleOP_one_iff_tendstoInMeasure, tendstoInMeasure_iff_norm]
+  intro ε hε
+  have hbound :
+      Tendsto (fun i ↦ ENNReal.ofReal ((∫ ω, ‖X i ω‖ ^ 2 ∂μ) / ε ^ 2))
+        l (𝓝 0) := by
+    simpa only [zero_div, ENNReal.ofReal_zero] using
+      ENNReal.tendsto_ofReal (hlim.div_const (ε ^ 2))
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hbound
+    (fun _ ↦ bot_le) fun i ↦ ?_
+  have h_mem : MemLp (fun ω ↦ ‖X i ω‖) 2 μ :=
+    (hX i).congr_eNorm (hX i).aestronglyMeasurable.norm (.of_forall fun _ ↦ by simp)
+  have h_int : Integrable (fun ω ↦ ‖X i ω‖ ^ 2) μ := by
+    simpa only [Real.norm_eq_abs, abs_of_nonneg (norm_nonneg _)] using
+      h_mem.integrable_norm_pow two_ne_zero
+  have h_markov := (h_int.div_const (ε ^ 2)).measure_le_integral
+    (.of_forall fun _ ↦ by positivity) (f := fun ω ↦ ‖X i ω‖ ^ 2 / ε ^ 2)
+    (s := {ω | ε ≤ ‖X i ω - (0 : Ω → E) ω‖}) fun ω hω ↦ by
+      simp only [mem_ofPred_eq, Pi.zero_apply, sub_zero] at hω
+      exact (one_le_div (sq_pos_of_pos hε)).2 (pow_le_pow_left₀ hε.le hω 2)
+  simpa only [integral_div] using h_markov
+
 /-- **Tightness from convergence in distribution**:
 If `Xᵢ → Z` in distribution in any seminormed space `E`, then `Xᵢ = O_p(1)`. -/
 theorem IsBigOP.of_tendstoInDistribution {Ω' : Type*} [MeasurableSpace Ω']
