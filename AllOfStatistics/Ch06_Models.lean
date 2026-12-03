@@ -30,7 +30,7 @@ Core abstractions for statistical inference from Chapter 6 of Larry Wasserman's
   linked directly to `TauCeti.risk` under squared-error loss.
 * **Asymptotic inference**: Weak consistency (`IsWeaklyConsistent`), asymptotic
   confidence coverage (`HasAsymptoticCoverage`), asymptotic test level
-  (`HasAsymptoticLevel`), and consistency from `MSE → 0` (Wasserman, Theorem 6.14).
+  (`HasAsymptoticLevel`), and consistency from `MSE → 0` (Wasserman, Theorem 6.10).
 -/
 
 @[expose] public section
@@ -68,7 +68,7 @@ theorem mse_eq_tauceti_risk {P : ℝ → Measure Ω} {θ_hat : Ω → ℝ}
   symm
   exact integral_map hmeas.aemeasurable (by fun_prop)
 
-/-- **Bias–Variance Decomposition** (Wasserman, Theorem 6.13):
+/-- **Bias–Variance Decomposition** (Wasserman, Theorem 6.9):
 For any square-integrable (`MemLp θ_hat 2 μ`) real-valued estimator `θ_hat` of `θ`
 under a probability measure `μ`,
 `MSE(θ_hat) = Bias(θ_hat)^2 + Var(θ_hat)`. -/
@@ -109,7 +109,7 @@ end PointEstimation
 section Asymptotics
 
 /-- **Weak consistency** of a sequence of estimators `T` for a parameter `θ` under
-measure `μ` (Wasserman, Definition 6.12): `T_n → θ` in probability (`TendstoInMeasure`). -/
+measure `μ` (Wasserman, Definition 6.7): `T_n → θ` in probability (`TendstoInMeasure`). -/
 def IsWeaklyConsistent {Ω E : Type*} [MeasurableSpace Ω] [PseudoMetricSpace E]
     (μ : Measure Ω) (T : ℕ → Ω → E) (θ : E) : Prop :=
   TendstoInMeasure μ T Filter.atTop (fun _ ↦ θ)
@@ -155,7 +155,7 @@ theorem hasAsymptoticLevel_of_forall_hasTestLevel {Θ : Type*} {X : ℕ → Type
   ⟨inferInstance, fun n ↦ (h n).isStatisticalTest, fun θ hθ _ _ ↦
     Eventually.of_forall fun n ↦ by linarith [(h n).testPower_le hθ]⟩
 
-/-- **Consistency from vanishing MSE** (Wasserman, Theorem 6.14):
+/-- **Consistency from vanishing MSE** (Wasserman, Theorem 6.10):
 If `T_n` is square-integrable under probability measure `μ` for every `n` and
 `MSE(T_n) → 0` as `n → ∞`, then `T_n` is weakly consistent for `θ`. -/
 theorem isWeaklyConsistent_of_mse_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]

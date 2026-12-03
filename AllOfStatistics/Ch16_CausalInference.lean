@@ -29,7 +29,7 @@ average treatment effect (ATE), and doubly robust augmented inverse probability 
 * `AllOfStatistics.Ch16.cond_exp_eq_exp_of_indep`: conditioning on an independent Boolean
   treatment indicator preserves expectations.
 * `AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep`: **Randomization Eliminates
-  Confounding** (Wasserman, Theorem 16.2) — when `A` is independent of `(Y₀, Y₁)`,
+  Confounding** (Wasserman, Theorem 16.3) — when `A` is independent of `(Y₀, Y₁)`,
   `𝔼[Y | A = 1] - 𝔼[Y | A = 0] = 𝔼[Y₁] - 𝔼[Y₀]`.
 * `AllOfStatistics.Ch16.aipw_double_robustness_bridge` and
   `AllOfStatistics.Ch16.aipw_causal_mean_eq`: bridges `TauCeti.integral_aipwScore_eq` to
@@ -80,7 +80,7 @@ theorem cond_exp_eq_exp_of_indep {Ω : Type*} [MeasurableSpace Ω] {μ : Measure
     ENNReal.toReal_ne_zero.mpr ⟨hb, measure_ne_top μ _⟩
   exact inv_mul_cancel_left₀ htoReal μ[Y]
 
-/-- **Randomization Eliminates Confounding** (Wasserman, Theorem 16.2):
+/-- **Randomization Eliminates Confounding** (Wasserman, Theorem 16.3):
 In a randomized experiment where treatment `A : Ω → Bool` is independent of each potential
 outcome `Y₀, Y₁` and both treatment arms have positive probability, the difference in
 conditional mean observed outcomes identifies the average treatment effect `ate μ Y₀ Y₁`. -/

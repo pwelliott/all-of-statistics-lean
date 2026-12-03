@@ -78,7 +78,7 @@ theorem asymm {u v : V} (h : G.edge u v) : ¬ G.edge v u := by
 
 end DAG
 
-/-- Recursive **DAG factorization** (Wasserman, Definition 17.2):
+/-- Recursive **DAG factorization** (Wasserman, Definition 17.3):
 a law `p : (∀ v, X v) → ℝ≥0` factors over `G` if there exist normalized conditional probability
 tables `f v pa y` (with `∑ y, f v pa y = 1`) such that
 `p x = ∏ v, f v (x|_{pa(v)}) (x v)`. -/

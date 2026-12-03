@@ -124,7 +124,7 @@ private lemma integral_indicator_Iic_eq_cdf {Ω : Type*} [MeasurableSpace Ω] {�
   rw [← integral_map hX hind.aestronglyMeasurable, integral_indicator_one measurableSet_Iic,
     ← ProbabilityTheory.cdf_eq_real]
 
-/-- **Pointwise unbiasedness of the empirical CDF** (Wasserman, Theorem 7.2):
+/-- **Pointwise unbiasedness of the empirical CDF** (Wasserman, Theorem 7.3):
 If `X : ℕ → Ω → ℝ` are identically distributed under a probability measure `μ`, then for every
 `n : ℕ` and `t : ℝ`, `𝔼[F̂ₙ(t)] = F(t)`. -/
 theorem integral_empiricalCDF_eq_cdf {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
@@ -148,7 +148,7 @@ theorem integral_empiricalCDF_eq_cdf {Ω : Type*} [MeasurableSpace Ω] {μ : Mea
   have hpos : ((n + 1 : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero n)
   rw [← mul_assoc, inv_mul_cancel₀ hpos, one_mul]
 
-/-- **Pointwise strong consistency of the empirical CDF** (Wasserman, Theorem 7.2 / SLLN):
+/-- **Pointwise strong consistency of the empirical CDF** (Wasserman, Theorem 7.3 / SLLN):
 For pairwise independent, identically distributed real random variables `X : ℕ → Ω → ℝ` under a
 probability measure `μ`, `F̂ₙ(t) → F(t)` almost surely as `n → ∞` for each `t : ℝ`. -/
 theorem empiricalCDF_tendsto_ae {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}

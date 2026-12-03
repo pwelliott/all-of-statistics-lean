@@ -16,7 +16,7 @@ import Mathlib.Probability.Kernel.MeasurableIntegral
 /-!
 # Chapter 11: Bayesian Inference
 
-Formalization of foundational Bayesian inference results from Chapter 11 (and Theorem 12.6)
+Formalization of foundational Bayesian inference from Chapter 11 (and Def. 12.6 / Thm. 12.8)
 of Larry Wasserman's *All of Statistics*:
 - Posterior mean `posteriorMean P π x = ∫ θ, θ ∂((P†π) x)` and its measurability
 - Excess squared-error Bayes risk identity (Pythagorean decomposition under the posterior)
@@ -250,8 +250,8 @@ theorem integral_risk_posteriorMean_eq_add {X : Type*} [MeasurableSpace X]
   exact hpt
 
 /-- **Posterior Mean Minimizes Squared-Error Bayes Risk** (Wasserman, Chapter 11 /
-Theorem 12.6): for any measurable estimator `δ : X → ℝ` with finite joint squared-error risk
-under `π ⊗ₘ P`, the posterior mean has no greater Bayes risk than `δ`. -/
+Def. 12.6 & Theorem 12.8): for any measurable estimator `δ : X → ℝ` with finite joint
+squared-error risk under `π ⊗ₘ P`, the posterior mean has no greater Bayes risk than `δ`. -/
 theorem integral_risk_posteriorMean_le {X : Type*} [MeasurableSpace X]
     (P : Kernel ℝ X) (π : Measure ℝ) [IsFiniteMeasure π] [IsMarkovKernel P]
     (hπ : Integrable (fun z : ℝ × X ↦ z.1 ^ 2) (π ⊗ₘ P))
@@ -266,7 +266,7 @@ theorem integral_risk_posteriorMean_le {X : Type*} [MeasurableSpace X]
     integral_nonneg fun _ ↦ sq_nonneg _
   linarith
 
-/-- **Posterior Mean is a Bayes Rule** (Wasserman, Chapter 11 / Theorem 12.6):
+/-- **Posterior Mean is a Bayes Rule** (Wasserman, Ch. 11 / Def. 12.6 & Theorem 12.8):
 packaged as `TauCeti.IsBayesRule` over the class of measurable estimators with finite joint
 squared-error risk under `π ⊗ₘ P`. -/
 theorem posteriorMean_isBayesRule {X : Type*} [MeasurableSpace X]

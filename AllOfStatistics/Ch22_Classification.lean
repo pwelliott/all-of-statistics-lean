@@ -26,7 +26,7 @@ of Larry Wasserman's *All of Statistics*.
 * `AllOfStatistics.Ch22.classRisk_eq_integral`: evaluation of classification risk via the
   feature marginal and regression function `η`.
 * `AllOfStatistics.Ch22.classRisk_bayesClassifier_le`: **Bayes Classifier Optimality**
-  (Wasserman, Theorem 22.1) — the Bayes classifier minimizes 0–1 classification risk among
+  (Wasserman, Theorem 22.5) — the Bayes classifier minimizes 0–1 classification risk among
   all measurable classifiers.
 -/
 
@@ -43,7 +43,7 @@ noncomputable def classRisk {X : Type*} [MeasurableSpace X] (P : Measure (X × B
   P.real {p : X × Bool | h p.1 ≠ p.2}
 
 /-- The **Bayes classifier** `h*(x) = 1{η(x) ≥ 1/2}` associated with a regression function
-`η : X → ℝ` (Wasserman, Definition 22.2 / Theorem 22.1). -/
+`η : X → ℝ` (Wasserman, Definition 22.4 / Theorem 22.5). -/
 noncomputable def bayesClassifier {X : Type*} (η : X → ℝ) (x : X) : Bool :=
   decide (1 / 2 ≤ η x)
 
@@ -111,7 +111,7 @@ theorem classRisk_bayesClassifier_eq_integral_min {X : Type*} [MeasurableSpace X
   simp only [bayesClassifier, decide_eq_true_eq, min_def]
   split_ifs <;> linarith
 
-/-- **Bayes Classifier Optimality** (Wasserman, Theorem 22.1):
+/-- **Bayes Classifier Optimality** (Wasserman, Theorem 22.5):
 For any finite joint measure `P` on `X × Bool`, regression function `η` for `P`, and measurable
 classifier `h : X → Bool`, the Bayes classifier `bayesClassifier η` achieves minimal 0–1
 classification risk: `classRisk P (bayesClassifier η) ≤ classRisk P h`. -/

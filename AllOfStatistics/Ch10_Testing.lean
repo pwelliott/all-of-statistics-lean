@@ -19,14 +19,14 @@ Larry Wasserman's *All of Statistics*:
 * `AllOfStatistics.Ch10.IsValidPValue` and `AllOfStatistics.Ch10.hasTestLevel_of_isValidPValue`:
   valid p-values and level-`α` thresholding tests (Wasserman, Definition 10.11 & Theorem 10.12).
 * `AllOfStatistics.Ch10.bonferroni_fwer_control`: Bonferroni FWER control (Wasserman,
-  Theorem 10.17).
+  Theorem 10.24).
 * `AllOfStatistics.Ch10.confidence_test_duality`: test–confidence set duality bridged to
   `TauCeti.hasConfidenceCoverage_iff_forall_hasTestLevel` (Wasserman, Theorem 10.10).
 * `AllOfStatistics.Ch10.benjamini_hochberg_card_eq`: Benjamini–Hochberg rejection-count
   fixed-point identity bridged to `TauCeti.card_filter_eq_benjaminiHochbergCount` (Dickhaus,
-  Def. 5.6; preparatory step toward Wasserman, Theorem 10.22 FDR control in Wave 2).
+  Def. 5.6; preparatory step toward Wasserman, Theorem 10.26 FDR control in Wave 2).
 * `AllOfStatistics.Ch10.neyman_pearson_lemma`: Neyman–Pearson lemma bridged to
-  `TauCeti.exists_neyman_pearson_test` (Wasserman, Theorem 10.27).
+  `TauCeti.exists_neyman_pearson_test` (Wasserman, Theorem 10.30).
 -/
 
 @[expose] public section
@@ -58,7 +58,7 @@ theorem hasTestLevel_of_isValidPValue {Θ X : Type*} [MeasurableSpace X]
   rw [TauCeti.testPower_indicator_one hm]
   exact hp.2 θ hθ α hα
 
-/-- **Bonferroni Family-Wise Error Rate (FWER) Control** (Wasserman, Theorem 10.17):
+/-- **Bonferroni Family-Wise Error Rate (FWER) Control** (Wasserman, Theorem 10.24):
 Given `m > 0` valid p-values `p₁, …, pₘ` under a probability measure `P` and `α ∈ [0, 1]`,
 rejecting any hypothesis with `pᵢ ≤ α / m` controls the FWER at level `α`:
 `P({x | ∃ i, p i x ≤ α / m}) ≤ α`. -/
@@ -101,14 +101,14 @@ theorem confidence_test_duality {Θ X : Type*} [MeasurableSpace X]
   TauCeti.hasConfidenceCoverage_iff_forall_hasTestLevel
 
 /-- **Benjamini–Hochberg Rejection-Count Fixed-Point Identity** (Dickhaus, Def. 5.6;
-preparatory step toward Wasserman, Theorem 10.22): for a nonnegative level `α`, the
+preparatory step toward Wasserman, Theorem 10.26): for a nonnegative level `α`, the
 Benjamini–Hochberg procedure rejects exactly `TauCeti.benjaminiHochbergCount p α` hypotheses. -/
 theorem benjamini_hochberg_card_eq {m : ℕ} (p : Fin m → ℝ) {α : ℝ} (hα : 0 ≤ α) :
     #{i | p i ≤ TauCeti.benjaminiHochbergCount p α * α / m} =
       TauCeti.benjaminiHochbergCount p α :=
   TauCeti.card_filter_eq_benjaminiHochbergCount p hα
 
-/-- **Neyman–Pearson Lemma** (Wasserman, Theorem 10.27):
+/-- **Neyman–Pearson Lemma** (Wasserman, Theorem 10.30):
 For testing a probability null `P₀` against a finite alternative `P₁` with `μ`-densities
 `f₀` and `f₁` and any level `α ∈ (0, 1]`, there exists a likelihood-ratio threshold test `φ`
 of exact size `α` under `P₀` that maximizes power under `P₁` among all level-`α` tests. -/

@@ -17,9 +17,9 @@ import TauCeti.Probability.Distributions.Gaussian.Multivariate
 Formalization of foundational results in statistical decision theory from Chapter 12 of
 Larry Wasserman's *All of Statistics*:
 - Constant-risk Bayes rules are minimax (Wasserman, Theorem 12.11)
-- Unique Bayes rules are admissible (Wasserman, Theorem 12.14)
+- Unique Bayes rules are admissible (Wasserman, Theorem 12.19)
 - James–Stein dominance and inadmissibility of the Gaussian MLE in dimension `p ≥ 3`
-  (Wasserman, Theorem 12.15)
+  (Wasserman, Section 12.7, Stein's Paradox)
 -/
 
 @[expose] public section
@@ -47,7 +47,7 @@ theorem isMinimaxRule_of_isBayesRule_const_risk [IsProbabilityMeasure π]
     rw [hc θ, hint_eq]
   exact (TauCeti.IsMinimaxRule.of_isBayesRule_of_risk_le hδ hint hle).1
 
-/-- **Unique Bayes Rule is Admissible** (Wasserman, Theorem 12.14):
+/-- **Unique Bayes Rule is Admissible** (Wasserman, Theorem 12.19):
 If `δ` is a Bayes rule under `π` whose risk function uniquely characterizes Bayes rules for `π`,
 and every rule dominating `δ` has `π`-integrable risk, then `δ` is admissible. -/
 theorem isAdmissible_of_unique_bayes (hδ : TauCeti.IsBayesRule R π δ)
@@ -97,7 +97,7 @@ theorem gaussianSqErrorRisk_id (p : ℕ) (θ : EuclideanSpace ℝ (Fin p)) :
   rw [TauCeti.Probability.integral_norm_sub_sq_multivariateGaussian Matrix.PosSemidef.one θ,
     Matrix.trace_one, Fintype.card_fin]
 
-/-- **James–Stein Dominance** (Wasserman, Theorem 12.15):
+/-- **James–Stein Dominance** (Wasserman, Section 12.7, Stein's Paradox):
 For `p ≥ 3` and `X ~ N(θ, I_p)`, the James–Stein estimator `δ_JS` satisfies the exact risk
 reduction identity
 `R(δ_JS, θ) = p - (p - 2)² E_θ[‖X‖⁻²] = R(id, θ) - (p - 2)² E_θ[‖X‖⁻²]`
@@ -168,7 +168,7 @@ theorem integrable_sq_jamesSteinEstimator {p : ℕ} (hp : 3 ≤ p)
         norm_nonneg ((c / ‖x‖ ^ 2) • x), norm_nonneg (jamesSteinEstimator p x - θ)]
     simpa only [c, h_sq_shrink, mul_assoc] using h_sq_tri
 
-/-- **Inadmissibility of the Gaussian MLE** (Wasserman, Theorem 12.15):
+/-- **Inadmissibility of the Gaussian MLE** (Wasserman, Section 12.7, Stein's Paradox):
 For `p ≥ 3`, the sample mean / MLE `id` is inadmissible among measurable `L²` estimators under
 squared-error loss in the `p`-dimensional isotropic Gaussian location model `X ~ N(θ, I_p)`. -/
 theorem mle_not_isAdmissibleRisk_of_three_le {p : ℕ} (hp : 3 ≤ p) :

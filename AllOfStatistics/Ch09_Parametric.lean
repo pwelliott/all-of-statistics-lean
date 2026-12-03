@@ -19,7 +19,7 @@ Core definitions and theorems for parametric inference from Chapter 9 of Larry W
 * `AllOfStatistics.Ch09.RegularDensityModel`: local regularity conditions for a one-parameter
   density family in a neighborhood `𝓝 θ` of `θ`.
 * `AllOfStatistics.Ch09.cramer_rao_unbiased`: Cramér–Rao lower bound `(I(θ))⁻¹ ≤ Var(W)`
-  for locally unbiased estimators (Wasserman, Theorem 9.10).
+  for locally unbiased estimators (classical Fisher information bound; §9.7–9.8 / Thm. 9.23).
 * `AllOfStatistics.Ch09.IsMLE` and `AllOfStatistics.Ch09.isMLE_comp_of_equiv`: maximum
   likelihood estimators and equivariance/invariance of the MLE under bijective
   reparameterization (Wasserman, Theorem 9.14).
@@ -51,7 +51,7 @@ structure RegularDensityModel {X : Type*} [MeasurableSpace X]
   /-- The Fisher information at `θ` is strictly positive. -/
   fisherInformation_pos : 0 < TauCeti.fisherInformation P f θ
 
-/-- **Cramér–Rao Lower Bound (General Differentiable Expectation)** (Wasserman, Theorem 9.10):
+/-- **Cramér–Rao Lower Bound (General Differentiable Expectation)** (§9.7–9.8 optimality bound):
 Under a `RegularDensityModel`, for any square-integrable statistic `W` whose expectation
 `t ↦ ∫ W dP t` has derivative `d` at `θ` and satisfies differentiation under the integral sign,
 `d ^ 2 / I(θ) ≤ Var[W; P θ]`. -/
@@ -120,7 +120,7 @@ theorem cramer_rao_of_hasDerivAt {X : Type*} [MeasurableSpace X]
   rw [hderiv'.deriv, hI_eq, hP_theta] at hsq
   exact (div_le_iff₀ hreg.fisherInformation_pos).2 hsq
 
-/-- **Cramér–Rao Lower Bound for Locally Unbiased Estimators** (Wasserman, Theorem 9.10):
+/-- **Cramér–Rao Lower Bound for Locally Unbiased Estimators** (§9.7–9.8 optimality bound):
 Under a `RegularDensityModel`, any square-integrable estimator `W` that is locally unbiased
 (`𝔼_t[W] = t` for `t` in a neighborhood of `θ`) and satisfies differentiation under the integral
 sign has variance at least `(I(θ))⁻¹`. -/
