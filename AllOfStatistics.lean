@@ -7,6 +7,9 @@ module
 
 public import AllOfStatistics.Foundations.StochasticOrder
 public import AllOfStatistics.Ch01_Probability
+public import AllOfStatistics.Ch02_RandomVariables
+public import AllOfStatistics.Ch03_Expectation
+public import AllOfStatistics.Ch04_Inequalities
 public import AllOfStatistics.Ch05_Convergence
 public import AllOfStatistics.Ch06_Models
 public import AllOfStatistics.Ch07_EmpiricalCDF
