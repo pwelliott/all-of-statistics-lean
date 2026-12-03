@@ -6,13 +6,28 @@ A Lean 4 formalization of Larry Wasserman's *All of Statistics: A Concise Course
 
 - **Definitions & theorem statements** are reviewed side-by-side against Wasserman's textbook (with explicit regularity conditions and Mathlib/Tau Ceti conventions documented clearly).
 - **Proofs** are machine-checked by Lean's kernel with zero `sorry` and standard axioms only (verified via `#print axioms`).
-- Where a theorem already lives in Mathlib or Tau Ceti (e.g., Cramér–Rao, Neyman–Pearson, Benjamini–Hochberg, James–Stein, multivariate CLT, Markov chain mixing), we bridge Wasserman's statement cleanly to the library theorem; where a result is missing, we prove it directly.
+- Where a theorem already lives in Mathlib or Tau Ceti (e.g., Cramér–Rao, Neyman–Pearson, Benjamini–Hochberg, James–Stein, multivariate CLT), we bridge Wasserman's statement cleanly to the library theorem; where a result is missing, we prove it directly.
 
 ## Project Layout
 
-- `AllOfStatistics.lean` — Root module importing all formalized chapters.
-- `AllOfStatistics/Ch01_Probability.lean` — Chapter 1: Probability axioms, conditional probability, Law of Total Probability, Bayes' Theorem.
-- `AllOfStatistics/Ch06_Models.lean` — Chapter 6: Parametric statistical models, bias, MSE, bridge to `TauCeti.risk`, and the Bias–Variance Decomposition.
+- [`AllOfStatistics.lean`](AllOfStatistics.lean) — Root module importing all formalized chapters.
+- [`AllOfStatistics/Foundations/StochasticOrder.lean`](AllOfStatistics/Foundations/StochasticOrder.lean) — Shared `o_p` and `O_p` stochastic order calculus (`IsLittleOP`, `IsBigOP`, algebra, tightness).
+- [`AllOfStatistics/Ch01_Probability.lean`](AllOfStatistics/Ch01_Probability.lean) — Chapter 1 (*Probability*): Probability axioms, inclusion–exclusion, Boole bounds, continuity, independence, Law of Total Probability, Bayes' Theorem, First Borel–Cantelli.
+- [`AllOfStatistics/Ch02_RandomVariables.lean`](AllOfStatistics/Ch02_RandomVariables.lean) — Chapter 2 (*Random Variables*): CDFs, quantile functions, inverse transform sampling, named distribution closures, independence factorization, density transformations.
+- [`AllOfStatistics/Ch03_Expectation.lean`](AllOfStatistics/Ch03_Expectation.lean) — Chapter 3 (*Expectation*): LOTUS, linearity, variance/covariance/correlation, sample moments, iterated expectations, Eve's law, MGFs, covariance matrix positivity.
+- [`AllOfStatistics/Ch04_Inequalities.lean`](AllOfStatistics/Ch04_Inequalities.lean) — Chapter 4 (*Inequalities*): Markov, Chebyshev, Chernoff, Hoeffding, Bernstein, McDiarmid, Cauchy–Schwarz, Jensen, and KL divergence nonnegativity.
+- [`AllOfStatistics/Ch05_Convergence.lean`](AllOfStatistics/Ch05_Convergence.lean) — Chapter 5 (*Convergence of Random Variables*): Modes of convergence, continuous mapping, Slutsky's theorem, WLLN, SLLN, univariate & multivariate CLT, univariate & multivariate Delta Method.
+- [`AllOfStatistics/Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean) — Chapter 6 (*Models, Statistical Inference and Learning*): Parametric statistical models, bias, MSE, Tau Ceti risk bridge, Bias–Variance Decomposition, consistency.
+- [`AllOfStatistics/Ch07_EmpiricalCDF.lean`](AllOfStatistics/Ch07_EmpiricalCDF.lean) — Chapter 7 (*Estimating the CDF and Statistical Functionals*): Empirical CDF definitions, pointwise unbiasedness & strong consistency, measurable Kolmogorov distance.
+- [`AllOfStatistics/Ch08_Bootstrap.lean`](AllOfStatistics/Ch08_Bootstrap.lean) — Chapter 8 (*The Bootstrap*): Nonparametric bootstrap product measure and exact bootstrap variance of the sample mean.
+- [`AllOfStatistics/Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) — Chapter 9 (*Parametric Inference*): Regular parametric models, Cramér–Rao lower bound, MLE definition and equivariance.
+- [`AllOfStatistics/Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) — Chapter 10 (*Hypothesis Testing and p-values*): Valid p-values, Bonferroni FWER, test–confidence duality, Benjamini–Hochberg count identity, Neyman–Pearson.
+- [`AllOfStatistics/Ch11_Bayes.lean`](AllOfStatistics/Ch11_Bayes.lean) — Chapter 11 (*Bayesian Inference*): Posterior mean, measurability, Pythagorean excess Bayes risk, Bayes-rule optimality under squared error.
+- [`AllOfStatistics/Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean) — Chapter 12 (*Statistical Decision Theory*): Minimaxity, admissibility of unique Bayes rules, James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).
+- [`AllOfStatistics/Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) — Chapter 13 (*Linear and Logistic Regression*): OLS residual sum of squares and normal equations characterization.
+- [`AllOfStatistics/Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) — Chapter 16 (*Causal Inference*): Potential outcomes, causal consistency, randomization eliminates confounding, AIPW double robustness.
+- [`AllOfStatistics/Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean) — Chapter 17 (*Directed Graphs and Conditional Independence*): Finite DAGs, recursive DAG factorization, and 3-node Markov chain conditional independence.
+- [`AllOfStatistics/Ch22_Classification.lean`](AllOfStatistics/Ch22_Classification.lean) — Chapter 22 (*Classification*): Binary 0–1 classification risk, Bayes classifier, and Bayes risk optimality.
 - `blueprint/` — LaTeX blueprint (`leanblueprint`) linking informal theorem statements and dependency graphs to Lean declarations.
 - `scripts/lake-cache.toml` — Lake cache service configuration for Tau Ceti's trusted public artifact cache (`https://trusted-cache.taucetiproject.org`).
 - `lakefile.toml` & `lean-toolchain` — Pinned to Lean `v4.37.0-rc1` and Tau Ceti's security-audited nightly snapshot `main-2026-12-02`.
@@ -43,3 +58,546 @@ A Lean 4 formalization of Larry Wasserman's *All of Statistics: A Concise Course
   leanblueprint web
   leanblueprint serve
   ```
+
+## Definitions & Theorems Index (All of Statistics, Chapters 1–24)
+
+Every numbered **Definition**, **Lemma**, and **Theorem** from Wasserman's *All of Statistics* (244 numbered items across Chapters 1–24) is indexed below alongside links to its Lean proof where formalized. Informal examples, warnings, heuristic rules of thumb, and end-of-chapter exercises are intentionally omitted.
+
+**Status legend:** ✅ Proved (**49**/244) · 🚧 Partial (**21**/244) · ⬜ Not yet formalized (**174**/244)
+
+### Progress Overview
+
+| Ch. | Title | Lean Module | Proved | Partial | Pending | Total |
+| --- | --- | --- | :---: | :---: | :---: | :---: |
+| 1 | Probability | [`Ch01_Probability.lean`](AllOfStatistics/Ch01_Probability.lean) | 8 | 0 | 0 | 8 |
+| 2 | Random Variables | [`Ch02_RandomVariables.lean`](AllOfStatistics/Ch02_RandomVariables.lean) | 6 | 3 | 11 | 20 |
+| 3 | Expectation | [`Ch03_Expectation.lean`](AllOfStatistics/Ch03_Expectation.lean) | 9 | 5 | 5 | 19 |
+| 4 | Inequalities | [`Ch04_Inequalities.lean`](AllOfStatistics/Ch04_Inequalities.lean) | 6 | 0 | 1 | 7 |
+| 5 | Convergence of Random Variables | [`Ch05_Convergence.lean`](AllOfStatistics/Ch05_Convergence.lean) | 7 | 3 | 5 | 15 |
+| 6 | Models, Statistical Inference and Learning | [`Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean) | 3 | 0 | 2 | 5 |
+| 7 | Estimating the CDF and Statistical Functionals | [`Ch07_EmpiricalCDF.lean`](AllOfStatistics/Ch07_EmpiricalCDF.lean) | 1 | 1 | 5 | 7 |
+| 8 | The Bootstrap | [`Ch08_Bootstrap.lean`](AllOfStatistics/Ch08_Bootstrap.lean) | 0 | 0 | 1 | 1 |
+| 9 | Parametric Inference | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | 1 | 1 | 19 | 21 |
+| 10 | Hypothesis Testing and p-values | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | 3 | 3 | 11 | 17 |
+| 11 | Bayesian Inference | [`Ch11_Bayes.lean`](AllOfStatistics/Ch11_Bayes.lean) | 0 | 0 | 1 | 1 |
+| 12 | Statistical Decision Theory | [`Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean) | 2 | 2 | 10 | 14 |
+| 13 | Linear and Logistic Regression | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | 0 | 1 | 9 | 10 |
+| 14 | Multivariate Models | — | 0 | 0 | 6 | 6 |
+| 15 | Inference About Independence | — | 0 | 0 | 9 | 9 |
+| 16 | Causal Inference | [`Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) | 1 | 0 | 3 | 4 |
+| 17 | Directed Graphs and Conditional Independence | [`Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean) | 0 | 1 | 5 | 6 |
+| 18 | Undirected Graphs | — | 0 | 0 | 2 | 2 |
+| 19 | Log-Linear Models | — | 0 | 0 | 8 | 8 |
+| 20 | Nonparametric Curve Estimation | — | 0 | 0 | 15 | 15 |
+| 21 | Smoothing Using Orthogonal Functions | — | 0 | 0 | 8 | 8 |
+| 22 | Classification | [`Ch22_Classification.lean`](AllOfStatistics/Ch22_Classification.lean) | 2 | 1 | 14 | 17 |
+| 23 | Probability Redux: Stochastic Processes | — | 0 | 0 | 23 | 23 |
+| 24 | Simulation Methods | — | 0 | 0 | 1 | 1 |
+| **All** | **Chapters 1–24** | — | **49** | **21** | **174** | **244** |
+
+### Shared Foundations & Unnumbered Supporting Results
+
+<details>
+<summary><strong>Shared Foundations (<code>StochasticOrder.lean</code>)</strong> — 4 unnumbered results formalized</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| Foundations | Definition | Stochastic order notation o_p(r_i) and O_p(r_i) | ✅ Proved | [`IsLittleOP`](AllOfStatistics/Foundations/StochasticOrder.lean#L45), [`IsBigOP`](AllOfStatistics/Foundations/StochasticOrder.lean#L50) |
+| Foundations | Theorem | Equivalence o_p(1) ↔ convergence in probability & scaled rates | ✅ Proved | [`isLittleOP_one_iff_tendstoInMeasure`](AllOfStatistics/Foundations/StochasticOrder.lean#L63), [`isLittleOP_iff_tendstoInMeasure_inv_smul`](AllOfStatistics/Foundations/StochasticOrder.lean#L84), [`isBigOP_iff_inv_smul`](AllOfStatistics/Foundations/StochasticOrder.lean#L262) |
+| Foundations | Lemma | Stochastic order algebra (addition, products, O_p·o_p, O_p·O_p) | ✅ Proved | [`IsLittleOP.isBigOP`](AllOfStatistics/Foundations/StochasticOrder.lean#L103), [`IsLittleOP.add`](AllOfStatistics/Foundations/StochasticOrder.lean#L111), [`IsBigOP.add`](AllOfStatistics/Foundations/StochasticOrder.lean#L133), [`IsBigOP.smul_tendsto_zero`](AllOfStatistics/Foundations/StochasticOrder.lean#L156), [`IsBigOP.smul_isLittleOP`](AllOfStatistics/Foundations/StochasticOrder.lean#L186), [`IsBigOP.mul_isLittleOP`](AllOfStatistics/Foundations/StochasticOrder.lean#L220), [`IsBigOP.smul_isBigOP`](AllOfStatistics/Foundations/StochasticOrder.lean#L227), [`IsBigOP.mul_isBigOP`](AllOfStatistics/Foundations/StochasticOrder.lean#L255) |
+| Foundations | Theorem | a.e. & L² convergence → o_p(1); weak convergence → O_p(1) tightness | ✅ Proved | [`IsLittleOP.of_tendsto_ae`](AllOfStatistics/Foundations/StochasticOrder.lean#L287), [`IsLittleOP.of_tendsto_l2`](AllOfStatistics/Foundations/StochasticOrder.lean#L299), [`IsBigOP.of_tendstoInDistribution`](AllOfStatistics/Foundations/StochasticOrder.lean#L326) |
+
+</details>
+
+### Part I: Probability
+
+<details>
+<summary><strong>Chapter 1: Probability</strong> — 8/8 proved (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch01_Probability.lean`](AllOfStatistics/Ch01_Probability.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 1.5 | Definition | Probability distribution axioms (P ≥ 0, P(Ω) = 1, countable additivity) | ✅ Proved | [`prob_empty`](AllOfStatistics/Ch01_Probability.lean#L48), [`prob_mono`](AllOfStatistics/Ch01_Probability.lean#L54), [`prob_le_one`](AllOfStatistics/Ch01_Probability.lean#L59) (Via `IsProbabilityMeasure` + derived consequences) |
+| 1.6 | Lemma | Complement, empty set, monotonicity, inclusion–exclusion & Boole bounds | ✅ Proved | [`prob_compl`](AllOfStatistics/Ch01_Probability.lean#L64), [`prob_union_add_inter`](AllOfStatistics/Ch01_Probability.lean#L71), [`prob_union_real_eq_add_sub`](AllOfStatistics/Ch01_Probability.lean#L78), [`prob_union_le`](AllOfStatistics/Ch01_Probability.lean#L85), [`prob_biUnion_le`](AllOfStatistics/Ch01_Probability.lean#L92), [`prob_iUnion_le`](AllOfStatistics/Ch01_Probability.lean#L99) |
+| 1.8 | Theorem | Continuity of probabilities from below and above | ✅ Proved | [`tendsto_prob_iUnion_of_monotone`](AllOfStatistics/Ch01_Probability.lean#L111), [`tendsto_prob_iInter_of_antitone`](AllOfStatistics/Ch01_Probability.lean#L118) |
+| 1.9 | Definition | Independent events (pairwise and mutual) | ✅ Proved | [`prob_inter_eq_mul_of_indepSet`](AllOfStatistics/Ch01_Probability.lean#L131), [`indepSet_compl_right`](AllOfStatistics/Ch01_Probability.lean#L137), [`indepSet_compl_left`](AllOfStatistics/Ch01_Probability.lean#L146) (Via `ProbabilityTheory.IndepSet` + complement closure) |
+| 1.12 | Definition | Conditional probability P(A \| B) | ✅ Proved | [`prob_inter_eq_cond_mul`](AllOfStatistics/Ch01_Probability.lean#L167) (Via `ProbabilityTheory.cond`) |
+| 1.14 | Lemma | Independence conditioning P(A \| B) = P(A) & multiplication rule | ✅ Proved | [`prob_cond_eq_of_indepSet`](AllOfStatistics/Ch01_Probability.lean#L156), [`prob_inter_eq_cond_mul`](AllOfStatistics/Ch01_Probability.lean#L167) |
+| 1.16 | Theorem | Law of Total Probability | ✅ Proved | [`law_of_total_probability_two`](AllOfStatistics/Ch01_Probability.lean#L174), [`law_of_total_probability_finset`](AllOfStatistics/Ch01_Probability.lean#L220), [`law_of_total_probability_countable`](AllOfStatistics/Ch01_Probability.lean#L183) |
+| 1.17 | Theorem | Bayes' Theorem | ✅ Proved | [`bayes_theorem`](AllOfStatistics/Ch01_Probability.lean#L240), [`bayes_theorem_finset`](AllOfStatistics/Ch01_Probability.lean#L251) |
+| Ch. 1 (extra) | Lemma | First Borel–Cantelli Lemma (∑ P(A_n) < ∞ ⇒ P(limsup A_n) = 0) | ✅ Proved | [`prob_limsup_eq_zero_of_tsum_lt_top`](AllOfStatistics/Ch01_Probability.lean#L266) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 2: Random Variables</strong> — 6/20 proved, 3 partial (+ 3 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch02_RandomVariables.lean`](AllOfStatistics/Ch02_RandomVariables.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 2.1 | Definition | Random variable X : Ω → ℝ | ⬜ Not yet formalized | — |
+| 2.5 | Definition | Cumulative distribution function (CDF) F_X(x) = P(X ≤ x) | ✅ Proved | [`cdf_eq_real`](AllOfStatistics/Ch02_RandomVariables.lean#L58) (Via `ProbabilityTheory.cdf`) |
+| 2.7 | Theorem | Uniqueness of probability distribution determined by CDF | ✅ Proved | [`eq_of_cdf`](AllOfStatistics/Ch02_RandomVariables.lean#L64) |
+| 2.8 | Theorem | Characterization of a CDF (nondecreasing, limits 0/1, right-continuous) | 🚧 Partial | [`cdf_mono`](AllOfStatistics/Ch02_RandomVariables.lean#L70), [`cdf_right_continuous`](AllOfStatistics/Ch02_RandomVariables.lean#L75), [`cdf_tendsto_atBot`](AllOfStatistics/Ch02_RandomVariables.lean#L81), [`cdf_tendsto_atTop`](AllOfStatistics/Ch02_RandomVariables.lean#L87) (Necessity proved; Stieltjes converse via Mathlib) |
+| 2.9 | Definition | Discrete random variable & probability mass function (PMF) | ⬜ Not yet formalized | — |
+| 2.11 | Definition | Continuous random variable & probability density function (PDF) | ✅ Proved | [`cdf_continuous_of_hasDensity`](AllOfStatistics/Ch02_RandomVariables.lean#L111), [`cdf_sub_eq_integral_of_hasDensity`](AllOfStatistics/Ch02_RandomVariables.lean#L119), [`prob_Ioc_eq_integral_of_hasDensity`](AllOfStatistics/Ch02_RandomVariables.lean#L128), [`hasDerivAt_cdf_of_hasDensity`](AllOfStatistics/Ch02_RandomVariables.lean#L136) (Via `TauCeti.HasDensity`) |
+| 2.15 | Lemma | Point-mass jumps, interval probabilities & upper tails via CDF | ✅ Proved | [`prob_Ioc_eq_cdf_sub`](AllOfStatistics/Ch02_RandomVariables.lean#L93), [`prob_Ioi_eq_one_sub_cdf`](AllOfStatistics/Ch02_RandomVariables.lean#L100), [`prob_singleton_eq_cdf_sub_leftLim`](AllOfStatistics/Ch02_RandomVariables.lean#L106) |
+| 2.16 | Definition | Inverse CDF / quantile function F⁻¹(q) & equality in distribution | ✅ Proved | [`quantile_le_iff_le_cdf`](AllOfStatistics/Ch02_RandomVariables.lean#L151) (Via `Measure.quantile`) |
+| 2.19 | Definition | Joint PDF of bivariate continuous random variables (X, Y) | 🚧 Partial | [`hasDensity_prod_of_indepFun`](AllOfStatistics/Ch02_RandomVariables.lean#L305) (Joint density via `TauCeti.HasDensity` on product measure) |
+| 2.23 | Definition | Marginal PMFs for discrete (X, Y) | ⬜ Not yet formalized | — |
+| 2.25 | Definition | Marginal PDFs for continuous (X, Y) | ⬜ Not yet formalized | — |
+| 2.29 | Definition | Independent random variables | ✅ Proved | [`indepFun_iff_map_prod_eq_prod_map`](AllOfStatistics/Ch02_RandomVariables.lean#L277), [`cdf_joint_eq_mul_of_indepFun`](AllOfStatistics/Ch02_RandomVariables.lean#L287) |
+| 2.30 | Theorem | Factorization of joint PDF iff random variables are independent | 🚧 Partial | [`hasDensity_prod_of_indepFun`](AllOfStatistics/Ch02_RandomVariables.lean#L305), [`hasDensity_pi_of_iIndepFun`](AllOfStatistics/Ch02_RandomVariables.lean#L334) (Independence → factored joint PDF proved; converse pending) |
+| 2.33 | Theorem | Product factorization f(x,y) = g(x)h(y) on a rectangle implies independence | ⬜ Not yet formalized | — |
+| 2.35 | Definition | Conditional PMF f_{X\|Y}(x \| y) | ⬜ Not yet formalized | — |
+| 2.36 | Definition | Conditional PDF f_{X\|Y}(x \| y) | ⬜ Not yet formalized | — |
+| 2.41 | Definition | Independent and identically distributed (i.i.d.) random sample | ⬜ Not yet formalized | — |
+| 2.42 | Lemma | Multinomial marginal distribution is Binomial(n, p_j) | ⬜ Not yet formalized | — |
+| 2.43 | Theorem | Multivariate Normal affine representation X = μ + Σ^{1/2} Z & standardization | ⬜ Not yet formalized | — |
+| 2.44 | Theorem | Multivariate Normal marginal, conditional & linear-transform distributions | ⬜ Not yet formalized | — |
+| §2.2 / §2.11 | Theorem | Inverse transform sampling & probability integral transform | ✅ Proved | [`inverse_transform_sampling`](AllOfStatistics/Ch02_RandomVariables.lean#L158), [`hasLaw_quantile_of_isUniform`](AllOfStatistics/Ch02_RandomVariables.lean#L164), [`probability_integral_transform`](AllOfStatistics/Ch02_RandomVariables.lean#L180) |
+| §2.4–2.5 | Theorem | Affine/convolution closures of Gaussian, Poisson & Binomial laws | ✅ Proved | [`gaussianReal_map_affine`](AllOfStatistics/Ch02_RandomVariables.lean#L193), [`hasLaw_add_gaussianReal`](AllOfStatistics/Ch02_RandomVariables.lean#L204), [`poissonMeasure_conv`](AllOfStatistics/Ch02_RandomVariables.lean#L214), [`hasLaw_add_poissonMeasure`](AllOfStatistics/Ch02_RandomVariables.lean#L220), [`binomial_conv`](AllOfStatistics/Ch02_RandomVariables.lean#L237), [`hasLaw_add_binomial`](AllOfStatistics/Ch02_RandomVariables.lean#L243) |
+| §2.11 | Theorem | CDFs & densities under strictly monotone, affine & smooth transforms | ✅ Proved | [`cdf_strictMono_transform`](AllOfStatistics/Ch02_RandomVariables.lean#L350), [`cdf_orderIso_transform`](AllOfStatistics/Ch02_RandomVariables.lean#L382), [`hasDensity_affine_of_hasDensity`](AllOfStatistics/Ch02_RandomVariables.lean#L390), [`hasDensity_map_equiv_of_hasDerivAt`](AllOfStatistics/Ch02_RandomVariables.lean#L420) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 3: Expectation</strong> — 9/19 proved, 5 partial (+ 2 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch03_Expectation.lean`](AllOfStatistics/Ch03_Expectation.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 3.1 | Definition | Expected value (mean / first moment) of X | 🚧 Partial | [`expectation_indicator`](AllOfStatistics/Ch03_Expectation.lean#L93) (Via Mathlib Bochner integral `μ[X]`) |
+| 3.6 | Theorem | Rule of the Lazy Statistician (LOTUS): E[r(X)] = ∫ r(x) dF_X(x) | ✅ Proved | [`lotus_pushforward`](AllOfStatistics/Ch03_Expectation.lean#L64), [`lotus_hasDensity`](AllOfStatistics/Ch03_Expectation.lean#L73), [`lotus_hasDensity_mul`](AllOfStatistics/Ch03_Expectation.lean#L84) |
+| 3.10 | Theorem | Existence of k-th moment implies existence of lower j-th moments | ⬜ Not yet formalized | — |
+| 3.11 | Theorem | Linearity of expectation E[∑ a_i X_i] = ∑ a_i E[X_i] | ✅ Proved | [`expectation_affine`](AllOfStatistics/Ch03_Expectation.lean#L101), [`expectation_finset_sum`](AllOfStatistics/Ch03_Expectation.lean#L110) |
+| 3.13 | Theorem | Expectation of product of independent random variables | ✅ Proved | [`expectation_mul_of_indepFun`](AllOfStatistics/Ch03_Expectation.lean#L119) |
+| 3.14 | Definition | Variance σ² = E[(X - μ)²] and standard deviation | 🚧 Partial | [`variance_eq_sub_sq`](AllOfStatistics/Ch03_Expectation.lean#L132) (Via Mathlib `Var[X; μ]`) |
+| 3.15 | Theorem | Variance identities: V(X) = E[X²] - μ², V(aX+b) = a²V(X), independent sums | ✅ Proved | [`variance_eq_sub_sq`](AllOfStatistics/Ch03_Expectation.lean#L132), [`variance_affine`](AllOfStatistics/Ch03_Expectation.lean#L141), [`variance_finset_sum_of_indep`](AllOfStatistics/Ch03_Expectation.lean#L173) |
+| 3.17 | Theorem | Sample mean E[X̄_n] = μ, V(X̄_n) = σ²/n & sample variance E[S_n²] = σ² | ✅ Proved | [`integral_sampleMean_pi`](AllOfStatistics/Ch03_Expectation.lean#L226), [`variance_sampleMean_pi`](AllOfStatistics/Ch03_Expectation.lean#L235), [`integral_sampleVariance_pi`](AllOfStatistics/Ch03_Expectation.lean#L245), [`sampleVariance`](AllOfStatistics/Ch03_Expectation.lean#L220) |
+| 3.18 | Definition | Covariance Cov(X, Y) and Pearson correlation ρ(X, Y) | ✅ Proved | [`correlation`](AllOfStatistics/Ch03_Expectation.lean#L197) |
+| 3.19 | Theorem | Covariance identity, \|ρ(X,Y)\| ≤ 1, linear ρ = ±1 & independent zero covariance | 🚧 Partial | [`covariance_eq_sub`](AllOfStatistics/Ch03_Expectation.lean#L149), [`covariance_eq_zero_of_indepFun`](AllOfStatistics/Ch03_Expectation.lean#L156), [`abs_covariance_le_sqrt_mul`](AllOfStatistics/Ch03_Expectation.lean#L184), [`abs_correlation_le_one`](AllOfStatistics/Ch03_Expectation.lean#L205) (`Cov`, `\|ρ\| ≤ 1`, and `Indep → Cov = 0` proved; exact affine `ρ = ±1` pending) |
+| 3.20 | Theorem | Variance of sums/differences and general linear combinations with Cov(X_i, X_j) | 🚧 Partial | [`variance_add`](AllOfStatistics/Ch03_Expectation.lean#L165), [`variance_finset_sum_of_indep`](AllOfStatistics/Ch03_Expectation.lean#L173) (`V(X+Y)` proved; general weighted sum with covariances pending) |
+| 3.21 | Lemma | Mean and covariance matrix of aᵀX and AX | 🚧 Partial | [`posSemidef_covMatrix_map`](AllOfStatistics/Ch03_Expectation.lean#L328) (Covariance PSD proved; `E(AX)`, `V(AX)` formulas pending) |
+| 3.22 | Definition | Conditional expectation E[X \| Y = y] | ⬜ Not yet formalized | — |
+| 3.24 | Theorem | Rule of Iterated Expectations: E[E[Y \| X]] = E[Y] | ✅ Proved | [`law_of_iterated_expectations`](AllOfStatistics/Ch03_Expectation.lean#L264), [`condExp_condExp_tower`](AllOfStatistics/Ch03_Expectation.lean#L273) |
+| 3.26 | Definition | Conditional variance V(Y \| X = x) | ⬜ Not yet formalized | — |
+| 3.27 | Theorem | Law of Total Variance (Eve's Law): V(Y) = E[V(Y \| X)] + V(E[Y \| X]) | ✅ Proved | [`law_of_total_variance`](AllOfStatistics/Ch03_Expectation.lean#L286), [`conditional_law_of_total_variance`](AllOfStatistics/Ch03_Expectation.lean#L296) |
+| 3.29 | Definition | Moment generating function (MGF) ψ_X(t) = E[e^{tX}] | ⬜ Not yet formalized | — |
+| 3.31 | Lemma | MGF properties: affine transformation & sum of independent variables | ✅ Proved | [`mgf_affine`](AllOfStatistics/Ch03_Expectation.lean#L310), [`mgf_add_of_indepFun`](AllOfStatistics/Ch03_Expectation.lean#L318) |
+| 3.33 | Theorem | MGF uniqueness theorem on an open neighborhood of 0 | ⬜ Not yet formalized | — |
+| §3.3 | Definition | Bessel-corrected sample variance S² | ✅ Proved | [`sampleVariance`](AllOfStatistics/Ch03_Expectation.lean#L220) |
+| §3.4 | Theorem | Positive semidefiniteness of covariance matrix Cov(X) | ✅ Proved | [`posSemidef_covMatrix_map`](AllOfStatistics/Ch03_Expectation.lean#L328) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 4: Inequalities</strong> — 6/7 proved (+ 4 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch04_Inequalities.lean`](AllOfStatistics/Ch04_Inequalities.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 4.1 | Theorem | Markov's Inequality | ✅ Proved | [`markov_inequality`](AllOfStatistics/Ch04_Inequalities.lean#L60) |
+| 4.2 | Theorem | Chebyshev's Inequality | ✅ Proved | [`chebyshev_inequality`](AllOfStatistics/Ch04_Inequalities.lean#L68), [`chebyshev_second_moment`](AllOfStatistics/Ch04_Inequalities.lean#L78) |
+| 4.4 | Theorem | Hoeffding's Inequality (general bounded independent zero-mean sum) | ✅ Proved | [`hoeffding_lemma`](AllOfStatistics/Ch04_Inequalities.lean#L109), [`hoeffding_inequality_sum_upper`](AllOfStatistics/Ch04_Inequalities.lean#L147), [`hoeffding_inequality_sum_two_sided`](AllOfStatistics/Ch04_Inequalities.lean#L162), [`hoeffding_inequality_mean`](AllOfStatistics/Ch04_Inequalities.lean#L179) |
+| 4.5 | Theorem | Hoeffding's Inequality (Bernoulli sample mean & confidence band) | ✅ Proved | [`hoeffding_inequality_mean_const_mean`](AllOfStatistics/Ch04_Inequalities.lean#L207) |
+| 4.7 | Theorem | Mill's Inequality for standard Normal tails | ⬜ Not yet formalized | — |
+| 4.8 | Theorem | Cauchy–Schwarz Inequality for random variables | ✅ Proved | [`cauchy_schwarz_rv_sq`](AllOfStatistics/Ch04_Inequalities.lean#L292), [`cauchy_schwarz_rv`](AllOfStatistics/Ch04_Inequalities.lean#L299) |
+| 4.9 | Theorem | Jensen's Inequality for convex and concave functions | ✅ Proved | [`jensen_inequality`](AllOfStatistics/Ch04_Inequalities.lean#L309), [`sq_expectation_le_expectation_sq`](AllOfStatistics/Ch04_Inequalities.lean#L320) |
+| §4.1 / §4.4 | Theorem | Chernoff upper- and lower-tail MGF bounds | ✅ Proved | [`chernoff_upper_bound`](AllOfStatistics/Ch04_Inequalities.lean#L92), [`chernoff_lower_bound`](AllOfStatistics/Ch04_Inequalities.lean#L100) |
+| Ch. 4 (supp.) | Theorem | Bernstein's inequality (upper & two-sided tails) | ✅ Proved | [`bernstein_inequality_upper`](AllOfStatistics/Ch04_Inequalities.lean#L229), [`bernstein_inequality_two_sided`](AllOfStatistics/Ch04_Inequalities.lean#L243) |
+| Ch. 4 (supp.) | Theorem | McDiarmid's bounded-differences inequality (upper & two-sided) | ✅ Proved | [`mcdiarmid_inequality_upper`](AllOfStatistics/Ch04_Inequalities.lean#L256), [`mcdiarmid_inequality_two_sided`](AllOfStatistics/Ch04_Inequalities.lean#L272) |
+| §9.5 / Gibbs | Theorem | KL divergence nonnegativity (Gibbs' inequality) & D_KL = 0 iff μ = ν | ✅ Proved | [`klDiv_nonneg`](AllOfStatistics/Ch04_Inequalities.lean#L329), [`integral_llr_nonneg`](AllOfStatistics/Ch04_Inequalities.lean#L336), [`klDiv_eq_zero_iff`](AllOfStatistics/Ch04_Inequalities.lean#L344) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 5: Convergence of Random Variables</strong> — 7/15 proved, 3 partial</summary>
+
+Module: [`AllOfStatistics/Ch05_Convergence.lean`](AllOfStatistics/Ch05_Convergence.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 5.1 | Definition | Modes of convergence (in probability, in distribution, almost sure) | ⬜ Not yet formalized | — |
+| 5.2 | Definition | Convergence in quadratic mean (L²) | 🚧 Partial | [`tendstoInMeasure_of_tendsto_l2`](AllOfStatistics/Ch05_Convergence.lean#L255) (Used via `∫ ‖X_i - Z‖² dμ → 0`) |
+| 5.4 | Theorem | Convergence hierarchy: qm → P → dist, and dist to constant → P | ✅ Proved | [`tendstoInMeasure_of_tendsto_l2`](AllOfStatistics/Ch05_Convergence.lean#L255), [`tendstoInDistribution_of_tendstoInMeasure`](AllOfStatistics/Ch05_Convergence.lean#L299), [`tendstoInMeasure_const_of_tendstoInDistribution_const`](AllOfStatistics/Ch05_Convergence.lean#L313) |
+| 5.5 | Theorem | Arithmetic of convergence, Slutsky's Theorem & Continuous Mapping Theorem | 🚧 Partial | [`slutsky_add`](AllOfStatistics/Ch05_Convergence.lean#L192), [`slutsky_mul`](AllOfStatistics/Ch05_Convergence.lean#L202), [`slutsky_div`](AllOfStatistics/Ch05_Convergence.lean#L214), [`continuous_mapping_prob`](AllOfStatistics/Ch05_Convergence.lean#L356), [`continuous_mapping_dist`](AllOfStatistics/Ch05_Convergence.lean#L394), [`continuous_mapping_ae`](AllOfStatistics/Ch05_Convergence.lean#L346) (Slutsky (`+`, `×`, `/`) and CMT (`a.s.`, `P`, `dist`) proved; `P+P`/`qm+qm`/`P×P` arithmetic lemmas pending) |
+| 5.6 | Theorem | Weak Law of Large Numbers (WLLN) | ✅ Proved | [`weak_law_of_large_numbers`](AllOfStatistics/Ch05_Convergence.lean#L236) |
+| 5.8 | Theorem | Central Limit Theorem (CLT) | ✅ Proved | [`central_limit_theorem`](AllOfStatistics/Ch05_Convergence.lean#L423), [`central_limit_theorem_standardized`](AllOfStatistics/Ch05_Convergence.lean#L447) |
+| 5.10 | Theorem | Studentized Central Limit Theorem with sample standard deviation S_n | ⬜ Not yet formalized | — |
+| 5.11 | Theorem | Berry–Esseen Inequality | ⬜ Not yet formalized | — |
+| 5.12 | Theorem | Multivariate Central Limit Theorem | ✅ Proved | [`multivariate_central_limit_theorem`](AllOfStatistics/Ch05_Convergence.lean#L483) |
+| 5.13 | Theorem | Univariate Delta Method | ✅ Proved | [`delta_method_real`](AllOfStatistics/Ch05_Convergence.lean#L141), [`delta_method_gaussianReal`](AllOfStatistics/Ch05_Convergence.lean#L156) |
+| 5.15 | Theorem | Multivariate Delta Method | ✅ Proved | [`delta_method`](AllOfStatistics/Ch05_Convergence.lean#L53) |
+| 5.17 | Theorem | Convergence implications: a.s. → P, qm → L¹ → P | 🚧 Partial | [`tendstoInMeasure_of_tendsto_ae`](AllOfStatistics/Ch05_Convergence.lean#L284) (`a.s. → P` proved; `L² → L¹ → P` pending) |
+| 5.18 | Theorem | Strong Law of Large Numbers (SLLN) | ✅ Proved | [`strong_law_of_large_numbers`](AllOfStatistics/Ch05_Convergence.lean#L411) |
+| 5.19 | Theorem | Convergence of expectations under asymptotic uniform integrability | ⬜ Not yet formalized | — |
+| 5.20 | Lemma | MGF continuity lemma (convergence of MGFs → convergence in distribution) | ⬜ Not yet formalized | — |
+
+</details>
+
+### Part II: Statistical Inference
+
+<details>
+<summary><strong>Chapter 6: Models, Statistical Inference and Learning</strong> — 3/5 proved (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 6.7 | Definition | Consistency of a point estimator θ̂_n →^P θ | ✅ Proved | [`IsWeaklyConsistent`](AllOfStatistics/Ch06_Models.lean#L113) |
+| 6.9 | Theorem | Bias–Variance Decomposition: MSE = bias² + V(θ̂_n) | ✅ Proved | [`mse_eq_bias_sq_add_variance`](AllOfStatistics/Ch06_Models.lean#L75) |
+| 6.10 | Theorem | Consistency from vanishing bias and standard error (MSE → 0) | ✅ Proved | [`isWeaklyConsistent_of_mse_tendsto_zero`](AllOfStatistics/Ch06_Models.lean#L161) |
+| 6.12 | Definition | Asymptotic Normality of an estimator | ⬜ Not yet formalized | — |
+| 6.16 | Theorem | Normal-based asymptotic confidence interval | ⬜ Not yet formalized | — |
+| §6.3 | Definition | Bias, MSE, TauCeti risk bridge, asymptotic coverage & level | ✅ Proved | [`bias`](AllOfStatistics/Ch06_Models.lean#L50), [`mse`](AllOfStatistics/Ch06_Models.lean#L56), [`mse_eq_tauceti_risk`](AllOfStatistics/Ch06_Models.lean#L63), [`HasAsymptoticCoverage`](AllOfStatistics/Ch06_Models.lean#L121), [`HasAsymptoticLevel`](AllOfStatistics/Ch06_Models.lean#L132) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 7: Estimating the CDF and Statistical Functionals</strong> — 1/7 proved, 1 partial (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch07_EmpiricalCDF.lean`](AllOfStatistics/Ch07_EmpiricalCDF.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 7.1 | Definition | Empirical distribution function F̂_n(x) | ✅ Proved | [`empiricalCDF`](AllOfStatistics/Ch07_EmpiricalCDF.lean#L48), [`finiteEmpiricalCDF`](AllOfStatistics/Ch07_EmpiricalCDF.lean#L54), [`empiricalCDF_apply`](AllOfStatistics/Ch07_EmpiricalCDF.lean#L74) |
+| 7.3 | Theorem | Pointwise mean, variance, MSE & consistency of the empirical CDF | 🚧 Partial | [`integral_empiricalCDF_eq_cdf`](AllOfStatistics/Ch07_EmpiricalCDF.lean#L130), [`empiricalCDF_tendsto_ae`](AllOfStatistics/Ch07_EmpiricalCDF.lean#L154) (Pointwise unbiasedness & strong consistency proved; `V(F̂_n(x)) = F(1-F)/n` pending) |
+| 7.4 | Theorem | Glivenko–Cantelli Theorem (uniform SLLN / convergence in P) | ⬜ Not yet formalized | — |
+| 7.5 | Theorem | Dvoretzky–Kiefer–Wolfowitz (DKW) Inequality | ⬜ Not yet formalized | — |
+| 7.7 | Definition | Plug-in estimator θ̂_n = T(F̂_n) of a statistical functional | ⬜ Not yet formalized | — |
+| 7.8 | Definition | Linear statistical functional T(F) = ∫ r(x) dF(x) | ⬜ Not yet formalized | — |
+| 7.9 | Theorem | Plug-in estimator for a linear functional: n⁻¹ ∑ r(X_i) | ⬜ Not yet formalized | — |
+| §7.1 | Lemma | Measurability of Kolmogorov distance d_K(F̂_n, ν) | ✅ Proved | [`measurable_kolmogorovDist_empirical`](AllOfStatistics/Ch07_EmpiricalCDF.lean#L101) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 8: The Bootstrap</strong> — 0/1 proved (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch08_Bootstrap.lean`](AllOfStatistics/Ch08_Bootstrap.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 8.3 | Theorem | Asymptotic coverage of the pivotal bootstrap confidence interval | ⬜ Not yet formalized | — |
+| §8.2 | Theorem | Nonparametric bootstrap measure & exact bootstrap variance of X̄^* | ✅ Proved | [`bootstrapMeasure`](AllOfStatistics/Ch08_Bootstrap.lean#L51), [`integral_sampleMean_bootstrapMeasure`](AllOfStatistics/Ch08_Bootstrap.lean#L84), [`variance_sampleMean_bootstrapMeasure`](AllOfStatistics/Ch08_Bootstrap.lean#L143) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 9: Parametric Inference</strong> — 1/21 proved, 1 partial (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 9.3 | Definition | Method of moments estimator | ⬜ Not yet formalized | — |
+| 9.6 | Theorem | Existence, consistency & asymptotic normality of method of moments | ⬜ Not yet formalized | — |
+| 9.7 | Definition | Likelihood and log-likelihood functions L_n(θ), l_n(θ) | ⬜ Not yet formalized | — |
+| 9.8 | Definition | Maximum likelihood estimator (MLE) | 🚧 Partial | [`IsMLE`](AllOfStatistics/Ch09_Parametric.lean#L161) (Abstract maximizer predicate `IsMLE`; i.i.d. product likelihood pending) |
+| 9.13 | Theorem | Consistency of the MLE under KL identifiability & uniform convergence | ⬜ Not yet formalized | — |
+| 9.14 | Theorem | Equivariance (invariance) of the MLE under reparameterization | ✅ Proved | [`isMLE_comp_of_equiv`](AllOfStatistics/Ch09_Parametric.lean#L168) |
+| 9.16 | Definition | Score function s(X; θ) and Fisher information I_n(θ), I(θ) | ⬜ Not yet formalized | — |
+| 9.17 | Theorem | Additivity I_n(θ) = n I(θ) & negative second-derivative formula for I(θ) | ⬜ Not yet formalized | — |
+| 9.18 | Theorem | Asymptotic Normality of the MLE | ⬜ Not yet formalized | — |
+| 9.19 | Theorem | Asymptotic MLE confidence interval θ̂_n ± z_{α/2} se | ⬜ Not yet formalized | — |
+| 9.23 | Theorem | Asymptotic efficiency / optimality of the MLE (ARE ≤ 1) | ⬜ Not yet formalized | — |
+| 9.24 | Theorem | Delta Method for MLEs τ̂_n = g(θ̂_n) | ⬜ Not yet formalized | — |
+| 9.27 | Theorem | Multiparameter asymptotic Normality of the MLE & marginal SE | ⬜ Not yet formalized | — |
+| 9.28 | Theorem | Multiparameter Delta Method for MLEs | ⬜ Not yet formalized | — |
+| 9.31 | Lemma | Zero mean score identity E_θ[s(X; θ)] = 0 | ⬜ Not yet formalized | — |
+| 9.32 | Definition | Sufficient statistic via likelihood equivalence relation | ⬜ Not yet formalized | — |
+| 9.35 | Definition | Minimal sufficient statistic | ⬜ Not yet formalized | — |
+| 9.36 | Theorem | Minimal sufficiency partition characterization | ⬜ Not yet formalized | — |
+| 9.40 | Theorem | Neyman–Fisher Factorization Theorem | ⬜ Not yet formalized | — |
+| 9.42 | Theorem | Rao–Blackwell Theorem | ⬜ Not yet formalized | — |
+| 9.47 | Theorem | Mean and variance of sufficient statistics in exponential families | ⬜ Not yet formalized | — |
+| §9.7–9.8 | Theorem | Cramér–Rao Lower Bound (regular density model & local unbiasedness) | ✅ Proved | [`RegularDensityModel`](AllOfStatistics/Ch09_Parametric.lean#L40), [`cramer_rao_of_hasDerivAt`](AllOfStatistics/Ch09_Parametric.lean#L58), [`cramer_rao_unbiased`](AllOfStatistics/Ch09_Parametric.lean#L127), [`cramer_rao_mse_unbiased`](AllOfStatistics/Ch09_Parametric.lean#L142) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 10: Hypothesis Testing and p-values</strong> — 3/17 proved, 3 partial</summary>
+
+Module: [`AllOfStatistics/Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 10.1 | Definition | Power function β(θ), size α & level α of a hypothesis test | ⬜ Not yet formalized | — |
+| 10.3 | Definition | Wald test statistic and rejection rule | ⬜ Not yet formalized | — |
+| 10.4 | Theorem | Asymptotic size α of the Wald test | ⬜ Not yet formalized | — |
+| 10.6 | Theorem | Approximate power of the Wald test at θ_* ≠ θ_0 | ⬜ Not yet formalized | — |
+| 10.10 | Theorem | Duality between the size-α Wald test and 1 - α confidence intervals | 🚧 Partial | [`confidence_test_duality`](AllOfStatistics/Ch10_Testing.lean#L96) (General test–confidence duality proved; Wald CI specialization pending) |
+| 10.11 | Definition | Definition of p-value as infimum rejection level | ✅ Proved | [`IsValidPValue`](AllOfStatistics/Ch10_Testing.lean#L43) |
+| 10.12 | Theorem | p-value formula for nested rejection regions T(Xⁿ) ≥ c_α | 🚧 Partial | [`hasTestLevel_of_isValidPValue`](AllOfStatistics/Ch10_Testing.lean#L51) (Valid p-value yields level-`α` test; `sup_θ P_θ(T ≥ t)` formula pending) |
+| 10.13 | Theorem | Two-sided Wald p-value 2 Φ(-\|w\|) | ⬜ Not yet formalized | — |
+| 10.14 | Theorem | Uniform(0, 1) null distribution of continuous p-values | ⬜ Not yet formalized | — |
+| 10.16 | Definition | Pearson's χ² goodness-of-fit statistic | ⬜ Not yet formalized | — |
+| 10.17 | Theorem | Asymptotic χ²_{k-1} null distribution & test for Pearson's χ² | ⬜ Not yet formalized | — |
+| 10.21 | Definition | Likelihood ratio test (LRT) statistic λ | ⬜ Not yet formalized | — |
+| 10.22 | Theorem | Wilks' Theorem (asymptotic χ²_{r-q} distribution of the LRT) | ⬜ Not yet formalized | — |
+| 10.24 | Theorem | Bonferroni FWER control at level α | ✅ Proved | [`bonferroni_fwer_control`](AllOfStatistics/Ch10_Testing.lean#L65) |
+| 10.26 | Theorem | Benjamini–Hochberg (BH) FDR control theorem | 🚧 Partial | [`benjamini_hochberg_card_eq`](AllOfStatistics/Ch10_Testing.lean#L106) (BH rejection-count fixed-point identity; full `FDR ≤ (m₀/m)α` control in Wave 2) |
+| 10.29 | Theorem | Goodness-of-fit χ² test with s estimated parameters (χ²_{k-1-s}) | ⬜ Not yet formalized | — |
+| 10.30 | Theorem | Neyman–Pearson Lemma (most powerful size-α test for simple hypotheses) | ✅ Proved | [`neyman_pearson_lemma`](AllOfStatistics/Ch10_Testing.lean#L115) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 11: Bayesian Inference</strong> — 0/1 proved (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch11_Bayes.lean`](AllOfStatistics/Ch11_Bayes.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 11.5 | Theorem | Bernstein–von Mises Theorem (asymptotic Normality of the posterior) | ⬜ Not yet formalized | — |
+| Ch. 11 | Theorem | Posterior mean measurability, Pythagorean risk identity & L² optimality | ✅ Proved | [`posteriorMean`](AllOfStatistics/Ch11_Bayes.lean#L39), [`integral_risk_posteriorMean_eq_add`](AllOfStatistics/Ch11_Bayes.lean#L230), [`integral_risk_posteriorMean_le`](AllOfStatistics/Ch11_Bayes.lean#L255), [`ae_eq_posteriorMean_of_integral_risk_le`](AllOfStatistics/Ch11_Bayes.lean#L292) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 12: Statistical Decision Theory</strong> — 2/14 proved, 2 partial (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 12.1 | Definition | Frequentist risk R(θ, θ̂) = E_θ[L(θ, θ̂)] & MSE decomposition | ⬜ Not yet formalized | — |
+| 12.4 | Definition | Maximum risk and Bayes risk r(f, θ̂) | ⬜ Not yet formalized | — |
+| 12.6 | Definition | Bayes rule minimizing Bayes risk | 🚧 Partial | [`posteriorMean_isBayesRule`](AllOfStatistics/Ch11_Bayes.lean#L272) (Joint `L²` Bayes-rule specialization in `Ch11_Bayes.lean` via `TauCeti.IsBayesRule`) |
+| 12.7 | Theorem | Posterior risk minimization characterization of Bayes rules | ⬜ Not yet formalized | — |
+| 12.8 | Theorem | Bayes estimators under squared error (posterior mean), L¹, and 0–1 loss | 🚧 Partial | [`integral_risk_posteriorMean_le`](AllOfStatistics/Ch11_Bayes.lean#L255) (Squared-error Bayes optimality of posterior mean in `Ch11_Bayes.lean` (`L¹`/`0–1` pending)) |
+| 12.10 | Theorem | Minimaxity via least-favorable prior (R(θ, θ̂^f) ≤ r(f, θ̂^f)) | ⬜ Not yet formalized | — |
+| 12.11 | Theorem | Constant-risk Bayes rule is minimax | ✅ Proved | [`isMinimaxRule_of_isBayesRule_const_risk`](AllOfStatistics/Ch12_DecisionTheory.lean#L38) |
+| 12.14 | Theorem | Minimaxity of the Gaussian sample mean X̄ for well-behaved losses | ⬜ Not yet formalized | — |
+| 12.17 | Definition | Inadmissibility and admissibility of estimators | ⬜ Not yet formalized | — |
+| 12.19 | Theorem | Full-support Bayes rules with continuous risk are admissible | ✅ Proved | [`isAdmissible_of_unique_bayes`](AllOfStatistics/Ch12_DecisionTheory.lean#L53) (Proved in general form via risk uniqueness among Bayes rules) |
+| 12.20 | Theorem | Admissibility of the univariate Gaussian sample mean under squared error | ⬜ Not yet formalized | — |
+| 12.21 | Theorem | Constant-risk admissible estimator is minimax | ⬜ Not yet formalized | — |
+| 12.22 | Theorem | Minimaxity of the univariate Gaussian sample mean under squared error | ⬜ Not yet formalized | — |
+| 12.23 | Theorem | Minimax rules are not strongly inadmissible | ⬜ Not yet formalized | — |
+| §12.7 | Theorem | Stein's Paradox: James–Stein risk dominance & Gaussian MLE inadmissibility (p ≥ 3) | ✅ Proved | [`jamesSteinEstimator`](AllOfStatistics/Ch12_DecisionTheory.lean#L65), [`james_stein_dominates_mle`](AllOfStatistics/Ch12_DecisionTheory.lean#L105), [`mle_not_isAdmissibleRisk_of_three_le`](AllOfStatistics/Ch12_DecisionTheory.lean#L174) |
+
+</details>
+
+### Part III: Statistical Models and Methods
+
+<details>
+<summary><strong>Chapter 13: Linear and Logistic Regression</strong> — 0/10 proved, 1 partial (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 13.1 | Definition | Simple linear regression model | ⬜ Not yet formalized | — |
+| 13.3 | Definition | Least squares estimates minimizing RSS | ⬜ Not yet formalized | — |
+| 13.4 | Theorem | Closed-form simple OLS slope/intercept & unbiased σ̂² estimator | ⬜ Not yet formalized | — |
+| 13.7 | Theorem | Equivalence of OLS and MLE under Gaussian errors | ⬜ Not yet formalized | — |
+| 13.8 | Theorem | Conditional mean and covariance matrix of simple OLS estimators | ⬜ Not yet formalized | — |
+| 13.9 | Theorem | Consistency, asymptotic Normality & CIs for simple OLS estimators | ⬜ Not yet formalized | — |
+| 13.11 | Theorem | Approximate 1 - α prediction interval for a new response Y_* | ⬜ Not yet formalized | — |
+| 13.13 | Theorem | Multiple regression OLS normal equations (XᵀX)⁻¹XᵀY & covariance | 🚧 Partial | [`ols_minimizer_iff_normal_eq`](AllOfStatistics/Ch13_Regression.lean#L65) (OLS normal equations `XᵀX β̂ = Xᵀy` proved; `(XᵀX)⁻¹` covariance & sampling distribution pending) |
+| 13.15 | Theorem | Downward bias of training error as an estimate of prediction risk | ⬜ Not yet formalized | — |
+| 13.18 | Theorem | AIC model selection as approximately unbiased risk estimator | ⬜ Not yet formalized | — |
+| Ch. 13 | Definition | OLS residual sum of squares objective & normal equations equivalence | ✅ Proved | [`olsObjective`](AllOfStatistics/Ch13_Regression.lean#L38), [`ols_minimizer_iff_normal_eq`](AllOfStatistics/Ch13_Regression.lean#L65) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 14: Multivariate Models</strong> — 0/6 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 14.1 | Theorem | Mean and variance of affine transforms aᵀX and AX | ⬜ Not yet formalized | — |
+| 14.2 | Theorem | Multivariate Normal affine representation, whitening & linear functionals | ⬜ Not yet formalized | — |
+| 14.3 | Theorem | MLE of Multivariate Normal mean X̄ and covariance S (MLE scaling) | ⬜ Not yet formalized | — |
+| 14.4 | Theorem | Multinomial marginals, mean vector np, and covariance matrix | ⬜ Not yet formalized | — |
+| 14.5 | Theorem | MLE of Multinomial cell probabilities p̂ = X / n | ⬜ Not yet formalized | — |
+| 14.6 | Theorem | Asymptotic Normality of the Multinomial MLE | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 15: Inference About Independence</strong> — 0/9 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 15.1 | Definition | Odds ratio ψ and log odds ratio γ in a 2×2 table | ⬜ Not yet formalized | — |
+| 15.2 | Theorem | Independence equivalence in 2×2 tables (Y ⫫ Z ⇔ ψ = 1 ⇔ γ = 0) | ⬜ Not yet formalized | — |
+| 15.3 | Theorem | 2×2 Likelihood ratio test for independence (G² ~ χ²₁) | ⬜ Not yet formalized | — |
+| 15.4 | Theorem | Pearson's χ² test for independence in 2×2 tables | ⬜ Not yet formalized | — |
+| 15.6 | Theorem | MLEs and delta-method standard errors for ψ and γ | ⬜ Not yet formalized | — |
+| 15.9 | Theorem | Likelihood ratio test for independence in I × J contingency tables | ⬜ Not yet formalized | — |
+| 15.11 | Theorem | Independence of discrete Y and continuous Z via equality of CDFs | ⬜ Not yet formalized | — |
+| 15.12 | Theorem | Two-sample Kolmogorov–Smirnov test limiting distribution | ⬜ Not yet formalized | — |
+| 15.13 | Theorem | Rare-disease approximation of relative risk by the odds ratio | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 16: Causal Inference</strong> — 1/4 proved (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 16.1 | Theorem | Association is not causation (θ ≠ α in general) | ⬜ Not yet formalized | — |
+| 16.3 | Theorem | Randomization eliminates confounding (θ = α and consistent estimation) | ✅ Proved | [`ate_eq_diff_cond_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L87), [`cond_exp_eq_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L59) |
+| 16.4 | Theorem | Randomization identifies conditional causal effect θ(x) = r(x) | ⬜ Not yet formalized | — |
+| 16.6 | Theorem | Back-door / conditional ignorability adjustment formula for θ(x) | ⬜ Not yet formalized | — |
+| §16.4 | Theorem | AIPW double robustness & causal mean identification under ignorability | ✅ Proved | [`obsOutcome`](AllOfStatistics/Ch16_CausalInference.lean#L48), [`ate`](AllOfStatistics/Ch16_CausalInference.lean#L52), [`aipw_double_robustness_bridge`](AllOfStatistics/Ch16_CausalInference.lean#L114), [`aipw_causal_mean_eq`](AllOfStatistics/Ch16_CausalInference.lean#L195) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 17: Directed Graphs and Conditional Independence</strong> — 0/6 proved, 1 partial (+ 1 unnumbered)</summary>
+
+Module: [`AllOfStatistics/Ch17_GraphicalModels.lean`](AllOfStatistics/Ch17_GraphicalModels.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 17.1 | Definition | Conditional independence X ⫫ Y \| Z | ⬜ Not yet formalized | — |
+| 17.2 | Theorem | Graphoid / conditional independence axioms | ⬜ Not yet formalized | — |
+| 17.3 | Definition | Distribution Markov (factorizes) over a DAG G | 🚧 Partial | [`FactorsOverDAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L85), [`condIndep_of_factorsOver_chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L260) (Finite recursive DAG factorization & 3-chain Markov property) |
+| 17.6 | Theorem | Local Markov condition equivalence to DAG factorization | ⬜ Not yet formalized | — |
+| 17.10 | Theorem | d-separation theorem (faithful Markov distributions) | ⬜ Not yet formalized | — |
+| 17.13 | Theorem | Markov equivalence of DAGs via skeleton & unshielded colliders | ⬜ Not yet formalized | — |
+| §17.3 | Definition | Finite DAG structure & 3-node Markov chain conditional independence | ✅ Proved | [`DAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L45), [`chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L255), [`markov_chain_condIndep`](AllOfStatistics/Ch17_GraphicalModels.lean#L208), [`condIndep_of_factorsOver_chainDAG3`](AllOfStatistics/Ch17_GraphicalModels.lean#L260) |
+
+</details>
+
+<details>
+<summary><strong>Chapter 18: Undirected Graphs</strong> — 0/2 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 18.1 | Theorem | Graph separation implies conditional independence under pairwise Markov | ⬜ Not yet formalized | — |
+| 18.3 | Theorem | Equivalence of pairwise and global Markov properties for positive laws | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 19: Log-Linear Models</strong> — 0/8 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 19.1 | Theorem | Hierarchical log-linear expansion of a positive joint PMF | ⬜ Not yet formalized | — |
+| 19.4 | Theorem | Conditional independence criterion via vanishing cross ψ-terms | ⬜ Not yet formalized | — |
+| 19.5 | Lemma | Product factorization characterization of X_b ⫫ X_c \| X_a | ⬜ Not yet formalized | — |
+| 19.6 | Definition | Graphical log-linear model | ⬜ Not yet formalized | — |
+| 19.8 | Definition | Hierarchical log-linear model | ⬜ Not yet formalized | — |
+| 19.9 | Lemma | Every graphical log-linear model is hierarchical | ⬜ Not yet formalized | — |
+| 19.13 | Definition | Deviance of a log-linear submodel | ⬜ Not yet formalized | — |
+| 19.14 | Theorem | Asymptotic χ²_ν null distribution of the deviance | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 20: Nonparametric Curve Estimation</strong> — 0/15 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 20.1 | Lemma | Integrated squared error & MISE = ∫ bias² + ∫ variance | ⬜ Not yet formalized | — |
+| 20.3 | Theorem | Mean and variance of histogram density estimator | ⬜ Not yet formalized | — |
+| 20.4 | Theorem | MISE expansion and optimal binwidth h_* ≍ n⁻¹/³ for histograms | ⬜ Not yet formalized | — |
+| 20.5 | Definition | Cross-validation risk estimator Ĵ(h) for histograms | ⬜ Not yet formalized | — |
+| 20.6 | Theorem | Approximate unbiasedness of histogram cross-validation | ⬜ Not yet formalized | — |
+| 20.7 | Theorem | Exact algebraic shortcut formula for histogram cross-validation score | ⬜ Not yet formalized | — |
+| 20.9 | Definition | Confidence band / envelope for density estimation | ⬜ Not yet formalized | — |
+| 20.10 | Theorem | Simultaneous histogram confidence band using √(m) asymptotics | ⬜ Not yet formalized | — |
+| 20.12 | Definition | Kernel density estimator (KDE) | ⬜ Not yet formalized | — |
+| 20.14 | Theorem | KDE MISE expansion and optimal bandwidth h_* ≍ n⁻¹/⁵ | ⬜ Not yet formalized | — |
+| 20.15 | Theorem | KDE leave-one-out cross-validation score and unbiasedness | ⬜ Not yet formalized | — |
+| 20.16 | Theorem | Stone's Theorem (asymptotic optimality of KDE cross-validation) | ⬜ Not yet formalized | — |
+| 20.20 | Definition | Nadaraya–Watson kernel regression estimator | ⬜ Not yet formalized | — |
+| 20.21 | Theorem | MISE expansion for Nadaraya–Watson regression | ⬜ Not yet formalized | — |
+| 20.22 | Theorem | Hat-matrix shortcut for leave-one-out regression cross-validation | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 21: Smoothing Using Orthogonal Functions</strong> — 0/8 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 21.4 | Theorem | Mean and variance of orthogonal series coefficient estimators β̂_j | ⬜ Not yet formalized | — |
+| 21.5 | Theorem | L² risk formula & unbiased Stein risk estimate for series density | ⬜ Not yet formalized | — |
+| 21.6 | Theorem | Approximate 1 - α confidence band for orthogonal series density | ⬜ Not yet formalized | — |
+| 21.8 | Theorem | Asymptotic normality of nonparametric regression coefficients β̂_j | ⬜ Not yet formalized | — |
+| 21.9 | Theorem | Series regression risk R(J) bias–variance expansion | ⬜ Not yet formalized | — |
+| 21.11 | Theorem | Approximate 1 - α confidence band for series regression | ⬜ Not yet formalized | — |
+| 21.13 | Theorem | Haar wavelet orthonormal basis for L²(0, 1) | ⬜ Not yet formalized | — |
+| 21.15 | Theorem | Universal wavelet thresholding zeroes pure noise with probability → 1 | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 22: Classification</strong> — 2/17 proved, 1 partial</summary>
+
+Module: [`AllOfStatistics/Ch22_Classification.lean`](AllOfStatistics/Ch22_Classification.lean)
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 22.3 | Definition | True classification error rate L(h) and empirical error rate L̂_n(h) | 🚧 Partial | [`classRisk`](AllOfStatistics/Ch22_Classification.lean#L41), [`classRisk_eq_integral`](AllOfStatistics/Ch22_Classification.lean#L73) (True risk `L(h)` & integral identity formalized; empirical risk pending) |
+| 22.4 | Definition | Bayes classification rule h^*(x) | ✅ Proved | [`bayesClassifier`](AllOfStatistics/Ch22_Classification.lean#L47), [`measurable_bayesClassifier`](AllOfStatistics/Ch22_Classification.lean#L51) |
+| 22.5 | Theorem | Optimality of the Bayes classifier: L(h^*) ≤ L(h) | ✅ Proved | [`classRisk_bayesClassifier_le`](AllOfStatistics/Ch22_Classification.lean#L118), [`classRisk_bayesClassifier_eq_integral_min`](AllOfStatistics/Ch22_Classification.lean#L105) |
+| 22.6 | Theorem | Multiclass Bayes rule via posterior class probabilities | ⬜ Not yet formalized | — |
+| 22.7 | Theorem | Gaussian quadratic discriminant rule (QDA) via Mahalanobis distance | ⬜ Not yet formalized | — |
+| 22.9 | Theorem | Multiclass QDA and linear discriminant analysis (LDA) rules | ⬜ Not yet formalized | — |
+| 22.10 | Theorem | Fisher's linear discriminant direction w = S_W⁻¹ (X̄_0 - X̄_1) | ⬜ Not yet formalized | — |
+| 22.16 | Theorem | Uniform convergence (Hoeffding + union bound) over finite hypothesis class | ⬜ Not yet formalized | — |
+| 22.17 | Theorem | PAC error confidence bound for finite hypothesis class | ⬜ Not yet formalized | — |
+| 22.18 | Theorem | Vapnik–Chervonenkis (VC) inequality for set systems | ⬜ Not yet formalized | — |
+| 22.19 | Theorem | VC generalization error bound and confidence interval for classifiers | ⬜ Not yet formalized | — |
+| 22.20 | Definition | Vapnik–Chervonenkis (VC) dimension | ⬜ Not yet formalized | — |
+| 22.21 | Theorem | Sauer–Shelah polynomial shatter bound s(A, n) ≤ n^v + 1 | ⬜ Not yet formalized | — |
+| 22.26 | Theorem | VC-dimension of linear classifiers in ℝ^d is d + 1 | ⬜ Not yet formalized | — |
+| 22.27 | Lemma | Linear separability characterization via margin constraints Y_i H(x_i) ≥ 1 | ⬜ Not yet formalized | — |
+| 22.28 | Theorem | Maximum-margin separating hyperplane quadratic optimization | ⬜ Not yet formalized | — |
+| 22.29 | Theorem | Dual expansion of the maximum-margin hyperplane in support vectors | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 23: Probability Redux: Stochastic Processes</strong> — 0/23 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 23.5 | Definition | Markov chain definition via Markov property | ⬜ Not yet formalized | — |
+| 23.6 | Definition | Transition probabilities p_{ij} and transition matrix P | ⬜ Not yet formalized | — |
+| 23.9 | Theorem | Chapman–Kolmogorov equations P^{(m+n)} = P^{(m)} P^{(n)} | ⬜ Not yet formalized | — |
+| 23.10 | Lemma | Marginal distribution evolution μ_n = μ_0 P^n | ⬜ Not yet formalized | — |
+| 23.11 | Definition | Accessibility (i → j) and communication (i ↔ j) in Markov chains | ⬜ Not yet formalized | — |
+| 23.12 | Theorem | Equivalence classes of the communication relation | ⬜ Not yet formalized | — |
+| 23.14 | Definition | Recurrent vs. transient state | ⬜ Not yet formalized | — |
+| 23.15 | Theorem | Series criterion for recurrence (∑ p_{ii}(n) = ∞) vs. transience | ⬜ Not yet formalized | — |
+| 23.16 | Theorem | Class property of recurrence/transience & existence in finite chains | ⬜ Not yet formalized | — |
+| 23.17 | Theorem | State-space decomposition into transient and closed irreducible sets | ⬜ Not yet formalized | — |
+| 23.19 | Lemma | Null recurrence implies p_{ii}^n → 0 | ⬜ Not yet formalized | — |
+| 23.20 | Lemma | Every recurrent state in a finite Markov chain is positive recurrent | ⬜ Not yet formalized | — |
+| 23.21 | Lemma | Periodicity is a class property under communication | ⬜ Not yet formalized | — |
+| 23.22 | Definition | Ergodic state and ergodic Markov chain | ⬜ Not yet formalized | — |
+| 23.23 | Definition | Stationary (invariant) distribution π = π P | ⬜ Not yet formalized | — |
+| 23.24 | Definition | Limiting distribution of a Markov chain | ⬜ Not yet formalized | — |
+| 23.25 | Theorem | Ergodic theorem & convergence to unique stationary distribution | ⬜ Not yet formalized | — |
+| 23.26 | Theorem | Detailed balance (reversibility) implies stationarity | ⬜ Not yet formalized | — |
+| 23.31 | Theorem | Consistency and asymptotic Normality of transition matrix MLE | ⬜ Not yet formalized | — |
+| 23.32 | Definition | Inhomogeneous Poisson process axioms | ⬜ Not yet formalized | — |
+| 23.33 | Theorem | Poisson distribution of increments & moments via integrated intensity | ⬜ Not yet formalized | — |
+| 23.34 | Definition | Homogeneous Poisson process with constant rate λ | ⬜ Not yet formalized | — |
+| 23.35 | Theorem | Exponential sojourn times S_k and Gamma waiting times W_n | ⬜ Not yet formalized | — |
+
+</details>
+
+<details>
+<summary><strong>Chapter 24: Simulation Methods</strong> — 0/1 proved</summary>
+
+| Ref | Kind | Name / Topic | Status | Lean Proof |
+| --- | --- | --- | --- | --- |
+| 24.5 | Theorem | Optimal importance sampling proposal density g^*(x) ∝ \|h(x)\| f(x) | ⬜ Not yet formalized | — |
+
+</details>
