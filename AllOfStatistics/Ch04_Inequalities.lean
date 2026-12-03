@@ -7,12 +7,15 @@ module
 
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
+public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.Moments.SubGaussian
 public import Mathlib.Probability.Moments.Variance
+public import TauCeti.Probability.HasLaw
 import Mathlib.Analysis.Convex.Integral
 import Mathlib.Analysis.Convex.Mul
 import TauCeti.MeasureTheory.Integral.Bochner.CauchySchwarz
 import TauCeti.MeasureTheory.Measure.Tail
+import TauCeti.Probability.Distributions.Gaussian.Cdf
 import TauCeti.Probability.McDiarmid.Independent
 import TauCeti.Probability.Moments.Bernstein
 import TauCeti.Probability.Moments.Chebyshev
@@ -346,5 +349,68 @@ theorem klDiv_eq_zero_iff [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] :
   InformationTheory.klDiv_eq_zero_iff
 
 end CauchySchwarzJensenAndKL
+
+section MillsInequality
+
+/-- **Mill's Inequality (Upper Tail)** (Wasserman, Theorem 4.7):
+for `Z ~ N(0, 1)` and `t > 0`,
+`ℙ(Z > t) < exp(-t² / 2) / (t * √(2 * π))`. -/
+theorem mills_inequality_upper {t : ℝ} (ht : 0 < t) :
+    (gaussianReal 0 1).real (Set.Ioi t) <
+      Real.exp (-(t ^ 2 / 2)) / (t * √(2 * Real.pi)) := by
+  have hc : (gaussianReal 0 1).real (Set.Ioi t) = 1 - cdf (gaussianReal 0 1) t := by
+    rw [cdf_eq_real, ← Set.compl_Iic, measureReal_compl measurableSet_Iic, probReal_univ]
+  rw [hc]
+  refine (TauCeti.Probability.one_sub_cdf_gaussianReal_lt_gaussianPDFReal_div ht).trans_eq ?_
+  rw [gaussianPDFReal_def]
+  simp only [NNReal.coe_one, mul_one, sub_zero, neg_div]
+  rw [inv_mul_eq_div, div_div, mul_comm √(2 * Real.pi) t]
+
+/-- **Mill's Inequality (Two-Sided Standard Gaussian Form)** (Wasserman, Theorem 4.7):
+for `Z ~ N(0, 1)` and `t > 0`,
+`ℙ(|Z| > t) < √(2 / π) * (exp(-t² / 2) / t)`. -/
+theorem mills_inequality_two_sided {t : ℝ} (ht : 0 < t) :
+    (gaussianReal 0 1).real {x : ℝ | t < |x|} <
+      √(2 / Real.pi) * (Real.exp (-(t ^ 2 / 2)) / t) := by
+  have hset : {x : ℝ | t < |x|} = Set.Ioi t ∪ Set.Iio (-t) := by
+    ext x
+    simp only [Set.mem_ofPred_eq, Set.mem_union, Set.mem_Ioi, Set.mem_Iio, lt_abs]
+    constructor <;> rintro (h | h) <;> [exact Or.inl h; exact Or.inr (by linarith);
+      exact Or.inl h; exact Or.inr (by linarith)]
+  have hdisj : Disjoint (Set.Ioi t) (Set.Iio (-t)) :=
+    Set.disjoint_left.mpr fun x hx1 hx2 ↦ by
+      simp only [Set.mem_Ioi, Set.mem_Iio] at hx1 hx2
+      linarith
+  have hsymm : (gaussianReal 0 1).real (Set.Iio (-t)) =
+      (gaussianReal 0 1).real (Set.Ioi t) := by
+    have hpre : Set.Iio (-t) = (fun x : ℝ ↦ -x) ⁻¹' Set.Ioi t := by
+      ext x
+      simp
+    have hmap : (gaussianReal 0 1).map (fun x : ℝ ↦ -x) = gaussianReal 0 1 := by
+      rw [gaussianReal_map_neg, neg_zero]
+    have hm : ((gaussianReal 0 1).map (fun x : ℝ ↦ -x)) (Set.Ioi t) =
+        (gaussianReal 0 1) (Set.Iio (-t)) := by
+      rw [Measure.map_apply measurable_neg measurableSet_Ioi, hpre]
+    rw [hmap] at hm
+    simpa only [measureReal_def] using congrArg ENNReal.toReal hm.symm
+  rw [hset, measureReal_union hdisj measurableSet_Iio, hsymm, ← two_mul]
+  have hlt := mul_lt_mul_of_pos_left (mills_inequality_upper ht) two_pos
+  refine hlt.trans_eq ?_
+  rw [Real.sqrt_div zero_le_two, Real.sqrt_mul zero_le_two]
+  field_simp
+  rw [Real.sq_sqrt zero_le_two]
+
+/-- **Mill's Inequality** (Wasserman, Theorem 4.7):
+if `Z` has standard normal law `N(0, 1)` under `μ`, then for every `t > 0`,
+`ℙ(|Z| > t) ≤ √(2 / π) * (exp(-t² / 2) / t)`. -/
+theorem mills_inequality {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {Z : Ω → ℝ} (hZ : HasLaw Z (gaussianReal 0 1) μ) {t : ℝ} (ht : 0 < t) :
+    μ.real {ω | t < |Z ω|} ≤ √(2 / Real.pi) * (Real.exp (-(t ^ 2 / 2)) / t) := by
+  have hm : MeasurableSet {x : ℝ | t < |x|} :=
+    measurableSet_lt measurable_const continuous_abs.measurable
+  rw [hZ.measureReal_eq hm]
+  exact (mills_inequality_two_sided ht).le
+
+end MillsInequality
 
 end AllOfStatistics.Ch04
