@@ -1,6 +1,6 @@
 # Roadmap: Formalizing *All of Statistics* in Lean 4 (on Tau Ceti + Mathlib4)
 
-This roadmap is organized **architecture-first**: rather than formalizing Chapter 1 → 24 blindly and risking costly refactors when later chapters expose awkward definitions, we align on **7 shared building blocks** (audited against `TauCeti` `main-2026-12-02` + `Mathlib4` `v4.37.0-rc1`), run **5 fast cross-chapter "fail-fast" spikes** to stress-test those interfaces, and then execute chapters in dependency waves using our **Statement-Review Gate**.
+This roadmap is organized **architecture-first**: rather than formalizing Chapter 1 → 24 blindly and risking costly refactors when later chapters expose awkward definitions, we align on **8 shared building blocks** (audited against `TauCeti` `main-2026-12-02` + `Mathlib4` `v4.37.0-rc1`), run **5 fast cross-chapter "fail-fast" spikes** to stress-test those interfaces, and then execute chapters in dependency waves using our **Statement-Review Gate**.
 
 ## Locked-In Project Conventions
 1. **Theorem scope:** Formalize all definitions, numbered theorems/lemmas, and key named results (e.g., Gauss–Markov, Hammersley–Clifford, Pinsker); skip informal data-analysis heuristics and diagnostic rules of thumb.
@@ -9,7 +9,7 @@ This roadmap is organized **architecture-first**: rather than formalizing Chapte
 
 ---
 
-## 1. The 7 Shared Building Blocks
+## 1. The 8 Shared Building Blocks
 
 1. **Models & Real Densities:** Use bare functions `P : Θ → Measure X` for frequentist APIs (matching Tau Ceti's `risk`, `testPower`, `HasTestLevel`, `HasConfidenceCoverage`, `fisherInformation`) and `P : Kernel Θ X` (which coerces to `Θ → Measure X`) for Bayesian/prior integration. Use `TauCeti.HasDensity P μ f` for real-valued densities.
 2. **Two-Layer Sample Representation:** Define finite-sample statistics on `x : κ → X` (`[Fintype κ]` or `Fin n → X`) under `Measure.pi`, and specialize to prefixes of `X : ℕ → Ω → X` (`iIndepFun` + `IdentDistrib`) for $n \to \infty$ asymptotics (matching `TauCeti.Probability.Process.EmpiricalMeasure` and `KernelDensity`).
@@ -22,6 +22,7 @@ This roadmap is organized **architecture-first**: rather than formalizing Chapte
    - Ch. 16: General potential outcomes on `(Ω, P)` bridging to `TauCeti.Statistics.MissingData.{MissingAtRandom, AugmentedIPW}`.
    - Ch. 17–19: Finite variable sets on `TauCeti.Probability.GraphicalModel.{CondIndep, ChainRule, Intersection}` + `SimpleGraph` / DAGs.
    - Ch. 20–24: `TauCeti.Statistics.Nonparametric.*`, `TauCeti.Statistics.Learning.*` + `PACBayes.*` + `Mathlib.Combinatorics.SetFamily.Shatter`, `TauCeti.Probability.MarkovChain.*`, and `TauCeti.Statistics.Bayes.MetropolisHastings`.
+8. **MLE Quadratic Expansion & Constrained Wilks Interface:** Shared local quadratic log-likelihood expansion $\ell_n(\hat\theta_n) - \ell_n(\theta_0) = \frac{1}{2} n (\hat\theta_n - \theta_0)^\top I(\theta_0)(\hat\theta_n - \theta_0) + o_p(1)$ + score CLT + subspace projection $\chi^2_\nu$ reduction (paired with `Ch19.wilks_subspace_chiSquared` / `wilks_deviance_of_quad_approx`), bridging Ch. 9 (`9.18`/`9.27`/`9.28`), Ch. 10 (`10.21`–`10.22`, `10.29`), Ch. 11 (`11.5`), Ch. 15 (`15.9`), Ch. 19 (`19.14`), and Ch. 23 (`23.31`).
 
 ---
 
@@ -54,3 +55,11 @@ Running Spikes 1–5 end-to-end resolved four architectural and Lean 4.37 issues
 - **Wave 2 — Core Inference & High-Leverage Tau Ceti Bridges (Ch. 6, 10, 12, 14, 23, 24):** *(Complete)* Normal asymptotic CIs, Wald tests & p-values & BH FDR control, decision theory & Blyth/complete class & James–Stein, MVN & Multinomial distributions/MLEs, Markov chains & Poisson processes, Monte Carlo & importance sampling & Metropolis–Hastings.
 - **Wave 3 — Modeling & Graphical/Causal Core (Ch. 13, 15, 16, 17, 18, 19):** *(Complete)* Simple/multiple OLS & Gauss–Markov & Mallows' $C_p$, contingency tables ($\chi^2$/$G^2$, delta-method odds ratios, 2-sample KS, rare-disease limit), causal inference & randomization & back-door adjustment & AIPW, DAG local Markov & d-separation soundness & Verma–Pearl Markov equivalence, undirected Markov equivalences & Hammersley–Clifford, log-linear Möbius expansion & deviance & Wilks $\chi^2_\nu$.
 - **Wave 4 — Deep Analytic Pillars (Ch. 7, 8, 9, 11, 20, 21, 22):** Glivenko–Cantelli & sharp-constant DKW, bootstrap asymptotics, MLE asymptotic normality & Wilks' LRT, Bernstein–von Mises, KDE MISE asymptotics, Sobolev ellipsoids & Pinsker's theorem, VC uniform convergence.
+- **Wave 5 — Book Completion (28 Remaining Pending Numbered Items Across Waves 1–2):**
+  - **Wave 5A (16 foundational Part I items + 10 Part I pre-existing partials):** Ch. 2 (`2.1`, `2.8` Stieltjes converse, `2.9`, `2.19`, `2.23`, `2.25`, `2.30` factorization converse, `2.33` rectangle independence, `2.35`, `2.36`, `2.41`), Ch. 3 (`3.1`, `3.10`, `3.14`, `3.19` exact $|\rho|=1$, `3.20` weighted linear combination variance, `3.22`, `3.26`, `3.29`), Ch. 4 (`4.7` Mill's inequality), Ch. 5 (`5.1`, `5.2`, `5.5`, `5.10` Studentized CLT, `5.17`, `5.19` Vitali UI convergence).
+  - **Wave 5B (12 substantive missing theorems):** Ch. 3/5 MGF uniqueness & continuity (`3.33` via `TauCeti.Measure.ext_of_mgf`, `5.20` via Prokhorov tightness + `ext_of_mgf`), Ch. 5 Berry–Esseen (`5.11` via Chen–Shao Stein's method on `TauCeti.Probability.steinSolution`), Ch. 10 Pearson $\chi^2$ & Wilks LRT (`10.16`, `10.17`, `10.21`, `10.22`, `10.29`), Ch. 12 univariate Gaussian sample mean minimaxity & admissibility (`12.14`, `12.20`, `12.22` via Blyth + `NormalPosterior`), Ch. 23 Markov transition-matrix MLE (`23.31`).
+- **Wave 6 — Strict Textbook-Fidelity Hardening, Sharp Constants & Final 244/244 Release:**
+  - **Wave 6A:** Independent strict-fidelity audits of Waves 1, 3, and 4 into [`FIDELITY.md`](FIDELITY.md) under the same bar applied to Wave 2.
+  - **Wave 6B:** Close Wave 3 pre-existing partials (`13.9`, `13.11`, `15.9`, `17.10`, `19.14`).
+  - **Wave 6C:** Close all 30 Wave 2 `FIDELITY.md` entries priority-ordered by severity (7 Major: `10.11`, `12.7`, `23.23`/`23.24`/`23.26`, `23.32`/`23.34` → 14 Moderate incl. `2.43`/`2.44`, `23.25`, `§24.4` → 9 Minor).
+  - **Wave 6D:** Deep standalone analytic milestones & Final Release Gate — Massart sharp DKW $2e^{-2n\varepsilon^2}$ (`7.5`), Smirnov lattice-path two-sample KS limit (`15.12`), Stone/Pinsker sharp constants (`20.16`/`21.x`), full `244/244 ✅ Proved` in [`README.md`](README.md), [`FIDELITY.md`](FIDELITY.md) resolved, Blueprint synced, and `lake build` + `-DwarningAsError=true` + `leanchecker` + `axiom-audit` green.
