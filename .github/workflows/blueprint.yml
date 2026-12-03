@@ -3,6 +3,10 @@ name: Build Blueprint
 on:
   push:
     branches: [main, master]
+  pull_request:
+    paths:
+      - 'blueprint/**'
+      - '.github/workflows/blueprint.yml'
   workflow_dispatch:
 
 permissions:
@@ -11,14 +15,14 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "blueprint-pages"
-  cancel-in-progress: false
+  group: blueprint-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install system dependencies for plasTeX & Graphviz
         run: |

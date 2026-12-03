@@ -2,131 +2,84 @@ name: Lean Action CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v7
-      - uses: leanprover/lean-action@v1
-      - name: Verify no sorry/admit/custom axiom declarations and standard axioms only
+
+      # 1. Install elan + pinned toolchain and fetch Mathlib's .olean cache
+      - name: Set up Lean and Mathlib cache
+        uses: leanprover/lean-action@v1
+        with:
+          build: false
+          use-github-cache: false
+
+      # 2. Fetch Tau Ceti's trusted Lake cache mappings (clean fallback on miss)
+      - name: Fetch Tau Ceti Lake cache mappings
+        env:
+          LAKE_CONFIG: ${{ github.workspace }}/scripts/lake-cache.toml
         run: |
-          if grep -rnE '\bsorry\b|\badmit\b|^axiom\b' AllOfStatistics/; then
-            echo "Found forbidden sorry/admit/axiom declaration in AllOfStatistics/"
-            exit 1
+          if ! lake cache get \
+            --package=TauCeti \
+            --service=tauceti-trusted \
+            --repo=TauCetiProject/TauCeti \
+            --mappings-only; then
+            echo "::warning::Tau Ceti cache fetch failed; clearing partial cache and building from source"
+            rm -rf .lake/cache
+            echo "LAKE_ARTIFACT_CACHE=false" >> "$GITHUB_ENV"
+            echo "LAKE_RESTORE_ARTIFACTS=false" >> "$GITHUB_ENV"
           fi
-          lake env lean --stdin <<'EOF' | tee /tmp/axioms.txt
-          import AllOfStatistics
-          #print axioms AllOfStatistics.isLittleOP_one_iff_tendstoInMeasure
-          #print axioms AllOfStatistics.IsBigOP.of_tendstoInDistribution
-          #print axioms AllOfStatistics.Ch01.prob_compl
-          #print axioms AllOfStatistics.Ch01.law_of_total_probability_two
-          #print axioms AllOfStatistics.Ch01.bayes_theorem
-          #print axioms AllOfStatistics.Ch05.delta_method
-          #print axioms AllOfStatistics.Ch05.delta_method_gaussianReal
-          #print axioms AllOfStatistics.Ch05.slutsky_add
-          #print axioms AllOfStatistics.Ch05.slutsky_mul
-          #print axioms AllOfStatistics.Ch05.weak_law_of_large_numbers
-          #print axioms AllOfStatistics.Ch06.mse_eq_tauceti_risk
-          #print axioms AllOfStatistics.Ch06.mse_eq_bias_sq_add_variance
-          #print axioms AllOfStatistics.Ch06.hasAsymptoticCoverage_of_forall_hasConfidenceCoverage
-          #print axioms AllOfStatistics.Ch06.hasAsymptoticLevel_of_forall_hasTestLevel
-          #print axioms AllOfStatistics.Ch06.isWeaklyConsistent_of_mse_tendsto_zero
-          #print axioms AllOfStatistics.Ch07.measurable_kolmogorovDist_empirical
-          #print axioms AllOfStatistics.Ch07.integral_empiricalCDF_eq_cdf
-          #print axioms AllOfStatistics.Ch07.empiricalCDF_tendsto_ae
-          #print axioms AllOfStatistics.Ch08.integral_sampleMean_bootstrapMeasure
-          #print axioms AllOfStatistics.Ch08.variance_sampleMean_bootstrapMeasure
-          #print axioms AllOfStatistics.Ch09.cramer_rao_of_hasDerivAt
-          #print axioms AllOfStatistics.Ch09.cramer_rao_unbiased
-          #print axioms AllOfStatistics.Ch09.cramer_rao_mse_unbiased
-          #print axioms AllOfStatistics.Ch09.isMLE_comp_of_equiv
-          #print axioms AllOfStatistics.Ch10.hasTestLevel_of_isValidPValue
-          #print axioms AllOfStatistics.Ch10.bonferroni_fwer_control
-          #print axioms AllOfStatistics.Ch10.confidence_test_duality
-          #print axioms AllOfStatistics.Ch10.benjamini_hochberg_card_eq
-          #print axioms AllOfStatistics.Ch10.neyman_pearson_lemma
-          #print axioms AllOfStatistics.Ch11.integral_risk_posteriorMean_eq_add
-          #print axioms AllOfStatistics.Ch11.posteriorMean_isBayesRule
-          #print axioms AllOfStatistics.Ch11.ae_eq_posteriorMean_of_integral_risk_le
-          #print axioms AllOfStatistics.Ch12.isMinimaxRule_of_isBayesRule_const_risk
-          #print axioms AllOfStatistics.Ch12.isAdmissible_of_unique_bayes
-          #print axioms AllOfStatistics.Ch12.integrable_sq_id
-          #print axioms AllOfStatistics.Ch12.integrable_sq_jamesSteinEstimator
-          #print axioms AllOfStatistics.Ch12.james_stein_dominates_mle
-          #print axioms AllOfStatistics.Ch12.mle_not_isAdmissibleRisk_of_three_le
-          #print axioms AllOfStatistics.Ch13.ols_minimizer_iff_normal_eq
-          #print axioms AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep
-          #print axioms AllOfStatistics.Ch16.aipw_double_robustness_bridge
-          #print axioms AllOfStatistics.Ch16.aipw_causal_mean_eq
-          #print axioms AllOfStatistics.Ch17.markov_chain_condIndep
-          #print axioms AllOfStatistics.Ch17.condIndep_of_factorsOver_chainDAG3
-          #print axioms AllOfStatistics.Ch22.classRisk_bayesClassifier_eq_integral_min
-          #print axioms AllOfStatistics.Ch22.classRisk_bayesClassifier_le
-          #print axioms AllOfStatistics.IsBigOP.smul_isBigOP
-          #print axioms AllOfStatistics.IsBigOP.mul_isBigOP
-          #print axioms AllOfStatistics.IsLittleOP.of_tendsto_ae
-          #print axioms AllOfStatistics.IsLittleOP.of_tendsto_l2
-          #print axioms AllOfStatistics.Ch01.prob_union_real_eq_add_sub
-          #print axioms AllOfStatistics.Ch01.prob_biUnion_le
-          #print axioms AllOfStatistics.Ch01.tendsto_prob_iUnion_of_monotone
-          #print axioms AllOfStatistics.Ch01.law_of_total_probability_countable
-          #print axioms AllOfStatistics.Ch01.bayes_theorem_finset
-          #print axioms AllOfStatistics.Ch01.prob_limsup_eq_zero_of_tsum_lt_top
-          #print axioms AllOfStatistics.Ch02.eq_of_cdf
-          #print axioms AllOfStatistics.Ch02.prob_Ioc_eq_cdf_sub
-          #print axioms AllOfStatistics.Ch02.inverse_transform_sampling
-          #print axioms AllOfStatistics.Ch02.probability_integral_transform
-          #print axioms AllOfStatistics.Ch02.hasLaw_add_gaussianReal
-          #print axioms AllOfStatistics.Ch02.hasDensity_prod_of_indepFun
-          #print axioms AllOfStatistics.Ch02.hasDensity_affine_of_hasDensity
-          #print axioms AllOfStatistics.Ch03.lotus_pushforward
-          #print axioms AllOfStatistics.Ch03.expectation_mul_of_indepFun
-          #print axioms AllOfStatistics.Ch03.variance_add
-          #print axioms AllOfStatistics.Ch03.abs_correlation_le_one
-          #print axioms AllOfStatistics.Ch03.integral_sampleVariance_pi
-          #print axioms AllOfStatistics.Ch03.law_of_iterated_expectations
-          #print axioms AllOfStatistics.Ch03.law_of_total_variance
-          #print axioms AllOfStatistics.Ch03.mgf_add_of_indepFun
-          #print axioms AllOfStatistics.Ch04.markov_inequality
-          #print axioms AllOfStatistics.Ch04.chebyshev_inequality
-          #print axioms AllOfStatistics.Ch04.chernoff_upper_bound
-          #print axioms AllOfStatistics.Ch04.hoeffding_inequality_mean_const_mean
-          #print axioms AllOfStatistics.Ch04.bernstein_inequality_upper
-          #print axioms AllOfStatistics.Ch04.mcdiarmid_inequality_two_sided
-          #print axioms AllOfStatistics.Ch04.cauchy_schwarz_rv
-          #print axioms AllOfStatistics.Ch04.jensen_inequality
-          #print axioms AllOfStatistics.Ch04.klDiv_eq_zero_iff
-          #print axioms AllOfStatistics.Ch05.slutsky_div
-          #print axioms AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l2
-          #print axioms AllOfStatistics.Ch05.continuous_mapping_prob
-          #print axioms AllOfStatistics.Ch05.continuous_mapping_dist
-          #print axioms AllOfStatistics.Ch05.strong_law_of_large_numbers
-          #print axioms AllOfStatistics.Ch05.central_limit_theorem
-          #print axioms AllOfStatistics.Ch05.central_limit_theorem_standardized
-          #print axioms AllOfStatistics.Ch05.multivariate_central_limit_theorem
-          EOF
+
+      # 3. Verify AllOfStatistics.lean imports every module in AllOfStatistics/
+      - name: Verify AllOfStatistics.lean imports all modules
+        run: |
           python3 - <<'PY'
+          from pathlib import Path
           import re, sys
-          with open("/tmp/axioms.txt") as f:
-              text = f.read()
-          allowed = {"propext", "Classical.choice", "Quot.sound"}
-          bad = []
-          for m in re.finditer(r"'([^']+)' depends on axioms: \[([^\]]*)\]", text, re.S):
-              name = m.group(1)
-              axs = [a.strip() for a in m.group(2).split(",") if a.strip()]
-              disallowed = [a for a in axs if a not in allowed]
-              if disallowed:
-                  bad.append((name, disallowed))
-          lines = re.findall(r"'([^']+)' (?:depends on axioms|does not depend on any axioms)", text)
-          if len(lines) < 88:
-              print(f"Expected >= 88 axiom reports, got {len(lines)}", file=sys.stderr)
+
+          root_text = Path("AllOfStatistics.lean").read_text()
+          imported = set(
+              re.findall(r"^(?:public\s+)?import\s+(AllOfStatistics(?:\.[A-Za-z0-9_]+)+)\s*$", root_text, re.M)
+          )
+          expected = {
+              "AllOfStatistics." + ".".join(p.with_suffix("").parts[1:])
+              for p in Path("AllOfStatistics").rglob("*.lean")
+          }
+          missing = sorted(expected - imported)
+          if missing:
+              print("Modules missing from AllOfStatistics.lean:", *missing, sep="\n  ", file=sys.stderr)
               sys.exit(1)
-          if bad:
-              print("Disallowed axioms detected:", bad, file=sys.stderr)
-              sys.exit(1)
-          print(f"All {len(lines)} declarations verified with standard axioms only.")
+          print(f"All {len(expected)} modules are imported by AllOfStatistics.lean.")
           PY
+
+      # 4. Build AllOfStatistics (fetches imported Tau Ceti artifacts on demand via LAKE_CONFIG)
+      - name: Build AllOfStatistics
+        env:
+          LAKE_CONFIG: ${{ github.workspace }}/scripts/lake-cache.toml
+        run: lake build
+
+      # 5. Kernel replay (leanchecker) + transitive axiom audit across all declarations
+      - name: Kernel replay and axiom audit
+        uses: leanprover/lean-action@v1
+        env:
+          LEAN_NUM_THREADS: "1"
+        with:
+          build: false
+          use-mathlib-cache: false
+          use-github-cache: false
+          leanchecker: true
+          axiom-audit: true
