@@ -1805,17 +1805,15 @@
           "ref": "21.8",
           "kind": "Theorem",
           "topic": "Asymptotic normality of nonparametric regression coefficients β̂_j",
-          "status": "partial",
-          "lean": ["IsDiscreteOrthonormalOn", "isDiscreteOrthonormalOn_stdBasis", "seriesRegCoeff", "seriesRegEstimator", "seriesReg_coeff_gaussian", "seriesReg_coeff_clt"],
-          "note": "Proves exact finite-sample Gaussian distribution for Gaussian errors and univariate i.i.d. random-design CLT; fixed-design Lindeberg CLT pending"
+          "status": "proved",
+          "lean": ["IsDiscreteOrthonormalOn", "isDiscreteOrthonormalOn_stdBasis", "seriesRegCoeff", "seriesRegEstimator", "seriesReg_coeff_gaussian", "seriesReg_coeff_clt", "seriesReg_coeff_fixedDesign_clt_of_lindeberg", "seriesReg_coeff_fixedDesign_clt", "seriesReg_coeff_fixedDesign_clt_of_orthonormal"]
         },
         {
           "ref": "21.9",
           "kind": "Theorem",
           "topic": "Series regression risk R(J) bias–variance expansion",
-          "status": "partial",
-          "lean": ["seriesReg_coeff_mean_var_cov", "seriesReg_risk_formula"],
-          "note": "Proves exact `L²` risk identity `J σ² / n + ∑_{j∈[J,N)} β_j²` for regression functions in `span(φ_{<N})`"
+          "status": "proved",
+          "lean": ["seriesReg_coeff_mean_var_cov", "seriesReg_risk_formula", "seriesReg_risk_formula_general", "seriesReg_risk_formula_complete"]
         },
         {
           "ref": "21.11",
@@ -1829,9 +1827,8 @@
           "ref": "21.13",
           "kind": "Theorem",
           "topic": "Haar wavelet orthonormal basis for L²(0, 1)",
-          "status": "partial",
-          "lean": ["haarPhi", "haarMother", "haarPsi", "haar_orthonormal"],
-          "note": "Proves full `L²` orthonormality of the Haar scaling & wavelet system; `L²(0, 1)` completeness / dense span pending"
+          "status": "proved",
+          "lean": ["haarPhi", "haarMother", "haarPsi", "haar_orthonormal", "haarHilbertBasis", "orthonormal_haarBasisFun", "haar_span_orthogonal_eq_bot", "haar_dense_span", "haar_parseval", "haar_hasSum_expansion"]
         },
         {
           "ref": "21.15",
@@ -1967,17 +1964,15 @@
           "ref": "22.28",
           "kind": "Theorem",
           "topic": "Maximum-margin separating hyperplane quadratic optimization",
-          "status": "partial",
-          "lean": ["exists_maxMargin_minimizer", "maxMargin_unique", "maxMargin_bias_unique"],
-          "note": "Proves existence and uniqueness of maximal-margin `(w*, b*)` on any `MarginSeparable` dataset; QP multiplier bridge proved via KKT sufficiency in Thm 22.29"
+          "status": "proved",
+          "lean": ["exists_maxMargin_minimizer", "maxMargin_unique", "maxMargin_bias_unique", "exists_svm_kkt_multipliers", "svm_strong_duality"]
         },
         {
           "ref": "22.29",
           "kind": "Theorem",
           "topic": "Dual expansion of the maximum-margin hyperplane in support vectors",
-          "status": "partial",
-          "lean": ["svmDualObj", "svmDualObj_eq_gram", "svm_weak_duality", "svm_kkt_dual_optimal"],
-          "note": "Proves weak duality and KKT optimality sufficiency; Slater strong-duality existence of multipliers `α*` pending"
+          "status": "proved",
+          "lean": ["svmDualObj", "svmDualObj_eq_gram", "svm_weak_duality", "svm_kkt_dual_optimal", "exists_svm_kkt_multipliers", "svm_strong_duality", "svm_support_vector_bias", "svm_exists_support_vector", "svm_dual_classifier_eq"]
         }
       ]
     },

@@ -14,11 +14,18 @@ public import TauCeti.Probability.Distributions.Gaussian.Affine
 public import TauCeti.Probability.Distributions.Gaussian.Cdf
 public import TauCeti.Probability.Distributions.Gaussian.PDF
 public import TauCeti.Statistics.Nonparametric.GaussianSequence.Basic
+public import Mathlib.Analysis.InnerProductSpace.l2Space
+public import Mathlib.MeasureTheory.Function.L2Space
 
+import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Sqrt
+import Mathlib.MeasureTheory.Constructions.BorelSpace.Order
+import Mathlib.MeasureTheory.Function.AEEqOfLIntegral
+import Mathlib.MeasureTheory.Function.LpSpace.Indicator
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
+import TauCeti.Probability.CentralLimitTheorem.Lindeberg
 
 /-!
 # Chapter 21: Orthogonal Functions and Wavelets
@@ -46,7 +53,7 @@ of Larry Wasserman's *All of Statistics*:
 @[expose] public section
 
 open Filter Finset MeasureTheory ProbabilityTheory Set
-open scoped ENNReal NNReal ProbabilityTheory Topology
+open scoped ENNReal NNReal ProbabilityTheory RealInnerProductSpace Topology
 
 namespace AllOfStatistics.Ch21
 
@@ -1151,6 +1158,280 @@ theorem seriesReg_coeff_clt {Ω α_sp : Type*} [MeasurableSpace Ω] [MeasurableS
   exact Ch05.central_limit_theorem_standardized (Z := (id : ℝ → ℝ)) (μ' := gaussianReal 0 1)
     hL2 hvar_pos.ne' hZ_indep hZ_ident ⟨aemeasurable_id, Measure.map_id⟩
 
+/-- **Fixed-Design Lindeberg–Feller CLT for Orthogonal Series Regression Coefficients**
+(Wasserman, Theorem 21.8):
+For a sequence of fixed designs `φ n` with `((n + 1)⁻¹ ∑ i, φ n j i ^ 2) → 1` and independent
+zero-mean `L²` errors `ε n i` with variance `σ² > 0` satisfying the triangular-array Lindeberg
+condition, `√(n + 1) * (β̂_{n,j} - β_{n,j}) / σ →ᵈ N(0, 1)`. -/
+theorem seriesReg_coeff_fixedDesign_clt_of_lindeberg {Ω : ℕ → Type*}
+    [∀ n, MeasurableSpace (Ω n)] (P : ∀ n, Measure (Ω n)) [∀ n, IsProbabilityMeasure (P n)]
+    (φ : ∀ n, ℕ → Fin (n + 1) → ℝ) (r : ∀ n, Fin (n + 1) → ℝ)
+    (ε : ∀ n, Fin (n + 1) → Ω n → ℝ) (j : ℕ) {σ : ℝ} (hσ : 0 < σ)
+    (hε_indep : ∀ n, iIndepFun (ε n) (P n))
+    (hε_mem : ∀ n (i : Fin (n + 1)), MemLp (ε n i) 2 (P n))
+    (hε_mean : ∀ n (i : Fin (n + 1)), (P n)[ε n i] = 0)
+    (hε_var : ∀ n (i : Fin (n + 1)), Var[ε n i; P n] = σ ^ 2)
+    (hφ_norm : Tendsto (fun n : ℕ ↦
+      ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (n + 1), φ n j i ^ 2) atTop (𝓝 1))
+    (hlind : ∀ δ > 0, Tendsto (fun n : ℕ ↦ ∑ i : Fin (n + 1),
+      (P n)[{ω | δ ≤ |(φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω|}.indicator
+        (fun ω ↦ ((φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω) ^ 2)])
+      atTop (𝓝 0)) :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √((n + 1 : ℕ) : ℝ) *
+        (seriesRegCoeff (φ n) (fun i ↦ r n i + ε n i ω) j -
+          seriesRegCoeff (φ n) (r n) j) / σ)
+      atTop (id : ℝ → ℝ) P (gaussianReal 0 1) := by
+  let Z : (n : ℕ) → Fin (n + 1) → Ω n → ℝ := fun n i ω ↦
+    (φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω
+  have hsum_eq :
+      (fun (n : ℕ) ω ↦ √((n + 1 : ℕ) : ℝ) *
+        (seriesRegCoeff (φ n) (fun i ↦ r n i + ε n i ω) j -
+          seriesRegCoeff (φ n) (r n) j) / σ) =
+        fun n ω ↦ ∑ i : Fin (n + 1), Z n i ω := by
+    ext n ω
+    have hn_pos : (0 : ℝ) < (n + 1 : ℕ) := by positivity
+    have hsqrt_pos : 0 < √((n + 1 : ℕ) : ℝ) := Real.sqrt_pos.mpr hn_pos
+    simp only [seriesRegCoeff, Z, mul_add, Finset.sum_add_distrib, add_sub_cancel_left]
+    have h1 :
+        √((n + 1 : ℕ) : ℝ) *
+            (((n + 1 : ℕ) : ℝ)⁻¹ * ∑ x : Fin (n + 1), φ n j x * ε n x ω) / σ =
+          (√((n + 1 : ℕ) : ℝ) / (((n + 1 : ℕ) : ℝ) * σ)) *
+            ∑ x : Fin (n + 1), φ n j x * ε n x ω := by
+      field_simp [hn_pos.ne', hσ.ne']
+    rw [h1, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    have hcoeff :
+        √((n + 1 : ℕ) : ℝ) / (((n + 1 : ℕ) : ℝ) * σ) =
+          1 / (√((n + 1 : ℕ) : ℝ) * σ) := by
+      rw [div_eq_div_iff (mul_ne_zero hn_pos.ne' hσ.ne') (mul_ne_zero hsqrt_pos.ne' hσ.ne')]
+      have hsq : √((n + 1 : ℕ) : ℝ) * √((n + 1 : ℕ) : ℝ) = ((n + 1 : ℕ) : ℝ) :=
+        Real.mul_self_sqrt hn_pos.le
+      calc √((n + 1 : ℕ) : ℝ) * (√((n + 1 : ℕ) : ℝ) * σ)
+          = (√((n + 1 : ℕ) : ℝ) * √((n + 1 : ℕ) : ℝ)) * σ := by ring
+        _ = 1 * (((n + 1 : ℕ) : ℝ) * σ) := by rw [hsq, one_mul]
+    rw [hcoeff]
+    ring
+  rw [hsum_eq]
+  have hY : HasLaw (id : ℝ → ℝ) (gaussianReal 0 1) (gaussianReal 0 1) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  have hZ_indep (n : ℕ) : iIndepFun (Z n) (P n) :=
+    (hε_indep n).comp (fun i y ↦ (φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * y)
+      (fun _ ↦ by fun_prop)
+  have hZ_L2 (n : ℕ) (i : Fin (n + 1)) : MemLp (Z n i) 2 (P n) :=
+    (hε_mem n i).const_mul _
+  have hZ_mean (n : ℕ) (i : Fin (n + 1)) : (P n)[Z n i] = 0 := by
+    simp only [Z]
+    rw [integral_const_mul, hε_mean n i, mul_zero]
+  have hZ_var :
+      Tendsto (fun n : ℕ ↦ ∑ i : Fin (n + 1), Var[Z n i; P n]) atTop (𝓝 ((1 : ℝ≥0) : ℝ)) := by
+    have heq (n : ℕ) :
+        (∑ i : Fin (n + 1), Var[Z n i; P n]) =
+          ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (n + 1), φ n j i ^ 2 := by
+      have hn_pos : (0 : ℝ) < (n + 1 : ℕ) := by positivity
+      have hterm (i : Fin (n + 1)) :
+          Var[Z n i; P n] = ((n + 1 : ℕ) : ℝ)⁻¹ * φ n j i ^ 2 := by
+        simp only [Z]
+        rw [variance_const_mul, hε_var n i, div_pow, mul_pow,
+          Real.sq_sqrt hn_pos.le]
+        field_simp [hn_pos.ne', hσ.ne']
+      simp_rw [hterm, ← Finset.mul_sum]
+    simpa only [NNReal.coe_one] using hφ_norm.congr fun n ↦ (heq n).symm
+  exact hY.tendstoInDistribution_sum_of_lindeberg hZ_indep hZ_L2 hZ_mean hZ_var hlind
+
+/-- **Fixed-Design Asymptotic Normality for Orthogonal Series Regression Coefficients**
+(Wasserman, Theorem 21.8):
+For uniformly bounded basis evaluations `|φ n j i| ≤ B` with asymptotic unit discrete norm
+`((n + 1)⁻¹ ∑ i, φ n j i ^ 2) → 1` and independent identically distributed zero-mean `L²` errors
+`ε n i ~ ε₀` (`Var(ε₀) = σ² > 0`), `√(n + 1) * (β̂_{n,j} - β_{n,j}) / σ →ᵈ N(0, 1)`. -/
+theorem seriesReg_coeff_fixedDesign_clt {Ω : ℕ → Type*} {Ω₀ : Type*}
+    [∀ n, MeasurableSpace (Ω n)] [MeasurableSpace Ω₀]
+    (P : ∀ n, Measure (Ω n)) [∀ n, IsProbabilityMeasure (P n)]
+    {P₀ : Measure Ω₀} [IsProbabilityMeasure P₀]
+    (φ : ∀ n, ℕ → Fin (n + 1) → ℝ) (r : ∀ n, Fin (n + 1) → ℝ)
+    (ε : ∀ n, Fin (n + 1) → Ω n → ℝ) (ε₀ : Ω₀ → ℝ) (j : ℕ) {σ : ℝ} (hσ : 0 < σ)
+    (hε_indep : ∀ n, iIndepFun (ε n) (P n))
+    (hε_ident : ∀ n (i : Fin (n + 1)), IdentDistrib (ε n i) ε₀ (P n) P₀)
+    (hε₀_L2 : MemLp ε₀ 2 P₀) (hε₀_mean : P₀[ε₀] = 0) (hε₀_var : Var[ε₀; P₀] = σ ^ 2)
+    (hφ_bdd : ∃ B : ℝ, ∀ n (i : Fin (n + 1)), |φ n j i| ≤ B)
+    (hφ_norm : Tendsto (fun n : ℕ ↦
+      ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (n + 1), φ n j i ^ 2) atTop (𝓝 1)) :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √((n + 1 : ℕ) : ℝ) *
+        (seriesRegCoeff (φ n) (fun i ↦ r n i + ε n i ω) j -
+          seriesRegCoeff (φ n) (r n) j) / σ)
+      atTop (id : ℝ → ℝ) P (gaussianReal 0 1) := by
+  have hε_mem (n : ℕ) (i : Fin (n + 1)) : MemLp (ε n i) 2 (P n) :=
+    (hε_ident n i).memLp_iff.mpr hε₀_L2
+  have hε_mean (n : ℕ) (i : Fin (n + 1)) : (P n)[ε n i] = 0 :=
+    (hε_ident n i).integral_eq.trans hε₀_mean
+  have hε_var (n : ℕ) (i : Fin (n + 1)) : Var[ε n i; P n] = σ ^ 2 :=
+    (hε_ident n i).variance_eq.trans hε₀_var
+  refine seriesReg_coeff_fixedDesign_clt_of_lindeberg P φ r ε j hσ hε_indep hε_mem hε_mean
+    hε_var hφ_norm fun δ hδ ↦ ?_
+  rcases hφ_bdd with ⟨B₀, hB₀⟩
+  let B : ℝ := max B₀ 1
+  have hB_pos : 0 < B := lt_of_lt_of_le zero_lt_one (le_max_right _ _)
+  have hφ_le (n : ℕ) (i : Fin (n + 1)) : |φ n j i| ≤ B :=
+    (hB₀ n i).trans (le_max_left _ _)
+  let thresh : ℕ → ℝ := fun n ↦ δ * √((n + 1 : ℕ) : ℝ) * σ / B
+  let g : ℕ → ℝ → ℝ := fun n x ↦ if thresh n ≤ |x| then x ^ 2 else 0
+  have hg_meas (n : ℕ) : Measurable (g n) :=
+    Measurable.ite (measurableSet_le measurable_const continuous_abs.measurable)
+      (measurable_id.pow_const 2) measurable_const
+  have hterm_le (n : ℕ) (i : Fin (n + 1)) :
+      (P n)[{ω | δ ≤ |(φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω|}.indicator
+          (fun ω ↦ ((φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω) ^ 2)] ≤
+        (φ n j i ^ 2 / (((n + 1 : ℕ) : ℝ) * σ ^ 2)) * P₀[fun ω ↦ g n (ε₀ ω)] := by
+    have hn_pos : (0 : ℝ) < (n + 1 : ℕ) := by positivity
+    have hsqrt_pos : 0 < √((n + 1 : ℕ) : ℝ) := Real.sqrt_pos.mpr hn_pos
+    have hc_pos : 0 < √((n + 1 : ℕ) : ℝ) * σ := mul_pos hsqrt_pos hσ
+    have hpt (ω : Ω n) :
+        ({ω | δ ≤ |(φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω|}.indicator
+            (fun ω ↦ ((φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω) ^ 2)) ω ≤
+          (φ n j i ^ 2 / (((n + 1 : ℕ) : ℝ) * σ ^ 2)) * g n (ε n i ω) := by
+      have hsq_eq :
+          ((φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω) ^ 2 =
+            (φ n j i ^ 2 / (((n + 1 : ℕ) : ℝ) * σ ^ 2)) * ε n i ω ^ 2 := by
+        rw [mul_pow, div_pow, mul_pow, Real.sq_sqrt hn_pos.le]
+      by_cases hmem : δ ≤ |(φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω|
+      · have hε_ge : thresh n ≤ |ε n i ω| := by
+          have habs :
+              |(φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω| ≤
+                (B / (√((n + 1 : ℕ) : ℝ) * σ)) * |ε n i ω| := by
+            rw [abs_mul, abs_div, abs_of_pos hc_pos]
+            exact mul_le_mul_of_nonneg_right
+              (div_le_div_of_nonneg_right (hφ_le n i) hc_pos.le) (abs_nonneg _)
+          have h1 : δ ≤ (B / (√((n + 1 : ℕ) : ℝ) * σ)) * |ε n i ω| := hmem.trans habs
+          dsimp only [thresh]
+          rw [div_le_iff₀ hB_pos]
+          have h2 : δ * (√((n + 1 : ℕ) : ℝ) * σ) ≤ B * |ε n i ω| := by
+            have := mul_le_mul_of_nonneg_left h1 hc_pos.le
+            field_simp [hc_pos.ne'] at this
+            linarith
+          linarith
+        rw [Set.indicator_of_mem hmem, hsq_eq]
+        simp only [g, hε_ge, ↓reduceIte, le_rfl]
+      · rw [Set.indicator_of_notMem hmem]
+        refine mul_nonneg (div_nonneg (sq_nonneg _) (by positivity)) ?_
+        dsimp only [g]
+        split_ifs <;> positivity
+    have hint_lhs :
+        Integrable ({ω | δ ≤ |(φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω|}.indicator
+          (fun ω ↦ ((φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω) ^ 2)) (P n) := by
+      let Zni : Ω n → ℝ := fun ω ↦ (φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω
+      have hZni_mem : MemLp Zni 2 (P n) := (hε_mem n i).const_mul _
+      have hZni_sq : Integrable (fun ω ↦ Zni ω ^ 2) (P n) := hZni_mem.integrable_sq
+      have hnull : NullMeasurableSet {ω | δ ≤ |Zni ω|} (P n) :=
+        (continuous_abs.measurable.comp_aemeasurable
+          hZni_mem.aestronglyMeasurable.aemeasurable).nullMeasurable measurableSet_Ici
+      change Integrable ({ω | δ ≤ |Zni ω|}.indicator (fun ω ↦ Zni ω ^ 2)) (P n)
+      refine hZni_sq.mono' (hZni_sq.aestronglyMeasurable.indicator₀ hnull) (ae_of_all _ fun ω ↦ ?_)
+      by_cases hmem : δ ≤ |Zni ω|
+      · rw [Set.indicator_of_mem hmem, Real.norm_of_nonneg (sq_nonneg _)]
+      · rw [Set.indicator_of_notMem hmem, norm_zero]
+        exact sq_nonneg _
+    have hint_rhs :
+        Integrable (fun ω ↦ (φ n j i ^ 2 / (((n + 1 : ℕ) : ℝ) * σ ^ 2)) * g n (ε n i ω))
+          (P n) := by
+      have hg_bound : Integrable (fun ω ↦ g n (ε n i ω)) (P n) := by
+        have hg_ae : AEStronglyMeasurable (fun ω ↦ g n (ε n i ω)) (P n) :=
+          (hg_meas n).comp_aemeasurable
+            (hε_mem n i).aestronglyMeasurable.aemeasurable |>.aestronglyMeasurable
+        refine (hε_mem n i).integrable_sq.mono' hg_ae (ae_of_all _ fun ω ↦ ?_)
+        dsimp only [g]
+        split_ifs
+        · rw [Real.norm_of_nonneg (sq_nonneg _)]
+        · simp [sq_nonneg]
+      exact hg_bound.const_mul _
+    have hmono := integral_mono hint_lhs hint_rhs hpt
+    have heq_id : (P n)[fun ω ↦ g n (ε n i ω)] = P₀[fun ω ↦ g n (ε₀ ω)] :=
+      ((hε_ident n i).comp (hg_meas n)).integral_eq
+    refine hmono.trans_eq ?_
+    rw [integral_const_mul, heq_id]
+  have hsum_le (n : ℕ) :
+      (∑ i : Fin (n + 1),
+        (P n)[{ω | δ ≤ |(φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω|}.indicator
+          (fun ω ↦ ((φ n j i / (√((n + 1 : ℕ) : ℝ) * σ)) * ε n i ω) ^ 2)]) ≤
+        ((((n + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (n + 1), φ n j i ^ 2) / σ ^ 2) *
+          P₀[fun ω ↦ g n (ε₀ ω)] := by
+    have h1 := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) ↦ hterm_le n i
+    refine h1.trans_eq ?_
+    rw [← Finset.sum_mul]
+    congr 1
+    rw [← Finset.sum_div, div_mul_eq_div_div, div_eq_inv_mul _ ((n + 1 : ℕ) : ℝ)]
+  have hg_lim : Tendsto (fun n : ℕ ↦ P₀[fun ω ↦ g n (ε₀ ω)]) atTop (𝓝 0) := by
+    have hthresh_top : Tendsto thresh atTop atTop := by
+      have h1 : Tendsto (fun n : ℕ ↦ √((n + 1 : ℕ) : ℝ)) atTop atTop :=
+        Real.tendsto_sqrt_atTop.comp (tendsto_natCast_atTop_atTop.comp (tendsto_add_atTop_nat 1))
+      have h2 := h1.const_mul_atTop hδ
+      have h3 := h2.atTop_mul_const hσ
+      have h4 := h3.atTop_div_const hB_pos
+      exact h4
+    have h_zero_int : (0 : ℝ) = P₀[fun _ ↦ (0 : ℝ)] := by simp
+    rw [h_zero_int]
+    refine tendsto_integral_of_dominated_convergence (fun ω ↦ ε₀ ω ^ 2) ?_ hε₀_L2.integrable_sq
+      ?_ ?_
+    · intro n
+      exact ((hg_meas n).comp_aemeasurable
+        hε₀_L2.aestronglyMeasurable.aemeasurable).aestronglyMeasurable
+    · intro n
+      refine ae_of_all _ fun ω ↦ ?_
+      dsimp only [g]
+      split_ifs
+      · rw [Real.norm_of_nonneg (sq_nonneg _)]
+      · simp [sq_nonneg]
+    · refine ae_of_all _ fun ω ↦ ?_
+      rw [tendsto_atTop']
+      intro U hU
+      have hmem : (0 : ℝ) ∈ U := mem_of_mem_nhds hU
+      obtain ⟨N, hN⟩ := eventually_atTop.mp (hthresh_top.eventually_gt_atTop |ε₀ ω|)
+      refine ⟨N, fun n hn ↦ ?_⟩
+      have hlt : |ε₀ ω| < thresh n := hN n hn
+      have hnot : ¬(thresh n ≤ |ε₀ ω|) := not_le.mpr hlt
+      simpa [g, hnot] using hmem
+  have hrhs_lim :
+      Tendsto (fun n : ℕ ↦
+        ((((n + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (n + 1), φ n j i ^ 2) / σ ^ 2) *
+          P₀[fun ω ↦ g n (ε₀ ω)]) atTop (𝓝 0) := by
+    have h1 :
+        Tendsto (fun n : ℕ ↦
+          (((n + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (n + 1), φ n j i ^ 2) / σ ^ 2)
+          atTop (𝓝 (1 / σ ^ 2)) := hφ_norm.div_const (σ ^ 2)
+    simpa only [mul_zero] using h1.mul hg_lim
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs_lim
+    (Filter.Eventually.of_forall fun n ↦ Finset.sum_nonneg fun i _ ↦ ?_)
+    (Filter.Eventually.of_forall hsum_le)
+  exact integral_nonneg fun ω ↦ Set.indicator_nonneg (fun _ _ ↦ sq_nonneg _) _
+
+/-- **Fixed-Design CLT under Exact Discrete Orthonormality** (Wasserman, Theorem 21.8):
+Specializes `seriesReg_coeff_fixedDesign_clt` to `∀ n, IsDiscreteOrthonormalOn M (φ n)` and
+`j < M`, where the discrete normalization condition `((n + 1)⁻¹ ∑ i, φ n j i ^ 2) = 1` holds
+identically for all `n`. -/
+theorem seriesReg_coeff_fixedDesign_clt_of_orthonormal {Ω : ℕ → Type*} {Ω₀ : Type*}
+    [∀ n, MeasurableSpace (Ω n)] [MeasurableSpace Ω₀]
+    (P : ∀ n, Measure (Ω n)) [∀ n, IsProbabilityMeasure (P n)]
+    {P₀ : Measure Ω₀} [IsProbabilityMeasure P₀]
+    (φ : ∀ n, ℕ → Fin (n + 1) → ℝ) {M : ℕ}
+    (hφ_ortho : ∀ n, IsDiscreteOrthonormalOn M (φ n))
+    (r : ∀ n, Fin (n + 1) → ℝ) (ε : ∀ n, Fin (n + 1) → Ω n → ℝ) (ε₀ : Ω₀ → ℝ)
+    {j : ℕ} (hj : j < M) {σ : ℝ} (hσ : 0 < σ)
+    (hε_indep : ∀ n, iIndepFun (ε n) (P n))
+    (hε_ident : ∀ n (i : Fin (n + 1)), IdentDistrib (ε n i) ε₀ (P n) P₀)
+    (hε₀_L2 : MemLp ε₀ 2 P₀) (hε₀_mean : P₀[ε₀] = 0) (hε₀_var : Var[ε₀; P₀] = σ ^ 2)
+    (hφ_bdd : ∃ B : ℝ, ∀ n (i : Fin (n + 1)), |φ n j i| ≤ B) :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √((n + 1 : ℕ) : ℝ) *
+        (seriesRegCoeff (φ n) (fun i ↦ r n i + ε n i ω) j -
+          seriesRegCoeff (φ n) (r n) j) / σ)
+      atTop (id : ℝ → ℝ) P (gaussianReal 0 1) := by
+  refine seriesReg_coeff_fixedDesign_clt P φ r ε ε₀ j hσ hε_indep hε_ident hε₀_L2 hε₀_mean
+    hε₀_var hφ_bdd ?_
+  have h1 (n : ℕ) : ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (n + 1), φ n j i ^ 2 = 1 := by
+    have hjj := hφ_ortho n j hj j hj
+    simpa only [sq, ↓reduceIte] using hjj
+  simpa only [h1] using tendsto_const_nhds
+
 /-- **Exact `L²` Risk Formula for Orthogonal Series Regression** (Wasserman, Theorem 21.9):
 Under `IsDiscreteOrthonormalOn N φ` (`0 < n`), true regression function `r = ∑_{j < N} β_j φ_j`,
 `J ≤ N`, and independent zero-mean homoscedastic errors `Var(ε_i) = σ^2`:
@@ -1311,6 +1592,195 @@ theorem seriesReg_risk_formula {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω
     _ = (J : ℝ) * σ ^ 2 / n + ∑ j ∈ Finset.Ico J N, β j ^ 2 := by
         rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
         ring
+
+/-- **General `L²` Risk Formula for Orthogonal Series Regression** (Wasserman, Theorem 21.9):
+For ANY regression vector `r : Fin n → ℝ` (not necessarily in `span(φ_{<N})`), any discrete
+orthonormal system `IsDiscreteOrthonormalOn J φ` (`0 < n`), and independent zero-mean
+homoscedastic errors `Var(ε_i) = σ²`,
+`𝔼[n⁻¹ ∑_{i < n} (r̂_J(i) - r(i))²] = J σ² / n + (n⁻¹ ∑_i r_i² - ∑_{j < J} β_j²)`,
+where `β_j = seriesRegCoeff φ r j` is the discrete orthogonal projection coefficient of `r`. -/
+theorem seriesReg_risk_formula_general {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {n : ℕ} (hn : 0 < n) {φ : ℕ → Fin n → ℝ}
+    {J : ℕ} (hφ : IsDiscreteOrthonormalOn J φ) (r : Fin n → ℝ) (ε : Fin n → Ω → ℝ)
+    (hε_mem : ∀ i, MemLp (ε i) 2 P) (hε_indep : iIndepFun ε P)
+    (hε_mean : ∀ i, P[ε i] = 0) {σ : ℝ} (hε_var : ∀ i, Var[ε i; P] = σ ^ 2) :
+    P[fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+        (seriesRegEstimator φ (fun k ↦ r k + ε k ω) J i - r i) ^ 2] =
+      (J : ℝ) * σ ^ 2 / n +
+        ((n : ℝ)⁻¹ * ∑ i : Fin n, r i ^ 2 -
+          ∑ j ∈ Finset.range J, seriesRegCoeff φ r j ^ 2) := by
+  let tail : ℝ := (n : ℝ)⁻¹ * ∑ i : Fin n, r i ^ 2 -
+    ∑ j ∈ Finset.range J, seriesRegCoeff φ r j ^ 2
+  have h_l2 (ω : Ω) :
+      (n : ℝ)⁻¹ * ∑ i : Fin n,
+          (seriesRegEstimator φ (fun k ↦ r k + ε k ω) J i - r i) ^ 2 =
+        (∑ j ∈ Finset.range J,
+          (seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) ^ 2) + tail := by
+    let a : ℕ → ℝ := seriesRegCoeff φ (fun k ↦ r k + ε k ω)
+    let S : Fin n → ℝ := fun i ↦ ∑ j ∈ Finset.range J, a j * φ j i
+    have hS2 : (n : ℝ)⁻¹ * ∑ i : Fin n, S i ^ 2 = ∑ j ∈ Finset.range J, a j ^ 2 := by
+      have h_sq (i : Fin n) :
+          S i ^ 2 = ∑ j ∈ Finset.range J, ∑ k ∈ Finset.range J, (a j * a k) * (φ j i * φ k i) := by
+        simp only [S, sq, Finset.sum_mul, Finset.mul_sum]
+        refine Finset.sum_congr rfl fun j _ ↦ Finset.sum_congr rfl fun k _ ↦ ?_
+        ring
+      simp_rw [h_sq]
+      rw [Finset.sum_comm]
+      simp_rw [Finset.sum_comm (s := Finset.univ)]
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun j hj ↦ ?_
+      rw [Finset.mul_sum]
+      have h_inner :
+          ∑ k ∈ Finset.range J, (n : ℝ)⁻¹ * ∑ i : Fin n, (a j * a k) * (φ j i * φ k i) =
+            ∑ k ∈ Finset.range J, (if j = k then a j ^ 2 else 0) := by
+        refine Finset.sum_congr rfl fun k hk ↦ ?_
+        rw [← Finset.mul_sum, show (n : ℝ)⁻¹ * ((a j * a k) * ∑ i : Fin n, φ j i * φ k i) =
+          (a j * a k) * ((n : ℝ)⁻¹ * ∑ i : Fin n, φ j i * φ k i) by ring,
+          hφ j (Finset.mem_range.mp hj) k (Finset.mem_range.mp hk)]
+        split_ifs with hjk
+        · subst hjk; ring
+        · simp
+      rw [h_inner]
+      simp [hj]
+    have hSr :
+        (n : ℝ)⁻¹ * ∑ i : Fin n, S i * r i =
+          ∑ j ∈ Finset.range J, a j * seriesRegCoeff φ r j := by
+      have h_exp (i : Fin n) : S i * r i = ∑ j ∈ Finset.range J, a j * (φ j i * r i) := by
+        simp only [S, Finset.sum_mul, mul_assoc]
+      simp_rw [h_exp]
+      rw [Finset.sum_comm, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun j _ ↦ ?_
+      rw [← Finset.mul_sum, seriesRegCoeff]
+      ring
+    have hexp (i : Fin n) : (S i - r i) ^ 2 = S i ^ 2 - 2 * (S i * r i) + r i ^ 2 := by ring
+    have hEst (i : Fin n) : seriesRegEstimator φ (fun k ↦ r k + ε k ω) J i = S i := rfl
+    simp_rw [hEst, hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, mul_add, mul_sub]
+    rw [← Finset.mul_sum (a := (2 : ℝ)), show (n : ℝ)⁻¹ * (2 * ∑ i : Fin n, S i * r i) =
+      2 * ((n : ℝ)⁻¹ * ∑ i : Fin n, S i * r i) by ring, hS2, hSr]
+    have halg :
+        (∑ j ∈ Finset.range J, a j ^ 2) - 2 * ∑ j ∈ Finset.range J, a j * seriesRegCoeff φ r j =
+          (∑ j ∈ Finset.range J, (a j - seriesRegCoeff φ r j) ^ 2) -
+            ∑ j ∈ Finset.range J, seriesRegCoeff φ r j ^ 2 := by
+      rw [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun j _ ↦ ?_
+      ring
+    dsimp only [tail, a]
+    linarith
+  have hmv := seriesReg_coeff_mean_var_cov hn hφ r ε hε_mem hε_indep hε_mean hε_var
+  have h_mem_j (j : ℕ) :
+      MemLp (fun ω ↦ seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) 2 P := by
+    have h_eq :
+        (fun ω ↦ seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) =
+          (n : ℝ)⁻¹ • ∑ k : Fin n, fun ω ↦ φ j k * ε k ω := by
+      ext ω
+      simp only [seriesRegCoeff, mul_add, Finset.sum_add_distrib, Pi.smul_apply,
+        Finset.sum_apply, smul_eq_mul]
+      ring
+    rw [h_eq]
+    exact (memLp_finsetSum' Finset.univ fun k _ ↦ (hε_mem k).const_mul _).const_smul _
+  have h_mse_j (j : ℕ) (hj : j ∈ Finset.range J) :
+      P[fun ω ↦ (seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) ^ 2] =
+        σ ^ 2 / n := by
+    have hj_lt : j < J := Finset.mem_range.mp hj
+    have hc_mem : MemLp (fun ω ↦ seriesRegCoeff φ (fun k ↦ r k + ε k ω) j) 2 P := by
+      have hc_eq :
+          (fun ω ↦ seriesRegCoeff φ (fun k ↦ r k + ε k ω) j) =
+            (fun ω ↦ seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) +
+              fun _ ↦ seriesRegCoeff φ r j := by
+        ext ω; simp
+      rw [hc_eq]
+      exact (h_mem_j j).add (memLp_const _)
+    have hmse := Ch06.mse_eq_bias_sq_add_variance hc_mem (seriesRegCoeff φ r j)
+    unfold Ch06.mse Ch06.bias at hmse
+    rw [hmv.1 j, hmv.2.1 j hj_lt, sub_self, zero_pow two_ne_zero, zero_add] at hmse
+    exact hmse
+  have h_sum_int :
+      Integrable (fun ω ↦ ∑ j ∈ Finset.range J,
+        (seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) ^ 2) P :=
+    integrable_finsetSum _ fun j _ ↦ (h_mem_j j).integrable_sq
+  calc P[fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+        (seriesRegEstimator φ (fun k ↦ r k + ε k ω) J i - r i) ^ 2]
+      = ∫ ω, ((∑ j ∈ Finset.range J,
+          (seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) ^ 2) +
+          tail) ∂P := by
+        dsimp only
+        exact integral_congr_ae (ae_of_all _ h_l2)
+    _ = (∫ ω, ∑ j ∈ Finset.range J,
+          (seriesRegCoeff φ (fun k ↦ r k + ε k ω) j - seriesRegCoeff φ r j) ^ 2 ∂P) + tail := by
+        rw [integral_add h_sum_int (integrable_const _), integral_const, smul_eq_mul,
+          probReal_univ, one_mul]
+    _ = (∑ j ∈ Finset.range J, σ ^ 2 / n) + tail := by
+        rw [integral_finsetSum _ fun j _ ↦ (h_mem_j j).integrable_sq]
+        refine congrArg (· + _) (Finset.sum_congr rfl h_mse_j)
+    _ = (J : ℝ) * σ ^ 2 / n + tail := by
+        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+        ring
+
+/-- **Complete Discrete Orthonormal Basis `L²` Risk Expansion** (Wasserman, Theorem 21.9):
+For any regression vector `r : Fin n → ℝ` and any complete discrete orthonormal basis
+`IsDiscreteOrthonormalOn n φ` (`0 < n`, `J ≤ n`), Parseval's identity in `ℝⁿ` yields
+`𝔼[n⁻¹ ∑_{i < n} (r̂_J(i) - r(i))²] = J σ² / n + ∑_{j ∈ [J, n)} β_j²`. -/
+theorem seriesReg_risk_formula_complete {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {n : ℕ} (hn : 0 < n) {φ : ℕ → Fin n → ℝ}
+    (hφ : IsDiscreteOrthonormalOn n φ) {J : ℕ} (hJn : J ≤ n) (r : Fin n → ℝ)
+    (ε : Fin n → Ω → ℝ) (hε_mem : ∀ i, MemLp (ε i) 2 P) (hε_indep : iIndepFun ε P)
+    (hε_mean : ∀ i, P[ε i] = 0) {σ : ℝ} (hε_var : ∀ i, Var[ε i; P] = σ ^ 2) :
+    P[fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+        (seriesRegEstimator φ (fun k ↦ r k + ε k ω) J i - r i) ^ 2] =
+      (J : ℝ) * σ ^ 2 / n + ∑ j ∈ Finset.Ico J n, seriesRegCoeff φ r j ^ 2 := by
+  have hφ_J : IsDiscreteOrthonormalOn J φ :=
+    fun j hj k hk ↦ hφ j (lt_of_lt_of_le hj hJn) k (lt_of_lt_of_le hk hJn)
+  have hgen := seriesReg_risk_formula_general hn hφ_J r ε hε_mem hε_indep hε_mean hε_var
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have _ : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
+  let u : Fin n → EuclideanSpace ℝ (Fin n) :=
+    fun j ↦ WithLp.toLp 2 (fun i : Fin n ↦ (√(n : ℝ))⁻¹ * φ j.val i)
+  have hu : Orthonormal ℝ u := by
+    rw [orthonormal_iff_ite]
+    intro j k
+    have hinner :
+        ⟪u j, u k⟫ = (n : ℝ)⁻¹ * ∑ i : Fin n, φ j.val i * φ k.val i := by
+      simp only [u, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      field_simp [hn_pos.ne']
+      rw [Real.sq_sqrt hn_pos.le]
+      ring
+    rw [hinner, hφ j.val j.isLt k.val k.isLt]
+    simp only [Fin.val_eq_val]
+  have hcard : Fintype.card (Fin n) = Module.finrank ℝ (EuclideanSpace ℝ (Fin n)) := by
+    simp
+  let b : OrthonormalBasis (Fin n) ℝ (EuclideanSpace ℝ (Fin n)) :=
+    (basisOfOrthonormalOfCardEqFinrank hu hcard).toOrthonormalBasis
+      (by simpa only [coe_basisOfOrthonormalOfCardEqFinrank] using hu)
+  have hb_apply (j : Fin n) : b j = u j := by
+    simp [b, Module.Basis.coe_toOrthonormalBasis, coe_basisOfOrthonormalOfCardEqFinrank]
+  let rVec : EuclideanSpace ℝ (Fin n) :=
+    WithLp.toLp 2 (fun i : Fin n ↦ (√(n : ℝ))⁻¹ * r i)
+  have hparseval := b.sum_sq_inner_right rVec
+  have h_lhs :
+      (∑ j : Fin n, ⟪b j, rVec⟫ ^ 2) =
+        ∑ j ∈ Finset.range n, seriesRegCoeff φ r j ^ 2 := by
+    have hterm (j : Fin n) : ⟪b j, rVec⟫ = seriesRegCoeff φ r j.val := by
+      rw [hb_apply j]
+      simp only [u, rVec, PiLp.inner_apply, RCLike.inner_apply, conj_trivial, seriesRegCoeff]
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      field_simp [hn_pos.ne']
+      rw [Real.sq_sqrt hn_pos.le]
+      ring
+    simp_rw [hterm]
+    exact Fin.sum_univ_eq_sum_range (fun j ↦ seriesRegCoeff φ r j ^ 2) n
+  have h_rhs : ‖rVec‖ ^ 2 = (n : ℝ)⁻¹ * ∑ i : Fin n, r i ^ 2 := by
+    rw [EuclideanSpace.norm_sq_eq]
+    simp only [rVec, Real.norm_eq_abs, sq_abs]
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [mul_pow, inv_pow, Real.sq_sqrt hn_pos.le]
+  have htot : (n : ℝ)⁻¹ * ∑ i : Fin n, r i ^ 2 = ∑ j ∈ Finset.range n, seriesRegCoeff φ r j ^ 2 :=
+    (h_lhs.symm.trans hparseval).trans h_rhs |>.symm
+  rw [hgen, htot, ← Finset.sum_range_add_sum_Ico (fun j ↦ seriesRegCoeff φ r j ^ 2) hJn]
+  ring
 
 /-- **Exact Gaussian Pointwise Confidence Interval for Series Regression** (Wasserman, §21.3 /
 21.11):
@@ -1779,6 +2249,653 @@ theorem haar_orthonormal :
     rw [ite_eq_right_iff.mpr fun h ↦ absurd h hne]
     simp_rw [mul_comm (haarPsi j₁ k₁ _) (haarPsi j₂ k₂ _)]
     exact h_diff_lt j₂ k₂ j₁ k₁ hgt
+
+/-- Index type for the complete Haar orthonormal wavelet basis on `[0, 1)`:
+`none` represents the father scaling function `φ = 1_{[0, 1)}`, and `some ⟨j, k⟩` represents
+the dyadic mother wavelet `ψ_{j, k}` (`k < 2^j`). -/
+abbrev HaarIndex : Type :=
+  Option (Σ j : ℕ, Fin (2 ^ j))
+
+/-- Lebesgue measure restricted to `[0, 1)` (probability space for `L²([0, 1))`). -/
+noncomputable def haarMeasure : Measure ℝ :=
+  volume.restrict (Set.Ico (0 : ℝ) 1)
+
+instance isProbabilityMeasure_haarMeasure : IsProbabilityMeasure haarMeasure :=
+  ⟨by rw [haarMeasure, Measure.restrict_apply_univ, Real.volume_Ico, sub_zero, ENNReal.ofReal_one]⟩
+
+/-- Underlying real function `ℝ → ℝ` of the Haar basis element `idx`. -/
+noncomputable def haarFun : HaarIndex → ℝ → ℝ
+  | none => haarPhi
+  | some ⟨j, k⟩ => haarPsi j k.val
+
+lemma measurable_haarFun (idx : HaarIndex) : Measurable (haarFun idx) := by
+  rcases idx with _ | ⟨j, k⟩
+  · exact Measurable.ite measurableSet_Ico measurable_const measurable_const
+  · have heq : haarFun (some ⟨j, k⟩) = fun x ↦
+        (2 : ℝ) ^ ((j : ℝ) / 2) *
+          ((haarLeft j k.val).indicator 1 x - (haarRight j k.val).indicator 1 x) :=
+      funext (haarPsi_eq_indicator j k.val)
+    rw [heq]
+    exact ((measurable_one.indicator measurableSet_Ico).sub
+      (measurable_one.indicator measurableSet_Ico)).const_mul _
+
+lemma memLp_haarFun (idx : HaarIndex) : MemLp (haarFun idx) 2 haarMeasure := by
+  rcases idx with _ | ⟨j, k⟩
+  · refine MemLp.of_bound (measurable_haarFun none).aestronglyMeasurable 1 (ae_of_all _ fun x ↦ ?_)
+    simp only [haarFun, haarPhi, Real.norm_eq_abs]
+    split_ifs <;> norm_num
+  · refine MemLp.of_bound (measurable_haarFun (some ⟨j, k⟩)).aestronglyMeasurable
+      ((2 : ℝ) ^ ((j : ℝ) / 2)) (ae_of_all _ fun x ↦ ?_)
+    simp only [haarFun, haarPsi_eq_indicator, Real.norm_eq_abs, abs_mul]
+    have hpow : 0 ≤ (2 : ℝ) ^ ((j : ℝ) / 2) := by positivity
+    rw [abs_of_nonneg hpow]
+    refine mul_le_of_le_one_right hpow ?_
+    by_cases hl : x ∈ haarLeft j k.val
+    · have hr : x ∉ haarRight j k.val := fun h ↦ by linarith [hl.2, h.1]
+      simp [hl, hr]
+    · by_cases hr : x ∈ haarRight j k.val
+      · simp [hl, hr]
+      · simp [hl, hr]
+
+/-- Haar wavelet basis element embedded in `Lp ℝ 2 haarMeasure`. -/
+noncomputable def haarBasisFun (idx : HaarIndex) : Lp ℝ 2 haarMeasure :=
+  (memLp_haarFun idx).toLp (haarFun idx)
+
+private lemma haarBasisFun_coeFn (idx : HaarIndex) :
+    (haarBasisFun idx : ℝ → ℝ) =ᵐ[haarMeasure] haarFun idx :=
+  (memLp_haarFun idx).coeFn_toLp
+
+private lemma haarFun_eq_zero_of_notMem (idx : HaarIndex) {x : ℝ} (hx : x ∉ Set.Ico (0 : ℝ) 1) :
+    haarFun idx x = 0 := by
+  rcases idx with _ | ⟨j, k⟩
+  · simp [haarFun, haarPhi, hx]
+  · rw [haarFun, haarPsi_eq_indicator]
+    have h2j_pos : (0 : ℝ) < (2 : ℝ) ^ j := by positivity
+    have h2j1_pos : (0 : ℝ) < (2 : ℝ) ^ (j + 1) := by positivity
+    have hl : x ∉ haarLeft j k.val := by
+      intro h
+      apply hx
+      refine ⟨le_trans (div_nonneg (Nat.cast_nonneg _) h2j_pos.le) h.1, lt_of_lt_of_le h.2 ?_⟩
+      rw [div_le_one h2j1_pos, pow_succ]
+      have hk : (2 * k.val + 1 : ℝ) ≤ 2 * (2 ^ j : ℝ) := by
+        have hk_lt : k.val + 1 ≤ 2 ^ j := k.isLt
+        have : (k.val : ℝ) + 1 ≤ (2 : ℝ) ^ j := by exact_mod_cast hk_lt
+        linarith
+      linarith
+    have hr : x ∉ haarRight j k.val := by
+      intro h
+      apply hx
+      refine ⟨le_trans (div_nonneg (by positivity) h2j1_pos.le) h.1, lt_of_lt_of_le h.2 ?_⟩
+      rw [div_le_one h2j_pos]
+      exact_mod_cast k.isLt
+    simp [hl, hr]
+
+/-- **Orthonormality of the Haar System in `L²([0, 1))`** (Wasserman, Theorem 21.13). -/
+theorem orthonormal_haarBasisFun : Orthonormal ℝ haarBasisFun := by
+  rw [orthonormal_iff_ite]
+  intro idx₁ idx₂
+  rw [L2.inner_def]
+  have hae :
+      (fun x ↦ ⟪haarBasisFun idx₁ x, haarBasisFun idx₂ x⟫) =ᵐ[haarMeasure]
+        fun x ↦ haarFun idx₁ x * haarFun idx₂ x := by
+    filter_upwards [haarBasisFun_coeFn idx₁, haarBasisFun_coeFn idx₂] with x h1 h2
+    simp only [h1, h2, RCLike.inner_apply, conj_trivial, mul_comm]
+  rw [integral_congr_ae hae]
+  have hvol :
+      ∫ x, haarFun idx₁ x * haarFun idx₂ x ∂haarMeasure =
+        ∫ x, haarFun idx₁ x * haarFun idx₂ x := by
+    change ∫ x in Set.Ico (0 : ℝ) 1, haarFun idx₁ x * haarFun idx₂ x = _
+    refine setIntegral_eq_integral_of_forall_compl_eq_zero fun x hx ↦ ?_
+    simp [haarFun_eq_zero_of_notMem idx₁ hx]
+  rw [hvol]
+  rcases idx₁ with _ | ⟨j₁, k₁⟩ <;> rcases idx₂ with _ | ⟨j₂, k₂⟩
+  · simpa [haarFun, sq] using haar_orthonormal.1
+  · simpa [haarFun] using haar_orthonormal.2.1 j₂ k₂.val k₂.isLt
+  · simp only [reduceCtorEq, ↓reduceIte, haarFun, mul_comm]
+    exact haar_orthonormal.2.1 j₁ k₁.val k₁.isLt
+  · simp only [haarFun]
+    rw [haar_orthonormal.2.2 j₁ k₁.val j₂ k₂.val k₁.isLt k₂.isLt]
+    by_cases hj : j₁ = j₂
+    · subst hj
+      by_cases hk : k₁ = k₂
+      · subst hk; simp
+      · have hval : k₁.val ≠ k₂.val := fun h ↦ hk (Fin.ext h)
+        simp [hk, hval]
+    · simp [hj]
+
+private noncomputable def dyadicIco (J k : ℕ) : Set ℝ :=
+  Set.Ico ((k : ℝ) / (2 : ℝ) ^ J) (((k + 1 : ℕ) : ℝ) / (2 : ℝ) ^ J)
+
+private noncomputable def dyadicIndLp (J k : ℕ) : Lp ℝ 2 haarMeasure :=
+  indicatorConstLp (2 : ℝ≥0∞) (measurableSet_Ico : MeasurableSet (dyadicIco J k))
+    (measure_ne_top haarMeasure _) (1 : ℝ)
+
+private lemma dyadicIndLp_coeFn (J k : ℕ) :
+    (dyadicIndLp J k : ℝ → ℝ) =ᵐ[haarMeasure] (dyadicIco J k).indicator (fun _ ↦ (1 : ℝ)) :=
+  indicatorConstLp_coeFn
+
+private lemma dyadic_indicator_mem_haarSpan :
+    ∀ J k : ℕ, k < 2 ^ J → dyadicIndLp J k ∈ Submodule.span ℝ (Set.range haarBasisFun) := by
+  intro J
+  induction J with
+  | zero =>
+      intro k hk
+      have hk0 : k = 0 := by omega
+      subst hk0
+      have heq : dyadicIndLp 0 0 = haarBasisFun none := by
+        apply Lp.ext
+        filter_upwards [dyadicIndLp_coeFn 0 0, haarBasisFun_coeFn none] with x h1 h2
+        rw [h1, h2]
+        have hset : dyadicIco 0 0 = Set.Ico (0 : ℝ) 1 := by simp [dyadicIco]
+        rw [hset]
+        by_cases hx : x ∈ Set.Ico (0 : ℝ) 1 <;> simp [haarFun, haarPhi, hx]
+      rw [heq]
+      exact Submodule.subset_span ⟨none, rfl⟩
+  | succ J ih =>
+      intro k hk
+      let q : ℕ := k / 2
+      have hq : q < 2 ^ J := by
+        have hpow : 2 ^ (J + 1) = 2 ^ J * 2 := by ring
+        omega
+      have h2j_pos : (0 : ℝ) < (2 : ℝ) ^ J := by positivity
+      have h2j1_pos : (0 : ℝ) < (2 : ℝ) ^ (J + 1) := by positivity
+      have h_pow_cancel : (2 : ℝ) ^ (-(J : ℝ) / 2) * (2 : ℝ) ^ ((J : ℝ) / 2) = 1 := by
+        rw [← Real.rpow_add two_pos, show (-(J : ℝ) / 2) + ((J : ℝ) / 2) = 0 by ring,
+          Real.rpow_zero]
+      have hq_span := ih q hq
+      have hpsi_span :
+          haarBasisFun (some ⟨J, ⟨q, hq⟩⟩) ∈ Submodule.span ℝ (Set.range haarBasisFun) :=
+        Submodule.subset_span ⟨some ⟨J, ⟨q, hq⟩⟩, rfl⟩
+      rcases Nat.mod_two_eq_zero_or_one k with hk_even | hk_odd
+      · have hk_eq : k = 2 * q := by omega
+        have hset : dyadicIco (J + 1) k = haarLeft J q := by
+          simp only [dyadicIco, haarLeft, hk_eq]
+          push_cast
+          congr 1
+          rw [pow_succ]
+          field_simp [h2j_pos.ne']
+        have h_lp :
+            dyadicIndLp (J + 1) k =
+              (1 / 2 : ℝ) • dyadicIndLp J q +
+                ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) •
+                  haarBasisFun (some ⟨J, ⟨q, hq⟩⟩) := by
+          apply Lp.ext
+          filter_upwards [dyadicIndLp_coeFn (J + 1) k,
+            Lp.coeFn_add ((1 / 2 : ℝ) • dyadicIndLp J q)
+              (((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) •
+                haarBasisFun (some ⟨J, ⟨q, hq⟩⟩)),
+            Lp.coeFn_smul (1 / 2 : ℝ) (dyadicIndLp J q),
+            Lp.coeFn_smul ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2))
+              (haarBasisFun (some ⟨J, ⟨q, hq⟩⟩)),
+            dyadicIndLp_coeFn J q,
+            haarBasisFun_coeFn (some ⟨J, ⟨q, hq⟩⟩)] with
+              x h0 hadd hs1 hs2 hq_ae hpsi_ae
+          rw [h0, hadd, Pi.add_apply, hs1, hs2, Pi.smul_apply, Pi.smul_apply, hq_ae, hpsi_ae,
+            smul_eq_mul, smul_eq_mul, hset]
+          simp only [haarFun, haarPsi_eq_indicator]
+          have h_sub_disj :
+              (haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x +
+                  (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x =
+                (dyadicIco J q).indicator (fun _ ↦ (1 : ℝ)) x := by
+            have hL_sub : haarLeft J q ⊆ dyadicIco J q := fun y hy ↦ by
+              refine ⟨hy.1, lt_of_lt_of_le hy.2 ?_⟩
+              rw [div_le_div_iff₀ h2j1_pos h2j_pos, pow_succ]
+              push_cast; linarith
+            have hR_sub : haarRight J q ⊆ dyadicIco J q := fun y hy ↦ by
+              refine ⟨le_trans ?_ hy.1, hy.2⟩
+              rw [div_le_div_iff₀ h2j_pos h2j1_pos, pow_succ]
+              linarith
+            by_cases hl : x ∈ haarLeft J q
+            · have hr : x ∉ haarRight J q := fun h ↦ by linarith [hl.2, h.1]
+              have hd : x ∈ dyadicIco J q := hL_sub hl
+              simp [hl, hr, hd]
+            · by_cases hr : x ∈ haarRight J q
+              · have hd : x ∈ dyadicIco J q := hR_sub hr
+                simp [hl, hr, hd]
+              · have hd : x ∉ dyadicIco J q := fun h ↦ by
+                  rcases lt_or_ge x ((2 * q + 1 : ℝ) / (2 : ℝ) ^ (J + 1)) with hlt | hge
+                  · exact hl ⟨h.1, hlt⟩
+                  · exact hr ⟨hge, h.2⟩
+                simp [hl, hr, hd]
+          calc (haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x
+              = (1 / 2 : ℝ) * ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x +
+                    (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x) +
+                  (1 / 2 : ℝ) * ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                    (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x) := by ring
+            _ = (1 / 2 : ℝ) * (dyadicIco J q).indicator (fun _ ↦ (1 : ℝ)) x +
+                  ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) *
+                    ((2 : ℝ) ^ ((J : ℝ) / 2) *
+                      ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                        (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x)) := by
+                  rw [h_sub_disj]
+                  have heq_mul :
+                      ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) * ((2 : ℝ) ^ ((J : ℝ) / 2) *
+                        ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                          (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x)) =
+                        (1 / 2 : ℝ) * ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                          (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x) := by
+                    rw [← mul_assoc, mul_assoc (1 / 2 : ℝ), h_pow_cancel, mul_one]
+                  rw [heq_mul]
+        rw [h_lp]
+        exact Submodule.add_mem _ (Submodule.smul_mem _ _ hq_span)
+          (Submodule.smul_mem _ _ hpsi_span)
+      · have hk_eq : k = 2 * q + 1 := by omega
+        have hset : dyadicIco (J + 1) k = haarRight J q := by
+          simp only [dyadicIco, haarRight, hk_eq]
+          push_cast
+          congr 1
+          rw [pow_succ]
+          field_simp [h2j_pos.ne']
+          ring
+        have h_lp :
+            dyadicIndLp (J + 1) k =
+              (1 / 2 : ℝ) • dyadicIndLp J q -
+                ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) •
+                  haarBasisFun (some ⟨J, ⟨q, hq⟩⟩) := by
+          apply Lp.ext
+          filter_upwards [dyadicIndLp_coeFn (J + 1) k,
+            Lp.coeFn_sub ((1 / 2 : ℝ) • dyadicIndLp J q)
+              (((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) •
+                haarBasisFun (some ⟨J, ⟨q, hq⟩⟩)),
+            Lp.coeFn_smul (1 / 2 : ℝ) (dyadicIndLp J q),
+            Lp.coeFn_smul ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2))
+              (haarBasisFun (some ⟨J, ⟨q, hq⟩⟩)),
+            dyadicIndLp_coeFn J q,
+            haarBasisFun_coeFn (some ⟨J, ⟨q, hq⟩⟩)] with
+              x h0 hsub hs1 hs2 hq_ae hpsi_ae
+          rw [h0, hsub, Pi.sub_apply, hs1, hs2, Pi.smul_apply, Pi.smul_apply, hq_ae, hpsi_ae,
+            smul_eq_mul, smul_eq_mul, hset]
+          simp only [haarFun, haarPsi_eq_indicator]
+          have h_sub_disj :
+              (haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x +
+                  (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x =
+                (dyadicIco J q).indicator (fun _ ↦ (1 : ℝ)) x := by
+            have hL_sub : haarLeft J q ⊆ dyadicIco J q := fun y hy ↦ by
+              refine ⟨hy.1, lt_of_lt_of_le hy.2 ?_⟩
+              rw [div_le_div_iff₀ h2j1_pos h2j_pos, pow_succ]
+              push_cast; linarith
+            have hR_sub : haarRight J q ⊆ dyadicIco J q := fun y hy ↦ by
+              refine ⟨le_trans ?_ hy.1, hy.2⟩
+              rw [div_le_div_iff₀ h2j_pos h2j1_pos, pow_succ]
+              linarith
+            by_cases hl : x ∈ haarLeft J q
+            · have hr : x ∉ haarRight J q := fun h ↦ by linarith [hl.2, h.1]
+              have hd : x ∈ dyadicIco J q := hL_sub hl
+              simp [hl, hr, hd]
+            · by_cases hr : x ∈ haarRight J q
+              · have hd : x ∈ dyadicIco J q := hR_sub hr
+                simp [hl, hr, hd]
+              · have hd : x ∉ dyadicIco J q := fun h ↦ by
+                  rcases lt_or_ge x ((2 * q + 1 : ℝ) / (2 : ℝ) ^ (J + 1)) with hlt | hge
+                  · exact hl ⟨h.1, hlt⟩
+                  · exact hr ⟨hge, h.2⟩
+                simp [hl, hr, hd]
+          calc (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x
+              = (1 / 2 : ℝ) * ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x +
+                    (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x) -
+                  (1 / 2 : ℝ) * ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                    (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x) := by ring
+            _ = (1 / 2 : ℝ) * (dyadicIco J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                  ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) *
+                    ((2 : ℝ) ^ ((J : ℝ) / 2) *
+                      ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                        (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x)) := by
+                  rw [h_sub_disj]
+                  have heq_mul :
+                      ((1 / 2 : ℝ) * (2 : ℝ) ^ (-(J : ℝ) / 2)) * ((2 : ℝ) ^ ((J : ℝ) / 2) *
+                        ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                          (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x)) =
+                        (1 / 2 : ℝ) * ((haarLeft J q).indicator (fun _ ↦ (1 : ℝ)) x -
+                          (haarRight J q).indicator (fun _ ↦ (1 : ℝ)) x) := by
+                    rw [← mul_assoc, mul_assoc (1 / 2 : ℝ), h_pow_cancel, mul_one]
+                  rw [heq_mul]
+        rw [h_lp]
+        exact Submodule.sub_mem _ (Submodule.smul_mem _ _ hq_span)
+          (Submodule.smul_mem _ _ hpsi_span)
+
+private lemma dyadicIco_disjoint {J k₁ k₂ : ℕ} (hk : k₁ ≠ k₂) :
+    Disjoint (dyadicIco J k₁) (dyadicIco J k₂) := by
+  have h2j_pos : (0 : ℝ) < (2 : ℝ) ^ J := by positivity
+  rw [Set.disjoint_left]
+  intro x h1 h2
+  rcases Nat.lt_or_gt_of_ne hk with hlt | hgt
+  · have hle : ((k₁ + 1 : ℕ) : ℝ) / (2 : ℝ) ^ J ≤ (k₂ : ℝ) / (2 : ℝ) ^ J := by
+      rw [div_le_div_iff_of_pos_right h2j_pos]
+      exact_mod_cast hlt
+    linarith [h1.2, h2.1]
+  · have hle : ((k₂ + 1 : ℕ) : ℝ) / (2 : ℝ) ^ J ≤ (k₁ : ℝ) / (2 : ℝ) ^ J := by
+      rw [div_le_div_iff_of_pos_right h2j_pos]
+      exact_mod_cast hgt
+    linarith [h1.1, h2.2]
+
+private lemma indicatorConstLp_biUnion_dyadic (J : ℕ) (s : Finset ℕ) :
+    indicatorConstLp (2 : ℝ≥0∞)
+      (Finset.measurableSet_biUnion s fun k _ ↦
+        (measurableSet_Ico : MeasurableSet (dyadicIco J k)))
+      (measure_ne_top haarMeasure _) (1 : ℝ) =
+      ∑ k ∈ s, dyadicIndLp J k := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [indicatorConstLp_empty]
+  | @insert a s ha ih =>
+      have hdisj : Disjoint (dyadicIco J a) (⋃ k ∈ s, dyadicIco J k) :=
+        Set.disjoint_iUnion₂_right.mpr fun k hk ↦ dyadicIco_disjoint fun heq ↦ ha (heq ▸ hk)
+      have hma : MeasurableSet (dyadicIco J a) := measurableSet_Ico
+      have hms : MeasurableSet (⋃ k ∈ s, dyadicIco J k) :=
+        Finset.measurableSet_biUnion s fun k _ ↦ measurableSet_Ico
+      have hm_ins : MeasurableSet (⋃ k ∈ insert a s, dyadicIco J k) :=
+        Finset.measurableSet_biUnion (insert a s) fun k _ ↦ measurableSet_Ico
+      have hU := indicatorConstLp_disjoint_union (p := (2 : ℝ≥0∞)) (μ := haarMeasure)
+        hma hms (measure_ne_top haarMeasure _) (measure_ne_top haarMeasure _) hdisj (1 : ℝ)
+      have hbi : (⋃ k ∈ insert a s, dyadicIco J k) =
+          dyadicIco J a ∪ ⋃ k ∈ s, dyadicIco J k :=
+        Finset.set_biUnion_insert a s (dyadicIco J)
+      rw [Finset.sum_insert ha, ← ih]
+      change indicatorConstLp (2 : ℝ≥0∞) hm_ins (measure_ne_top haarMeasure _) (1 : ℝ) =
+        indicatorConstLp (2 : ℝ≥0∞) hma (measure_ne_top haarMeasure _) (1 : ℝ) +
+          indicatorConstLp (2 : ℝ≥0∞) hms (measure_ne_top haarMeasure _) (1 : ℝ)
+      rw [← hU]
+      have h1 : (indicatorConstLp (2 : ℝ≥0∞) hm_ins (measure_ne_top haarMeasure _) (1 : ℝ) :
+          ℝ → ℝ) =ᵐ[haarMeasure]
+            (⋃ k ∈ insert a s, dyadicIco J k).indicator (fun _ ↦ (1 : ℝ)) :=
+        indicatorConstLp_coeFn
+      have h2 : (indicatorConstLp (2 : ℝ≥0∞) (hma.union hms)
+          (measure_ne_top haarMeasure _) (1 : ℝ) : ℝ → ℝ) =ᵐ[haarMeasure]
+            (dyadicIco J a ∪ ⋃ k ∈ s, dyadicIco J k).indicator (fun _ ↦ (1 : ℝ)) :=
+        indicatorConstLp_coeFn
+      apply Lp.ext
+      filter_upwards [h1, h2] with x hx1 hx2
+      rw [hx1, hx2, hbi]
+
+/-- **Completeness of the Haar Wavelet System in `L²([0, 1))`** (Wasserman, Theorem 21.13):
+the orthogonal complement of the linear span of `haarBasisFun` in `Lp ℝ 2 haarMeasure` is `⊥`. -/
+theorem haar_span_orthogonal_eq_bot :
+    (Submodule.span ℝ (Set.range haarBasisFun))ᗮ = ⊥ := by
+  rw [Submodule.eq_bot_iff]
+  intro g hg
+  have hIco_01 (a b : ℝ) (ha : 0 ≤ a) (hab : a ≤ b) (hb : b ≤ 1) :
+      ∫ x in Set.Ico a b, g x ∂haarMeasure = 0 := by
+    let u : Lp ℝ 2 haarMeasure :=
+      indicatorConstLp (2 : ℝ≥0∞) (measurableSet_Ico : MeasurableSet (Set.Ico a b))
+        (measure_ne_top haarMeasure _) (1 : ℝ)
+    rw [← L2.inner_indicatorConstLp_one (measurableSet_Ico : MeasurableSet (Set.Ico a b))
+      (measure_ne_top haarMeasure _) g]
+    change ⟪u, g⟫ = 0
+    have h_abs_le (J : ℕ) : |⟪u, g⟫| ≤ √(2 / (2 : ℝ) ^ J) * ‖g‖ := by
+      have h2j_pos : (0 : ℝ) < (2 : ℝ) ^ J := by positivity
+      let k₁ : ℕ := ⌈a * (2 : ℝ) ^ J⌉₊
+      let k₂ : ℕ := ⌊b * (2 : ℝ) ^ J⌋₊
+      let S_J : Set ℝ := ⋃ k ∈ Finset.Ico k₁ k₂, dyadicIco J k
+      have hSJ_meas : MeasurableSet S_J :=
+        Finset.measurableSet_biUnion _ fun _ _ ↦ measurableSet_Ico
+      let u_J : Lp ℝ 2 haarMeasure :=
+        indicatorConstLp (2 : ℝ≥0∞) hSJ_meas (measure_ne_top haarMeasure _) (1 : ℝ)
+      have huJ_mem : u_J ∈ Submodule.span ℝ (Set.range haarBasisFun) := by
+        have hsum : u_J = ∑ k ∈ Finset.Ico k₁ k₂, dyadicIndLp J k :=
+          indicatorConstLp_biUnion_dyadic J (Finset.Ico k₁ k₂)
+        rw [hsum]
+        refine Submodule.sum_mem _ fun k hk ↦ dyadic_indicator_mem_haarSpan J k ?_
+        have hk_lt : k < k₂ := (Finset.mem_Ico.mp hk).2
+        have hk2_le : k₂ ≤ 2 ^ J := by
+          dsimp only [k₂]
+          have hle : b * (2 : ℝ) ^ J ≤ ((2 ^ J : ℕ) : ℝ) := by
+            calc b * (2 : ℝ) ^ J ≤ 1 * (2 : ℝ) ^ J := by gcongr
+              _ = ((2 ^ J : ℕ) : ℝ) := by norm_num
+          exact (Nat.floor_mono hle).trans_eq (Nat.floor_natCast _)
+        exact lt_of_lt_of_le hk_lt hk2_le
+      have h_orth : ⟪u_J, g⟫ = 0 := (Submodule.mem_orthogonal _ g).mp hg u_J huJ_mem
+      have hSJ_sub : S_J ⊆ Set.Ico a b := by
+        intro x hx
+        simp only [S_J, Set.mem_iUnion, Finset.mem_Ico, dyadicIco, Set.mem_Ico] at hx
+        rcases hx with ⟨k, ⟨hk1, hk2⟩, hx1, hx2⟩
+        have ha_le : a ≤ (k : ℝ) / (2 : ℝ) ^ J := by
+          rw [le_div_iff₀ h2j_pos]
+          exact (Nat.le_ceil (a * (2 : ℝ) ^ J)).trans (Nat.cast_le.mpr hk1)
+        have hb_ge : ((k + 1 : ℕ) : ℝ) / (2 : ℝ) ^ J ≤ b := by
+          rw [div_le_iff₀ h2j_pos]
+          have h1 : ((k + 1 : ℕ) : ℝ) ≤ (k₂ : ℝ) := by exact_mod_cast hk2
+          exact h1.trans (Nat.floor_le (mul_nonneg (ha.trans hab) h2j_pos.le))
+        exact ⟨ha_le.trans hx1, lt_of_lt_of_le hx2 hb_ge⟩
+      have h_diff_lp :
+          u - u_J = indicatorConstLp (2 : ℝ≥0∞)
+            ((measurableSet_Ico : MeasurableSet (Set.Ico a b)).diff hSJ_meas)
+            (measure_ne_top haarMeasure _) (1 : ℝ) := by
+        have h1 : (u : ℝ → ℝ) =ᵐ[haarMeasure] (Set.Ico a b).indicator (fun _ ↦ (1 : ℝ)) :=
+          indicatorConstLp_coeFn
+        have h2 : (u_J : ℝ → ℝ) =ᵐ[haarMeasure] S_J.indicator (fun _ ↦ (1 : ℝ)) :=
+          indicatorConstLp_coeFn
+        have hdiff : (indicatorConstLp (2 : ℝ≥0∞)
+            ((measurableSet_Ico : MeasurableSet (Set.Ico a b)).diff hSJ_meas)
+            (measure_ne_top haarMeasure _) (1 : ℝ) : ℝ → ℝ) =ᵐ[haarMeasure]
+              ((Set.Ico a b) \ S_J).indicator (fun _ ↦ (1 : ℝ)) :=
+          indicatorConstLp_coeFn
+        apply Lp.ext
+        filter_upwards [Lp.coeFn_sub u u_J, h1, h2, hdiff] with x hsub hx1 hx2 hxdiff
+        rw [hsub, Pi.sub_apply, hx1, hx2, hxdiff]
+        by_cases hxab : x ∈ Set.Ico a b
+        · by_cases hxS : x ∈ S_J <;> simp [hxab, hxS]
+        · have hxS : x ∉ S_J := fun h ↦ hxab (hSJ_sub h)
+          simp [hxab, hxS]
+      have h_norm_diff : ‖u - u_J‖ = √(haarMeasure.real ((Set.Ico a b) \ S_J)) := by
+        rw [h_diff_lp, norm_indicatorConstLp (by norm_num) (by norm_num)]
+        simp [Real.sqrt_eq_rpow]
+      have h_meas_diff : haarMeasure.real ((Set.Ico a b) \ S_J) ≤ 2 / (2 : ℝ) ^ J := by
+        have hIco_sub : Set.Ico a b ⊆ Set.Ico (0 : ℝ) 1 :=
+          fun x hx ↦ ⟨ha.trans hx.1, lt_of_lt_of_le hx.2 hb⟩
+        have h_haar_eq (T : Set ℝ) (hT : T ⊆ Set.Ico (0 : ℝ) 1) :
+            haarMeasure.real T = volume.real T := by
+          rw [haarMeasure, measureReal_def, Measure.restrict_apply' measurableSet_Ico,
+            Set.inter_eq_left.mpr hT, measureReal_def]
+        rw [h_haar_eq _ (Set.sdiff_subset.trans hIco_sub)]
+        rcases lt_or_ge k₁ k₂ with hlt | hge
+        · have hsub_cov :
+              (Set.Ico a b) \ S_J ⊆
+                Set.Ico a ((k₁ : ℝ) / (2 : ℝ) ^ J) ∪ Set.Ico ((k₂ : ℝ) / (2 : ℝ) ^ J) b := by
+            intro x ⟨hxab, hxS⟩
+            by_cases hx1 : x < (k₁ : ℝ) / (2 : ℝ) ^ J
+            · exact Or.inl ⟨hxab.1, hx1⟩
+            · push Not at hx1
+              by_cases hx2 : (k₂ : ℝ) / (2 : ℝ) ^ J ≤ x
+              · exact Or.inr ⟨hx2, hxab.2⟩
+              · push Not at hx2
+                exfalso
+                apply hxS
+                let k : ℕ := ⌊x * (2 : ℝ) ^ J⌋₊
+                have hx_nn : 0 ≤ x := ha.trans hxab.1
+                have hk1 : k₁ ≤ k := by
+                  rw [Nat.le_floor_iff (mul_nonneg hx_nn h2j_pos.le)]
+                  exact (div_le_iff₀ h2j_pos).mp hx1
+                have hk2 : k < k₂ := by
+                  rw [Nat.floor_lt (mul_nonneg hx_nn h2j_pos.le)]
+                  exact (lt_div_iff₀ h2j_pos).mp hx2
+                refine Set.mem_iUnion₂.mpr ⟨k, Finset.mem_Ico.mpr ⟨hk1, hk2⟩, ?_⟩
+                refine ⟨(div_le_iff₀ h2j_pos).mpr (Nat.floor_le (mul_nonneg hx_nn h2j_pos.le)),
+                  (lt_div_iff₀ h2j_pos).mpr ?_⟩
+                simpa only [Nat.cast_add, Nat.cast_one] using
+                  Nat.lt_floor_add_one (x * (2 : ℝ) ^ J)
+          have h1_le : volume.real (Set.Ico a ((k₁ : ℝ) / (2 : ℝ) ^ J)) ≤ 1 / (2 : ℝ) ^ J := by
+            rw [Real.volume_real_Ico]
+            refine max_le ?_ (by positivity)
+            have hceil : (k₁ : ℝ) < a * (2 : ℝ) ^ J + 1 := Nat.ceil_lt_add_one (by positivity)
+            rw [sub_le_iff_le_add, div_le_iff₀ h2j_pos, add_mul, one_div_mul_cancel h2j_pos.ne']
+            linarith
+          have h2_le : volume.real (Set.Ico ((k₂ : ℝ) / (2 : ℝ) ^ J) b) ≤ 1 / (2 : ℝ) ^ J := by
+            rw [Real.volume_real_Ico]
+            refine max_le ?_ (by positivity)
+            have hfl : b * (2 : ℝ) ^ J < (k₂ : ℝ) + 1 := Nat.lt_floor_add_one _
+            have hdiv : b - 1 / (2 : ℝ) ^ J ≤ (k₂ : ℝ) / (2 : ℝ) ^ J := by
+              rw [le_div_iff₀ h2j_pos, sub_mul, one_div_mul_cancel h2j_pos.ne']
+              linarith
+            linarith
+          have h_cov_fin :
+              volume (Set.Ico a ((k₁ : ℝ) / (2 : ℝ) ^ J) ∪
+                Set.Ico ((k₂ : ℝ) / (2 : ℝ) ^ J) b) ≠ ⊤ :=
+            (measure_union_lt_top
+              (by rw [Real.volume_Ico]; exact ENNReal.ofReal_lt_top)
+              (by rw [Real.volume_Ico]; exact ENNReal.ofReal_lt_top)).ne
+          calc volume.real ((Set.Ico a b) \ S_J)
+              ≤ volume.real (Set.Ico a ((k₁ : ℝ) / (2 : ℝ) ^ J) ∪
+                  Set.Ico ((k₂ : ℝ) / (2 : ℝ) ^ J) b) :=
+                measureReal_mono hsub_cov h_cov_fin
+            _ ≤ volume.real (Set.Ico a ((k₁ : ℝ) / (2 : ℝ) ^ J)) +
+                  volume.real (Set.Ico ((k₂ : ℝ) / (2 : ℝ) ^ J) b) :=
+                measureReal_union_le _ _
+            _ ≤ 1 / (2 : ℝ) ^ J + 1 / (2 : ℝ) ^ J := add_le_add h1_le h2_le
+            _ = 2 / (2 : ℝ) ^ J := by ring
+        · have hfl : b * (2 : ℝ) ^ J < (k₂ : ℝ) + 1 := Nat.lt_floor_add_one _
+          have hceil : (k₁ : ℝ) < a * (2 : ℝ) ^ J + 1 := Nat.ceil_lt_add_one (by positivity)
+          have hk_le : (k₂ : ℝ) ≤ (k₁ : ℝ) := by exact_mod_cast hge
+          have hba : b - a ≤ 2 / (2 : ℝ) ^ J := by
+            rw [le_div_iff₀ h2j_pos]
+            linarith
+          calc volume.real ((Set.Ico a b) \ S_J)
+              ≤ volume.real (Set.Ico a b) :=
+                measureReal_mono Set.sdiff_subset
+                  (by rw [Real.volume_Ico]; exact ENNReal.ofReal_ne_top)
+            _ = b - a := Real.volume_real_Ico_of_le hab
+            _ ≤ 2 / (2 : ℝ) ^ J := hba
+      calc |⟪u, g⟫| = |⟪u - u_J, g⟫| := by rw [inner_sub_left, h_orth, sub_zero]
+        _ ≤ ‖u - u_J‖ * ‖g‖ := abs_real_inner_le_norm (u - u_J) g
+        _ = √(haarMeasure.real ((Set.Ico a b) \ S_J)) * ‖g‖ := by rw [h_norm_diff]
+        _ ≤ √(2 / (2 : ℝ) ^ J) * ‖g‖ := by gcongr
+    have h_lim : Tendsto (fun J : ℕ ↦ √(2 / (2 : ℝ) ^ J) * ‖g‖) atTop (𝓝 0) := by
+      have hpow : Tendsto (fun J : ℕ ↦ (2 / (2 : ℝ) ^ J)) atTop (𝓝 0) := by
+        have hhalf : Tendsto (fun J : ℕ ↦ (1 / 2 : ℝ) ^ J) atTop (𝓝 0) :=
+          tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num)
+        simpa [div_eq_mul_inv, inv_pow] using hhalf.const_mul (2 : ℝ)
+      have hsqrt : Tendsto (fun J : ℕ ↦ √(2 / (2 : ℝ) ^ J)) atTop (𝓝 0) := by
+        simpa only [Function.comp_def, Real.sqrt_zero] using
+          (Real.continuous_sqrt.tendsto 0).comp hpow
+      simpa using hsqrt.mul_const ‖g‖
+    have h_zero : |⟪u, g⟫| ≤ 0 := ge_of_tendsto h_lim (Eventually.of_forall h_abs_le)
+    exact abs_nonpos_iff.mp h_zero
+  have hIco_all (a b : ℝ) (_hab : a < b) : ∫ x in Set.Ico a b, g x ∂haarMeasure = 0 := by
+    have hinter : Set.Ico a b ∩ Set.Ico (0 : ℝ) 1 = Set.Ico (max a 0) (min b 1) := by
+      ext x
+      simp only [Set.mem_inter_iff, Set.mem_Ico, max_le_iff, lt_min_iff]
+      tauto
+    have hinter2 : Set.Ico (max a 0) (min b 1) ∩ Set.Ico (0 : ℝ) 1 =
+        Set.Ico (max a 0) (min b 1) := by
+      ext x
+      simp only [Set.mem_inter_iff, Set.mem_Ico, max_le_iff, lt_min_iff]
+      tauto
+    have hres : haarMeasure.restrict (Set.Ico a b) =
+        haarMeasure.restrict (Set.Ico (max a 0) (min b 1)) := by
+      rw [haarMeasure, Measure.restrict_restrict measurableSet_Ico,
+        Measure.restrict_restrict measurableSet_Ico, hinter, hinter2]
+    change ∫ x, g x ∂(haarMeasure.restrict (Set.Ico a b)) = 0
+    rw [hres]
+    by_cases hle : max a 0 ≤ min b 1
+    · exact hIco_01 (max a 0) (min b 1) (le_max_right _ _) hle (min_le_right _ _)
+    · push Not at hle
+      rw [Set.Ico_eq_empty_of_le hle.le, Measure.restrict_empty, integral_zero_measure]
+  have huniv : ∫ x, g x ∂haarMeasure = 0 := by
+    have hres : haarMeasure.restrict (Set.Ico (0 : ℝ) 1) = haarMeasure := by
+      rw [haarMeasure, Measure.restrict_restrict measurableSet_Ico, Set.inter_self]
+    calc ∫ x, g x ∂haarMeasure
+        = ∫ x in Set.Ico (0 : ℝ) 1, g x ∂haarMeasure := by
+          rw [hres]
+      _ = 0 := hIco_01 0 1 le_rfl zero_le_one le_rfl
+  have hg_int : Integrable (⇑g) haarMeasure := (Lp.memLp g).integrable one_le_two
+  let gp : ℝ → ℝ := fun x ↦ max (g x) 0
+  let gm : ℝ → ℝ := fun x ↦ max (-(g x)) 0
+  have hgp_eq : gp = fun x ↦ (g x + |g x|) / 2 := by
+    ext x
+    dsimp only [gp]
+    rcases le_total (g x) 0 with hx | hx
+    · simp only [max_eq_right hx, abs_of_nonpos hx]
+      ring
+    · simp only [max_eq_left hx, abs_of_nonneg hx]
+      ring
+  have hgm_eq : gm = fun x ↦ (-g x + |g x|) / 2 := by
+    ext x
+    dsimp only [gm]
+    rcases le_total (-g x) 0 with hx | hx
+    · simp only [max_eq_right hx, abs_of_nonneg (neg_nonpos.mp hx)]
+      ring
+    · simp only [max_eq_left hx, abs_of_nonpos (neg_nonneg.mp hx)]
+      ring
+  have hgp_int : Integrable gp haarMeasure := by
+    rw [hgp_eq]
+    exact (hg_int.add hg_int.abs).div_const 2
+  have hgm_int : Integrable gm haarMeasure := by
+    rw [hgm_eq]
+    exact (hg_int.neg.add hg_int.abs).div_const 2
+  have hsub_eq (x : ℝ) : gp x - gm x = g x := by
+    dsimp only [gp, gm]
+    rcases le_total (g x) 0 with hx | hx
+    · have hnx : 0 ≤ -g x := neg_nonneg.mpr hx
+      simp [max_eq_right hx, max_eq_left hnx]
+    · have hnx : -g x ≤ 0 := neg_nonpos.mpr hx
+      simp [max_eq_left hx, max_eq_right hnx]
+  have hgp_ae : AEMeasurable (fun x ↦ ENNReal.ofReal (gp x)) haarMeasure :=
+    ENNReal.continuous_ofReal.measurable.comp_aemeasurable hgp_int.aemeasurable
+  have hgm_ae : AEMeasurable (fun x ↦ ENNReal.ofReal (gm x)) haarMeasure :=
+    ENNReal.continuous_ofReal.measurable.comp_aemeasurable hgm_int.aemeasurable
+  let μp : Measure ℝ := haarMeasure.withDensity (fun x ↦ ENNReal.ofReal (gp x))
+  let μm : Measure ℝ := haarMeasure.withDensity (fun x ↦ ENNReal.ofReal (gm x))
+  have hgp_nn : ∀ᵐ x ∂haarMeasure, 0 ≤ gp x := ae_of_all _ fun x ↦ le_max_right _ _
+  have hgm_nn : ∀ᵐ x ∂haarMeasure, 0 ≤ gm x := ae_of_all _ fun x ↦ le_max_right _ _
+  have hint_univ : ∫ x, gp x ∂haarMeasure = ∫ x, gm x ∂haarMeasure := by
+    have hdiff : ∫ x, gp x ∂haarMeasure - ∫ x, gm x ∂haarMeasure = ∫ x, g x ∂haarMeasure := by
+      rw [← integral_sub hgp_int hgm_int]
+      exact integral_congr_ae (ae_of_all _ hsub_eq)
+    linarith [huniv]
+  have hμ_univ : μp Set.univ = μm Set.univ := by
+    rw [withDensity_apply _ MeasurableSet.univ, withDensity_apply _ MeasurableSet.univ,
+      setLIntegral_univ, setLIntegral_univ, ← ofReal_integral_eq_lintegral_ofReal hgp_int hgp_nn,
+      ← ofReal_integral_eq_lintegral_ofReal hgm_int hgm_nn, hint_univ]
+  have _ : IsFiniteMeasure μp := by
+    refine ⟨?_⟩
+    rw [withDensity_apply _ MeasurableSet.univ, setLIntegral_univ,
+      ← ofReal_integral_eq_lintegral_ofReal hgp_int hgp_nn]
+    exact ENNReal.ofReal_lt_top
+  have hμ_Ico : ∀ ⦃a b : ℝ⦄, a < b → μp (Set.Ico a b) = μm (Set.Ico a b) := by
+    intro a b hab
+    have hint_Ico : ∫ x in Set.Ico a b, gp x ∂haarMeasure =
+        ∫ x in Set.Ico a b, gm x ∂haarMeasure := by
+      have hdiff : ∫ x in Set.Ico a b, gp x ∂haarMeasure -
+          ∫ x in Set.Ico a b, gm x ∂haarMeasure = ∫ x in Set.Ico a b, g x ∂haarMeasure := by
+        rw [← integral_sub hgp_int.integrableOn hgm_int.integrableOn]
+        exact integral_congr_ae (ae_of_all _ hsub_eq)
+      linarith [hIco_all a b hab]
+    rw [withDensity_apply _ measurableSet_Ico, withDensity_apply _ measurableSet_Ico,
+      ← ofReal_integral_eq_lintegral_ofReal hgp_int.integrableOn
+        (ae_of_all _ fun x ↦ le_max_right _ _),
+      ← ofReal_integral_eq_lintegral_ofReal hgm_int.integrableOn
+        (ae_of_all _ fun x ↦ le_max_right _ _),
+      hint_Ico]
+  have hμ_eq : μp = μm := Measure.ext_of_Ico_finite μp μm hμ_univ hμ_Ico
+  have hdens_eq :
+      (fun x ↦ ENNReal.ofReal (gp x)) =ᵐ[haarMeasure] fun x ↦ ENNReal.ofReal (gm x) :=
+    (withDensity_eq_iff_of_sigmaFinite hgp_ae hgm_ae).mp hμ_eq
+  apply Lp.ext
+  filter_upwards [hdens_eq, Lp.coeFn_zero ℝ 2 haarMeasure] with x hx hz
+  have hgp_eq_gm : gp x = gm x :=
+    (ENNReal.ofReal_eq_ofReal_iff (le_max_right _ _) (le_max_right _ _)).mp hx
+  have hg0 : g x = 0 := by rw [← hsub_eq x, hgp_eq_gm, sub_self]
+  rw [hg0, hz, Pi.zero_apply]
+
+/-- **Haar Wavelet Hilbert Basis for `L²([0, 1))`** (Wasserman, Theorem 21.13). -/
+noncomputable def haarHilbertBasis : HilbertBasis HaarIndex ℝ (Lp ℝ 2 haarMeasure) :=
+  HilbertBasis.mkOfOrthogonalEqBot orthonormal_haarBasisFun haar_span_orthogonal_eq_bot
+
+/-- **Density of the Haar Wavelet Span in `L²([0, 1))`** (Wasserman, Theorem 21.13). -/
+theorem haar_dense_span :
+    (Submodule.span ℝ (Set.range haarBasisFun)).topologicalClosure = ⊤ := by
+  simpa only [haarHilbertBasis, HilbertBasis.coe_mkOfOrthogonalEqBot] using
+    haarHilbertBasis.dense_span
+
+/-- **Parseval's Identity for the Haar Wavelet Basis on `L²([0, 1))`**
+(Wasserman, Theorem 21.13). -/
+theorem haar_parseval (f : Lp ℝ 2 haarMeasure) :
+    HasSum (fun idx : HaarIndex ↦ ‖⟪haarHilbertBasis idx, f⟫‖ ^ 2) (‖f‖ ^ 2) :=
+  haarHilbertBasis.hasSum_norm_inner_sq f
+
+/-- **`L²([0, 1))` Haar Wavelet Expansion** (Wasserman, Theorem 21.13). -/
+theorem haar_hasSum_expansion (f : Lp ℝ 2 haarMeasure) :
+    HasSum (fun idx : HaarIndex ↦ ⟪haarHilbertBasis idx, f⟫ • haarHilbertBasis idx) f := by
+  simpa only [HilbertBasis.repr_apply_apply] using haarHilbertBasis.hasSum_repr f
 
 end HaarWavelets
 
