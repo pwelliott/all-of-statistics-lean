@@ -79,113 +79,127 @@ probability (\texttt{ProbabilityTheory.cond}).
 \chapter{Random Variables}
 \label{ch:random_variables}
 
-This chapter formalizes cumulative distribution functions (CDFs), quantile functions,
-inverse transform sampling, named distribution closures, joint independence, and
-density change-of-variables formulas from Chapter~2 of \emph{All of Statistics}.
+This chapter formalizes random variables, cumulative distribution functions (CDFs)
+and their Stieltjes converse, discrete PMFs and continuous PDFs (joint, marginal,
+conditional), quantile functions, inverse transform sampling, named distribution
+closures, independence and rectangle factorization, density change-of-variables
+formulas, and i.i.d.\ samples from Chapter~2 of \emph{All of Statistics}.
 
-\begin{theorem}[CDF Properties, Uniqueness, and Density Identities]
+\begin{theorem}[Random Variables, CDFs, Stieltjes Characterization, and Density Identities]
   \label{thm:ch02_cdf}
-  \lean{AllOfStatistics.Ch02.cdf_eq_real, AllOfStatistics.Ch02.eq_of_cdf, AllOfStatistics.Ch02.cdf_mono, AllOfStatistics.Ch02.cdf_right_continuous, AllOfStatistics.Ch02.cdf_tendsto_atBot, AllOfStatistics.Ch02.cdf_tendsto_atTop, AllOfStatistics.Ch02.prob_Ioc_eq_cdf_sub, AllOfStatistics.Ch02.prob_Ioi_eq_one_sub_cdf, AllOfStatistics.Ch02.prob_singleton_eq_cdf_sub_leftLim, AllOfStatistics.Ch02.cdf_continuous_of_hasDensity, AllOfStatistics.Ch02.cdf_sub_eq_integral_of_hasDensity, AllOfStatistics.Ch02.prob_Ioc_eq_integral_of_hasDensity, AllOfStatistics.Ch02.hasDerivAt_cdf_of_hasDensity}
+  \lean{AllOfStatistics.Ch02.IsRandomVariable, AllOfStatistics.Ch02.isRandomVariable_iff_preimage_Iic, AllOfStatistics.Ch02.cdf_eq_real, AllOfStatistics.Ch02.eq_of_cdf, AllOfStatistics.Ch02.cdf_mono, AllOfStatistics.Ch02.cdf_right_continuous, AllOfStatistics.Ch02.cdf_tendsto_atBot, AllOfStatistics.Ch02.cdf_tendsto_atTop, AllOfStatistics.Ch02.exists_unique_measure_cdf_eq, AllOfStatistics.Ch02.cdf_characterization, AllOfStatistics.Ch02.prob_Ioc_eq_cdf_sub, AllOfStatistics.Ch02.prob_Ioi_eq_one_sub_cdf, AllOfStatistics.Ch02.prob_singleton_eq_cdf_sub_leftLim, AllOfStatistics.Ch02.cdf_continuous_of_hasDensity, AllOfStatistics.Ch02.cdf_sub_eq_integral_of_hasDensity, AllOfStatistics.Ch02.prob_Ioc_eq_integral_of_hasDensity, AllOfStatistics.Ch02.hasDerivAt_cdf_of_hasDensity}
   \leanok
-  The CDF $F(x) = \PP(X \le x)$ uniquely determines a real probability law, is
-  nondecreasing and right-continuous with limits $0$ and $1$, evaluates half-open
-  intervals, tails, and point masses via jumps $F(x) - F(x^-)$, and satisfies
-  $F(b) - F(a) = \int_a^b f(t)\,dt$ and $F'(x) = f(x)$ under a Lebesgue density $f$.
+  Real-valued measurable maps (\texttt{IsRandomVariable}) have CDFs $F(x) = \PP(X \le x)$
+  that uniquely determine a real probability law; conversely, any nondecreasing,
+  right-continuous function with limits $0$ at $-\infty$ and $1$ at $+\infty$ is the CDF
+  of a unique probability measure (\texttt{cdf\_characterization}). Half-open intervals,
+  tails, and point masses evaluate via $F(x) - F(x^-)$, and under a Lebesgue density $f$
+  we have $F(b) - F(a) = \int_a^b f(t)\,dt$ and $F'(x) = f(x)$.
 \end{theorem}
 \begin{proof}
   \leanok
-  Combines Mathlib's Stieltjes measure CDF API with Tau Ceti's density-to-CDF
-  differentiability and integral theorems.
+  Combines Mathlib's Stieltjes measure CDF constructor (\texttt{StieltjesFunction.measure})
+  with Tau Ceti's density-to-CDF differentiability and integral theorems.
 \end{proof}
 
-\begin{theorem}[Quantiles, Inverse Transform Sampling, and Named Closures]
+\begin{theorem}[Discrete PMFs, Joint/Marginal/Conditional Distributions, Quantiles, and Named Closures]
   \label{thm:ch02_quantile_closures}
-  \lean{AllOfStatistics.Ch02.quantile_le_iff_le_cdf, AllOfStatistics.Ch02.inverse_transform_sampling, AllOfStatistics.Ch02.hasLaw_quantile_of_isUniform, AllOfStatistics.Ch02.probability_integral_transform, AllOfStatistics.Ch02.gaussianReal_map_affine, AllOfStatistics.Ch02.hasLaw_add_gaussianReal, AllOfStatistics.Ch02.poissonMeasure_conv, AllOfStatistics.Ch02.hasLaw_add_poissonMeasure, AllOfStatistics.Ch02.hasLaw_add_map_cast_poissonMeasure, AllOfStatistics.Ch02.binomial_conv, AllOfStatistics.Ch02.hasLaw_add_binomial, AllOfStatistics.Ch02.hasLaw_add_map_cast_binomial}
+  \lean{AllOfStatistics.Ch02.pmf, AllOfStatistics.Ch02.IsDiscreteRV, AllOfStatistics.Ch02.pmf_nonneg, AllOfStatistics.Ch02.pmf_le_one, AllOfStatistics.Ch02.pmf_eq_measureReal, AllOfStatistics.Ch02.hasSum_pmf_of_countable_support, AllOfStatistics.Ch02.tsum_pmf_of_countable_support, AllOfStatistics.Ch02.jointPMF, AllOfStatistics.Ch02.marginalPMF_fst_eq_tsum, AllOfStatistics.Ch02.marginalPMF_snd_eq_tsum, AllOfStatistics.Ch02.condPMF, AllOfStatistics.Ch02.condPMF_nonneg, AllOfStatistics.Ch02.tsum_condPMF_eq_one, AllOfStatistics.Ch02.HasJointPDF, AllOfStatistics.Ch02.prob_mem_prod_eq_integral_jointPDF, AllOfStatistics.Ch02.marginalPDF_fst, AllOfStatistics.Ch02.marginalPDF_snd, AllOfStatistics.Ch02.hasDensity_fst_marginalPDF, AllOfStatistics.Ch02.hasDensity_snd_marginalPDF, AllOfStatistics.Ch02.condPDF, AllOfStatistics.Ch02.condPDF_nonneg, AllOfStatistics.Ch02.integral_condPDF_eq_one, AllOfStatistics.Ch02.quantile_le_iff_le_cdf, AllOfStatistics.Ch02.inverse_transform_sampling, AllOfStatistics.Ch02.hasLaw_quantile_of_isUniform, AllOfStatistics.Ch02.probability_integral_transform, AllOfStatistics.Ch02.gaussianReal_map_affine, AllOfStatistics.Ch02.hasLaw_add_gaussianReal, AllOfStatistics.Ch02.poissonMeasure_conv, AllOfStatistics.Ch02.hasLaw_add_poissonMeasure, AllOfStatistics.Ch02.hasLaw_add_map_cast_poissonMeasure, AllOfStatistics.Ch02.binomial_conv, AllOfStatistics.Ch02.hasLaw_add_binomial, AllOfStatistics.Ch02.hasLaw_add_map_cast_binomial}
   \leanok
-  For $q \in (0, 1)$, $F^{-1}(q) \le x \iff q \le F(x)$; pushing $\mathrm{Uniform}(0,1)$
-  forward through $F^{-1}$ recovers $\mu$, and continuous CDFs map laws to
-  $\mathrm{Uniform}(0,1)$. Moreover, independent Gaussian, Poisson, and Binomial
-  families are closed under convolution (and Gaussian laws under affine maps).
+  Discrete random variables carry PMFs summing to $1$ on countable support with joint,
+  marginal, and conditional PMFs; continuous bivariate vectors with joint Lebesgue density
+  (\texttt{HasJointPDF}) have marginal PDFs and normalized conditional PDFs
+  (\texttt{condPDF}). For $q \in (0, 1)$, $F^{-1}(q) \le x \iff q \le F(x)$; pushing
+  $\mathrm{Uniform}(0,1)$ forward through $F^{-1}$ recovers $\mu$, and continuous CDFs map
+  laws to $\mathrm{Uniform}(0,1)$. Independent Gaussian, Poisson, and Binomial families are
+  closed under convolution (and Gaussian laws under affine maps).
 \end{theorem}
 \begin{proof}
   \leanok
-  Follows from Mathlib's Galois quantile characterization and Tau Ceti's convolution
-  and affine pushforward lemmas.
+  Uses Tonelli's theorem (\texttt{lintegral\_prod}) for marginalization, Mathlib's Galois
+  quantile characterization, and Tau Ceti's convolution and affine pushforward lemmas.
 \end{proof}
 
-\begin{theorem}[Independence Factorization and Transformations of Variables]
+\begin{theorem}[Independence Factorization, Rectangle Converse, I.I.D. Samples, and Transformations]
   \label{thm:ch02_joint_transforms}
-  \lean{AllOfStatistics.Ch02.indepFun_iff_map_prod_eq_prod_map, AllOfStatistics.Ch02.cdf_joint_eq_mul_of_indepFun, AllOfStatistics.Ch02.hasDensity_prod_of_indepFun, AllOfStatistics.Ch02.hasDensity_pi_of_iIndepFun, AllOfStatistics.Ch02.cdf_strictMono_transform, AllOfStatistics.Ch02.cdf_strictMono_eq_zero_of_forall_lt, AllOfStatistics.Ch02.cdf_strictMono_eq_one_of_forall_le, AllOfStatistics.Ch02.cdf_orderIso_transform, AllOfStatistics.Ch02.hasDensity_affine_of_hasDensity, AllOfStatistics.Ch02.hasDensity_map_equiv_of_hasDerivAt}
+  \lean{AllOfStatistics.Ch02.indepFun_iff_map_prod_eq_prod_map, AllOfStatistics.Ch02.cdf_joint_eq_mul_of_indepFun, AllOfStatistics.Ch02.hasDensity_prod_of_indepFun, AllOfStatistics.Ch02.hasDensity_pi_of_iIndepFun, AllOfStatistics.Ch02.indepFun_of_hasDensity_prod, AllOfStatistics.Ch02.indepFun_iff_hasDensity_prod, AllOfStatistics.Ch02.indepFun_of_hasDensity_mul, AllOfStatistics.Ch02.indepFun_of_hasDensity_mul_on_rect, AllOfStatistics.Ch02.IsIIDSample, AllOfStatistics.Ch02.IsIIDSample.indepFun, AllOfStatistics.Ch02.IsIIDSample.identDistrib, AllOfStatistics.Ch02.isIIDSample_iff_identDistrib, AllOfStatistics.Ch02.IsIIDSample.map_fun_eq_pi, AllOfStatistics.Ch02.cdf_strictMono_transform, AllOfStatistics.Ch02.cdf_strictMono_eq_zero_of_forall_lt, AllOfStatistics.Ch02.cdf_strictMono_eq_one_of_forall_le, AllOfStatistics.Ch02.cdf_orderIso_transform, AllOfStatistics.Ch02.hasDensity_affine_of_hasDensity, AllOfStatistics.Ch02.hasDensity_map_equiv_of_hasDerivAt}
   \leanok
-  Independence characterizes product laws, joint CDF factorization, and product
-  densities. Strictly increasing maps transform CDFs by inversion, while affine and
-  differentiable measurable equivalences transform $1$D Lebesgue densities via
-  $y \mapsto |h'(y)|\,f(e^{-1}(y))$.
+  Independence holds if and only if the joint PDF factors as $f_X(x) f_Y(y)$, and more
+  generally whenever $f_{X,Y}(x,y) = g(x)h(y)$ on a product rectangle $A \times B$
+  (\texttt{indepFun\_of\_hasDensity\_mul\_on\_rect}). Also defines \texttt{IsIIDSample},
+  CDF inversion for strictly increasing maps, and $1$D density change of variables.
 \end{theorem}
 \begin{proof}
   \leanok
-  Applies Mathlib's product independence equivalences and Tau Ceti's change-of-variables
-  formulas for Lebesgue densities.
+  Normalizes non-negative rectangle factors via Tonelli integration to prove marginal
+  product laws, and applies Tau Ceti's change-of-variables density formulas.
 \end{proof}
 
 \chapter{Expectation}
 \label{ch:expectation}
 
-This chapter formalizes LOTUS, linearity, variance and covariance identities,
-sample mean and sample variance unbiasedness, conditional expectation and
-variance (Eve's law), moment generating functions, and positive semidefinite
-covariance matrices from Chapter~3 of \emph{All of Statistics}.
+This chapter formalizes expectation, moment existence monotonicity, LOTUS, linearity,
+variance/standard deviation and covariance/correlation identities (including $|\rho|=1$
+iff affine relation and general weighted-sum covariances), sample mean and sample
+variance unbiasedness, conditional expectation and variance (Eve's law), moment
+generating functions with uniqueness, and positive semidefinite covariance matrices
+from Chapter~3 of \emph{All of Statistics}.
 
-\begin{theorem}[LOTUS, Linearity, Variance, Covariance, and Sample Moments]
+\begin{theorem}[Expectation, Moment Monotonicity, LOTUS, Linearity, Variance, Covariance, and Sample Moments]
   \label{thm:ch03_moments}
-  \lean{AllOfStatistics.Ch03.lotus_pushforward, AllOfStatistics.Ch03.lotus_hasDensity, AllOfStatistics.Ch03.lotus_hasDensity_mul, AllOfStatistics.Ch03.expectation_indicator, AllOfStatistics.Ch03.expectation_affine, AllOfStatistics.Ch03.expectation_finset_sum, AllOfStatistics.Ch03.expectation_mul_of_indepFun, AllOfStatistics.Ch03.variance_eq_sub_sq, AllOfStatistics.Ch03.variance_affine, AllOfStatistics.Ch03.covariance_eq_sub, AllOfStatistics.Ch03.covariance_eq_zero_of_indepFun, AllOfStatistics.Ch03.variance_add, AllOfStatistics.Ch03.variance_finset_sum_of_indep, AllOfStatistics.Ch03.abs_covariance_le_sqrt_mul, AllOfStatistics.Ch03.correlation, AllOfStatistics.Ch03.abs_correlation_le_one, AllOfStatistics.Ch03.sampleVariance, AllOfStatistics.Ch03.integral_sampleMean_pi, AllOfStatistics.Ch03.variance_sampleMean_pi, AllOfStatistics.Ch03.integral_sampleVariance_pi}
+  \lean{AllOfStatistics.Ch03.expectation, AllOfStatistics.Ch03.expectation_eq_integral, AllOfStatistics.Ch03.expectation_continuous_eq_integral, AllOfStatistics.Ch03.expectation_discrete_eq_tsum, AllOfStatistics.Ch03.memLp_of_memLp_ge, AllOfStatistics.Ch03.integrable_abs_pow_of_le, AllOfStatistics.Ch03.lotus_pushforward, AllOfStatistics.Ch03.lotus_hasDensity, AllOfStatistics.Ch03.lotus_hasDensity_mul, AllOfStatistics.Ch03.expectation_indicator, AllOfStatistics.Ch03.expectation_affine, AllOfStatistics.Ch03.expectation_finset_sum, AllOfStatistics.Ch03.expectation_mul_of_indepFun, AllOfStatistics.Ch03.stdDev, AllOfStatistics.Ch03.stdDev_nonneg, AllOfStatistics.Ch03.stdDev_sq, AllOfStatistics.Ch03.stdDev_affine, AllOfStatistics.Ch03.variance_eq_sub_sq, AllOfStatistics.Ch03.variance_eq_integral_sq_sub_mean, AllOfStatistics.Ch03.variance_affine, AllOfStatistics.Ch03.covariance_eq_sub, AllOfStatistics.Ch03.covariance_eq_zero_of_indepFun, AllOfStatistics.Ch03.variance_add, AllOfStatistics.Ch03.variance_sub_eq, AllOfStatistics.Ch03.variance_finset_sum_of_indep, AllOfStatistics.Ch03.variance_weighted_sum, AllOfStatistics.Ch03.variance_weighted_sum_split, AllOfStatistics.Ch03.abs_covariance_le_sqrt_mul, AllOfStatistics.Ch03.correlation, AllOfStatistics.Ch03.abs_correlation_le_one, AllOfStatistics.Ch03.abs_correlation_eq_one_iff, AllOfStatistics.Ch03.correlation_eq_one_iff, AllOfStatistics.Ch03.correlation_eq_neg_one_iff, AllOfStatistics.Ch03.sampleVariance, AllOfStatistics.Ch03.integral_sampleMean_pi, AllOfStatistics.Ch03.variance_sampleMean_pi, AllOfStatistics.Ch03.integral_sampleVariance_pi}
   \leanok
-  Expectation satisfies pushforward/density LOTUS, linearity, and product
-  factorization under independence. Variance and covariance satisfy the computational
-  formulas, sum expansions, Cauchy--Schwarz bounds ($|\rho| \le 1$), and
-  unbiasedness of both the sample mean and Bessel-corrected sample variance $S^2$.
+  Expectation agrees with $\int x f(x)\,dx$ under a density and $\sum x \PP(X=x)$ in the
+  discrete case; existence of a $k$-th moment implies all $j$-th moments for $0 < j \le k$.
+  Establishes LOTUS, linearity, product factorization, standard deviation and weighted-sum
+  covariance expansion, Cauchy--Schwarz ($|\rho| \le 1$) with exact affine equality
+  $|\rho(X,Y)| = 1 \iff Y \stackrel{\text{a.s.}}{=} a + bX$, and unbiasedness of
+  $\bar X_n$ and $S_n^2$.
 \end{theorem}
 \begin{proof}
   \leanok
-  Bridged to Mathlib's Bochner integral and variance APIs and Tau Ceti's finite-sample
-  moment identities on product measures.
+  Bridged to Mathlib's Bochner integral, $L^p$ monotonicity, and inner-product Cauchy--Schwarz
+  equality together with Tau Ceti's finite-sample moment identities.
 \end{proof}
 
-\begin{theorem}[Conditional Moments, MGFs, and Covariance Matrix Positivity]
+\begin{theorem}[Conditional Moments, MGF Uniqueness, and Covariance Matrix Positivity]
   \label{thm:ch03_cond_mgf}
-  \lean{AllOfStatistics.Ch03.law_of_iterated_expectations, AllOfStatistics.Ch03.condExp_condExp_tower, AllOfStatistics.Ch03.law_of_total_variance, AllOfStatistics.Ch03.conditional_law_of_total_variance, AllOfStatistics.Ch03.mgf_affine, AllOfStatistics.Ch03.mgf_add_of_indepFun, AllOfStatistics.Ch03.posSemidef_covMatrix_map}
+  \lean{AllOfStatistics.Ch03.condExpectation, AllOfStatistics.Ch03.condExpectation_stronglyMeasurable, AllOfStatistics.Ch03.condExpectation_integrable, AllOfStatistics.Ch03.condExpectationContinuous, AllOfStatistics.Ch03.integral_condExpectationContinuous_mul_marginalPDF, AllOfStatistics.Ch03.law_of_iterated_expectations, AllOfStatistics.Ch03.condExp_condExp_tower, AllOfStatistics.Ch03.condVariance, AllOfStatistics.Ch03.condVariance_nonneg_ae, AllOfStatistics.Ch03.condVariance_eq_sub_sq, AllOfStatistics.Ch03.law_of_total_variance, AllOfStatistics.Ch03.conditional_law_of_total_variance, AllOfStatistics.Ch03.mgfFun, AllOfStatistics.Ch03.mgfFun_zero, AllOfStatistics.Ch03.deriv_mgfFun_zero, AllOfStatistics.Ch03.iteratedDeriv_mgfFun_zero, AllOfStatistics.Ch03.mgf_affine, AllOfStatistics.Ch03.mgf_add_of_indepFun, AllOfStatistics.Ch03.measure_eq_of_mgf_eventuallyEq, AllOfStatistics.Ch03.identDistrib_of_mgf_eventuallyEq, AllOfStatistics.Ch03.identDistrib_of_mgf_eq_on_Ioo, AllOfStatistics.Ch03.posSemidef_covMatrix_map}
   \leanok
-  Conditional expectation obeys the law of iterated expectations and tower property;
-  conditional variance obeys Eve's law $\Var(X) = \E[\Var(X \mid m)] + \Var(\E[X \mid m])$;
-  MGFs transform multiplicatively under affine maps and independent sums; and covariance
-  matrices are positive semidefinite.
+  Formalizes conditional expectation (\texttt{condExpectation} and density disintegration
+  \texttt{condExpectationContinuous}), the law of iterated expectations and tower property,
+  conditional variance and Eve's law, MGF derivative moments $\psi_X^{(k)}(0) = \E[X^k]$,
+  affine/sum identities, MGF uniqueness on an open neighborhood of $0$, and positive
+  semidefiniteness of covariance matrices.
 \end{theorem}
 \begin{proof}
   \leanok
-  Uses Mathlib's \texttt{condExp}, \texttt{condVar}, and \texttt{mgf} lemmas together
-  with Tau Ceti's \texttt{posSemidef\_covMatrix\_map}.
+  Uses Mathlib's \texttt{condExp}, \texttt{condVar}, \texttt{mgf}, Carleman/MGF
+  uniqueness via Tau Ceti's \texttt{measure\_eq\_of\_mgf\_eq\_of\_nhds\_zero}, and
+  \texttt{posSemidef\_covMatrix\_map}.
 \end{proof}
 
 \chapter{Inequalities}
 \label{ch:inequalities}
 
 This chapter formalizes concentration and expectation inequalities from Chapter~4
-of \emph{All of Statistics}, along with Bernstein, McDiarmid, and KL divergence
-positivity.
+of \emph{All of Statistics}, along with Mill's inequality, Bernstein, McDiarmid,
+and KL divergence positivity.
 
-\begin{theorem}[Markov, Chebyshev, Chernoff, Hoeffding, Bernstein, and McDiarmid]
+\begin{theorem}[Markov, Chebyshev, Chernoff, Hoeffding, Bernstein, McDiarmid, and Mill's Inequality]
   \label{thm:ch04_concentration}
-  \lean{AllOfStatistics.Ch04.markov_inequality, AllOfStatistics.Ch04.chebyshev_inequality, AllOfStatistics.Ch04.chebyshev_second_moment, AllOfStatistics.Ch04.chernoff_upper_bound, AllOfStatistics.Ch04.chernoff_lower_bound, AllOfStatistics.Ch04.hoeffding_lemma, AllOfStatistics.Ch04.hoeffding_inequality_sum_upper, AllOfStatistics.Ch04.hoeffding_inequality_sum_two_sided, AllOfStatistics.Ch04.hoeffding_inequality_mean, AllOfStatistics.Ch04.hoeffding_inequality_mean_const_mean, AllOfStatistics.Ch04.bernstein_inequality_upper, AllOfStatistics.Ch04.bernstein_inequality_two_sided, AllOfStatistics.Ch04.mcdiarmid_inequality_upper, AllOfStatistics.Ch04.mcdiarmid_inequality_two_sided}
+  \lean{AllOfStatistics.Ch04.markov_inequality, AllOfStatistics.Ch04.chebyshev_inequality, AllOfStatistics.Ch04.chebyshev_second_moment, AllOfStatistics.Ch04.chernoff_upper_bound, AllOfStatistics.Ch04.chernoff_lower_bound, AllOfStatistics.Ch04.hoeffding_lemma, AllOfStatistics.Ch04.hoeffding_inequality_sum_upper, AllOfStatistics.Ch04.hoeffding_inequality_sum_two_sided, AllOfStatistics.Ch04.hoeffding_inequality_mean, AllOfStatistics.Ch04.hoeffding_inequality_mean_const_mean, AllOfStatistics.Ch04.bernstein_inequality_upper, AllOfStatistics.Ch04.bernstein_inequality_two_sided, AllOfStatistics.Ch04.mcdiarmid_inequality_upper, AllOfStatistics.Ch04.mcdiarmid_inequality_two_sided, AllOfStatistics.Ch04.mills_inequality_upper, AllOfStatistics.Ch04.mills_inequality_two_sided, AllOfStatistics.Ch04.mills_inequality}
   \leanok
   Formalizes Markov's and Chebyshev's moment bounds, Chernoff's MGF tail bounds,
   Hoeffding's lemma and finite-sum / sample-mean concentration inequalities,
-  Bernstein's variance-aware tail bounds, and McDiarmid's bounded-differences
-  inequalities.
+  Bernstein's variance-aware tail bounds, McDiarmid's bounded-differences
+  inequalities, and Mill's Gaussian tail inequality
+  $\PP(|Z| > t) \le \sqrt{2/\pi}\,t^{-1} e^{-t^2/2}$.
 \end{theorem}
 \begin{proof}
   \leanok
   Proved via Mathlib's sub-Gaussian MGF infrastructure and Tau Ceti's second-moment,
-  Bernstein, and McDiarmid APIs.
+  Bernstein, McDiarmid, and Gaussian tail APIs.
 \end{proof}
 
 \begin{theorem}[Cauchy--Schwarz, Jensen, and Kullback--Leibler Nonnegativity]
@@ -208,8 +222,10 @@ positivity.
 This chapter establishes the shared stochastic order calculus ($o_p$ and $O_p$)
 in \texttt{AllOfStatistics.Foundations.StochasticOrder} and formalizes limit
 theorems from Chapter~5 of \emph{All of Statistics}: modes of convergence,
-continuous mapping, Slutsky's theorem, WLLN, SLLN, univariate/multivariate CLTs,
-and the Univariate and Multivariate Delta Methods.
+probability/$L^2$ arithmetic, continuous mapping, Slutsky's theorem, WLLN, SLLN,
+univariate/multivariate/Studentized CLTs, Berry--Esseen inequality, asymptotic
+uniform integrability expectation convergence, MGF continuity, and the Univariate
+and Multivariate Delta Methods.
 
 \begin{definition}[Little-$o_p$ Notation]
   \label{def:is_little_op}
@@ -289,20 +305,55 @@ and the Univariate and Multivariate Delta Methods.
   continuous-mapping APIs, plus continuous inversion at $c \neq 0$.
 \end{proof}
 
-\begin{theorem}[Modes of Convergence, Continuous Mapping, SLLN, and CLT]
+\begin{theorem}[Modes of Convergence, Arithmetic, Continuous Mapping, SLLN, and CLTs]
   \label{thm:ch05_modes_clt}
-  \lean{AllOfStatistics.IsBigOP.smul_isBigOP, AllOfStatistics.IsBigOP.mul_isBigOP, AllOfStatistics.isBigOP_iff_inv_smul, AllOfStatistics.IsLittleOP.of_tendsto_ae, AllOfStatistics.IsLittleOP.of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_ae, AllOfStatistics.Ch05.tendstoInDistribution_of_tendstoInMeasure, AllOfStatistics.Ch05.tendstoInMeasure_const_of_tendstoInDistribution_const, AllOfStatistics.Ch05.continuous_mapping_ae, AllOfStatistics.Ch05.continuous_mapping_prob, AllOfStatistics.Ch05.continuous_mapping_dist, AllOfStatistics.Ch05.strong_law_of_large_numbers, AllOfStatistics.Ch05.central_limit_theorem, AllOfStatistics.Ch05.central_limit_theorem_standardized, AllOfStatistics.Ch05.multivariate_central_limit_theorem}
+  \lean{AllOfStatistics.IsBigOP.smul_isBigOP, AllOfStatistics.IsBigOP.mul_isBigOP, AllOfStatistics.isBigOP_iff_inv_smul, AllOfStatistics.IsLittleOP.of_tendsto_ae, AllOfStatistics.IsLittleOP.of_tendsto_l2, AllOfStatistics.Ch05.TendstoInProb, AllOfStatistics.Ch05.TendstoInDist, AllOfStatistics.Ch05.TendstoAE, AllOfStatistics.Ch05.tendstoInProb_iff_forall_eps, AllOfStatistics.Ch05.TendstoInQM, AllOfStatistics.Ch05.tendstoInQM_iff_eLpNorm, AllOfStatistics.Ch05.tendstoInMeasure_prodMk, AllOfStatistics.Ch05.tendstoInProb_add, AllOfStatistics.Ch05.tendstoInProb_sub, AllOfStatistics.Ch05.tendstoInProb_const_mul, AllOfStatistics.Ch05.tendstoInProb_mul, AllOfStatistics.Ch05.tendstoInProb_inv, AllOfStatistics.Ch05.tendstoInProb_div, AllOfStatistics.Ch05.tendstoInQM_add, AllOfStatistics.Ch05.tendstoInQM_const_mul, AllOfStatistics.Ch05.tendstoInDist_const_mul, AllOfStatistics.Ch05.tendsto_l1_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l1, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_ae, AllOfStatistics.Ch05.tendstoInDistribution_of_tendstoInMeasure, AllOfStatistics.Ch05.tendstoInMeasure_const_of_tendstoInDistribution_const, AllOfStatistics.Ch05.continuous_mapping_ae, AllOfStatistics.Ch05.continuous_mapping_prob, AllOfStatistics.Ch05.continuous_mapping_dist, AllOfStatistics.Ch05.strong_law_of_large_numbers, AllOfStatistics.Ch05.central_limit_theorem, AllOfStatistics.Ch05.central_limit_theorem_standardized, AllOfStatistics.Ch05.sampleMeanNat, AllOfStatistics.Ch05.sampleVarNat, AllOfStatistics.Ch05.sampleVarNat_eq_sampleVariance, AllOfStatistics.Ch05.sampleVarNat_tendsto_ae, AllOfStatistics.Ch05.studentized_clt, AllOfStatistics.Ch05.multivariate_central_limit_theorem}
   \uses{def:is_little_op, def:is_big_op}
   \leanok
-  Establishes $O_p \cdot O_p$ algebra, a.e./$L^2 \implies o_p(1)$ and in-probability
-  convergence, in-probability $\implies$ in-distribution (and converse at constants),
-  the Continuous Mapping Theorem in all three modes, the Strong Law of Large Numbers,
-  and both the univariate and multivariate Central Limit Theorems.
+  Establishes $O_p \cdot O_p$ algebra, convergence in probability/$L^2$/a.s./distribution
+  definitions and arithmetic ($+,-,\cdot,/,c\cdot$), $L^2 \to L^1 \to P$ and a.s.\ $\to P$,
+  in-probability $\to$ in-distribution (and converse at constants), the Continuous Mapping
+  Theorem in all three modes, the Strong Law of Large Numbers, and univariate, Studentized,
+  and multivariate Central Limit Theorems.
 \end{theorem}
 \begin{proof}
   \leanok
-  Combines Mathlib's \texttt{strong\_law\_ae\_real}, univariate CLT, and Portmanteau
-  lemmas with Tau Ceti's multivariate CLT.
+  Combines Mathlib's \texttt{strong\_law\_ae\_real}, univariate CLT, Slutsky division by
+  consistent sample standard deviation $S_n \to \sigma$ a.s., and Tau Ceti's multivariate CLT.
+\end{proof}
+
+\begin{theorem}[Berry--Esseen Inequality]
+  \label{thm:berry_esseen}
+  \lean{AllOfStatistics.Ch05.berry_esseen_pointwise, AllOfStatistics.Ch05.berry_esseen}
+  \leanok
+  For i.i.d.\ random variables $X_0,\dots,X_{n-1}$ with mean $\mu = \E[X_0]$, variance
+  $\sigma^2 > 0$, and finite third moment $\rho_3 = \E[|X_0 - \mu|^3] < \infty$, the
+  Kolmogorov distance between $\sqrt{n}(\bar X_n - \mu)/\sigma$ and $\mathcal{N}(0, 1)$
+  satisfies
+  \[
+    \sup_{z \in \R} \bigl|\PP(\sqrt{n}(\bar X_n - \mu)/\sigma \le z) - \Phi(z)\bigr|
+    \le \frac{33}{4} \frac{\rho_3}{\sqrt{n}\,\sigma^3}.
+  \]
+\end{theorem}
+\begin{proof}
+  \leanok
+  Proved via Stein's method using \texttt{TauCeti.Probability.steinSolution}, leave-one-out
+  independence, and leave-one-out concentration bounds (yielding $31/4 \le 33/4$).
+\end{proof}
+
+\begin{theorem}[Asymptotic Uniform Integrability and MGF Continuity]
+  \label{thm:ch05_ui_mgf}
+  \lean{AllOfStatistics.Ch05.AsympUnifIntegrable, AllOfStatistics.Ch05.asympUnifIntegrable_of_uniformIntegrable, AllOfStatistics.Ch05.tendsto_integral_of_tendstoInDistribution_of_asympUnifIntegrable, AllOfStatistics.Ch05.tendsto_integral_of_tendstoInMeasure_of_unifIntegrable, AllOfStatistics.Ch05.tendsto_of_tendsto_mgf, AllOfStatistics.Ch05.tendstoInDistribution_of_tendsto_mgf}
+  \leanok
+  If $X_i \rightsquigarrow X$ in distribution and $(X_i)$ is asymptotically uniformly
+  integrable, then $\E[X_i] \to \E[X]$ (and likewise under uniform integrability with
+  convergence in probability). Furthermore, if $\psi_{X_i}(t) \to \psi_X(t)$ for $|t| < h$,
+  then $X_i \rightsquigarrow X$ in distribution.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Truncates via bounded continuous cutoffs for Portmanteau passage, and obtains tightness
+  plus MGF determinacy via Chernoff tail bounds and Tau Ceti's moment/MGF weak-convergence APIs.
 \end{proof}
 
 \begin{theorem}[General (Multivariate / Normed-Space) Delta Method]
