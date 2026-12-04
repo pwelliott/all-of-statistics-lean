@@ -807,9 +807,8 @@
           "ref": "9.6",
           "kind": "Theorem",
           "topic": "Existence, consistency & asymptotic normality of method of moments",
-          "status": "partial",
-          "lean": ["methodOfMoments_weakly_consistent", "methodOfMoments_asymptotically_normal", "methodOfMoments_asymptotically_normal_of_jacobian"],
-          "note": "Proves consistency and `√n`-asymptotic normality given a local left inverse `g` on neighborhood `U`, without deriving implicit-function root existence"
+          "status": "proved",
+          "lean": ["methodOfMoments_weakly_consistent", "methodOfMoments_asymptotically_normal", "methodOfMoments_asymptotically_normal_of_jacobian", "methodOfMoments_exists_consistent_and_asymptotically_normal"]
         },
         {
           "ref": "9.7",
@@ -830,14 +829,14 @@
           "kind": "Theorem",
           "topic": "Consistency of the MLE under KL identifiability & uniform convergence",
           "status": "proved",
-          "lean": ["mle_weakly_consistent_of_logLikelihoodSum", "mle_weakly_consistent", "mle_weakly_consistent_klDiv"]
+          "lean": ["mle_weakly_consistent_of_logLikelihoodSum", "mle_weakly_consistent", "mle_weakly_consistent_klDiv", "uniform_lln_of_compact", "mle_weakly_consistent_of_compact", "mle_weakly_consistent_of_compactSpace"]
         },
         {
           "ref": "9.14",
           "kind": "Theorem",
           "topic": "Equivariance (invariance) of the MLE under reparameterization",
           "status": "proved",
-          "lean": ["isMLE_comp_of_equiv"]
+          "lean": ["isMLE_comp_of_equiv", "profileLikelihood", "isMLE_profileLikelihood_on_range", "isMLE_profileLikelihood_of_surjective", "isMLE_profileLikelihood_of_nonneg"]
         },
         {
           "ref": "9.16",
@@ -858,14 +857,14 @@
           "kind": "Theorem",
           "topic": "Asymptotic Normality of the MLE",
           "status": "proved",
-          "lean": ["score_central_limit_theorem", "mle_asymptotically_normal_of_taylor", "mle_asymptotically_normal"]
+          "lean": ["score_central_limit_theorem", "mle_asymptotically_normal_of_taylor", "mle_asymptotically_normal", "sampleScore_eq_zero_of_isLocalMax", "sampleScore_eq_zero_of_isMLE", "uniform_hessian_tendstoInMeasure_of_lipschitz", "uniform_hessian_tendstoInMeasure_of_third_deriv", "mle_asymptotically_normal_of_third_deriv", "mle_studentized_of_continuousAt_fisherInfo"]
         },
         {
           "ref": "9.19",
           "kind": "Theorem",
           "topic": "Asymptotic MLE confidence interval θ̂_n ± z_{α/2} se",
           "status": "proved",
-          "lean": ["mleStdErr", "mle_studentized_asymptotically_normal", "mle_asymptotic_ci_coverage", "hasAsymptoticCoverage_mle_ci"]
+          "lean": ["mleStdErr", "mle_studentized_asymptotically_normal", "mle_asymptotic_ci_coverage", "hasAsymptoticCoverage_mle_ci", "normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed", "mle_studentized_asymptotically_normal_indexed", "mle_asymptotic_ci_coverage_indexed", "mle_asymptotic_ci_coverage_plugin", "hasAsymptoticCoverage_mle_ci_indexed", "hasAsymptoticCoverage_mle_ci_indexed_plugin"]
         },
         {
           "ref": "9.23",
@@ -873,29 +872,28 @@
           "topic": "Asymptotic efficiency / optimality of the MLE (ARE ≤ 1)",
           "status": "partial",
           "lean": ["asymptoticRelativeEfficiency", "are_le_one_of_le", "are_le_one_of_cramer_rao", "cramer_rao_isMinimumVarianceUnbiasedEstimator"],
-          "note": "Proves `ARE ≤ 1` vs. asymptotically normal estimators satisfying Cramér–Rao regularity and UMVU for CR attainment; Le Cam superefficiency exceptional set pending"
+          "note": "Proves `ARE ≤ 1` vs. eventually finite-sample locally unbiased estimators satisfying Cramér–Rao regularity (`n Var(U_n) → σ²`) and UMVU for CR attainment; general Hájek–Le Cam local asymptotic minimax / Le Cam superefficiency exceptional-set bound pending"
         },
         {
           "ref": "9.24",
           "kind": "Theorem",
           "topic": "Delta Method for MLEs τ̂_n = g(θ̂_n)",
           "status": "proved",
-          "lean": ["mle_delta_method"]
+          "lean": ["mle_delta_method", "mleDeltaStdErr", "mle_delta_method_studentized", "mle_delta_method_ci_coverage", "mle_delta_method_ci_coverage_plugin"]
         },
         {
           "ref": "9.27",
           "kind": "Theorem",
           "topic": "Multiparameter asymptotic Normality of the MLE & marginal SE",
-          "status": "partial",
-          "lean": ["vecScore", "fisherInfoMatrix", "score_vec_central_limit_theorem", "mle_multiparameter_asymptotically_normal", "mle_multiparameter_marginal_asymptotically_normal"],
-          "note": "Assumes observed Hessian `H_n →ᵖ I(θ₀)` and Taylor score remainder `o_p(1)` rather than deriving them from third-order pointwise bounds"
+          "status": "proved",
+          "lean": ["vecScore", "fisherInfoMatrix", "score_vec_central_limit_theorem", "mle_multiparameter_asymptotically_normal", "mle_multiparameter_marginal_asymptotically_normal", "vecHessianEntry", "vecScore_eq_zero_of_isMLE", "mle_multiparameter_asymptotically_normal_of_hessian_lipschitz", "mle_multiparameter_asymptotically_normal_of_isMLE_and_third_deriv", "mleMarginalStdErr", "mle_multiparameter_marginal_studentized", "mle_multiparameter_marginal_ci_coverage"]
         },
         {
           "ref": "9.28",
           "kind": "Theorem",
           "topic": "Multiparameter Delta Method for MLEs",
           "status": "proved",
-          "lean": ["mle_multiparameter_delta_method_real", "mle_multiparameter_delta_method"]
+          "lean": ["mle_multiparameter_delta_method_real", "mle_multiparameter_delta_method", "mleMultiparameterDeltaStdErr", "mle_multiparameter_delta_method_studentized", "mle_multiparameter_delta_method_ci_coverage", "mle_multiparameter_delta_method_fisherInfo_ci_coverage"]
         },
         {
           "ref": "9.31",
@@ -909,24 +907,21 @@
           "kind": "Definition",
           "topic": "Sufficient statistic via likelihood equivalence relation",
           "status": "proved",
-          "lean": ["isSufficientStatistic_iff_condExp", "isSufficientStatistic_exists_kernel"],
-          "note": "Links `TauCeti.IsSufficientStatistic` with conditional-expectation & invariant-kernel characterizations"
+          "lean": ["IsSufficientStatistic", "LikelihoodEquiv", "RefinesLikelihoodPartition", "isSufficientStatistic_iff_condExp", "isSufficientStatistic_exists_kernel", "refinesLikelihoodPartition_of_factorization", "ae_refinesLikelihoodPartition_of_isSufficientStatistic", "isSufficientStatistic_iff_refinesLikelihoodPartition_of_countable"]
         },
         {
           "ref": "9.35",
           "kind": "Definition",
           "topic": "Minimal sufficient statistic",
-          "status": "partial",
-          "lean": ["likelihoodRatio_isMinimalSufficient"],
-          "note": "Proves minimal sufficiency of the likelihood ratio map for `[Countable Θ]` dominated families via `TauCeti.IsMinimalSufficientStatistic`"
+          "status": "proved",
+          "lean": ["IsMinimalSufficientStatistic", "likelihoodRatio_isMinimalSufficient", "isMinimalSufficientStatistic_of_likelihoodEquiv_of_countable"]
         },
         {
           "ref": "9.36",
           "kind": "Theorem",
           "topic": "Minimal sufficiency partition characterization",
-          "status": "partial",
-          "lean": ["minimalSufficient_likelihoodRatio"],
-          "note": "Formalizes measurable likelihood-ratio equivalence characterization under `[Countable Θ]` and `f θ₀ > 0` μ-a.e."
+          "status": "proved",
+          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization"]
         },
         {
           "ref": "9.40",
@@ -939,9 +934,8 @@
           "ref": "9.42",
           "kind": "Theorem",
           "topic": "Rao–Blackwell Theorem",
-          "status": "partial",
-          "lean": ["raoBlackwellMap", "raoBlackwellEstimator", "rao_blackwell_of_condExp", "rao_blackwell"],
-          "note": "Proves full conditional-expectation & `L²` MSE/variance dominance for scalar estimators assuming `[StandardBorelSpace X]`"
+          "status": "proved",
+          "lean": ["raoBlackwellMap", "raoBlackwellEstimator", "rao_blackwell_of_condExp", "rao_blackwell", "rao_blackwell_general"]
         },
         {
           "ref": "9.47",
