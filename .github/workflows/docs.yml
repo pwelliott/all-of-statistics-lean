@@ -1,0 +1,36 @@
+name: Docs
+
+# Fails if README.md / docs/progress.svg are out of date with docs/index.json,
+# or if the index references a Lean declaration or FIDELITY.md section that
+# does not exist. Fix locally with: python3 scripts/gen_docs.py
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    paths:
+      - 'README.md'
+      - 'FIDELITY.md'
+      - 'docs/**'
+      - 'scripts/gen_docs.py'
+      - 'AllOfStatistics/**'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check generated docs are up to date
+        run: python3 scripts/gen_docs.py --check
