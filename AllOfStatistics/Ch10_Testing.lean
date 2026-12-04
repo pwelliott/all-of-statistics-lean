@@ -3683,4 +3683,1143 @@ theorem pearsonGoF_composite_test_asymptotic_size {Ω ι : Type*} {s : ℕ}
 
 end CompositePearsonGoodnessOfFit
 
+section TestingAndBYExtensions
+
+/-! ### Statistical Tests, Asymptotic Wald Size/Power, p-Values, and Benjamini–Yekutieli
+(Refs 10.1, 10.4, 10.6, 10.11–10.13, 10.26) -/
+
+/-- **Statistical Test Predicate** (Wasserman, Definition 10.1):
+re-export of `TauCeti.IsStatisticalTest`. -/
+abbrev IsStatisticalTest {X : Type*} [MeasurableSpace X] (φ : X → ℝ) : Prop :=
+  TauCeti.IsStatisticalTest φ
+
+/-- **Power Function of a Test** (Wasserman, Definition 10.1):
+`β(θ) = ∫ φ dP_θ`, re-export of `TauCeti.testPower`. -/
+noncomputable abbrev testPower {Θ X : Type*} [MeasurableSpace X] (P : Θ → Measure X) (φ : X → ℝ)
+    (θ : Θ) : ℝ :=
+  TauCeti.testPower P φ θ
+
+/-- **Level-`α` Test Predicate** (Wasserman, Definition 10.1):
+re-export of `TauCeti.HasTestLevel`. -/
+abbrev HasTestLevel {Θ X : Type*} [MeasurableSpace X] (P : Θ → Measure X)
+    (H₀ : Set Θ) (α : ℝ) (φ : X → ℝ) : Prop :=
+  TauCeti.HasTestLevel P H₀ α φ
+
+/-- **Characterization of Level-`α` Tests via Test Size** (Wasserman, Definition 10.1):
+when the null hypothesis `H₀` is nonempty and every `P θ` is a probability measure, `φ` has level
+`α` for `H₀` if and only if `φ` is a valid randomized test with `testSize P H₀ φ ≤ α`. -/
+theorem hasTestLevel_iff_testSize_le {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {H₀ : Set Θ} (hH₀ : H₀.Nonempty) {α : ℝ} {φ : X → ℝ} :
+    HasTestLevel P H₀ α φ ↔ IsStatisticalTest φ ∧ testSize P H₀ φ ≤ α := by
+  rw [HasTestLevel, TauCeti.hasTestLevel_iff, testSize]
+  constructor
+  · rintro ⟨hφ, hle⟩
+    refine ⟨hφ, ?_⟩
+    have : Nonempty H₀ := hH₀.to_subtype
+    exact ciSup_le fun θ ↦ hle θ.val θ.property
+  · rintro ⟨hφ, hsup⟩
+    refine ⟨hφ, fun θ hθ ↦ ?_⟩
+    have hbdd : BddAbove (Set.range fun t : H₀ ↦ TauCeti.testPower P φ t.val) := by
+      refine ⟨1, ?_⟩
+      rintro _ ⟨t, rfl⟩
+      dsimp only
+      rw [TauCeti.testPower_def]
+      exact (hφ.integral_mem_Icc (P t.val)).2
+    exact (le_ciSup hbdd ⟨θ, hθ⟩).trans hsup
+
+/-- **Indexed-Space Asymptotic Size of the Wald Test** (Wasserman, Theorem 10.4):
+on sample-size-indexed probability spaces `(X n, P n)`, if `θ_hat` is asymptotically Normal
+around `θ₀` with standard error `se` and `α ∈ (0, 1)`, the rejection probability converges
+to `α`. -/
+theorem waldTest_asymptotic_size_indexed {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se : ∀ n, X n → ℝ} {θ₀ α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hnorm : AllOfStatistics.Ch06.IsAsymptoticallyNormalIndexed P θ_hat se θ₀) :
+    Tendsto (fun n ↦ (P n).real (waldRejectionRegion (θ_hat n) (se n) θ₀ α))
+      Filter.atTop (𝓝 α) := by
+  let z := AllOfStatistics.Ch06.normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z :=
+    AllOfStatistics.Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  have hfront : gaussianReal 0 1 (frontier (Set.Icc (-z) z)ᶜ) = 0 :=
+    gaussianReal_frontier_compl_Icc_eq_zero (by linarith)
+  have hlim := AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal
+    (X := X) (μ := P) hnorm measurableSet_Icc.compl hfront
+  rw [measureReal_gaussianReal_compl_Icc_quantile hα] at hlim
+  refine hlim.congr fun n ↦ ?_
+  congr 1
+  ext x
+  simp only [Set.mem_ofPred_eq, ← setOf_lt_abs_eq_compl_Icc, waldRejectionRegion, waldStat, z]
+
+/-- **Indexed-Space Slutsky Asymptotic Size of the Wald Test** (Wasserman, Theorem 10.4):
+given asymptotic normality with standard error `se > 0` and consistent estimated standard error
+ratio `se_hat n / se n →^P 1`, the plug-in Wald test has asymptotic size `α`. -/
+theorem waldTest_asymptotic_size_indexed_of_slutsky {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se se_hat : ∀ n, X n → ℝ} {θ₀ α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hnorm : AllOfStatistics.Ch06.IsAsymptoticallyNormalIndexed P θ_hat se θ₀)
+    (hse_pos : ∀ n x, 0 < se n x) (hse_meas : ∀ n, AEMeasurable (se n) (P n))
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) (P n))
+    (hratio : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (se_hat n x / se n x) 1})
+        Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real (waldRejectionRegion (θ_hat n) (se_hat n) θ₀ α))
+      Filter.atTop (𝓝 α) :=
+  waldTest_asymptotic_size_indexed hα
+    (AllOfStatistics.Ch06.isAsymptoticallyNormalIndexed_of_slutsky hnorm hse_pos hse_meas
+      hse_hat_meas hratio)
+
+/-- **Fixed-Space Slutsky Asymptotic Size of the Wald Test** (Wasserman, Theorem 10.4):
+given `(θ_hat n - θ₀) / se n →ᵈ N(0, 1)` and `se_hat n / se n →^P 1`, the plug-in Wald test
+has asymptotic size `α`. -/
+theorem waldTest_asymptotic_size_of_slutsky {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {θ_hat se se_hat : ℕ → Ω → ℝ} {θ₀ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hnorm : AllOfStatistics.Ch06.IsAsymptoticallyNormal μ θ_hat se θ₀)
+    (hse_pos : ∀ n ω, 0 < se n ω) (hse_meas : ∀ n, AEMeasurable (se n) μ)
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) μ)
+    (hratio : TendstoInMeasure μ (fun n ω ↦ se_hat n ω / se n ω) Filter.atTop (fun _ ↦ (1 : ℝ))) :
+    Tendsto (fun n ↦ μ.real (waldRejectionRegion (θ_hat n) (se_hat n) θ₀ α))
+      Filter.atTop (𝓝 α) :=
+  waldTest_asymptotic_size hα
+    (AllOfStatistics.Ch06.isAsymptoticallyNormal_of_slutsky hnorm hse_pos hse_meas
+      hse_hat_meas hratio)
+
+/-- **Asymptotic Local Power of the Wald Test** (Wasserman, Theorem 10.6):
+when `(θ_hat n - θ_star n) / se n →ᵈ N(0, 1)` and the standardized drift
+`(θ_star n - θ₀) / se n →^P δ`, the Wald rejection probability converges to
+`1 - Φ(-δ + z_{α/2}) + Φ(-δ - z_{α/2})`. -/
+theorem waldTest_asymptotic_power_local {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {θ_hat se : ℕ → Ω → ℝ} {θ_star : ℕ → ℝ} {θ₀ δ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (_hse_pos : ∀ n ω, 0 < se n ω)
+    (hse_meas : ∀ n, AEMeasurable (se n) μ)
+    (hnorm : TendstoInDistribution (fun n ω ↦ (θ_hat n ω - θ_star n) / se n ω)
+      Filter.atTop (id : ℝ → ℝ) (fun _ ↦ μ) (gaussianReal 0 1))
+    (hdrift : TendstoInMeasure μ (fun n ω ↦ (θ_star n - θ₀) / se n ω) Filter.atTop
+      (fun _ ↦ δ)) :
+    Tendsto (fun n ↦ μ.real (waldRejectionRegion (θ_hat n) (se n) θ₀ α)) Filter.atTop
+      (𝓝 (1 - cdf (gaussianReal 0 1) (-δ + AllOfStatistics.Ch06.normalQuantile (1 - α / 2)) +
+        cdf (gaussianReal 0 1) (-δ - AllOfStatistics.Ch06.normalQuantile (1 - α / 2)))) := by
+  let z := AllOfStatistics.Ch06.normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z :=
+    AllOfStatistics.Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  have hdrift0 : TendstoInMeasure μ (fun n ω ↦ (θ_star n - θ₀) / se n ω - δ)
+      Filter.atTop (fun _ ↦ (0 : ℝ)) := by
+    rw [tendstoInMeasure_iff_dist] at hdrift ⊢
+    intro ε hε
+    simpa [Real.dist_eq] using hdrift ε hε
+  have hdrift_meas : ∀ n, AEMeasurable (fun ω ↦ (θ_star n - θ₀) / se n ω - δ) μ := fun n ↦
+    (aemeasurable_const.div (hse_meas n)).sub aemeasurable_const
+  have hadd := AllOfStatistics.Ch05.slutsky_add hnorm hdrift0 hdrift_meas
+  have hshift : TendstoInDistribution (fun n ω ↦ (θ_hat n ω - θ₀) / se n ω - δ)
+      Filter.atTop (id : ℝ → ℝ) (fun _ ↦ μ) (gaussianReal 0 1) := by
+    refine hadd.congr (fun n ↦ ae_of_all _ fun ω ↦ ?_)
+      (EventuallyEq.of_eq (funext fun x ↦ add_zero x))
+    rw [← add_sub_assoc, ← add_div, sub_add_sub_cancel]
+  have hfront : gaussianReal 0 1 (frontier (Set.Icc (-δ - z) (-δ + z))ᶜ) = 0 :=
+    gaussianReal_frontier_compl_Icc_eq_zero (by linarith)
+  have hlim := AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal
+    (X := fun _ ↦ Ω) (μ := fun _ ↦ μ) hshift measurableSet_Icc.compl hfront
+  have hmass :
+      (gaussianReal 0 1).real (Set.Icc (-δ - z) (-δ + z))ᶜ =
+        1 - cdf (gaussianReal 0 1) (-δ + z) + cdf (gaussianReal 0 1) (-δ - z) := by
+    rw [probReal_compl_eq measurableSet_Icc,
+      TauCeti.Probability.measureReal_gaussianReal_eq_cdf_zero_one 0 one_ne_zero
+        (by linarith : -δ - z ≤ -δ + z) Ioo_subset_Icc_self Subset.rfl]
+    simp only [sub_zero, NNReal.coe_one, Real.sqrt_one, div_one]
+    ring
+  rw [hmass] at hlim
+  refine hlim.congr fun n ↦ ?_
+  congr 1
+  ext ω
+  simp only [Set.mem_ofPred_eq, Set.mem_compl_iff, Set.mem_Icc, waldRejectionRegion, waldStat, z]
+  rw [← not_le (a := |((θ_hat n ω - θ₀) / se n ω)|), not_iff_not, abs_le]
+  constructor <;> intro ⟨h1, h2⟩ <;> exact ⟨by linarith, by linarith⟩
+
+/-- **Consistency of the Wald Test** (Wasserman, Theorem 10.6):
+under any alternative `θ_star ≠ θ₀`, if `θ_hat` is asymptotically Normal around `θ_star` with
+standard error `se > 0` converging to `0` in probability, then the rejection probability under
+`θ_star` converges to `1`. -/
+theorem waldTest_consistent {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {θ_hat se : ℕ → Ω → ℝ} {θ_star θ₀ α : ℝ}
+    (hne : θ_star ≠ θ₀) (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse_pos : ∀ n ω, 0 < se n ω)
+    (hse_zero : TendstoInMeasure μ se Filter.atTop (fun _ ↦ (0 : ℝ)))
+    (hnorm : AllOfStatistics.Ch06.IsAsymptoticallyNormal μ θ_hat se θ_star) :
+    Tendsto (fun n ↦ μ.real (waldRejectionRegion (θ_hat n) (se n) θ₀ α))
+      Filter.atTop (𝓝 1) := by
+  rw [Metric.tendsto_atTop]
+  intro ε hε
+  let z := AllOfStatistics.Ch06.normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z :=
+    AllOfStatistics.Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  let β : ℝ := min (ε / 3) (1 / 2)
+  have hβ_pos : 0 < β := lt_min (by positivity) (by norm_num)
+  have hβ_lt_half : β < ε / 2 := (min_le_left _ _).trans_lt (by linarith)
+  have hβ_mem : β ∈ Set.Ioo (0 : ℝ) 1 := ⟨hβ_pos, (min_le_right _ _).trans_lt (by norm_num)⟩
+  let M : ℝ := AllOfStatistics.Ch06.normalQuantile (1 - β / 2)
+  have hM_pos : 0 < M :=
+    AllOfStatistics.Ch06.normalQuantile_pos (by linarith [hβ_mem.2]) (by linarith [hβ_mem.1])
+  have hfront : gaussianReal 0 1 (frontier (Set.Icc (-M) M)ᶜ) = 0 :=
+    gaussianReal_frontier_compl_Icc_eq_zero (by linarith)
+  have hlimM := AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal
+    (X := fun _ ↦ Ω) (μ := fun _ ↦ μ) hnorm measurableSet_Icc.compl hfront
+  rw [measureReal_gaussianReal_compl_Icc_quantile hβ_mem] at hlimM
+  have hev1 : ∀ᶠ n in Filter.atTop,
+      μ.real {ω | M < |(θ_hat n ω - θ_star) / se n ω|} < ε / 2 := by
+    have hlim' : Tendsto (fun n ↦ μ.real {ω | M < |(θ_hat n ω - θ_star) / se n ω|})
+        Filter.atTop (𝓝 β) := by
+      refine hlimM.congr fun n ↦ ?_
+      congr 1
+      ext ω
+      simp only [Set.mem_ofPred_eq, ← setOf_lt_abs_eq_compl_Icc]
+    exact hlim'.eventually_lt_const hβ_lt_half
+  let d : ℝ := |θ_star - θ₀|
+  have hd_pos : 0 < d := abs_pos.mpr (sub_ne_zero.mpr hne)
+  let η : ℝ := d / (M + z + 1)
+  have hη_pos : 0 < η := by positivity
+  have hse_tend :=
+    (MeasureTheory.tendstoInMeasure_iff_measureReal_dist.mp hse_zero) η hη_pos
+  have hev2 : ∀ᶠ n in Filter.atTop, μ.real {ω | η ≤ se n ω} < ε / 2 := by
+    have hlt := hse_tend.eventually_lt_const (by positivity : (0 : ℝ) < ε / 2)
+    filter_upwards [hlt] with n hn
+    refine (measureReal_mono fun ω hω ↦ ?_).trans_lt hn
+    simp only [Set.mem_ofPred_eq, Real.dist_eq, sub_zero] at hω ⊢
+    rwa [abs_of_pos (hse_pos n ω)]
+  obtain ⟨N, hN⟩ := eventually_atTop.mp (hev1.and hev2)
+  refine ⟨N, fun n hn ↦ ?_⟩
+  obtain ⟨hn1, hn2⟩ := hN n hn
+  let R := waldRejectionRegion (θ_hat n) (se n) θ₀ α
+  let B₁ : Set Ω := {ω | M < |(θ_hat n ω - θ_star) / se n ω|}
+  let B₂ : Set Ω := {ω | η ≤ se n ω}
+  have hsub : Rᶜ ⊆ B₁ ∪ B₂ := by
+    intro ω hω
+    by_contra hnot
+    rw [Set.mem_union, not_or] at hnot
+    have hbdM : |(θ_hat n ω - θ_star) / se n ω| ≤ M := not_lt.mp hnot.1
+    have hse_lt : se n ω < η := not_le.mp hnot.2
+    have hse_ω : 0 < se n ω := hse_pos n ω
+    have hratio : M + z + 1 < d / se n ω := by
+      rw [lt_div_iff₀ hse_ω]
+      have h' : se n ω * (M + z + 1) < η * (M + z + 1) :=
+        mul_lt_mul_of_pos_right hse_lt (by positivity)
+      have hη_eq : η * (M + z + 1) = d := div_mul_cancel₀ d (by positivity)
+      linarith
+    have htri : d / se n ω ≤ |waldStat (θ_hat n ω) (se n ω) θ₀| + M := by
+      have hd_eq : d / se n ω = |(θ_star - θ₀) / se n ω| := by
+        rw [abs_div, abs_of_pos hse_ω]
+      have hdiff : (θ_star - θ₀) / se n ω =
+          waldStat (θ_hat n ω) (se n ω) θ₀ - (θ_hat n ω - θ_star) / se n ω := by
+        simp only [waldStat]
+        rw [← sub_div]
+        ring
+      calc d / se n ω
+          = |waldStat (θ_hat n ω) (se n ω) θ₀ - (θ_hat n ω - θ_star) / se n ω| := by
+              rw [hd_eq, hdiff]
+        _ ≤ |waldStat (θ_hat n ω) (se n ω) θ₀| + |(θ_hat n ω - θ_star) / se n ω| :=
+              abs_sub _ _
+        _ ≤ |waldStat (θ_hat n ω) (se n ω) θ₀| + M := add_le_add le_rfl hbdM
+    have hmem : ω ∈ R := by
+      change z < |waldStat (θ_hat n ω) (se n ω) θ₀|
+      linarith
+    exact hω hmem
+  have hrc : μ.real Rᶜ < ε := calc
+    μ.real Rᶜ ≤ μ.real (B₁ ∪ B₂) := measureReal_mono hsub
+    _ ≤ μ.real B₁ + μ.real B₂ := measureReal_union_le B₁ B₂
+    _ < ε / 2 + ε / 2 := add_lt_add hn1 hn2
+    _ = ε := add_halves ε
+  have huniv : 1 ≤ μ.real R + μ.real Rᶜ := by
+    calc (1 : ℝ) = μ.real (Set.univ : Set Ω) := probReal_univ.symm
+      _ = μ.real (R ∪ Rᶜ) := by rw [Set.union_compl_self]
+      _ ≤ μ.real R + μ.real Rᶜ := measureReal_union_le R Rᶜ
+  have hle1 : μ.real R ≤ 1 := measureReal_le_one
+  rw [Real.dist_eq, abs_of_nonpos (sub_nonpos.mpr hle1)]
+  linarith
+
+/-- **Nested Family of Rejection Regions** (Wasserman, Definition 10.11):
+`R : ℝ → Set X` is monotone increasing in significance level `α ∈ (0, 1)`. -/
+def IsNestedRejectionRegions {X : Type*} (R : ℝ → Set X) : Prop :=
+  ∀ ⦃α₁ α₂ : ℝ⦄, α₁ ∈ Set.Ioo (0 : ℝ) 1 → α₂ ∈ Set.Ioo (0 : ℝ) 1 → α₁ ≤ α₂ → R α₁ ⊆ R α₂
+
+/-- **p-Value Defined via Infimum Rejection Level** (Wasserman, Definition 10.11):
+`p(x) = inf {α ∈ (0, 1) | x ∈ R α}`, capped at `1` if `x` is not rejected at any `α < 1`. -/
+noncomputable def pValueFromNested {X : Type*} (R : ℝ → Set X) (x : X) : ℝ :=
+  sInf ({α ∈ Set.Ioo (0 : ℝ) 1 | x ∈ R α} ∪ {1})
+
+/-- `pValueFromNested R x` always lies in `[0, 1]` (Wasserman, Definition 10.11). -/
+theorem pValueFromNested_mem_Icc {X : Type*} (R : ℝ → Set X) (x : X) :
+    pValueFromNested R x ∈ Set.Icc (0 : ℝ) 1 := by
+  let S : Set ℝ := {α ∈ Set.Ioo (0 : ℝ) 1 | x ∈ R α} ∪ {1}
+  have hne : S.Nonempty := ⟨1, Set.mem_union_right _ rfl⟩
+  have h0 : ∀ α ∈ S, (0 : ℝ) ≤ α := by
+    rintro α (⟨hα, _⟩ | rfl)
+    · exact hα.1.le
+    · exact zero_le_one
+  exact ⟨le_csInf hne h0, csInf_le ⟨0, h0⟩ (Set.mem_union_right _ rfl)⟩
+
+/-- Whenever `x ∈ R α` for some `α ∈ (0, 1)`, `pValueFromNested R x = sInf {α ∈ (0, 1) | x ∈ R α}`
+(Wasserman, Definition 10.11). -/
+theorem pValueFromNested_eq_sInf_of_exists {X : Type*} (R : ℝ → Set X) {x : X}
+    (hex : ∃ α ∈ Set.Ioo (0 : ℝ) 1, x ∈ R α) :
+    pValueFromNested R x = sInf {α ∈ Set.Ioo (0 : ℝ) 1 | x ∈ R α} := by
+  let A : Set ℝ := {α ∈ Set.Ioo (0 : ℝ) 1 | x ∈ R α}
+  obtain ⟨α₀, hα₀, hx₀⟩ := hex
+  have hAne : A.Nonempty := ⟨α₀, hα₀, hx₀⟩
+  have hAbdd : BddBelow A := ⟨0, fun α hα ↦ hα.1.1.le⟩
+  have hSne : (A ∪ {1}).Nonempty := ⟨1, Set.mem_union_right _ rfl⟩
+  have hSbdd : BddBelow (A ∪ {1}) := by
+    refine ⟨0, ?_⟩
+    rintro α (hα | rfl)
+    · exact hα.1.1.le
+    · exact zero_le_one
+  refine le_antisymm ?_ ?_
+  · exact csInf_le_csInf hSbdd hAne Set.subset_union_left
+  · refine le_csInf hSne ?_
+    rintro α (hα | rfl)
+    · exact csInf_le hAbdd hα
+    · exact (csInf_le hAbdd ⟨hα₀, hx₀⟩).trans hα₀.2.le
+
+/-- If `x ∈ R α` with `α ∈ (0, 1)`, then `pValueFromNested R x ≤ α` (Wasserman, Def. 10.11). -/
+theorem pValueFromNested_le_of_mem {X : Type*} {R : ℝ → Set X} {α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) {x : X} (hx : x ∈ R α) :
+    pValueFromNested R x ≤ α := by
+  refine csInf_le ⟨0, ?_⟩ (Set.mem_union_left _ ⟨hα, hx⟩)
+  rintro β (hβ | rfl)
+  · exact hβ.1.1.le
+  · exact zero_le_one
+
+/-- For nested rejection regions `R`, if `pValueFromNested R x < α` with `α ∈ (0, 1)`, then
+`x ∈ R α` (Wasserman, Definition 10.11). -/
+theorem mem_of_pValueFromNested_lt {X : Type*} {R : ℝ → Set X}
+    (hR : IsNestedRejectionRegions R) {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) {x : X}
+    (hlt : pValueFromNested R x < α) : x ∈ R α := by
+  let S : Set ℝ := {β ∈ Set.Ioo (0 : ℝ) 1 | x ∈ R β} ∪ {1}
+  have hSne : S.Nonempty := ⟨1, Set.mem_union_right _ rfl⟩
+  obtain ⟨β, hβS, hβα⟩ := (csInf_lt_iff ⟨0, by
+    rintro γ (hγ | rfl)
+    · exact hγ.1.1.le
+    · exact zero_le_one⟩ hSne).mp hlt
+  rcases hβS with ⟨hβ, hxβ⟩ | rfl
+  · exact hR hβ hα hβα.le hxβ
+  · exact absurd hβα (not_lt.mpr hα.2.le)
+
+/-- `pValueFromNested R` is measurable whenever `R` is nested and each `R α` (`α ∈ (0, 1)`)
+is measurable (Wasserman, Definition 10.11). -/
+theorem measurable_pValueFromNested {X : Type*} [MeasurableSpace X] {R : ℝ → Set X}
+    (hR : IsNestedRejectionRegions R)
+    (hmeas : ∀ α ∈ Set.Ioo (0 : ℝ) 1, MeasurableSet (R α)) :
+    Measurable (pValueFromNested R) := by
+  refine measurable_of_Iio fun t ↦ ?_
+  change MeasurableSet {x | pValueFromNested R x < t}
+  by_cases ht0 : t ≤ 0
+  · have heq : {x | pValueFromNested R x < t} = ∅ := by
+      ext x
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_lt]
+      exact ht0.trans (pValueFromNested_mem_Icc R x).1
+    rw [heq]
+    exact MeasurableSet.empty
+  by_cases ht1 : 1 < t
+  · have heq : {x | pValueFromNested R x < t} = Set.univ := by
+      ext x
+      simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+      exact (pValueFromNested_mem_Icc R x).2.trans_lt ht1
+    rw [heq]
+    exact MeasurableSet.univ
+  have ht_le : t ≤ 1 := le_of_not_gt ht1
+  have heq : {x | pValueFromNested R x < t} =
+      ⋃ q : {q : ℚ // (q : ℝ) ∈ Set.Ioo (0 : ℝ) t}, R (q.val : ℝ) := by
+    ext x
+    simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Subtype.exists, Set.mem_Ioo]
+    constructor
+    · intro hlt
+      obtain ⟨q, hq1, hq2⟩ := exists_rat_btwn hlt
+      have hq_mem : (q : ℝ) ∈ Set.Ioo (0 : ℝ) 1 :=
+        ⟨(pValueFromNested_mem_Icc R x).1.trans_lt hq1, hq2.trans_le ht_le⟩
+      exact ⟨q, ⟨hq_mem.1, hq2⟩, mem_of_pValueFromNested_lt hR hq_mem hq1⟩
+    · rintro ⟨q, ⟨hq0, hqt⟩, hxq⟩
+      have hq_mem : (q : ℝ) ∈ Set.Ioo (0 : ℝ) 1 := ⟨hq0, hqt.trans_le ht_le⟩
+      exact (pValueFromNested_le_of_mem hq_mem hxq).trans_lt hqt
+  rw [heq]
+  exact MeasurableSet.iUnion fun q ↦ hmeas (q.val : ℝ) ⟨q.property.1, q.property.2.trans_le ht_le⟩
+
+/-- **Validity of `pValueFromNested`** (Wasserman, Definition 10.11):
+any nested measurable family of level-`α` rejection regions (`α ∈ (0, 1)`) induces a valid
+p-value via `pValueFromNested R`. -/
+theorem isValidPValue_pValueFromNested {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)] {H₀ : Set Θ} {R : ℝ → Set X}
+    (hR : IsNestedRejectionRegions R)
+    (hmeas : ∀ α ∈ Set.Ioo (0 : ℝ) 1, MeasurableSet (R α))
+    (hlevel : ∀ α ∈ Set.Ioo (0 : ℝ) 1, HasTestLevel P H₀ α ((R α).indicator 1)) :
+    IsValidPValue P H₀ (pValueFromNested R) := by
+  refine ⟨measurable_pValueFromNested hR hmeas, fun θ hθ α hα ↦ ?_⟩
+  rcases eq_or_lt_of_le hα.2 with rfl | hα_lt
+  · exact measureReal_le_one
+  have hseq_mem : ∀ n : ℕ, α + (1 - α) / ((n : ℝ) + 2) ∈ Set.Ioo (0 : ℝ) 1 := fun n ↦ by
+    have hpos : (0 : ℝ) < (n : ℝ) + 2 := by positivity
+    have h1 : (1 - α) / ((n : ℝ) + 2) < 1 - α :=
+      div_lt_self (sub_pos.mpr hα_lt) (by linarith : (1 : ℝ) < (n : ℝ) + 2)
+    have h0 : 0 < (1 - α) / ((n : ℝ) + 2) := div_pos (sub_pos.mpr hα_lt) hpos
+    exact ⟨by linarith [hα.1], by linarith⟩
+  have hbound : ∀ n : ℕ,
+      (P θ).real {x | pValueFromNested R x ≤ α} ≤ α + (1 - α) / ((n : ℝ) + 2) := fun n ↦ by
+    let αₙ := α + (1 - α) / ((n : ℝ) + 2)
+    have hαₙ := hseq_mem n
+    have hsub : {x | pValueFromNested R x ≤ α} ⊆ R αₙ := fun x hx ↦ by
+      have hlt : pValueFromNested R x < αₙ := by
+        have hpos : 0 < (1 - α) / ((n : ℝ) + 2) :=
+          div_pos (sub_pos.mpr hα_lt) (by positivity)
+        linarith [show pValueFromNested R x ≤ α from hx]
+      exact mem_of_pValueFromNested_lt hR hαₙ hlt
+    have hlev : (P θ).real (R αₙ) ≤ αₙ := by
+      rw [← TauCeti.testPower_indicator_one (hmeas αₙ hαₙ)]
+      exact (hlevel αₙ hαₙ).testPower_le hθ
+    exact (measureReal_mono hsub).trans hlev
+  have htend : Tendsto (fun n : ℕ ↦ α + (1 - α) / ((n : ℝ) + 2)) Filter.atTop (𝓝 α) := by
+    have hlim : Tendsto (fun n : ℕ ↦ (1 - α) / ((n : ℝ) + 2)) Filter.atTop (𝓝 0) :=
+      tendsto_const_nhds.div_atTop
+        (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+    simpa only [add_zero] using tendsto_const_nhds.add hlim
+  exact ge_of_tendsto htend (Eventually.of_forall hbound)
+
+/-- **Equivalence Between Valid p-Values and Nested Level-`α` Rejection Families**
+(Wasserman, Definition 10.11): a `[0, 1]`-valued statistic `p` is a valid p-value iff it equals
+`pValueFromNested R` for some nested measurable family `R` of level-`α` rejection regions. -/
+theorem isValidPValue_iff_exists_nested {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)] {H₀ : Set Θ} {p : X → ℝ}
+    (hp01 : ∀ x, p x ∈ Set.Icc (0 : ℝ) 1) :
+    IsValidPValue P H₀ p ↔
+      ∃ R : ℝ → Set X, IsNestedRejectionRegions R ∧
+        (∀ α ∈ Set.Ioo (0 : ℝ) 1, MeasurableSet (R α)) ∧
+        (∀ α ∈ Set.Ioo (0 : ℝ) 1, HasTestLevel P H₀ α ((R α).indicator 1)) ∧
+        p = pValueFromNested R := by
+  constructor
+  · intro hp
+    let R : ℝ → Set X := fun α ↦ {x | p x ≤ α}
+    refine ⟨R, ?_, fun α _ ↦ hp.1 measurableSet_Iic, fun α hα ↦
+      hasTestLevel_of_isValidPValue hp ⟨hα.1.le, hα.2.le⟩, ?_⟩
+    · intro α₁ α₂ _ _ h12 x hx
+      exact hx.trans h12
+    · ext x
+      refine le_antisymm ?_ ?_
+      · refine le_csInf ⟨1, Set.mem_union_right _ rfl⟩ ?_
+        rintro α (⟨_, hxα⟩ | rfl)
+        · exact hxα
+        · exact (hp01 x).2
+      · rcases eq_or_lt_of_le (hp01 x).2 with h1 | hlt1
+        · rw [h1]
+          exact (pValueFromNested_mem_Icc R x).2
+        have hseq_mem : ∀ n : ℕ, p x + (1 - p x) / ((n : ℝ) + 2) ∈ Set.Ioo (0 : ℝ) 1 :=
+          fun n ↦ by
+            have h0 : 0 < (1 - p x) / ((n : ℝ) + 2) := div_pos (sub_pos.mpr hlt1) (by positivity)
+            have h1 : (1 - p x) / ((n : ℝ) + 2) < 1 - p x :=
+              div_lt_self (sub_pos.mpr hlt1) (by linarith : (1 : ℝ) < (n : ℝ) + 2)
+            exact ⟨by linarith [(hp01 x).1], by linarith⟩
+        have hle : ∀ n : ℕ, pValueFromNested R x ≤ p x + (1 - p x) / ((n : ℝ) + 2) := fun n ↦
+          pValueFromNested_le_of_mem (hseq_mem n) (by
+            have h0 : 0 < (1 - p x) / ((n : ℝ) + 2) := div_pos (sub_pos.mpr hlt1) (by positivity)
+            change p x ≤ p x + (1 - p x) / ((n : ℝ) + 2)
+            linarith)
+        have htend :
+            Tendsto (fun n : ℕ ↦ p x + (1 - p x) / ((n : ℝ) + 2)) Filter.atTop (𝓝 (p x)) := by
+          have hlim : Tendsto (fun n : ℕ ↦ (1 - p x) / ((n : ℝ) + 2)) Filter.atTop (𝓝 0) :=
+            tendsto_const_nhds.div_atTop
+              (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+          simpa only [add_zero] using tendsto_const_nhds.add hlim
+        exact ge_of_tendsto htend (Eventually.of_forall hle)
+  · rintro ⟨R, hR, hm, hl, rfl⟩
+    exact isValidPValue_pValueFromNested hR hm hl
+
+/-- **Supremum Tail-Probability p-Value** (Wasserman, Theorem 10.12):
+for a test statistic `T : X → ℝ`, `p(x) = sup_{θ ∈ H₀} P_θ(T(Y) ≥ T(x))`. -/
+noncomputable def tailSupPValue {Θ X : Type*} [MeasurableSpace X]
+    (P : Θ → Measure X) (H₀ : Set Θ) (T : X → ℝ) (x : X) : ℝ :=
+  ⨆ θ : H₀, (P θ.val).real {y | T x ≤ T y}
+
+private noncomputable def tailSupProb {Θ X : Type*} [MeasurableSpace X]
+    (P : Θ → Measure X) (H₀ : Set Θ) (T : X → ℝ) (t : ℝ) : ℝ :=
+  ⨆ θ : H₀, (P θ.val).real {y | t ≤ T y}
+
+private lemma tailSupProb_antitone {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {H₀ : Set Θ} (hH₀ : H₀.Nonempty) (T : X → ℝ) :
+    Antitone (tailSupProb P H₀ T) := by
+  intro t₁ t₂ h12
+  have : Nonempty H₀ := hH₀.to_subtype
+  refine ciSup_mono ⟨1, ?_⟩ fun θ ↦ measureReal_mono fun y hy ↦ h12.trans hy
+  rintro _ ⟨θ, rfl⟩
+  exact measureReal_le_one
+
+private lemma le_tailSupProb {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {H₀ : Set Θ} {θ : Θ} (hθ : θ ∈ H₀) (T : X → ℝ) (t : ℝ) :
+    (P θ).real {y | t ≤ T y} ≤ tailSupProb P H₀ T t := by
+  have hbdd : BddAbove (Set.range fun θ' : H₀ ↦ (P θ'.val).real {y | t ≤ T y}) :=
+    ⟨1, Set.forall_mem_range.mpr fun _ ↦ measureReal_le_one⟩
+  exact le_ciSup hbdd ⟨θ, hθ⟩
+
+/-- **Tail-Supremum p-Value Is Always Valid** (Wasserman, Theorem 10.12):
+for any nonempty null `H₀` and any measurable real statistic `T` (without continuity
+assumptions), `tailSupPValue P H₀ T` is a valid p-value for `H₀`. -/
+theorem isValidPValue_tailSupPValue {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {H₀ : Set Θ} (hH₀ : H₀.Nonempty) {T : X → ℝ} (hT : Measurable T) :
+    IsValidPValue P H₀ (tailSupPValue P H₀ T) := by
+  let S := tailSupProb P H₀ T
+  have hS_anti : Antitone S := tailSupProb_antitone hH₀ T
+  refine ⟨hS_anti.measurable.comp hT, fun θ hθ α hα ↦ ?_⟩
+  let A : Set ℝ := {t : ℝ | S t ≤ α}
+  change (P θ).real (T ⁻¹' A) ≤ α
+  by_cases hAne : A.Nonempty
+  · by_cases hbdd : BddBelow A
+    · let t₀ : ℝ := sInf A
+      by_cases ht₀ : t₀ ∈ A
+      · have hsub : T ⁻¹' A ⊆ {y | t₀ ≤ T y} := fun y hy ↦ csInf_le hbdd hy
+        exact (measureReal_mono hsub).trans ((le_tailSupProb hθ T t₀).trans ht₀)
+      · have hex : ∀ b : ℝ, t₀ < b → ∃ a ∈ A, t₀ < a ∧ a < b := by
+          intro b hb
+          obtain ⟨a, haA, hab⟩ := (csInf_lt_iff hbdd hAne).mp hb
+          have hlt : t₀ < a := lt_of_le_of_ne (csInf_le hbdd haA) fun heq ↦ ht₀ (heq ▸ haA)
+          exact ⟨a, haA, hlt, hab⟩
+        let step : ℕ → {a : ℝ // a ∈ A ∧ t₀ < a} → {a : ℝ // a ∈ A ∧ t₀ < a} :=
+          fun n x ↦
+            have hb : t₀ < min x.val (t₀ + 1 / ((n : ℝ) + 2)) :=
+              lt_min x.property.2 (by linarith [show (0 : ℝ) < 1 / ((n : ℝ) + 2) by positivity])
+            let w := Classical.choose (hex (min x.val (t₀ + 1 / ((n : ℝ) + 2))) hb)
+            have hw := Classical.choose_spec (hex (min x.val (t₀ + 1 / ((n : ℝ) + 2))) hb)
+            ⟨w, hw.1, hw.2.1⟩
+        let v0 : {a : ℝ // a ∈ A ∧ t₀ < a} :=
+          have h0 : t₀ < t₀ + 1 := by linarith
+          ⟨Classical.choose (hex (t₀ + 1) h0),
+            (Classical.choose_spec (hex (t₀ + 1) h0)).1,
+            (Classical.choose_spec (hex (t₀ + 1) h0)).2.1⟩
+        let v : ℕ → {a : ℝ // a ∈ A ∧ t₀ < a} := Nat.rec v0 step
+        have hv_lt : ∀ n : ℕ, (v n).val < t₀ + 1 / ((n : ℝ) + 1) := by
+          intro n
+          cases n with
+          | zero =>
+              simpa [v, v0] using (Classical.choose_spec (hex (t₀ + 1) (by linarith))).2.2
+          | succ n =>
+              have hb : t₀ < min (v n).val (t₀ + 1 / ((n : ℝ) + 2)) :=
+                lt_min (v n).property.2
+                  (by linarith [show (0 : ℝ) < 1 / ((n : ℝ) + 2) by positivity])
+              have hsp := (Classical.choose_spec
+                (hex (min (v n).val (t₀ + 1 / ((n : ℝ) + 2))) hb)).2.2
+              have hv_eq : (v (n + 1)).val < min (v n).val (t₀ + 1 / ((n : ℝ) + 2)) := hsp
+              have hmin_r : min (v n).val (t₀ + 1 / ((n : ℝ) + 2)) ≤ t₀ + 1 / ((n : ℝ) + 2) :=
+                min_le_right _ _
+              have heq_cast : t₀ + 1 / ((n : ℝ) + 2) = t₀ + 1 / (((n + 1 : ℕ) : ℝ) + 1) := by
+                push_cast; ring
+              exact hv_eq.trans_le (hmin_r.trans_eq heq_cast)
+        have hv_anti : Antitone fun n ↦ (v n).val := antitone_nat_of_succ_le fun n ↦ by
+          have hb : t₀ < min (v n).val (t₀ + 1 / ((n : ℝ) + 2)) :=
+            lt_min (v n).property.2
+              (by linarith [show (0 : ℝ) < 1 / ((n : ℝ) + 2) by positivity])
+          have hsp := (Classical.choose_spec
+            (hex (min (v n).val (t₀ + 1 / ((n : ℝ) + 2))) hb)).2.2
+          have hv_eq : (v (n + 1)).val < min (v n).val (t₀ + 1 / ((n : ℝ) + 2)) := hsp
+          exact hv_eq.le.trans (min_le_left _ _)
+        have hsub : T ⁻¹' A ⊆ ⋃ n : ℕ, {y | (v n).val ≤ T y} := fun y hy ↦ by
+          have hty : t₀ < T y := lt_of_le_of_ne (csInf_le hbdd hy) fun heq ↦ ht₀ (heq ▸ hy)
+          obtain ⟨n, hn⟩ := exists_nat_one_div_lt (sub_pos.mpr hty)
+          refine Set.mem_iUnion.mpr ⟨n, ?_⟩
+          change (v n).val ≤ T y
+          linarith [hv_lt n]
+        have hmono_sets : Monotone fun n : ℕ ↦ {y | (v n).val ≤ T y} := fun i j hij y hy ↦
+          (hv_anti hij).trans hy
+        have htend : Tendsto (fun n : ℕ ↦ (P θ) {y | (v n).val ≤ T y}) Filter.atTop
+            (𝓝 ((P θ) (⋃ n : ℕ, {y | (v n).val ≤ T y}))) := by
+          simpa only [Function.comp_def] using
+            MeasureTheory.tendsto_measure_iUnion_atTop hmono_sets
+        have hreal : Tendsto (fun n : ℕ ↦ (P θ).real {y | (v n).val ≤ T y}) Filter.atTop
+            (𝓝 ((P θ).real (⋃ n : ℕ, {y | (v n).val ≤ T y}))) := by
+          simpa only [Function.comp_def, measureReal_def] using
+            (ENNReal.tendsto_toReal (measure_ne_top (P θ) _)).comp htend
+        have hle_α : ∀ n : ℕ, (P θ).real {y | (v n).val ≤ T y} ≤ α := fun n ↦
+          (le_tailSupProb hθ T (v n).val).trans (v n).property.1
+        exact (measureReal_mono hsub).trans (le_of_tendsto hreal (Eventually.of_forall hle_α))
+    · have hex : ∀ b : ℝ, ∃ a ∈ A, a < b := not_bddBelow_iff.mp hbdd
+      let step : ℕ → A → A := fun n x ↦
+        ⟨Classical.choose (hex (min x.val (-((n : ℝ) + 1)))),
+          (Classical.choose_spec (hex (min x.val (-((n : ℝ) + 1))))).1⟩
+      let v0 : A := ⟨Classical.choose (hex 0), (Classical.choose_spec (hex 0)).1⟩
+      let v : ℕ → A := Nat.rec v0 step
+      have hv_lt : ∀ n : ℕ, (v n).val < -(n : ℝ) := by
+        intro n
+        cases n with
+        | zero =>
+            simpa [v, v0] using (Classical.choose_spec (hex 0)).2
+        | succ n =>
+            have hsp := (Classical.choose_spec (hex (min (v n).val (-((n : ℝ) + 1))))).2
+            have hv_eq : (v (n + 1)).val < min (v n).val (-((n : ℝ) + 1)) := hsp
+            have hmin_r : min (v n).val (-((n : ℝ) + 1)) ≤ -((n + 1 : ℕ) : ℝ) := by
+              calc min (v n).val (-((n : ℝ) + 1))
+                  ≤ -((n : ℝ) + 1) := min_le_right _ _
+                _ = -((n + 1 : ℕ) : ℝ) := by push_cast; ring
+            exact hv_eq.trans_le hmin_r
+      have hv_anti : Antitone fun n ↦ (v n).val := antitone_nat_of_succ_le fun n ↦ by
+        have hsp := (Classical.choose_spec (hex (min (v n).val (-((n : ℝ) + 1))))).2
+        have hv_eq : (v (n + 1)).val < min (v n).val (-((n : ℝ) + 1)) := hsp
+        exact hv_eq.le.trans (min_le_left _ _)
+      have huniv : (⋃ n : ℕ, {y | (v n).val ≤ T y}) = Set.univ := by
+        ext y
+        simp only [Set.mem_iUnion, Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+        obtain ⟨n, hn⟩ := exists_nat_ge (-T y)
+        exact ⟨n, (hv_lt n).le.trans (by linarith)⟩
+      have hmono_sets : Monotone fun n : ℕ ↦ {y | (v n).val ≤ T y} := fun i j hij y hy ↦
+        (hv_anti hij).trans hy
+      have htend : Tendsto (fun n : ℕ ↦ (P θ) {y | (v n).val ≤ T y}) Filter.atTop
+          (𝓝 ((P θ) Set.univ)) := by
+        simpa only [Function.comp_def, huniv] using
+          MeasureTheory.tendsto_measure_iUnion_atTop hmono_sets
+      have hreal : Tendsto (fun n : ℕ ↦ (P θ).real {y | (v n).val ≤ T y}) Filter.atTop (𝓝 1) := by
+        simpa only [Function.comp_def, measureReal_def, measure_univ, ENNReal.toReal_one] using
+          (ENNReal.tendsto_toReal (measure_ne_top (P θ) Set.univ)).comp htend
+      have h1_le_α : 1 ≤ α := le_of_tendsto hreal
+        (Eventually.of_forall fun n ↦ (le_tailSupProb hθ T (v n).val).trans (v n).property)
+      exact measureReal_le_one.trans h1_le_α
+  · have hemp : T ⁻¹' A = ∅ := by
+      ext y
+      simp only [Set.mem_preimage, Set.mem_empty_iff_false, iff_false]
+      exact fun hy ↦ hAne ⟨T y, hy⟩
+    rw [hemp, measureReal_empty]
+    exact hα.1
+
+/-- **Wasserman Theorem 10.12 Formula** (`p(x) = sup_{θ ∈ H₀} P_θ(T ≥ T(x))`):
+if a measurable statistic `T` has thresholds `c α` (`α ∈ (0, 1)`) giving exact size
+`testSize P H₀ ({y | c α ≤ T y}.indicator 1) = α`, then `{y | c α ≤ T y}` is nested and its
+infimum p-value `pValueFromNested` equals `tailSupPValue P H₀ T`. -/
+theorem pValueFromNested_ge_threshold_eq_tailSup {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {H₀ : Set Θ} (hH₀ : H₀.Nonempty) {T : X → ℝ} (hT : Measurable T)
+    (c : ℝ → ℝ)
+    (hsize : ∀ α ∈ Set.Ioo (0 : ℝ) 1,
+      testSize P H₀ ({y | c α ≤ T y}.indicator 1) = α) :
+    IsNestedRejectionRegions (fun α ↦ {y | c α ≤ T y}) ∧
+      ∀ x : X, pValueFromNested (fun α ↦ {y | c α ≤ T y}) x = tailSupPValue P H₀ T x := by
+  let S := tailSupProb P H₀ T
+  have hS_anti : Antitone S := tailSupProb_antitone hH₀ T
+  have hSc : ∀ α ∈ Set.Ioo (0 : ℝ) 1, S (c α) = α := fun α hα ↦ by
+    have hs := hsize α hα
+    rw [testSize] at hs
+    have htp (θ : Θ) :
+        TauCeti.testPower P ({y | c α ≤ T y}.indicator 1) θ = (P θ).real {y | c α ≤ T y} :=
+      TauCeti.testPower_indicator_one (hT measurableSet_Ici)
+    simp_rw [htp] at hs
+    exact hs
+  have hnested : IsNestedRejectionRegions (fun α ↦ {y | c α ≤ T y}) := by
+    intro α₁ α₂ hα₁ hα₂ h12 y hy
+    rcases eq_or_lt_of_le h12 with rfl | hlt
+    · exact hy
+    have hc : c α₂ ≤ c α₁ := by
+      by_contra hnot
+      have h1_lt : c α₁ < c α₂ := lt_of_not_ge hnot
+      have hS_le := hS_anti h1_lt.le
+      rw [hSc α₁ hα₁, hSc α₂ hα₂] at hS_le
+      exact hlt.not_ge hS_le
+    exact hc.trans hy
+  refine ⟨hnested, fun x ↦ ?_⟩
+  let R : ℝ → Set X := fun α ↦ {y | c α ≤ T y}
+  let p_tail := tailSupPValue P H₀ T x
+  have : Nonempty H₀ := hH₀.to_subtype
+  have hp_mem : p_tail ∈ Set.Icc (0 : ℝ) 1 := by
+    refine ⟨Real.iSup_nonneg fun _ ↦ measureReal_nonneg, ciSup_le fun _ ↦ measureReal_le_one⟩
+  refine le_antisymm ?_ ?_
+  · rcases eq_or_lt_of_le hp_mem.2 with h1 | hlt1
+    · change pValueFromNested R x ≤ p_tail
+      rw [h1]
+      exact (pValueFromNested_mem_Icc R x).2
+    have hseq_mem : ∀ n : ℕ, p_tail + (1 - p_tail) / ((n : ℝ) + 2) ∈ Set.Ioo (0 : ℝ) 1 :=
+      fun n ↦ by
+        have h0 : 0 < (1 - p_tail) / ((n : ℝ) + 2) := div_pos (sub_pos.mpr hlt1) (by positivity)
+        have h1 : (1 - p_tail) / ((n : ℝ) + 2) < 1 - p_tail :=
+          div_lt_self (sub_pos.mpr hlt1) (by linarith : (1 : ℝ) < (n : ℝ) + 2)
+        exact ⟨by linarith [hp_mem.1], by linarith⟩
+    have hle : ∀ n : ℕ,
+        pValueFromNested R x ≤ p_tail + (1 - p_tail) / ((n : ℝ) + 2) := fun n ↦ by
+      let αₙ := p_tail + (1 - p_tail) / ((n : ℝ) + 2)
+      have hαₙ := hseq_mem n
+      have h0 : 0 < (1 - p_tail) / ((n : ℝ) + 2) := div_pos (sub_pos.mpr hlt1) (by positivity)
+      have hpt_lt : p_tail < αₙ := by linarith
+      have hxR : x ∈ R αₙ := by
+        change c αₙ ≤ T x
+        by_contra hnot
+        have hS_le := hS_anti (lt_of_not_ge hnot).le
+        rw [hSc αₙ hαₙ] at hS_le
+        exact hpt_lt.not_ge hS_le
+      exact pValueFromNested_le_of_mem hαₙ hxR
+    have htend :
+        Tendsto (fun n : ℕ ↦ p_tail + (1 - p_tail) / ((n : ℝ) + 2)) Filter.atTop (𝓝 p_tail) := by
+      have hlim : Tendsto (fun n : ℕ ↦ (1 - p_tail) / ((n : ℝ) + 2)) Filter.atTop (𝓝 0) :=
+        tendsto_const_nhds.div_atTop
+          (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+      simpa only [add_zero] using tendsto_const_nhds.add hlim
+    exact ge_of_tendsto htend (Eventually.of_forall hle)
+  · refine le_csInf ⟨1, Set.mem_union_right _ rfl⟩ ?_
+    rintro α (⟨hα, hxα⟩ | rfl)
+    · have hS_le := hS_anti hxα
+      rwa [hSc α hα] at hS_le
+    · exact hp_mem.2
+
+/-- The two-sided Wald rejection regions are nested in significance level `α ∈ (0, 1)`
+(Wasserman, Theorem 10.13). -/
+theorem isNestedRejectionRegions_waldRejectionRegion {X : Type*}
+    (θ_hat se : X → ℝ) (θ₀ : ℝ) :
+    IsNestedRejectionRegions (waldRejectionRegion θ_hat se θ₀) := by
+  intro α₁ α₂ hα₁ hα₂ h12 x hx
+  have hu₁ : 1 - α₁ / 2 ∈ Set.Ioo (0 : ℝ) 1 := ⟨by linarith [hα₁.2], by linarith [hα₁.1]⟩
+  have hu₂ : 1 - α₂ / 2 ∈ Set.Ioo (0 : ℝ) 1 := ⟨by linarith [hα₂.2], by linarith [hα₂.1]⟩
+  have hle_cdf :
+      cdf (gaussianReal 0 1) (AllOfStatistics.Ch06.normalQuantile (1 - α₂ / 2)) ≤
+        cdf (gaussianReal 0 1) (AllOfStatistics.Ch06.normalQuantile (1 - α₁ / 2)) := by
+    rw [AllOfStatistics.Ch06.normalQuantile, AllOfStatistics.Ch06.normalQuantile,
+      TauCeti.Probability.cdf_quantile_gaussianReal 0 one_ne_zero hu₂,
+      TauCeti.Probability.cdf_quantile_gaussianReal 0 one_ne_zero hu₁]
+    linarith
+  have hz :
+      AllOfStatistics.Ch06.normalQuantile (1 - α₂ / 2) ≤
+        AllOfStatistics.Ch06.normalQuantile (1 - α₁ / 2) :=
+    (TauCeti.Probability.strictMono_cdf_gaussianReal 0 one_ne_zero).le_iff_le.mp hle_cdf
+  exact hz.trans_lt hx
+
+/-- **Wald p-Value Equals Infimum Rejection Level of Nested Wald Regions**
+(Wasserman, Theorem 10.13): `2 Φ(-|W(x)|) = pValueFromNested (waldRejectionRegion ...) x`. -/
+theorem waldPValue_eq_pValueFromNested {X : Type*}
+    (θ_hat se : X → ℝ) (θ₀ : ℝ) (x : X) :
+    waldPValue (waldStat (θ_hat x) (se x) θ₀) =
+      pValueFromNested (waldRejectionRegion θ_hat se θ₀) x := by
+  let w := waldStat (θ_hat x) (se x) θ₀
+  let p := waldPValue w
+  have hp_pos : 0 < p := by
+    dsimp only [p, waldPValue]
+    linarith [TauCeti.Probability.cdf_gaussianReal_pos 0 one_ne_zero (-|w|)]
+  by_cases hw : w = 0
+  · have hp_one : p = 1 := by
+      simp [p, waldPValue, hw, TauCeti.Probability.cdf_gaussianReal_self 0 one_ne_zero]
+    have hemp : {α ∈ Set.Ioo (0 : ℝ) 1 | x ∈ waldRejectionRegion θ_hat se θ₀ α} = ∅ := by
+      ext α
+      simp only [Set.mem_ofPred_eq, waldRejectionRegion, waldStat]
+      change (α ∈ Set.Ioo (0 : ℝ) 1 ∧ AllOfStatistics.Ch06.normalQuantile (1 - α / 2) < |w|) ↔
+        False
+      simp only [hw, abs_zero, iff_false, not_and, not_lt]
+      intro hα
+      exact (AllOfStatistics.Ch06.normalQuantile_pos
+        (by linarith [hα.2]) (by linarith [hα.1])).le
+    change p = pValueFromNested (waldRejectionRegion θ_hat se θ₀) x
+    rw [hp_one, pValueFromNested]
+    have hset : {α ∈ Set.Ioo (0 : ℝ) 1 | x ∈ waldRejectionRegion θ_hat se θ₀ α} ∪ {1} = {1} := by
+      rw [Set.union_eq_right]
+      intro α hα
+      exfalso
+      have hemp' : α ∈ (∅ : Set ℝ) := hemp ▸ hα
+      exact hemp'
+    rw [hset, csInf_singleton]
+  · have habs_pos : 0 < |w| := abs_pos.mpr hw
+    have hp_lt_one : p < 1 := by
+      dsimp only [p, waldPValue]
+      have hcdf := (TauCeti.Probability.strictMono_cdf_gaussianReal 0 one_ne_zero)
+        (by linarith : -|w| < 0)
+      rw [TauCeti.Probability.cdf_gaussianReal_self 0 one_ne_zero] at hcdf
+      linarith
+    have hlt_iff : ∀ α ∈ Set.Ioo (0 : ℝ) 1,
+        p < α ↔ x ∈ waldRejectionRegion θ_hat se θ₀ α := fun α hα ↦ by
+      have hu : 1 - α / 2 ∈ Set.Ioo (0 : ℝ) 1 := ⟨by linarith [hα.2], by linarith [hα.1]⟩
+      have hcdf_eq : cdf (gaussianReal 0 1) (AllOfStatistics.Ch06.normalQuantile (1 - α / 2)) =
+          1 - α / 2 :=
+        TauCeti.Probability.cdf_quantile_gaussianReal 0 one_ne_zero hu
+      have hstrict :
+          1 - α / 2 < cdf (gaussianReal 0 1) |w| ↔
+            AllOfStatistics.Ch06.normalQuantile (1 - α / 2) < |w| := by
+        conv_lhs => rw [← hcdf_eq]
+        exact (TauCeti.Probability.strictMono_cdf_gaussianReal 0 one_ne_zero).lt_iff_lt
+      change p < α ↔ AllOfStatistics.Ch06.normalQuantile (1 - α / 2) < |w|
+      rw [← hstrict]
+      dsimp only [p, waldPValue]
+      rw [TauCeti.Probability.cdf_gaussianReal_zero_one_neg]
+      constructor <;> intro h <;> linarith
+    have hset :
+        {α ∈ Set.Ioo (0 : ℝ) 1 | x ∈ waldRejectionRegion θ_hat se θ₀ α} ∪ {1} =
+          Set.Ioc p 1 := by
+      ext α
+      simp only [Set.mem_union, Set.mem_ofPred_eq, Set.mem_singleton_iff, Set.mem_Ioc]
+      constructor
+      · rintro (⟨hα, hx⟩ | rfl)
+        · exact ⟨(hlt_iff α hα).mpr hx, hα.2.le⟩
+        · exact ⟨hp_lt_one, le_rfl⟩
+      · rintro ⟨hpα, hα1⟩
+        rcases eq_or_lt_of_le hα1 with rfl | hα_lt1
+        · exact Or.inr rfl
+        · have hα : α ∈ Set.Ioo (0 : ℝ) 1 := ⟨hp_pos.trans hpα, hα_lt1⟩
+          exact Or.inl ⟨hα, (hlt_iff α hα).mp hpα⟩
+    rw [pValueFromNested, hset, csInf_Ioc hp_lt_one]
+
+/-- **Harmonic Normalizing Constant** `C_m = ∑_{j=1}^m 1 / j` for the Benjamini–Yekutieli
+procedure (Wasserman, Theorem 10.26). -/
+noncomputable def harmonicSum (m : ℕ) : ℝ :=
+  ∑ j ∈ Finset.Icc 1 m, ((j : ℝ)⁻¹)
+
+/-- For `m > 0`, `1 ≤ harmonicSum m` (Wasserman, Theorem 10.26). -/
+theorem one_le_harmonicSum {m : ℕ} (hm : 0 < m) : 1 ≤ harmonicSum m := by
+  dsimp only [harmonicSum]
+  simpa using Finset.single_le_sum (fun j _ ↦ by positivity : ∀ j ∈ Finset.Icc 1 m,
+    (0 : ℝ) ≤ ((j : ℝ)⁻¹)) (Finset.mem_Icc.mpr ⟨le_rfl, hm⟩)
+
+/-- For `m > 0`, `0 < harmonicSum m` (Wasserman, Theorem 10.26). -/
+theorem harmonicSum_pos {m : ℕ} (hm : 0 < m) : 0 < harmonicSum m :=
+  lt_of_lt_of_le zero_lt_one (one_le_harmonicSum hm)
+
+private lemma sum_inv_mul_sub_eq (n : ℕ) (F : ℕ → ℝ) (hF0 : F 0 = 0) :
+    ∑ l ∈ Finset.Icc 1 (n + 1), ((l : ℝ)⁻¹) * (F l - F (l - 1)) =
+      (((n + 1 : ℕ) : ℝ)⁻¹) * F (n + 1) +
+        ∑ l ∈ Finset.Icc 1 n, (((l : ℝ)⁻¹) - (((l + 1 : ℕ) : ℝ)⁻¹)) * F l := by
+  induction n with
+  | zero =>
+      simp [hF0]
+  | succ k ih =>
+      rw [Finset.sum_Icc_succ_top (by omega : 1 ≤ k + 2), ih,
+        Finset.sum_Icc_succ_top (by omega : 1 ≤ k + 1)]
+      simp only [Nat.add_sub_cancel]
+      ring
+
+/-- **Benjamini–Yekutieli False Discovery Rate Control Under Arbitrary Dependence**
+(Wasserman, Theorem 10.26): for `m > 0` and ANY joint distribution of valid null p-values
+`p₁, …, pₘ` (with NO independence assumption), running the Benjamini–Hochberg procedure at level
+`α / C_m`, where `C_m = ∑_{j=1}^m 1 / j`, controls the FDR at `≤ (|H₀| / m) α ≤ α`. -/
+theorem benjamini_yekutieli_fdr_control {Ω : Type*} [MeasurableSpace Ω] {m : ℕ} (hm : 0 < m)
+    {P : Measure Ω} [IsProbabilityMeasure P] (H₀ : Finset (Fin m))
+    {p : Fin m → Ω → ℝ} (hp_meas : ∀ i, Measurable (p i))
+    (hvalid : ∀ i ∈ H₀, IsValidPValue (fun _ : Unit ↦ P) Set.univ (p i))
+    {α : ℝ} (hα : α ∈ Set.Icc (0 : ℝ) 1) :
+    bhFDR P H₀ p (α / harmonicSum m) ≤ (H₀.card : ℝ) * α / (m : ℝ) ∧
+      bhFDR P H₀ p (α / harmonicSum m) ≤ α := by
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hCm_ge : 1 ≤ harmonicSum m := one_le_harmonicSum hm
+  have hCm_pos : 0 < harmonicSum m := harmonicSum_pos hm
+  let q : ℝ := α / harmonicSum m
+  have hq_nonneg : 0 ≤ q := div_nonneg hα.1 hCm_pos.le
+  have hq_le_one : q ≤ 1 := (div_le_self hα.1 hCm_ge).trans hα.2
+  let R : Ω → ℕ := fun ω ↦ TauCeti.benjaminiHochbergCount (fun j ↦ p j ω) q
+  have hR_meas : Measurable R := (measurable_bhCount q).comp (Measurable.of_eval hp_meas)
+  have hfdp_eq (ω : Ω) :
+      bhFDP H₀ (fun i ↦ p i ω) q =
+        ∑ i ∈ H₀, ∑ k ∈ Finset.Icc 1 m,
+          {ω' | R ω' = k ∧ p i ω' ≤ (k : ℝ) * q / m}.indicator (fun _ ↦ (k : ℝ)⁻¹) ω := by
+    dsimp only [bhFDP]
+    change (if R ω = 0 then 0 else ((bhRejected (fun i ↦ p i ω) q ∩ H₀).card : ℝ) / (R ω : ℝ)) =
+      _
+    by_cases hR0 : R ω = 0
+    · simp only [hR0, ↓reduceIte]
+      symm
+      refine Finset.sum_eq_zero fun i _ ↦ Finset.sum_eq_zero fun k hk ↦ ?_
+      rw [Set.indicator_of_notMem]
+      rintro ⟨hRk, _⟩
+      have hk_pos : 1 ≤ k := (Finset.mem_Icc.mp hk).1
+      omega
+    · have hR_mem : R ω ∈ Finset.Icc 1 m :=
+        Finset.mem_Icc.mpr ⟨Nat.pos_of_ne_zero hR0, TauCeti.benjaminiHochbergCount_le _ _⟩
+      have hfilt : bhRejected (fun i ↦ p i ω) q ∩ H₀ =
+          H₀.filter fun i ↦ p i ω ≤ (R ω : ℝ) * q / m := by
+        ext i; simp [bhRejected, R, and_comm]
+      simp only [hR0, ↓reduceIte, hfilt, Finset.card_filter, Nat.cast_sum, Finset.sum_div]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      symm
+      rw [Finset.sum_eq_single (R ω) (fun k _ hk ↦ Set.indicator_of_notMem
+        (fun (h' : R ω = k ∧ p i ω ≤ (k : ℝ) * q / m) ↦ hk h'.1.symm) _)
+        (fun hnm ↦ absurd hR_mem hnm)]
+      by_cases hp_le : p i ω ≤ (R ω : ℝ) * q / m
+      · rw [Set.indicator_of_mem (show ω ∈ {ω' | R ω' = R ω ∧ p i ω' ≤ (R ω : ℝ) * q / m}
+          from ⟨rfl, hp_le⟩)]
+        simp only [hp_le, ↓reduceIte, Nat.cast_one, one_div]
+      · rw [Set.indicator_of_notMem (fun (h' : R ω = R ω ∧ p i ω ≤ (R ω : ℝ) * q / m) ↦
+          hp_le h'.2)]
+        simp only [hp_le, ↓reduceIte, Nat.cast_zero, zero_div]
+  have hset_meas (i : Fin m) (k : ℕ) :
+      MeasurableSet {ω | R ω = k ∧ p i ω ≤ (k : ℝ) * q / m} :=
+    (hR_meas (measurableSet_singleton k)).inter
+      (measurableSet_le (hp_meas i) measurable_const)
+  have hint_ind (i : Fin m) (k : ℕ) :
+      Integrable ({ω' | R ω' = k ∧ p i ω' ≤ (k : ℝ) * q / m}.indicator
+        (fun _ ↦ (k : ℝ)⁻¹)) P :=
+    (integrable_const _).indicator (hset_meas i k)
+  have hfdr_eq :
+      bhFDR P H₀ p q = ∑ i ∈ H₀, ∑ k ∈ Finset.Icc 1 m,
+        (k : ℝ)⁻¹ * P.real {ω | R ω = k ∧ p i ω ≤ (k : ℝ) * q / m} := by
+    rw [bhFDR]
+    simp_rw [hfdp_eq]
+    rw [integral_finsetSum H₀ fun i _ ↦ integrable_finsetSum (Finset.Icc 1 m) fun k _ ↦
+      hint_ind i k]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [integral_finsetSum (Finset.Icc 1 m) fun k _ ↦ hint_ind i k]
+    refine Finset.sum_congr rfl fun k _ ↦ ?_
+    rw [integral_indicator (hset_meas i k), setIntegral_const, smul_eq_mul, mul_comm]
+  have hterm (i : Fin m) (hi : i ∈ H₀) :
+      ∑ k ∈ Finset.Icc 1 m, (k : ℝ)⁻¹ * P.real {ω | R ω = k ∧ p i ω ≤ (k : ℝ) * q / m} ≤
+        α / (m : ℝ) := by
+    let t : ℕ → ℝ := fun l ↦ (l : ℝ) * q / (m : ℝ)
+    let S : ℕ → Set Ω := fun l ↦
+      if l ≤ 1 then {ω | p i ω ≤ t 1} else {ω | t (l - 1) < p i ω ∧ p i ω ≤ t l}
+    have hS_meas (l : ℕ) : MeasurableSet (S l) := by
+      dsimp only [S]
+      split_ifs
+      · exact measurableSet_le (hp_meas i) measurable_const
+      · exact (measurableSet_lt measurable_const (hp_meas i)).inter
+          (measurableSet_le (hp_meas i) measurable_const)
+    have ht_mono : Monotone t := fun a b hab ↦
+      div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hab) hq_nonneg)
+        hm_pos.le
+    have hpart (k : ℕ) (hk : k ∈ Finset.Icc 1 m) :
+        {ω | R ω = k ∧ p i ω ≤ t k} = ⋃ l ∈ Finset.Icc 1 k, ({ω | R ω = k} ∩ S l) := by
+      have hk1 : 1 ≤ k := (Finset.mem_Icc.mp hk).1
+      ext ω
+      simp only [Set.mem_ofPred_eq, Set.mem_iUnion, Set.mem_inter_iff, exists_prop, Finset.mem_Icc]
+      constructor
+      · rintro ⟨hRk, hpk⟩
+        let fset := (Finset.Icc 1 k).filter fun l ↦ p i ω ≤ t l
+        have hfne : fset.Nonempty := ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hk1, le_rfl⟩,
+          hpk⟩⟩
+        let l₀ := fset.min' hfne
+        have hl₀_mem := Finset.mem_filter.mp (fset.min'_mem hfne)
+        have hl₀_icc := Finset.mem_Icc.mp hl₀_mem.1
+        refine ⟨l₀, hl₀_icc, hRk, ?_⟩
+        dsimp only [S]
+        split_ifs with hl1
+        · have hl_eq : l₀ = 1 := by omega
+          rw [← hl_eq]
+          exact hl₀_mem.2
+        · have hprev_gt : t (l₀ - 1) < p i ω := by
+            by_contra hnot
+            have hle' : p i ω ≤ t (l₀ - 1) := not_lt.mp hnot
+            have hprev_mem : l₀ - 1 ∈ fset :=
+              Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by omega, by omega⟩, hle'⟩
+            have hmin := fset.min'_le (l₀ - 1) hprev_mem
+            change l₀ ≤ l₀ - 1 at hmin
+            omega
+          exact ⟨hprev_gt, hl₀_mem.2⟩
+      · rintro ⟨l, ⟨hl1, hlk⟩, hRk, hSl⟩
+        refine ⟨hRk, ?_⟩
+        dsimp only [S] at hSl
+        split_ifs at hSl with hll
+        · exact hSl.trans (ht_mono (hl1.trans hlk))
+        · exact hSl.2.trans (ht_mono hlk)
+    have hdisj (k : ℕ) :
+        (Finset.Icc 1 k : Set ℕ).PairwiseDisjoint fun l ↦ {ω | R ω = k} ∩ S l := by
+      have hdisj_lt : ∀ ⦃a b : ℕ⦄, 1 ≤ a → a < b → Disjoint ({ω | R ω = k} ∩ S a)
+          ({ω | R ω = k} ∩ S b) := by
+        intro a b ha1 hab
+        rw [Set.disjoint_left]
+        rintro ω ⟨_, h1⟩ ⟨_, h2⟩
+        have hb_gt : ¬ (b ≤ 1) := by omega
+        have hSb : S b = {ω | t (b - 1) < p i ω ∧ p i ω ≤ t b} := by
+          dsimp only [S]
+          simp only [hb_gt, ↓reduceIte]
+        rw [hSb] at h2
+        have hup : p i ω ≤ t a := by
+          dsimp only [S] at h1
+          split_ifs at h1 with ha_le
+          · have ha_eq : a = 1 := by omega
+            rw [← ha_eq] at h1
+            exact h1
+          · exact h1.2
+        exact absurd (h2.1.trans_le hup) (not_lt.mpr (ht_mono (by omega : a ≤ b - 1)))
+      intro l₁ hl₁ l₂ hl₂ hne
+      rw [Finset.mem_coe, Finset.mem_Icc] at hl₁ hl₂
+      rw [Function.onFun]
+      rcases lt_trichotomy l₁ l₂ with hlt | rfl | hgt
+      · exact hdisj_lt hl₁.1 hlt
+      · exact absurd rfl hne
+      · exact (hdisj_lt hl₂.1 hgt).symm
+    have hsum_part (k : ℕ) (hk : k ∈ Finset.Icc 1 m) :
+        P.real {ω | R ω = k ∧ p i ω ≤ (k : ℝ) * q / m} =
+          ∑ l ∈ Finset.Icc 1 k, P.real ({ω | R ω = k} ∩ S l) := by
+      rw [show {ω | R ω = k ∧ p i ω ≤ (k : ℝ) * q / m} = {ω | R ω = k ∧ p i ω ≤ t k} from rfl,
+        hpart k hk, measureReal_biUnion_finset (hdisj k) fun l _ ↦
+          (hR_meas (measurableSet_singleton k)).inter (hS_meas l)]
+    have hstep2 :
+        ∑ k ∈ Finset.Icc 1 m, (k : ℝ)⁻¹ * P.real {ω | R ω = k ∧ p i ω ≤ (k : ℝ) * q / m} ≤
+          ∑ k ∈ Finset.Icc 1 m, ∑ l ∈ Finset.Icc 1 k,
+            (l : ℝ)⁻¹ * P.real ({ω | R ω = k} ∩ S l) := by
+      refine Finset.sum_le_sum fun k hk ↦ ?_
+      rw [hsum_part k hk, Finset.mul_sum]
+      refine Finset.sum_le_sum fun l hl ↦ ?_
+      have hlk : (l : ℝ) ≤ (k : ℝ) := by
+        exact_mod_cast (Finset.mem_Icc.mp hl).2
+      have hl_pos : (0 : ℝ) < (l : ℝ) := by
+        exact_mod_cast (Finset.mem_Icc.mp hl).1
+      exact mul_le_mul_of_nonneg_right (inv_anti₀ hl_pos hlk) measureReal_nonneg
+    have hswap :
+        ∑ k ∈ Finset.Icc 1 m, ∑ l ∈ Finset.Icc 1 k, (l : ℝ)⁻¹ * P.real ({ω | R ω = k} ∩ S l) =
+          ∑ l ∈ Finset.Icc 1 m, (l : ℝ)⁻¹ *
+            ∑ k ∈ Finset.Icc l m, P.real ({ω | R ω = k} ∩ S l) := by
+      have h1 : ∀ k ∈ Finset.Icc 1 m,
+          (∑ l ∈ Finset.Icc 1 k, (l : ℝ)⁻¹ * P.real ({ω | R ω = k} ∩ S l)) =
+            ∑ l ∈ Finset.Icc 1 m,
+              if l ≤ k then (l : ℝ)⁻¹ * P.real ({ω | R ω = k} ∩ S l) else 0 := fun k hk ↦ by
+        rw [← Finset.sum_filter]
+        refine Finset.sum_congr ?_ fun l _ ↦ rfl
+        ext l
+        simp only [Finset.mem_filter, Finset.mem_Icc]
+        have hk_m := (Finset.mem_Icc.mp hk).2
+        omega
+      calc ∑ k ∈ Finset.Icc 1 m, ∑ l ∈ Finset.Icc 1 k,
+              (l : ℝ)⁻¹ * P.real ({ω | R ω = k} ∩ S l)
+          = ∑ k ∈ Finset.Icc 1 m, ∑ l ∈ Finset.Icc 1 m,
+              if l ≤ k then (l : ℝ)⁻¹ * P.real ({ω | R ω = k} ∩ S l) else 0 :=
+            Finset.sum_congr rfl h1
+        _ = ∑ l ∈ Finset.Icc 1 m, ∑ k ∈ Finset.Icc 1 m,
+              if l ≤ k then (l : ℝ)⁻¹ * P.real ({ω | R ω = k} ∩ S l) else 0 :=
+            Finset.sum_comm
+        _ = ∑ l ∈ Finset.Icc 1 m, (l : ℝ)⁻¹ *
+              ∑ k ∈ Finset.Icc l m, P.real ({ω | R ω = k} ∩ S l) := by
+            refine Finset.sum_congr rfl fun l hl ↦ ?_
+            rw [← Finset.sum_filter, Finset.mul_sum]
+            refine Finset.sum_congr ?_ fun k _ ↦ rfl
+            ext k
+            simp only [Finset.mem_filter, Finset.mem_Icc]
+            have hl1 := (Finset.mem_Icc.mp hl).1
+            omega
+    let F : ℕ → ℝ := fun l ↦ if l = 0 then 0 else P.real {ω | p i ω ≤ t l}
+    have hP_S (l : ℕ) (hl : l ∈ Finset.Icc 1 m) :
+        P.real (S l) = F l - F (l - 1) := by
+      have hl1 : 1 ≤ l := (Finset.mem_Icc.mp hl).1
+      rcases eq_or_lt_of_le hl1 with rfl | hl2
+      · simp [S, F]
+      · have hl_gt1 : ¬ (l ≤ 1) := by omega
+        have hl_ne : l ≠ 0 := by omega
+        have hlm1_ne : l - 1 ≠ 0 := by omega
+        have hSl_eq : S l = {ω | t (l - 1) < p i ω ∧ p i ω ≤ t l} := by
+          dsimp only [S]
+          simp only [hl_gt1, ↓reduceIte]
+        have hunion : {ω | p i ω ≤ t l} = {ω | p i ω ≤ t (l - 1)} ∪ S l := by
+          ext ω
+          simp only [hSl_eq, Set.mem_union, Set.mem_ofPred_eq]
+          constructor
+          · intro hle
+            by_cases hprev : p i ω ≤ t (l - 1)
+            · exact Or.inl hprev
+            · exact Or.inr ⟨not_le.mp hprev, hle⟩
+          · rintro (hprev | ⟨_, hle⟩)
+            · exact hprev.trans (ht_mono (by omega))
+            · exact hle
+        have hdisj_S : Disjoint {ω | p i ω ≤ t (l - 1)} (S l) := by
+          rw [Set.disjoint_left]
+          intro ω h1 h2
+          rw [hSl_eq] at h2
+          simp only [Set.mem_ofPred_eq] at h1 h2
+          exact h2.1.not_ge h1
+        have hmeas_union : P.real {ω | p i ω ≤ t l} =
+            P.real {ω | p i ω ≤ t (l - 1)} + P.real (S l) := by
+          rw [hunion]
+          exact measureReal_union hdisj_S (hS_meas l)
+        have hFl_eq : F l = P.real {ω | p i ω ≤ t l} := by
+          dsimp only [F]
+          simp only [hl_ne, ↓reduceIte]
+        have hFlm1_eq : F (l - 1) = P.real {ω | p i ω ≤ t (l - 1)} := by
+          dsimp only [F]
+          simp only [hlm1_ne, ↓reduceIte]
+        rw [hFl_eq, hFlm1_eq]
+        linarith
+    have hsum_S (l : ℕ) (hl : l ∈ Finset.Icc 1 m) :
+        ∑ k ∈ Finset.Icc l m, P.real ({ω | R ω = k} ∩ S l) ≤ F l - F (l - 1) := by
+      have hdisj_k : (Finset.Icc l m : Set ℕ).PairwiseDisjoint fun k ↦ {ω | R ω = k} ∩ S l := by
+        intro k₁ _ k₂ _ hne
+        rw [Function.onFun, Set.disjoint_left]
+        rintro ω ⟨hk₁, _⟩ ⟨hk₂, _⟩
+        exact hne (hk₁.symm.trans hk₂)
+      have hsub_S : (⋃ k ∈ Finset.Icc l m, ({ω | R ω = k} ∩ S l)) ⊆ S l := by
+        intro ω hω
+        simp only [Set.mem_iUnion, Set.mem_inter_iff] at hω
+        rcases hω with ⟨_, _, _, hSl⟩
+        exact hSl
+      calc ∑ k ∈ Finset.Icc l m, P.real ({ω | R ω = k} ∩ S l)
+          = P.real (⋃ k ∈ Finset.Icc l m, ({ω | R ω = k} ∩ S l)) :=
+            (measureReal_biUnion_finset hdisj_k fun k _ ↦
+              (hR_meas (measurableSet_singleton k)).inter (hS_meas l)).symm
+        _ ≤ P.real (S l) := measureReal_mono hsub_S
+        _ = F l - F (l - 1) := hP_S l hl
+    have hstep3 :
+        ∑ l ∈ Finset.Icc 1 m, (l : ℝ)⁻¹ * ∑ k ∈ Finset.Icc l m, P.real ({ω | R ω = k} ∩ S l) ≤
+          ∑ l ∈ Finset.Icc 1 m, (l : ℝ)⁻¹ * (F l - F (l - 1)) := by
+      refine Finset.sum_le_sum fun l hl ↦
+        mul_le_mul_of_nonneg_left (hsum_S l hl) (by positivity)
+    have hFl_le (l : ℕ) (hl : l ∈ Finset.Icc 1 m) : F l ≤ t l := by
+      have hl_icc := Finset.mem_Icc.mp hl
+      have hl_ne : l ≠ 0 := by omega
+      have htl_mem : t l ∈ Set.Icc (0 : ℝ) 1 := by
+        refine ⟨div_nonneg (mul_nonneg (Nat.cast_nonneg _) hq_nonneg) hm_pos.le, ?_⟩
+        have hlm : (l : ℝ) ≤ (m : ℝ) := by exact_mod_cast hl_icc.2
+        calc (l : ℝ) * q / (m : ℝ)
+            ≤ (m : ℝ) * q / (m : ℝ) :=
+              div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hlm hq_nonneg) hm_pos.le
+          _ = q := mul_div_cancel_left₀ q hm_pos.ne'
+          _ ≤ 1 := hq_le_one
+      have hFl_eq : F l = P.real {ω | p i ω ≤ t l} := by
+        dsimp only [F]
+        simp only [hl_ne, ↓reduceIte]
+      rw [hFl_eq]
+      exact (hvalid i hi).2 () (Set.mem_univ ()) (t l) htl_mem
+    obtain ⟨m', hm_eq⟩ : ∃ m' : ℕ, m = m' + 1 := ⟨m - 1, by omega⟩
+    have hstep4 :
+        ∑ l ∈ Finset.Icc 1 m, (l : ℝ)⁻¹ * (F l - F (l - 1)) =
+          ((m : ℝ)⁻¹) * F m +
+            ∑ l ∈ Finset.Icc 1 (m - 1), (((l : ℝ)⁻¹) - (((l + 1 : ℕ) : ℝ)⁻¹)) * F l := by
+      subst hm_eq
+      simpa only [Nat.add_sub_cancel] using sum_inv_mul_sub_eq m' F rfl
+    have hstep5 :
+        ((m : ℝ)⁻¹) * F m +
+            ∑ l ∈ Finset.Icc 1 (m - 1), (((l : ℝ)⁻¹) - (((l + 1 : ℕ) : ℝ)⁻¹)) * F l ≤
+          ((m : ℝ)⁻¹) * t m +
+            ∑ l ∈ Finset.Icc 1 (m - 1), (((l : ℝ)⁻¹) - (((l + 1 : ℕ) : ℝ)⁻¹)) * t l := by
+      refine add_le_add (mul_le_mul_of_nonneg_left
+        (hFl_le m (Finset.mem_Icc.mpr ⟨hm, le_rfl⟩)) (by positivity)) ?_
+      refine Finset.sum_le_sum fun l hl ↦ ?_
+      have hl_icc := Finset.mem_Icc.mp hl
+      have hl_m : l ∈ Finset.Icc 1 m := Finset.mem_Icc.mpr ⟨hl_icc.1, by omega⟩
+      have hl_pos : (0 : ℝ) < (l : ℝ) := by exact_mod_cast hl_icc.1
+      have hcoeff : 0 ≤ ((l : ℝ)⁻¹) - (((l + 1 : ℕ) : ℝ)⁻¹) :=
+        sub_nonneg.mpr (inv_anti₀ hl_pos (by exact_mod_cast Nat.le_succ l))
+      exact mul_le_mul_of_nonneg_left (hFl_le l hl_m) hcoeff
+    have hstep6 :
+        ((m : ℝ)⁻¹) * t m +
+            ∑ l ∈ Finset.Icc 1 (m - 1), (((l : ℝ)⁻¹) - (((l + 1 : ℕ) : ℝ)⁻¹)) * t l =
+          harmonicSum m * (q / (m : ℝ)) := by
+      have ht0 : t 0 = 0 := by simp [t]
+      have hsbp :
+          ∑ l ∈ Finset.Icc 1 m, ((l : ℝ)⁻¹) * (t l - t (l - 1)) =
+            ((m : ℝ)⁻¹) * t m +
+              ∑ l ∈ Finset.Icc 1 (m - 1), (((l : ℝ)⁻¹) - (((l + 1 : ℕ) : ℝ)⁻¹)) * t l := by
+        subst hm_eq
+        simpa only [Nat.add_sub_cancel] using sum_inv_mul_sub_eq m' t ht0
+      rw [← hsbp]
+      have hdiff : ∀ l ∈ Finset.Icc 1 m, t l - t (l - 1) = q / (m : ℝ) := fun l hl ↦ by
+        have hl1 : (1 : ℕ) ≤ l := (Finset.mem_Icc.mp hl).1
+        dsimp only [t]
+        rw [Nat.cast_sub hl1]
+        push_cast
+        ring
+      calc ∑ l ∈ Finset.Icc 1 m, ((l : ℝ)⁻¹) * (t l - t (l - 1))
+          = ∑ l ∈ Finset.Icc 1 m, ((l : ℝ)⁻¹) * (q / (m : ℝ)) :=
+            Finset.sum_congr rfl fun l hl ↦ by rw [hdiff l hl]
+        _ = (∑ l ∈ Finset.Icc 1 m, ((l : ℝ)⁻¹)) * (q / (m : ℝ)) := (Finset.sum_mul _ _ _).symm
+        _ = harmonicSum m * (q / (m : ℝ)) := rfl
+    have hprod_eq : harmonicSum m * (q / (m : ℝ)) = α / (m : ℝ) := by
+      dsimp only [q]
+      rw [mul_div_assoc', mul_div_cancel₀ _ hCm_pos.ne']
+    exact hstep2.trans (le_trans (hswap ▸ hstep3)
+      (hstep4 ▸ hstep5.trans (hstep6.trans hprod_eq).le))
+  have hfdr1 : bhFDR P H₀ p q ≤ (H₀.card : ℝ) * α / (m : ℝ) := by
+    calc bhFDR P H₀ p q
+        = ∑ i ∈ H₀, ∑ k ∈ Finset.Icc 1 m,
+            (k : ℝ)⁻¹ * P.real {ω | R ω = k ∧ p i ω ≤ (k : ℝ) * q / m} := hfdr_eq
+      _ ≤ ∑ _i ∈ H₀, α / (m : ℝ) := Finset.sum_le_sum hterm
+      _ = (H₀.card : ℝ) * α / (m : ℝ) := by
+          rw [Finset.sum_const, nsmul_eq_mul, mul_div_assoc']
+  have hcard : (H₀.card : ℝ) ≤ m := by
+    exact_mod_cast (Finset.card_le_univ H₀).trans_eq (Fintype.card_fin m)
+  have hfdr2 : bhFDR P H₀ p q ≤ α := calc
+    bhFDR P H₀ p q ≤ (H₀.card : ℝ) * α / (m : ℝ) := hfdr1
+    _ ≤ (m : ℝ) * α / (m : ℝ) :=
+        div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hcard hα.1) hm_pos.le
+    _ = α := mul_div_cancel_left₀ α hm_pos.ne'
+  exact ⟨hfdr1, hfdr2⟩
+
+end TestingAndBYExtensions
+
 end AllOfStatistics.Ch10
