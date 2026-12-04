@@ -197,6 +197,24 @@ def IsAsymptoticallyNormal {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
   TendstoInDistribution (fun n ω ↦ (θ_hat n ω - θ) / se n ω) Filter.atTop (id : ℝ → ℝ)
     (fun _ ↦ μ) (gaussianReal 0 1)
 
+/-- **Asymptotic Normality on `ℕ`-Indexed Sample Spaces** (Wasserman, Definition 6.12):
+`θ_hat n : X n → ℝ` is asymptotically Normal with standard error `se n : X n → ℝ` under
+sample-size-indexed probability measures `P n : Measure (X n)` if
+`(θ_hat n - θ) / se n →ᵈ N(0, 1)`. -/
+def IsAsymptoticallyNormalIndexed {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    (P : ∀ n, Measure (X n)) [∀ n, IsProbabilityMeasure (P n)]
+    (θ_hat se : ∀ n, X n → ℝ) (θ : ℝ) : Prop :=
+  TendstoInDistribution (fun n x ↦ (θ_hat n x - θ) / se n x) Filter.atTop (id : ℝ → ℝ)
+    P (gaussianReal 0 1)
+
+/-- Fixed-space `IsAsymptoticallyNormal` coincides with the constant-space specialization of
+`IsAsymptoticallyNormalIndexed`. -/
+theorem isAsymptoticallyNormal_iff_indexed {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    [IsProbabilityMeasure μ] (θ_hat se : ℕ → Ω → ℝ) (θ : ℝ) :
+    IsAsymptoticallyNormal μ θ_hat se θ ↔
+      IsAsymptoticallyNormalIndexed (fun _ ↦ μ) θ_hat se θ :=
+  Iff.rfl
+
 /-- **Standard Normal Quantile `z_u = Φ⁻¹(u)`** (Wasserman, Section 6.3.2 & 10.2). -/
 noncomputable def normalQuantile (u : ℝ) : ℝ :=
   (gaussianReal 0 1).quantile u
@@ -265,6 +283,30 @@ private lemma mem_normalCI_iff_div_mem_Ioo {θ θ_hat se α : ℝ} (hse : 0 < se
   rw [lt_div_iff₀ hse, div_lt_iff₀ hse]
   constructor <;> intro ⟨h1, h2⟩ <;> exact ⟨by linarith, by linarith⟩
 
+/-- **Indexed-Space Asymptotic Coverage of the Normal-Based CI** (Wasserman, Theorem 6.16):
+under sample-size-indexed probability spaces `(X n, P n)`, if `θ_hat` is asymptotically Normal
+with positive standard error `se`, and `α ∈ (0, 1)`, then
+`(P n).real {x | θ ∈ normalConfidenceInterval (θ_hat n x) (se n x) α} → 1 - α`. -/
+theorem normalConfidenceInterval_asymptotic_coverage_indexed {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)}
+    [∀ n, IsProbabilityMeasure (P n)] {θ_hat se : ∀ n, X n → ℝ} {θ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse : ∀ n x, 0 < se n x)
+    (hnorm : IsAsymptoticallyNormalIndexed P θ_hat se θ) :
+    Tendsto (fun n ↦ (P n).real {x | θ ∈ normalConfidenceInterval (θ_hat n x) (se n x) α})
+      Filter.atTop (𝓝 (1 - α)) := by
+  let z := normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z := normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  have hfront : gaussianReal 0 1 (frontier (Set.Ioo (-z) z)) = 0 :=
+    gaussianReal_frontier_Ioo_eq_zero (by linarith)
+  have hlim := tendsto_measureReal_of_null_frontier_gaussianReal (X := X)
+    (μ := P) hnorm measurableSet_Ioo hfront
+  rw [measureReal_gaussianReal_Ioo_quantile hα] at hlim
+  refine hlim.congr fun n ↦ ?_
+  congr 1
+  ext x
+  simp only [Set.mem_ofPred_eq]
+  exact (mem_normalCI_iff_div_mem_Ioo (hse n x)).symm
+
 /-- **Asymptotic Coverage of the Normal-Based Confidence Interval** (Wasserman, Theorem 6.16):
 if `θ_hat` is asymptotically Normal with positive standard error `se`, and `α ∈ (0, 1)`, then
 `ℙ(θ ∈ (θ_hatₙ - z_{α/2} seₙ, θ_hatₙ + z_{α/2} seₙ)) → 1 - α` as `n → ∞`. -/
@@ -273,19 +315,8 @@ theorem normalConfidenceInterval_asymptotic_coverage {Ω : Type*} [MeasurableSpa
     (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse : ∀ n ω, 0 < se n ω)
     (hnorm : IsAsymptoticallyNormal μ θ_hat se θ) :
     Tendsto (fun n ↦ μ.real {ω | θ ∈ normalConfidenceInterval (θ_hat n ω) (se n ω) α})
-      Filter.atTop (𝓝 (1 - α)) := by
-  let z := normalQuantile (1 - α / 2)
-  have hz_pos : 0 < z := normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
-  have hfront : gaussianReal 0 1 (frontier (Set.Ioo (-z) z)) = 0 :=
-    gaussianReal_frontier_Ioo_eq_zero (by linarith)
-  have hlim := tendsto_measureReal_of_null_frontier_gaussianReal (X := fun _ ↦ Ω)
-    (μ := fun _ ↦ μ) hnorm measurableSet_Ioo hfront
-  rw [measureReal_gaussianReal_Ioo_quantile hα] at hlim
-  refine hlim.congr fun n ↦ ?_
-  congr 1
-  ext ω
-  simp only [Set.mem_ofPred_eq]
-  exact (mem_normalCI_iff_div_mem_Ioo (hse n ω)).symm
+      Filter.atTop (𝓝 (1 - α)) :=
+  normalConfidenceInterval_asymptotic_coverage_indexed hα hse hnorm
 
 /-- **Normal-Based Confidence Interval Has Asymptotic Coverage `1 - α`** (Wasserman, Theorem 6.16):
 packaged version matching `AllOfStatistics.Ch06.HasAsymptoticCoverage`. -/
@@ -306,21 +337,216 @@ theorem hasAsymptoticCoverage_normalConfidenceInterval {X : ℕ → Type*}
       θ < θ_hat n x + normalQuantile (1 - α / 2) * se n x}
     exact (measurableSet_lt hm_lo measurable_const).inter
       (measurableSet_lt measurable_const hm_hi)
-  · let z := normalQuantile (1 - α / 2)
-    have hz_pos : 0 < z := normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
-    have hfront : gaussianReal 0 1 (frontier (Set.Ioo (-z) z)) = 0 :=
-      gaussianReal_frontier_Ioo_eq_zero (by linarith)
-    have hlim := tendsto_measureReal_of_null_frontier_gaussianReal (X := X)
-      (hnorm θ) measurableSet_Ioo hfront
-    rw [measureReal_gaussianReal_Ioo_quantile hα] at hlim
-    have hcov : Tendsto (fun n ↦ (P n θ).real {x | θ ∈ normalConfidenceInterval (θ_hat n x)
-        (se n x) α}) Filter.atTop (𝓝 (1 - α)) := by
-      refine hlim.congr fun n ↦ ?_
-      congr 1
-      ext x
-      simp only [Set.mem_ofPred_eq]
-      exact (mem_normalCI_iff_div_mem_Ioo (hse_pos n x)).symm
+  · have hcov := normalConfidenceInterval_asymptotic_coverage_indexed hα hse_pos (hnorm θ)
     exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
+
+private lemma tendstoInDistribution_of_sub_tendsto_zero_indexed {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' E : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    [MeasurableSpace E] [SeminormedAddCommGroup E] [SecondCountableTopology E] [BorelSpace E]
+    [Nonempty E] {A B : ∀ n, X n → E} {Z : Ω' → E}
+    (hAZ : TendstoInDistribution A Filter.atTop Z P μ')
+    (hsub : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ ‖B n x - A n x‖}) Filter.atTop (𝓝 0))
+    (hB : ∀ n, AEMeasurable (B n) (P n)) :
+    TendstoInDistribution B Filter.atTop Z P μ' := by
+  have hZ : AEMeasurable Z μ' := hAZ.aemeasurable_limit
+  have hA : ∀ n, AEMeasurable (A n) (P n) := hAZ.forall_aemeasurable
+  let x₀ : E := Classical.arbitrary E
+  let μB : ℕ → ProbabilityMeasure E := fun n ↦
+    ⟨(P n).map (B n), (Measure.isProbabilityMeasure_map_iff (hB n)).mpr inferInstance⟩
+  let μZ : ProbabilityMeasure E :=
+    ⟨μ'.map Z, (Measure.isProbabilityMeasure_map_iff hZ).mpr inferInstance⟩
+  suffices hlim : Tendsto μB Filter.atTop (𝓝 μZ) from ⟨hB, hZ, hlim⟩
+  rw [tendsto_iff_forall_lipschitz_integral_tendsto]
+  rintro F ⟨M, hF_bd⟩ ⟨L, hF_lip⟩
+  change Tendsto (fun n ↦ ∫ ω, F ω ∂((P n).map (B n))) Filter.atTop (𝓝 (∫ ω, F ω ∂(μ'.map Z)))
+  have hF_cont : Continuous F := hF_lip.continuous
+  obtain rfl | hL := eq_zero_or_pos L
+  · simp only [LipschitzWith.zero_iff] at hF_lip
+    have hconst : F = fun _ ↦ F x₀ := funext fun y ↦ hF_lip y x₀
+    rw [hconst]
+    simp only [integral_const, probReal_univ, one_smul, tendsto_const_nhds]
+  simp_rw [Metric.tendsto_nhds, Real.dist_eq]
+  suffices ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
+      |∫ ω, F ω ∂((P n).map (B n)) - ∫ ω, F ω ∂(μ'.map Z)| < L * ε by
+    intro ε hε
+    convert this (ε / L) (by positivity) using 2
+    field_simp
+  intro ε hε
+  have h_bd_val : ∀ y : E, ‖F y‖ ≤ ‖F x₀‖ + M := fun y ↦ by
+    have h1 := hF_bd y x₀
+    rw [Real.dist_eq] at h1
+    rw [Real.norm_eq_abs, Real.norm_eq_abs]
+    linarith [abs_sub_abs_le_abs_sub (F y) (F x₀)]
+  have h_le : ∀ n, |∫ ω, F ω ∂((P n).map (B n)) - ∫ ω, F ω ∂(μ'.map Z)| ≤
+      (L : ℝ) * (ε / 2) + M * (P n).real {x | ε / 2 ≤ ‖B n x - A n x‖} +
+        |∫ ω, F ω ∂((P n).map (A n)) - ∫ ω, F ω ∂(μ'.map Z)| := by
+    intro n
+    refine (abs_sub_le (∫ ω, F ω ∂((P n).map (B n))) (∫ ω, F ω ∂((P n).map (A n)))
+      (∫ ω, F ω ∂(μ'.map Z))).trans ?_
+    gcongr
+    have h_int_B : Integrable (fun x ↦ F (B n x)) (P n) :=
+      Integrable.of_bound (hF_cont.measurable.comp_aemeasurable (hB n)).aestronglyMeasurable
+        (‖F x₀‖ + M) (ae_of_all _ fun a ↦ h_bd_val (B n a))
+    have h_int_A : Integrable (fun x ↦ F (A n x)) (P n) :=
+      Integrable.of_bound (hF_cont.measurable.comp_aemeasurable (hA n)).aestronglyMeasurable
+        (‖F x₀‖ + M) (ae_of_all _ fun a ↦ h_bd_val (A n a))
+    have h_int_sub : Integrable (fun a ↦ ‖F (B n a) - F (A n a)‖) (P n) :=
+      (h_int_B.sub h_int_A).norm
+    have hS : NullMeasurableSet {x | ‖B n x - A n x‖ < ε / 2} (P n) :=
+      nullMeasurableSet_lt (continuous_norm.measurable.comp_aemeasurable ((hB n).sub (hA n)))
+        aemeasurable_const
+    rw [integral_map (hB n) hF_cont.aestronglyMeasurable,
+      integral_map (hA n) hF_cont.aestronglyMeasurable,
+      ← integral_sub h_int_B h_int_A, ← Real.norm_eq_abs]
+    calc ‖∫ a, (F (B n a) - F (A n a)) ∂(P n)‖
+        ≤ ∫ a, ‖F (B n a) - F (A n a)‖ ∂(P n) := norm_integral_le_integral_norm _
+      _ = ∫ a in {x | ‖B n x - A n x‖ < ε / 2}, ‖F (B n a) - F (A n a)‖ ∂(P n) +
+            ∫ a in {x | ε / 2 ≤ ‖B n x - A n x‖}, ‖F (B n a) - F (A n a)‖ ∂(P n) := by
+          symm
+          simp_rw [← not_lt]
+          exact integral_add_compl₀ hS h_int_sub
+      _ ≤ ∫ _ in {x | ‖B n x - A n x‖ < ε / 2}, (L : ℝ) * (ε / 2) ∂(P n) +
+            ∫ _ in {x | ε / 2 ≤ ‖B n x - A n x‖}, M ∂(P n) := by
+          refine add_le_add ?_ ?_
+          · refine setIntegral_mono_on₀ h_int_sub.integrableOn integrableOn_const hS fun x hx ↦ ?_
+            exact hF_lip.norm_sub_le_of_le hx.le
+          · refine setIntegral_mono h_int_sub.integrableOn integrableOn_const fun a ↦ ?_
+            rw [Real.norm_eq_abs, ← Real.dist_eq]
+            exact hF_bd (B n a) (A n a)
+      _ = (L : ℝ) * (ε / 2) * (P n).real {x | ‖B n x - A n x‖ < ε / 2} +
+            M * (P n).real {x | ε / 2 ≤ ‖B n x - A n x‖} := by
+          simp only [integral_const, MeasurableSet.univ, measureReal_restrict_apply,
+            Set.univ_inter, smul_eq_mul]
+          ring
+      _ ≤ (L : ℝ) * (ε / 2) + M * (P n).real {x | ε / 2 ≤ ‖B n x - A n x‖} := by
+          have hle1 : (P n).real {x | ‖B n x - A n x‖ < ε / 2} ≤ 1 := measureReal_le_one
+          have hnn : (0 : ℝ) ≤ (L : ℝ) * (ε / 2) := by positivity
+          exact add_le_add (mul_le_of_le_one_right hnn hle1) le_rfl
+  let μA : ℕ → ProbabilityMeasure E := fun n ↦
+    ⟨(P n).map (A n), (Measure.isProbabilityMeasure_map_iff (hA n)).mpr inferInstance⟩
+  have hXZ_tend : Tendsto μA Filter.atTop (𝓝 μZ) := hAZ.tendsto
+  rw [tendsto_iff_forall_lipschitz_integral_tendsto] at hXZ_tend
+  have hF_tend : Tendsto
+      (fun n ↦ |∫ ω, F ω ∂((P n).map (A n)) - ∫ ω, F ω ∂(μ'.map Z)|) Filter.atTop (𝓝 0) :=
+    tendsto_iff_dist_tendsto_zero.mp (hXZ_tend F ⟨M, hF_bd⟩ ⟨L, hF_lip⟩)
+  have h_tend : Tendsto (fun n ↦ (L : ℝ) * (ε / 2) +
+      M * (P n).real {x | ε / 2 ≤ ‖B n x - A n x‖} +
+        |∫ ω, F ω ∂((P n).map (A n)) - ∫ ω, F ω ∂(μ'.map Z)|)
+      Filter.atTop (𝓝 ((L : ℝ) * ε / 2)) := by
+    have hlim_eq : (L : ℝ) * (ε / 2) + M * 0 + 0 = (L : ℝ) * ε / 2 := by ring
+    rw [← hlim_eq]
+    exact (tendsto_const_nhds.add ((hsub (ε / 2) (half_pos hε)).const_mul M)).add hF_tend
+  have hlt : (L : ℝ) * ε / 2 < L * ε := half_lt_self (by positivity)
+  filter_upwards [h_tend.eventually_lt_const hlt] with n hn using (h_le n).trans_lt hn
+
+private lemma tendstoInDistribution_div_of_tendsto_one_indexed {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    {A R : ∀ n, X n → ℝ} {Z : Ω' → ℝ}
+    (hAZ : TendstoInDistribution A Filter.atTop Z P μ')
+    (hR_meas : ∀ n, AEMeasurable (R n) (P n))
+    (hR_one : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (R n x) 1}) Filter.atTop (𝓝 0)) :
+    TendstoInDistribution (fun n x ↦ A n x / R n x) Filter.atTop Z P μ' := by
+  have hA₁ : TendstoInDistribution (fun n x ↦ (A n x, (1 : ℝ))) Filter.atTop
+      (fun ω ↦ (Z ω, (1 : ℝ))) P μ' :=
+    hAZ.continuous_comp (g := fun a : ℝ ↦ (a, (1 : ℝ))) (by fun_prop)
+  have hR_inv : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (R n x)⁻¹ 1}) Filter.atTop (𝓝 0) := by
+    intro ε hε
+    obtain ⟨δ, hδ, hδ_cont⟩ :=
+      Metric.continuousAt_iff.mp (continuousAt_inv₀ (one_ne_zero : (1 : ℝ) ≠ 0)) ε hε
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds (hR_one δ hδ)
+      (fun _ ↦ measureReal_nonneg) (fun n ↦ measureReal_mono fun x hx ↦ ?_)
+    simp only [Set.mem_ofPred_eq] at hx ⊢
+    by_contra! hlt
+    exact hx.not_gt (by simpa using hδ_cont hlt)
+  have h_pair : TendstoInDistribution (fun n x ↦ (A n x, (R n x)⁻¹)) Filter.atTop
+      (fun ω ↦ (Z ω, (1 : ℝ))) P μ' := by
+    refine tendstoInDistribution_of_sub_tendsto_zero_indexed hA₁ ?_
+      (fun n ↦ (hAZ.forall_aemeasurable n).prodMk (hR_meas n).inv)
+    intro ε hε
+    refine (hR_inv ε hε).congr fun n ↦ ?_
+    congr 1
+    ext x
+    simp [Prod.norm_def, Real.dist_eq, Real.norm_eq_abs]
+  have hmul : TendstoInDistribution (fun n x ↦ A n x * (R n x)⁻¹) Filter.atTop
+      (fun ω ↦ Z ω * (1 : ℝ)) P μ' :=
+    h_pair.continuous_comp (g := fun p : ℝ × ℝ ↦ p.1 * p.2) (by fun_prop)
+  simpa only [div_eq_mul_inv, mul_one] using hmul
+
+/-- **Indexed-Space Slutsky Transfer for Estimated Standard Errors** (Wasserman, Theorem 6.16):
+if `θ_hat` is asymptotically Normal with standard error `se > 0` on indexed spaces `(X n, P n)`,
+and a positive estimated standard error `se_hat` satisfies `se_hat n / se n →^P 1`, then
+`θ_hat` is also asymptotically Normal with standard error `se_hat`. -/
+theorem isAsymptoticallyNormalIndexed_of_slutsky {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)}
+    [∀ n, IsProbabilityMeasure (P n)] {θ_hat se se_hat : ∀ n, X n → ℝ} {θ : ℝ}
+    (hnorm : IsAsymptoticallyNormalIndexed P θ_hat se θ)
+    (hse_pos : ∀ n x, 0 < se n x)
+    (hse_meas : ∀ n, AEMeasurable (se n) (P n))
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) (P n))
+    (hratio : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (se_hat n x / se n x) 1}) Filter.atTop (𝓝 0)) :
+    IsAsymptoticallyNormalIndexed P θ_hat se_hat θ := by
+  have hdiv := tendstoInDistribution_div_of_tendsto_one_indexed
+    (R := fun n x ↦ se_hat n x / se n x) hnorm
+    (fun n ↦ (hse_hat_meas n).div (hse_meas n)) hratio
+  refine hdiv.congr (fun n ↦ ae_of_all _ fun x ↦ ?_) (EventuallyEq.refl _ _)
+  exact div_div_div_cancel_right₀ (hse_pos n x).ne' (θ_hat n x - θ) (se_hat n x)
+
+/-- **Fixed-Space Slutsky Transfer for Estimated Standard Errors** (Wasserman, Theorem 6.16):
+if `(θ_hat n - θ) / se n →ᵈ N(0, 1)` and `se_hat n / se n →^P 1`, then
+`(θ_hat n - θ) / se_hat n →ᵈ N(0, 1)`. -/
+theorem isAsymptoticallyNormal_of_slutsky {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {θ_hat se se_hat : ℕ → Ω → ℝ} {θ : ℝ}
+    (hnorm : IsAsymptoticallyNormal μ θ_hat se θ)
+    (hse_pos : ∀ n ω, 0 < se n ω)
+    (hse_meas : ∀ n, AEMeasurable (se n) μ)
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) μ)
+    (hratio : TendstoInMeasure μ (fun n ω ↦ se_hat n ω / se n ω) Filter.atTop (fun _ ↦ (1 : ℝ))) :
+    IsAsymptoticallyNormal μ θ_hat se_hat θ :=
+  isAsymptoticallyNormalIndexed_of_slutsky hnorm hse_pos hse_meas hse_hat_meas
+    fun ε hε ↦ (tendstoInMeasure_iff_measureReal_dist.mp hratio) ε hε
+
+/-- **Slutsky Normal Confidence Interval Coverage (Fixed Space)** (Wasserman, Theorem 6.16):
+given asymptotic normality with standard error `se > 0` and consistent ratio `se_hat / se →^P 1`,
+the plug-in interval `(θ_hat - z_{α/2} se_hat, θ_hat + z_{α/2} se_hat)` has asymptotic coverage
+`1 - α`. -/
+theorem normalConfidenceInterval_asymptotic_coverage_of_slutsky {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {θ_hat se se_hat : ℕ → Ω → ℝ} {θ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hse_pos : ∀ n ω, 0 < se n ω) (hse_hat_pos : ∀ n ω, 0 < se_hat n ω)
+    (hse_meas : ∀ n, AEMeasurable (se n) μ)
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) μ)
+    (hnorm : IsAsymptoticallyNormal μ θ_hat se θ)
+    (hratio : TendstoInMeasure μ (fun n ω ↦ se_hat n ω / se n ω) Filter.atTop (fun _ ↦ (1 : ℝ))) :
+    Tendsto (fun n ↦ μ.real {ω | θ ∈ normalConfidenceInterval (θ_hat n ω) (se_hat n ω) α})
+      Filter.atTop (𝓝 (1 - α)) :=
+  normalConfidenceInterval_asymptotic_coverage hα hse_hat_pos
+    (isAsymptoticallyNormal_of_slutsky hnorm hse_pos hse_meas hse_hat_meas hratio)
+
+/-- **Slutsky Normal Confidence Interval Has Asymptotic Coverage `1 - α`**
+(Wasserman, Theorem 6.16): packaged `HasAsymptoticCoverage` statement deriving coverage of the
+plug-in interval `θ_hat ± z_{α/2} se_hat` via Slutsky's theorem from `(θ_hat - θ)/se →ᵈ N(0,1)`
+and consistent `se_hat / se →^P 1` on `ℕ`-indexed sample spaces `(X n, P n)`. -/
+theorem hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, ℝ → Measure (X n)}
+    [∀ n θ, IsProbabilityMeasure (P n θ)] {θ_hat se se_hat : ∀ n, X n → ℝ} {α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hse_pos : ∀ n x, 0 < se n x) (hse_hat_pos : ∀ n x, 0 < se_hat n x)
+    (hmeas_hat : ∀ n, Measurable (θ_hat n)) (hmeas_se : ∀ n, Measurable (se n))
+    (hmeas_se_hat : ∀ n, Measurable (se_hat n))
+    (hnorm : ∀ θ : ℝ, IsAsymptoticallyNormalIndexed (fun n ↦ P n θ) θ_hat se θ)
+    (hratio : ∀ θ : ℝ, ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n θ).real {x | ε ≤ dist (se_hat n x / se n x) 1})
+        Filter.atTop (𝓝 0)) :
+    HasAsymptoticCoverage P (fun n x ↦ normalConfidenceInterval (θ_hat n x) (se_hat n x) α) α :=
+  hasAsymptoticCoverage_normalConfidenceInterval hα hse_hat_pos hmeas_hat hmeas_se_hat
+    fun θ ↦ isAsymptoticallyNormalIndexed_of_slutsky (hnorm θ) hse_pos
+      (fun n ↦ (hmeas_se n).aemeasurable) (fun n ↦ (hmeas_se_hat n).aemeasurable) (hratio θ)
 
 end Asymptotics
 
