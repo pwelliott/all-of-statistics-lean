@@ -30,26 +30,33 @@ of Larry Wasserman's *All of Statistics*:
   and Mean Integrated Squared Error decomposition into integrated squared bias plus
   integrated variance via Fubini/Tonelli and `Ch06.mse_eq_bias_sq_add_variance`.
 * **20.3 & 20.4 (`histogramEstimator`, `histogram_mean_and_variance`,
-  `histogram_mise_optimal_binwidth`)**: Binwise mean and variance of the histogram density
-  estimator on `[0, 1]`, exact MISE decomposition, Lipschitz and `C^{1,1}` bias bounds with
-  the `1 / 12` factor, and unique optimality of `h_* = (6 / (n R(f')))^(1/3)` yielding
-  the `O(n^(-2/3))` MISE rate.
+  `histogram_mise_optimal_binwidth`, `histogram_mise_expansion`, `histogram_mise_asymptotic`,
+  `histogram_mise_optimal_rate`)**: Binwise mean and variance of the histogram density
+  estimator on `[0, 1]`, exact MISE decomposition, Lipschitz and `[0, 1]`-`C^{1,1}` bias bounds
+  with the `1 / 12` factor, `h^2 + (n h)⁻¹` MISE expansion, `MISE → 0`, and unique optimality of
+  `h_* = (6 / (n R(f')))^(1/3)` yielding the achievable `O(n^(-2/3))` MISE rate.
 * **20.5, 20.6, 20.7 (`histogramCV`, `histogram_cv_unbiased`, `histogram_cv_shortcut`)**:
   Histogram leave-one-out cross-validation score, exact unbiasedness for `MISE - ∫ f^2`,
   and Wasserman's exact `O(m)` algebraic shortcut formula.
 * **20.9 & 20.10 (`IsDensityConfidenceBand`, `histogram_confidence_band`,
-  `histogram_confidence_band_asymptotic`)**: Simultaneous confidence bands for density
-  estimation, finite-sample Bonferroni bands, and asymptotic variance-stabilized square-root
-  bands via CLT and the Delta method.
-* **20.12, 20.14, 20.15, 20.16 (`KernelDensityEstimation`)**: Bridges to
-  `TauCeti.finiteKernelDensityEstimator` and `TauCeti.kernelDensityEstimator`, expectation
-  as convolution `K_h * f`, Taylor bias bound `(1/2) μ₂(K) M h^2`, variance bound
-  `R(K) ‖f‖_∞ / (n h)`, unique optimality of `h_* = (c₂ / (4 c₁ n))^(1/5)` yielding
-  `O(n^(-4/5))`, exact unbiasedness of KDE cross-validation, and Stone's oracle risk ratio
-  bridge.
-* **20.20, 20.21, 20.22 (`NadarayaWatsonRegression`)**: Nadaraya–Watson kernel regression
-  estimator, linear smoother MSE decomposition, and exact LOOCV shortcut identity
-  `∑ (Yᵢ - r̂^{(-i)}(xᵢ))^2 = ∑ ((Yᵢ - r̂(xᵢ)) / (1 - lᵢ(xᵢ)))^2`.
+  `histogram_confidence_band_growing_asymptotic`,
+  `histogram_confidence_band_true_density_asymptotic`,
+  `histogram_confidence_band_true_density_finite`)**: Simultaneous confidence bands for density
+  estimation, finite-sample Bonferroni bands, asymptotic variance-stabilized square-root
+  bands around the bin-mean density and around Lipschitz true densities via Berry–Esseen and
+  the Delta method.
+* **20.12, 20.14, 20.15, 20.16 (`KernelDensityEstimation`, `KDEMISEAndStoneComplete`)**: Bridges to
+  `TauCeti.finiteKernelDensityEstimator` and `TauCeti.kernelDensityEstimator`, exact `MISE`
+  decomposition, `C²` Taylor bias `(1/4) μ₂(K)^2 R(f'') h^4 + o(h^4)`, variance `R(K)/(n h)`,
+  `O(n^(-4/5))` optimal rate (`kde_mise_optimal_rate`), double-sum KDE CV identity
+  (`kdeCV_eq_double_sum`), and concrete Stone oracle ratio theorems (`stone_kde_cv_optimality`,
+  `stone_kde_cv_optimality_geometric_grid`).
+* **20.20, 20.21, 20.22 (`NadarayaWatsonRegression`, `NadarayaWatsonAsymptotics`)**:
+  Nadaraya–Watson kernel regression estimator, linear smoother MSE decomposition, asymptotic
+  pointwise MSE & integrated MISE on interior `[a, b] ⊂ (0, 1)` (`nadarayaWatson_asymptotic_mse`,
+  `nadarayaWatson_asymptotic_mise`, `nadarayaWatson_asymptotic_mise_uniform`,
+  `nadarayaWatson_optimal_rate`, `nadarayaWatson_mise_eq_integral_mse`), and exact LOOCV
+  shortcut identity `∑ (Yᵢ - r̂^{(-i)}(xᵢ))^2 = ∑ ((Yᵢ - r̂(xᵢ)) / (1 - lᵢ(xᵢ)))^2`.
 -/
 
 @[expose] public section
@@ -983,14 +990,15 @@ theorem histogram_mise_optimal_binwidth {R_fp : ℝ} {n : ℕ} (hn : 0 < n) (hR 
 
 /-- **Asymptotic Histogram Integrated Squared Bias under `C^{1,1}` Smoothness**
 (Wasserman, Theorem 20.4):
-If `ν` has density `f` whose derivative `f'` is continuous with `|f' x| ≤ B` and `M`-Lipschitz
-on `[0, 1]`, then on bin width `h = 1 / m`, the integrated squared bias equals
+If `ν` has density `f` whose `[0, 1]`-derivative `f'` is continuous and `M`-Lipschitz with
+`|f' x| ≤ B` on `[0, 1]`, then on bin width `h = 1 / m`, the integrated squared bias equals
 `(h^2 / 12) ∫_[0, 1] (f')^2` up to an explicit `O(h^3)` error term:
 `|∫ t in [0, 1], (histMeanDensity ν m t - f t)^2 - (h^2 / 12) * ∫ t in [0, 1], f' t ^ 2| ≤
   (7 * B * M / 12) * h^3 + (M^2 / 4) * h^4`. -/
 theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ → ℝ} {m : ℕ}
-    (hm : 0 < m) (hf : TauCeti.HasDensity ν volume f) (hf' : ∀ x, HasDerivAt f (f' x) x)
-    (hcont' : Continuous f') {B M : ℝ}
+    (hm : 0 < m) (hf : TauCeti.HasDensity ν volume f)
+    (hf' : ∀ x ∈ Set.Icc (0 : ℝ) 1, HasDerivWithinAt f (f' x) (Set.Icc (0 : ℝ) 1) x)
+    (hcont' : ContinuousOn f' (Set.Icc (0 : ℝ) 1)) {B M : ℝ}
     (hB : ∀ x ∈ Set.Icc (0 : ℝ) 1, |f' x| ≤ B)
     (hM : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f' x - f' y| ≤ M * |x - y|) :
     |(∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2) -
@@ -1004,8 +1012,8 @@ theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ �
     have h01 : |(0 : ℝ) - 1| = 1 := by norm_num
     rw [h01, mul_one] at h
     exact le_trans (abs_nonneg _) h
-  have hf_cont : Continuous f :=
-    continuous_iff_continuousAt.mpr fun x ↦ (hf' x).continuousAt
+  have hf_cont : ContinuousOn f (Set.Icc (0 : ℝ) 1) :=
+    fun x hx ↦ (hf' x hx).continuousWithinAt
   have hdisj : Set.Pairwise (↑(Finset.univ : Finset (Fin m)) : Set (Fin m))
       (fun j k ↦ Disjoint (histBin m j) (histBin m k)) :=
     fun j _ k _ hjk ↦ pairwise_disjoint_histBin m hjk
@@ -1019,11 +1027,11 @@ theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ �
       fun t ht ↦ by dsimp only; rw [histMeanDensity_apply_of_mem ht]
     have hIcc : IntegrableOn (fun t ↦ (histBinProb ν m j / binWidth m - f t) ^ 2)
         (Set.Icc (0 : ℝ) 1) :=
-      (((continuous_const.sub hf_cont).pow 2).continuousOn).integrableOn_Icc
+      ((continuousOn_const.sub hf_cont).pow 2).integrableOn_Icc
     exact (hIcc.mono_set (histBin_subset_Icc hm j)).congr_fun
       (fun t ht ↦ (hsub ht).symm) (measurableSet_histBin m j)
   have hbin_int2 (j : Fin m) : IntegrableOn (fun t ↦ f' t ^ 2) (histBin m j) volume :=
-    ((hcont'.pow 2).continuousOn.integrableOn_Icc).mono_set (histBin_subset_Icc hm j)
+    ((hcont'.pow 2).integrableOn_Icc).mono_set (histBin_subset_Icc hm j)
   rw [← hunion,
     integral_biUnion_finset Finset.univ (fun j _ ↦ measurableSet_histBin m j)
       hdisj (fun j _ ↦ hbin_int1 j),
@@ -1055,14 +1063,25 @@ theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ �
       constructor <;> linarith [hx.1, hx.2, hc_def, hba]
     have h_taylor (x : ℝ) (hx : x ∈ Set.Icc a b) :
         |f x - f c - (x - c) * f' c| ≤ M * h ^ 2 / 4 := by
+      have h_uIcc_sub : Set.uIcc c x ⊆ Set.Icc (0 : ℝ) 1 :=
+        (Set.uIcc_subset_Icc hc_mem hx).trans hIcc_sub
+      have hderiv_oi :
+          ∀ s ∈ Set.Ioo (min c x) (max c x), HasDerivWithinAt f (f' s) (Set.Ioi s) s := by
+        intro s hs
+        have hs_mem : s ∈ Set.Ioo (0 : ℝ) 1 := by
+          have hmin : (0 : ℝ) ≤ min c x := le_min (ha0.trans hc_mem.1) (ha0.trans hx.1)
+          have hmax : max c x ≤ 1 := max_le (hc_mem.2.trans hb1) (hx.2.trans hb1)
+          exact ⟨lt_of_le_of_lt hmin hs.1, lt_of_lt_of_le hs.2 hmax⟩
+        exact ((hf' s (Set.Ioo_subset_Icc_self hs_mem)).hasDerivAt
+          (Icc_mem_nhds hs_mem.1 hs_mem.2)).hasDerivWithinAt
       have hftc : f x - f c = ∫ s in c..x, f' s :=
-        (intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ ↦ hf' s)
-          (hcont'.intervalIntegrable c x)).symm
+        (intervalIntegral.integral_eq_sub_of_hasDeriv_right (hf_cont.mono h_uIcc_sub)
+          hderiv_oi (hcont'.mono h_uIcc_sub).intervalIntegrable).symm
       have hlin : (x - c) * f' c = ∫ _s in c..x, f' c := by
         rw [intervalIntegral.integral_const, smul_eq_mul]
       have hdiff_eq : f x - f c - (x - c) * f' c = ∫ s in c..x, (f' s - f' c) := by
-        rw [hftc, hlin, intervalIntegral.integral_sub (hcont'.intervalIntegrable c x)
-          intervalIntegrable_const]
+        rw [hftc, hlin, intervalIntegral.integral_sub
+          (hcont'.mono h_uIcc_sub).intervalIntegrable intervalIntegrable_const]
       rw [hdiff_eq]
       have hnorm : ‖∫ s in c..x, (f' s - f' c)‖ ≤ (M * (h / 2)) * |x - c| := by
         refine intervalIntegral.norm_integral_le_of_norm_le_const fun s hs ↦ ?_
@@ -1101,10 +1120,13 @@ theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ �
       have h1 : f_bar - f c = h⁻¹ * ((∫ x in a..b, f x) - h * f c) := by
         rw [hfbar_eq]
         field_simp [hh_pos.ne']
+      have hIcc_u : Set.uIcc a b ⊆ Set.Icc (0 : ℝ) 1 := by
+        rw [Set.uIcc_of_le hab.le]
+        exact hIcc_sub
       have h2 :
           (∫ x in a..b, f x) - ∫ x in a..b, (f c + (x - c) * f' c) =
             ∫ x in a..b, (f x - (f c + (x - c) * f' c)) :=
-        (intervalIntegral.integral_sub (hf_cont.intervalIntegrable a b)
+        (intervalIntegral.integral_sub (hf_cont.mono hIcc_u).intervalIntegrable
           (Continuous.intervalIntegrable (by fun_prop) a b)).symm
       have h3 :
           ∫ x in a..b, (f x - (f c + (x - c) * f' c)) =
@@ -1132,8 +1154,9 @@ theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ �
           ≤ |f_bar - f c| + |f t - f c - (t - c) * f' c| := abs_sub _ _
         _ ≤ M * h ^ 2 / 4 + M * h ^ 2 / 4 := add_le_add hfbar_err (h_taylor t ht)
         _ = M * h ^ 2 / 2 := by ring
-    have hr_cont : Continuous r :=
-      (continuous_const.sub hf_cont).sub ((continuous_const.sub continuous_id).mul continuous_const)
+    have hIcc_ab : Set.uIcc a b ⊆ Set.Icc (0 : ℝ) 1 := by
+      rw [Set.uIcc_of_le hab.le]
+      exact hIcc_sub
     have h_quad_int : ∫ t in a..b, ((c - t) * f' c) ^ 2 = f' c ^ 2 * (h ^ 3 / 12) := by
       have h_lin :
           ∫ t in a..b, ((c - t) * f' c) ^ 2 = f' c ^ 2 * ∫ t in a..b, (t - c) ^ 2 := by
@@ -1164,7 +1187,8 @@ theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ �
       have h_sub_ii :
           (∫ t in a..b, (f_bar - f t) ^ 2) - ∫ t in a..b, ((c - t) * f' c) ^ 2 =
             ∫ t in a..b, ((f_bar - f t) ^ 2 - ((c - t) * f' c) ^ 2) :=
-        (intervalIntegral.integral_sub (Continuous.intervalIntegrable (by fun_prop) a b)
+        (intervalIntegral.integral_sub
+          ((continuousOn_const.sub (hf_cont.mono hIcc_ab)).pow 2).intervalIntegrable
           (Continuous.intervalIntegrable (by fun_prop) a b)).symm
       rw [h_bias_set, ← h_quad_int, h_sub_ii]
       have hnorm :
@@ -1210,7 +1234,7 @@ theorem histogram_asymp_bias_of_lipschitz_deriv {ν : Measure ℝ} {f f' : ℝ �
         have h_sub_ii :
             (∫ t in a..b, f' t ^ 2) - ∫ _t in a..b, f' c ^ 2 =
               ∫ t in a..b, (f' t ^ 2 - f' c ^ 2) :=
-          (intervalIntegral.integral_sub ((hcont'.pow 2).intervalIntegrable a b)
+          (intervalIntegral.integral_sub ((hcont'.mono hIcc_ab).pow 2).intervalIntegrable
             intervalIntegrable_const).symm
         calc (h ^ 2 / 12) * (∫ t in histBin m j, f' t ^ 2) - f' c ^ 2 * (h ^ 3 / 12)
             = (h ^ 2 / 12) * ((∫ t in a..b, f' t ^ 2) - ∫ _t in a..b, f' c ^ 2) := by
@@ -3722,11 +3746,11 @@ end NadarayaWatsonRegression
 section HistogramMISEAndBandsComplete
 
 private lemma memLp_two_of_hasDensity_continuous_supp {ν : Measure ℝ} {f : ℝ → ℝ}
-    (hf : TauCeti.HasDensity ν volume f) (hf_cont : Continuous f)
+    (hf : TauCeti.HasDensity ν volume f) (hf_cont : ContinuousOn f (Set.Icc (0 : ℝ) 1))
     (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0) :
     MemLp f 2 volume := by
   have hsq_intOn : IntegrableOn (fun t ↦ f t ^ 2) (Set.Icc (0 : ℝ) 1) volume :=
-    (hf_cont.pow 2).continuousOn.integrableOn_Icc
+    (hf_cont.pow 2).integrableOn_Icc
   have heq : (fun t ↦ f t ^ 2) = (Set.Icc (0 : ℝ) 1).indicator (fun t ↦ f t ^ 2) := by
     ext t
     by_cases ht : t ∈ Set.Icc (0 : ℝ) 1
@@ -3884,7 +3908,8 @@ theorem histogram_mise_expansion {Ω : Type*} [MeasurableSpace Ω] {P : Measure 
     (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
     (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
     (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
-    (hf' : ∀ x, HasDerivAt f (f' x) x) (hcont' : Continuous f') {B M : ℝ}
+    (hf' : ∀ x ∈ Set.Icc (0 : ℝ) 1, HasDerivWithinAt f (f' x) (Set.Icc (0 : ℝ) 1) x)
+    (hcont' : ContinuousOn f' (Set.Icc (0 : ℝ) 1)) {B M : ℝ}
     (hB : ∀ x ∈ Set.Icc (0 : ℝ) 1, |f' x| ≤ B)
     (hM : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f' x - f' y| ≤ M * |x - y|) :
     |mise P f (fun ω ↦ histogramEstimator m (fun i ↦ X i ω)) -
@@ -3894,8 +3919,8 @@ theorem histogram_mise_expansion {Ω : Type*} [MeasurableSpace Ω] {P : Measure 
   have hprob_nu : IsProbabilityMeasure ν := by
     have hmap : IsProbabilityMeasure (P.map (X ⟨0, hn⟩)) := inferInstance
     rwa [hX_law ⟨0, hn⟩] at hmap
-  have hf_cont : Continuous f :=
-    continuous_iff_continuousAt.mpr fun x ↦ (hf' x).continuousAt
+  have hf_cont : ContinuousOn f (Set.Icc (0 : ℝ) 1) :=
+    fun x hx ↦ (hf' x hx).continuousWithinAt
   have hf_L2 : MemLp f 2 volume := memLp_two_of_hasDensity_continuous_supp hf hf_cont hf_supp
   obtain ⟨hmise_eq, _⟩ :=
     histogram_mise_decomp hn hm hX_meas hX_law hX_indep hf hf_supp hf_L2
@@ -3929,19 +3954,21 @@ theorem histogram_mise_expansion {Ω : Type*} [MeasurableSpace Ω] {P : Measure 
 
 /-- **Asymptotic Histogram MISE Convergence** (Wasserman, Theorem 20.4):
 For any bin schedule `m : ℕ → ℕ` satisfying `m n → ∞` and `m n / n → 0` and i.i.d. draws from
-a `C^{1,1}` density `f` supported on `[0, 1]`,
+a density `f` supported on `[0, 1]` with `M`-Lipschitz derivative `f'` on `[0, 1]`,
 1. `|MISE(f̂_n, f) - MISE_asymp(h_n)| / (h_n^2 + (n h_n)⁻¹) → 0` as `n → ∞`.
-2. When `0 < R(f') := ∫_[0, 1] (f')^2`, `MISE(f̂_n, f) / MISE_asymp(h_n) → 1` as `n → ∞`. -/
+2. When `0 < R(f') := ∫_[0, 1] (f')^2`, `MISE(f̂_n, f) / MISE_asymp(h_n) → 1` as `n → ∞`.
+3. `MISE(f̂_n, f) → 0` as `n → ∞` (L² consistency). -/
 theorem histogram_mise_asymptotic {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
     [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
     (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
     (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
     (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
-    (hf' : ∀ x, HasDerivAt f (f' x) x) (hcont' : Continuous f') {B M : ℝ}
+    (hf' : ∀ x ∈ Set.Icc (0 : ℝ) 1, HasDerivWithinAt f (f' x) (Set.Icc (0 : ℝ) 1) x)
+    (hcont' : ContinuousOn f' (Set.Icc (0 : ℝ) 1)) {B M : ℝ}
     (hB : ∀ x ∈ Set.Icc (0 : ℝ) 1, |f' x| ≤ B)
     (hM : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f' x - f' y| ≤ M * |x - y|)
     (m : ℕ → ℕ) (hm_tend : Tendsto m atTop atTop)
-    (_hm_rate : Tendsto (fun n ↦ (m n : ℝ) / (n : ℝ)) atTop (𝓝 0)) :
+    (hm_rate : Tendsto (fun n ↦ (m n : ℝ) / (n : ℝ)) atTop (𝓝 0)) :
     let R_fp : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
     Tendsto (fun n ↦
         |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
@@ -3950,7 +3977,9 @@ theorem histogram_mise_asymptotic {Ω : Type*} [MeasurableSpace Ω] {P : Measure
       (0 < R_fp →
         Tendsto (fun n ↦
           mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
-            asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 1)) := by
+            asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 1)) ∧
+      Tendsto (fun n ↦
+        mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω))) atTop (𝓝 0) := by
   intro R_fp
   set I_f2 : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2
   have hI_nn : 0 ≤ I_f2 := integral_nonneg fun _ ↦ sq_nonneg _
@@ -4045,7 +4074,45 @@ theorem histogram_mise_asymptotic {Ω : Type*} [MeasurableSpace Ω] {P : Measure
             (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg _)
               (inv_nonneg.mpr (Nat.cast_nonneg _))))))
       h_rel_bound
-  refine ⟨h_rel_tend, fun hR ↦ ?_⟩
+  have hnh_inv_tend : Tendsto (fun n : ℕ ↦ ((n : ℝ) * binWidth (m n))⁻¹) atTop (𝓝 0) := by
+    refine hm_rate.congr' ?_
+    filter_upwards [h_ev] with n ⟨hn1, hm1⟩
+    have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hm_ne : (m n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    unfold binWidth
+    field_simp [hn_ne, hm_ne]
+  have h_denom_tend :
+      Tendsto (fun n ↦ binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) atTop (𝓝 0) := by
+    simpa using (hh_tend.pow 2).add hnh_inv_tend
+  have h_asymp_tend :
+      Tendsto (fun n ↦ asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 0) := by
+    unfold asympHistMISE
+    simpa using (((hh_tend.pow 2).mul_const R_fp).div_const 12).add hnh_inv_tend
+  have h_diff_abs_tend :
+      Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))|) atTop (𝓝 0) := by
+    have hmul := h_rel_tend.mul h_denom_tend
+    rw [mul_zero] at hmul
+    refine hmul.congr' ?_
+    filter_upwards [h_ev] with n ⟨hn1, hm1⟩
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+    have hh_pos : 0 < binWidth (m n) := inv_pos.mpr (Nat.cast_pos.mpr (by omega))
+    have hD_pos : 0 < binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ := by positivity
+    exact div_mul_cancel₀ _ hD_pos.ne'
+  have h_diff_tend :
+      Tendsto (fun n ↦
+        mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+          asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 0) :=
+    tendsto_iff_norm_sub_tendsto_zero.mpr
+      (by simpa only [sub_zero, Real.norm_eq_abs] using h_diff_abs_tend)
+  have h_mise_tend :
+      Tendsto (fun n ↦ mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)))
+        atTop (𝓝 0) := by
+    have hsum := h_diff_tend.add h_asymp_tend
+    rw [zero_add] at hsum
+    exact hsum.congr fun n ↦ sub_add_cancel _ _
+  refine ⟨h_rel_tend, ⟨fun hR ↦ ?_, h_mise_tend⟩⟩
   set c : ℝ := min (R_fp / 12) 1
   have hc_pos : 0 < c := lt_min (by positivity) zero_lt_one
   have hc_le1 : c ≤ R_fp / 12 := min_le_left _ _
@@ -4100,15 +4167,17 @@ theorem histogram_mise_asymptotic {Ω : Type*} [MeasurableSpace Ω] {P : Measure
   exact tendsto_iff_norm_sub_tendsto_zero.mpr (by simpa only [Real.norm_eq_abs] using h_sub_tend)
 
 /-- **Achievable `n^{-2/3}` Optimal Histogram MISE Rate** (Wasserman, Theorem 20.4):
-For a `C^{1,1}` density `f` supported on `[0, 1]` with `R(f') := ∫_[0, 1] (f')^2 > 0`, the
-integer bin schedule `m_* n := max 1 ⌈(h_* n)⁻¹⌉` (with `h_* n = (6 / (n R(f')))^(1/3)`)
-satisfies `MISE(f̂_n, f) / ((R(f') / 4) (6 / R(f'))^(2/3) n^(-2/3)) → 1`. -/
+For a density `f` supported on `[0, 1]` with `[0, 1]`-Lipschitz derivative `f'` satisfying
+`R(f') := ∫_[0, 1] (f')^2 > 0`, the integer bin schedule `m_* n := max 1 ⌈(h_* n)⁻¹⌉`
+(with `h_* n = (6 / (n R(f')))^(1/3)`) satisfies
+`MISE(f̂_n, f) / ((R(f') / 4) (6 / R(f'))^(2/3) n^(-2/3)) → 1`. -/
 theorem histogram_mise_optimal_rate {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
     [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
     (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
     (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
     (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
-    (hf' : ∀ x, HasDerivAt f (f' x) x) (hcont' : Continuous f') {B M : ℝ}
+    (hf' : ∀ x ∈ Set.Icc (0 : ℝ) 1, HasDerivWithinAt f (f' x) (Set.Icc (0 : ℝ) 1) x)
+    (hcont' : ContinuousOn f' (Set.Icc (0 : ℝ) 1)) {B M : ℝ}
     (hB : ∀ x ∈ Set.Icc (0 : ℝ) 1, |f' x| ≤ B)
     (hM : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f' x - f' y| ≤ M * |x - y|)
     (hR : 0 < ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) :
@@ -4194,7 +4263,7 @@ theorem histogram_mise_optimal_rate {Ω : Type*} [MeasurableSpace Ω] {P : Measu
     exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs
       (Eventually.of_forall fun n ↦ div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) h_ub
   have h_asymp := (histogram_mise_asymptotic hX_meas hX_law hX_indep hf hf_supp hf' hcont' hB hM
-    m_opt hm_tend hm_rate).2 hR
+    m_opt hm_tend hm_rate).2.1 hR
   have hr_tend : Tendsto (fun n ↦ binWidth (m_opt n) / h_opt n) atTop (𝓝 1) := by
     have hprod_lo : ∀ᶠ n in atTop, 1 ≤ (m_opt n : ℝ) * h_opt n := by
       filter_upwards [hm_ev_ceil, hh_opt_pos] with n hmeq hh_pos
@@ -12564,6 +12633,203 @@ theorem nadarayaWatson_optimal_rate {K : ℝ → ℝ} {L_K : ℝ}
     unfold nwAsympMISE asympKDEMISE c₁ c₂
     ring
   rw [h_eq, hval]
+
+/-- **Tonelli / Fubini MISE Identity for Nadaraya–Watson Regression** (Wasserman, Theorem 20.21):
+Whenever `K` and `r` are continuous, errors `ε_i ∈ L²(P)`, and the kernel denominator is nonzero
+on `[a, b]`, the expected `[a, b]`-integrated squared error coincides with the `[a, b]`-integral
+of the pointwise `Ch06.mse`:
+`𝔼[∫_a^b (r̂_n(t) - r(t))^2 dt] = ∫_a^b MSE(r̂_n(t), r(t)) dt`. -/
+theorem nadarayaWatson_mise_eq_integral_mse {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {n : ℕ} {K : ℝ → ℝ} (hK_cont : Continuous K)
+    {h : ℝ} (x : Fin n → ℝ) (r : ℝ → ℝ) (hr_cont : Continuous r)
+    (ε : Fin n → Ω → ℝ) (hε_mem : ∀ i, MemLp (ε i) 2 P)
+    {a b : ℝ} (hab : a ≤ b)
+    (hden : ∀ t ∈ Set.Icc a b, ∑ j : Fin n, K ((t - x j) / h) ≠ 0) :
+    P[fun ω ↦ ∫ t in a..b,
+        (nadarayaWatson K h x (fun i ↦ r (x i) + ε i ω) t - r t) ^ 2] =
+      ∫ t in a..b, Ch06.mse P
+        (fun ω ↦ nadarayaWatson K h x (fun i ↦ r (x i) + ε i ω) t) (r t) := by
+  let μ : Measure ℝ := volume.restrict (Set.Ioc a b)
+  have hμ_fin : IsFiniteMeasure μ := isFiniteMeasure_restrict.mpr (by
+    rw [Real.volume_Ioc]
+    exact ENNReal.ofReal_lt_top.ne)
+  let den : ℝ → ℝ := fun t ↦ ∑ j : Fin n, K ((t - x j) / h)
+  have hden_cont : Continuous den := by
+    have hs : ∀ s : Finset (Fin n), Continuous (fun t ↦ ∑ j ∈ s, K ((t - x j) / h)) := by
+      intro s
+      induction s using Finset.induction_on with
+      | empty => simp only [Finset.sum_empty]; exact continuous_const
+      | @insert j s hj ih =>
+        simp only [Finset.sum_insert hj]
+        have hk_j : Continuous (fun t ↦ K ((t - x j) / h)) := by fun_prop
+        have hadd := hk_j.add ih
+        rw [Pi.add_def] at hadd
+        exact hadd
+    exact hs Finset.univ
+  have hne : (Set.Icc a b).Nonempty := ⟨a, Set.left_mem_Icc.mpr hab⟩
+  obtain ⟨t₀, ht₀, hmin⟩ := isCompact_Icc.exists_isMinOn hne hden_cont.abs.continuousOn
+  set δ : ℝ := |den t₀|
+  have hδ_pos : 0 < δ := abs_pos.mpr (hden t₀ ht₀)
+  let sumAbsK : ℝ → ℝ := fun t ↦ ∑ i : Fin n, |K ((t - x i) / h)|
+  have hsumK_cont : Continuous sumAbsK := by
+    have hs : ∀ s : Finset (Fin n), Continuous (fun t ↦ ∑ i ∈ s, |K ((t - x i) / h)|) := by
+      intro s
+      induction s using Finset.induction_on with
+      | empty => simp only [Finset.sum_empty]; exact continuous_const
+      | @insert i s hi ih =>
+        simp only [Finset.sum_insert hi]
+        have hk_i : Continuous (fun t ↦ |K ((t - x i) / h)|) := by fun_prop
+        have hadd := hk_i.add ih
+        rw [Pi.add_def] at hadd
+        exact hadd
+    exact hs Finset.univ
+  obtain ⟨t₁, _, hmaxK⟩ := isCompact_Icc.exists_isMaxOn hne hsumK_cont.continuousOn
+  set M_K : ℝ := sumAbsK t₁
+  have hM_K_nn : 0 ≤ M_K := Finset.sum_nonneg fun i _ ↦ abs_nonneg _
+  obtain ⟨t₂, _, hmaxr⟩ := isCompact_Icc.exists_isMaxOn hne hr_cont.abs.continuousOn
+  set M_r : ℝ := |r t₂|
+  have hM_r_nn : 0 ≤ M_r := abs_nonneg _
+  set R_max : ℝ := ∑ i : Fin n, |r (x i)|
+  set C₀ : ℝ := M_K * R_max / δ + M_r
+  let g : Ω → ℝ → ℝ := fun ω t ↦
+    (nadarayaWatson K h x (fun i ↦ r (x i) + ε i ω) t - r t) ^ 2
+  let bound : Ω → ℝ := fun ω ↦
+    2 * C₀ ^ 2 + 2 * (M_K / δ) ^ 2 * (n : ℝ) * ∑ i : Fin n, ε i ω ^ 2
+  have hbound_int : Integrable bound P := by
+    have hsum_int : Integrable (fun ω ↦ ∑ i : Fin n, ε i ω ^ 2) P := by
+      have hs : ∀ s : Finset (Fin n), Integrable (fun ω ↦ ∑ i ∈ s, ε i ω ^ 2) P := by
+        intro s
+        induction s using Finset.induction_on with
+        | empty => simp only [Finset.sum_empty]; exact integrable_zero Ω ℝ P
+        | @insert i s hi ih =>
+          simp only [Finset.sum_insert hi]
+          have hadd := (hε_mem i).integrable_sq.add ih
+          rw [Pi.add_def] at hadd
+          exact hadd
+      exact hs Finset.univ
+    exact (integrable_const (2 * C₀ ^ 2)).add (hsum_int.const_mul _)
+  have hbound_prod : Integrable (fun p : Ω × ℝ ↦ bound p.1) (P.prod μ) :=
+    hbound_int.comp_fst μ
+  have hg_meas : AEStronglyMeasurable (Function.uncurry g) (P.prod μ) := by
+    have hk (i : Fin n) :
+        AEStronglyMeasurable (fun p : Ω × ℝ ↦ K ((p.2 - x i) / h)) (P.prod μ) :=
+      (hK_cont.comp
+        ((continuous_id.sub continuous_const).div_const h)).aestronglyMeasurable.comp_snd
+    have hy (i : Fin n) :
+        AEStronglyMeasurable (fun p : Ω × ℝ ↦ r (x i) + ε i p.1) (P.prod μ) :=
+      (aestronglyMeasurable_const.add (hε_mem i).aestronglyMeasurable).comp_fst
+    have hnum_meas :
+        AEStronglyMeasurable
+          (fun p : Ω × ℝ ↦ ∑ i : Fin n, K ((p.2 - x i) / h) * (r (x i) + ε i p.1))
+          (P.prod μ) := by
+      have hs : ∀ s : Finset (Fin n),
+          AEStronglyMeasurable
+            (fun p : Ω × ℝ ↦ ∑ i ∈ s, K ((p.2 - x i) / h) * (r (x i) + ε i p.1))
+            (P.prod μ) := by
+        intro s
+        induction s using Finset.induction_on with
+        | empty => simp only [Finset.sum_empty]; exact aestronglyMeasurable_const
+        | @insert i s hi ih =>
+          simp only [Finset.sum_insert hi]
+          have hm_i : AEStronglyMeasurable
+              (fun p : Ω × ℝ ↦ K ((p.2 - x i) / h) * (r (x i) + ε i p.1)) (P.prod μ) := by
+            have hm0 := (hk i).mul (hy i)
+            rw [Pi.mul_def] at hm0
+            exact hm0
+          have hadd := hm_i.add ih
+          rw [Pi.add_def] at hadd
+          exact hadd
+      exact hs Finset.univ
+    have hden_inv_meas :
+        AEStronglyMeasurable (fun p : Ω × ℝ ↦ (den p.2)⁻¹) (P.prod μ) :=
+      (hden_cont.measurable.inv.comp measurable_snd).aestronglyMeasurable
+    have hnw_meas :
+        AEStronglyMeasurable
+          (fun p : Ω × ℝ ↦ nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2) (P.prod μ) := by
+      have hm0 := hnum_meas.mul hden_inv_meas
+      rw [Pi.mul_def] at hm0
+      simpa only [nadarayaWatson, div_eq_mul_inv, den] using hm0
+    have hdiff := hnw_meas.sub hr_cont.aestronglyMeasurable.comp_snd
+    rw [Pi.sub_def] at hdiff
+    exact hdiff.pow 2
+  have h_ae_mem : ∀ᵐ p : Ω × ℝ ∂(P.prod μ), p.2 ∈ Set.Icc a b :=
+    Measure.quasiMeasurePreserving_snd.ae
+      ((ae_restrict_mem measurableSet_Ioc).mono fun _ ht ↦ Set.Ioc_subset_Icc_self ht)
+  have hg_dom : ∀ᵐ p : Ω × ℝ ∂(P.prod μ), ‖Function.uncurry g p‖ ≤ bound p.1 := by
+    filter_upwards [h_ae_mem] with p hp
+    have hden_lb : δ ≤ |den p.2| := hmin hp
+    have hsumK_ub : sumAbsK p.2 ≤ M_K := hmaxK hp
+    have hr_ub : |r p.2| ≤ M_r := hmaxr hp
+    have hK_ub (i : Fin n) : |K ((p.2 - x i) / h)| ≤ M_K :=
+      (Finset.single_le_sum (fun j _ ↦ abs_nonneg _) (Finset.mem_univ i)).trans hsumK_ub
+    have hnum_ub :
+        |∑ i : Fin n, K ((p.2 - x i) / h) * (r (x i) + ε i p.1)| ≤
+          M_K * R_max + M_K * ∑ i : Fin n, |ε i p.1| := by
+      calc |∑ i : Fin n, K ((p.2 - x i) / h) * (r (x i) + ε i p.1)|
+          ≤ ∑ i : Fin n, |K ((p.2 - x i) / h) * (r (x i) + ε i p.1)| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ i : Fin n, M_K * (|r (x i)| + |ε i p.1|) := by
+            refine Finset.sum_le_sum fun i _ ↦ ?_
+            rw [abs_mul]
+            exact mul_le_mul (hK_ub i) (abs_add_le _ _) (abs_nonneg _) hM_K_nn
+        _ = M_K * R_max + M_K * ∑ i : Fin n, |ε i p.1| := by
+            simp only [mul_add, Finset.sum_add_distrib, ← Finset.mul_sum, R_max]
+    have hnw_ub :
+        |nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2 - r p.2| ≤
+          C₀ + (M_K / δ) * ∑ i : Fin n, |ε i p.1| := by
+      have hdiv :
+          |nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2| ≤
+            (M_K * R_max + M_K * ∑ i : Fin n, |ε i p.1|) / δ := by
+        unfold nadarayaWatson
+        rw [abs_div]
+        have hpos_den : 0 < |den p.2| := lt_of_lt_of_le hδ_pos hden_lb
+        calc _ ≤ (M_K * R_max + M_K * ∑ i : Fin n, |ε i p.1|) / |den p.2| :=
+              div_le_div_of_nonneg_right hnum_ub hpos_den.le
+          _ ≤ (M_K * R_max + M_K * ∑ i : Fin n, |ε i p.1|) / δ :=
+              div_le_div_of_nonneg_left
+                (add_nonneg (mul_nonneg hM_K_nn (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _))
+                  (mul_nonneg hM_K_nn (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _)))
+                hδ_pos hden_lb
+      calc |nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2 - r p.2|
+          ≤ |nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2| + |r p.2| := abs_sub _ _
+        _ ≤ (M_K * R_max + M_K * ∑ i : Fin n, |ε i p.1|) / δ + M_r :=
+            add_le_add hdiv hr_ub
+        _ = C₀ + (M_K / δ) * ∑ i : Fin n, |ε i p.1| := by simp only [C₀]; ring
+    have hsq_sum : (∑ i : Fin n, |ε i p.1|) ^ 2 ≤ (n : ℝ) * ∑ i : Fin n, ε i p.1 ^ 2 := by
+      have hcs := sq_sum_le_card_mul_sum_sq (s := (Finset.univ : Finset (Fin n)))
+        (f := fun i ↦ |ε i p.1|)
+      simpa only [Finset.card_fin, sq_abs] using hcs
+    rw [Real.norm_eq_abs, Function.uncurry_apply_pair, abs_of_nonneg (sq_nonneg _)]
+    have h1 :
+        (nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2 - r p.2) ^ 2 ≤
+          (C₀ + (M_K / δ) * ∑ i : Fin n, |ε i p.1|) ^ 2 := by
+      rw [← sq_abs (nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2 - r p.2)]
+      exact pow_le_pow_left₀ (abs_nonneg _) hnw_ub 2
+    have h2 :
+        (C₀ + (M_K / δ) * ∑ i : Fin n, |ε i p.1|) ^ 2 ≤
+          2 * C₀ ^ 2 + 2 * ((M_K / δ) * ∑ i : Fin n, |ε i p.1|) ^ 2 := by
+      nlinarith [sq_nonneg (C₀ - (M_K / δ) * ∑ i : Fin n, |ε i p.1|)]
+    calc (nadarayaWatson K h x (fun i ↦ r (x i) + ε i p.1) p.2 - r p.2) ^ 2
+        ≤ 2 * C₀ ^ 2 + 2 * ((M_K / δ) * ∑ i : Fin n, |ε i p.1|) ^ 2 := h1.trans h2
+      _ = 2 * C₀ ^ 2 + 2 * (M_K / δ) ^ 2 * (∑ i : Fin n, |ε i p.1|) ^ 2 := by ring
+      _ ≤ 2 * C₀ ^ 2 + 2 * (M_K / δ) ^ 2 * ((n : ℝ) * ∑ i : Fin n, ε i p.1 ^ 2) :=
+          add_le_add_right (mul_le_mul_of_nonneg_left hsq_sum (by positivity)) _
+      _ = bound p.1 := by dsimp only [bound]; ring
+  have hg_int : Integrable (Function.uncurry g) (P.prod μ) :=
+    hbound_prod.mono' hg_meas hg_dom
+  have hswap := MeasureTheory.integral_integral_swap hg_int
+  have hlhs :
+      P[fun ω ↦ ∫ t in a..b,
+          (nadarayaWatson K h x (fun i ↦ r (x i) + ε i ω) t - r t) ^ 2] =
+        ∫ ω, ∫ t, g ω t ∂μ ∂P := by
+    refine integral_congr_ae (ae_of_all _ fun ω ↦ ?_)
+    exact intervalIntegral.integral_of_le hab
+  have hrhs :
+      ∫ t in a..b, Ch06.mse P (fun ω ↦ nadarayaWatson K h x (fun i ↦ r (x i) + ε i ω) t) (r t) =
+        ∫ t, ∫ ω, g ω t ∂P ∂μ := by
+    rw [intervalIntegral.integral_of_le hab]
+    rfl
+  rw [hlhs, hrhs, hswap]
 
 end NadarayaWatsonAsymptotics
 
