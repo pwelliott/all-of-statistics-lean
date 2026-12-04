@@ -3797,4 +3797,1009 @@ theorem factorsOverDAG_iff_of_markovEquivalent {G₁ G₂ : DAG V}
 
 end MarkovEquivalence
 
+section DSeparationComplete
+
+/-! ### Completeness of d-Separation & Faithfulness (Wasserman, Theorem 17.10) -/
+
+variable {V : Type*} [Fintype V] [DecidableEq V]
+
+/-- `CondIndep` is invariant under changing the `DecidableEq` instances on the value spaces. -/
+theorem condIndep_congr_dec {X : V → Type*} [∀ v, Fintype (X v)]
+    (d₁ d₂ : ∀ v, DecidableEq (X v)) {p : (∀ v, X v) → ℝ≥0} {A B S : Finset V} :
+    @CondIndep V _ _ X _ d₁ p A B S ↔ @CondIndep V _ _ X _ d₂ p A B S := by
+  have hd : d₁ = d₂ := funext fun v ↦ Subsingleton.elim (d₁ v) (d₂ v)
+  subst hd
+  rfl
+
+private theorem margin_const_bool (dec : ∀ _ : V, DecidableEq Bool)
+    (T : Finset V) (x : V → Bool) :
+    @margin V _ _ (fun _ ↦ Bool) _ dec (fun _ ↦ (1 : ℝ≥0)) T x =
+      ((2 ^ (Fintype.card V - T.card) : ℕ) : ℝ≥0) := by
+  have hd : dec = fun _ ↦ instDecidableEqBool := funext fun _ ↦ Subsingleton.elim _ _
+  subst hd
+  rw [@margin_const V _ _ (fun _ ↦ Bool) _ (fun _ ↦ instDecidableEqBool), mul_one]
+  congr 1
+  let e : {y : V → Bool // ∀ v ∈ T, y v = x v} ≃ ({w : V // w ∉ T} → Bool) :=
+    { toFun := fun y w ↦ y.val w.val
+      invFun := fun z ↦ ⟨fun v ↦ if hv : v ∈ T then x v else z ⟨v, hv⟩,
+        fun v hv ↦ by simp [hv]⟩
+      left_inv := fun y ↦ Subtype.ext (funext fun v ↦ by
+        dsimp only
+        split_ifs with hv
+        · exact (y.property v hv).symm
+        · rfl)
+      right_inv := fun z ↦ funext fun w ↦ by
+        dsimp only
+        simp [w.property] }
+  rw [← Fintype.card_subtype, Fintype.card_congr e, Fintype.card_fun, Fintype.card_bool]
+  have hsub : Fintype.card {w : V // w ∉ T} = Fintype.card V - T.card := by
+    rw [Fintype.card_subtype (fun w : V ↦ w ∉ T)]
+    have hfilt : (univ.filter fun w : V ↦ w ∉ T) = univ \ T := by
+      ext w
+      simp
+    rw [hfilt, Finset.card_sdiff_of_subset (subset_univ T), Finset.card_univ]
+  rw [hsub]
+
+private theorem condIndep_const_bool_iff (dec : ∀ _ : V, DecidableEq Bool)
+    {A B S : Finset V} :
+    @CondIndep V _ _ (fun _ ↦ Bool) _ dec (fun _ ↦ (1 : ℝ≥0)) A B S ↔
+      A ∩ B ⊆ S := by
+  have hd : dec = fun _ ↦ instDecidableEqBool := funext fun _ ↦ Subsingleton.elim _ _
+  subst hd
+  rw [condIndep_iff]
+  have hiff : (∀ x : V → Bool,
+      margin (fun _ ↦ (1 : ℝ≥0)) S x * margin (fun _ ↦ (1 : ℝ≥0)) (A ∪ B ∪ S) x =
+      margin (fun _ ↦ (1 : ℝ≥0)) (A ∪ S) x * margin (fun _ ↦ (1 : ℝ≥0)) (B ∪ S) x) ↔
+      (Fintype.card V - S.card) + (Fintype.card V - (A ∪ B ∪ S).card) =
+        (Fintype.card V - (A ∪ S).card) + (Fintype.card V - (B ∪ S).card) := by
+    simp_rw [margin_const_bool]
+    rw [forall_const]
+    norm_cast
+    rw [← pow_add, ← pow_add]
+    exact Nat.pow_right_inj (by decide)
+  rw [hiff]
+  have hS : S.card ≤ Fintype.card V := Finset.card_le_univ S
+  have hABS : (A ∪ B ∪ S).card ≤ Fintype.card V := Finset.card_le_univ _
+  have hAS : (A ∪ S).card ≤ Fintype.card V := Finset.card_le_univ _
+  have hBS : (B ∪ S).card ≤ Fintype.card V := Finset.card_le_univ _
+  have hcu := Finset.card_union_add_card_inter (A ∪ S) (B ∪ S)
+  have hu : (A ∪ S) ∪ (B ∪ S) = A ∪ B ∪ S := by
+    ext v
+    simp only [mem_union]
+    tauto
+  have hi : (A ∪ S) ∩ (B ∪ S) = (A ∩ B) ∪ S := by
+    ext v
+    simp only [mem_inter, mem_union]
+    tauto
+  rw [hu, hi] at hcu
+  constructor
+  · intro heq v hv
+    rcases mem_inter.1 hv with ⟨hvA, hvB⟩
+    by_contra hvS
+    have hlt : S.card < ((A ∩ B) ∪ S).card :=
+      Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2
+        ⟨subset_union_right, fun h ↦ hvS (h ▸ mem_union_left S (mem_inter.2 ⟨hvA, hvB⟩))⟩)
+    omega
+  · intro hsub
+    have heq_inter : (A ∩ B) ∪ S = S := union_eq_right.2 hsub
+    rw [heq_inter] at hcu
+    omega
+
+private noncomputable def trailIdx {α : Type*} (l : List α) (v : α) : Option (Fin l.length) :=
+  open Classical in
+  if h : ∃ k : Fin l.length, l[k.val] = v then some (Classical.choose h) else none
+
+private theorem trailIdx_eq_some_iff {α : Type*} {l : List α} (hl : l.Nodup)
+    {v : α} {k : Fin l.length} :
+    trailIdx l v = some k ↔ l[k.val] = v := by
+  classical
+  dsimp only [trailIdx]
+  split_ifs with h
+  · constructor
+    · intro hsome
+      have hk : Classical.choose h = k := Option.some.inj hsome
+      rw [← hk]
+      exact Classical.choose_spec h
+    · intro hkv
+      congr 1
+      exact (List.nodup_iff_injective_getElem.1 hl) ((Classical.choose_spec h).trans hkv.symm)
+  · constructor
+    · intro hnone
+      exact absurd hnone (by simp)
+    · intro hkv
+      exact False.elim (h ⟨k, hkv⟩)
+
+private theorem trailIdx_eq_none_iff {α : Type*} {l : List α} {v : α} :
+    trailIdx l v = none ↔ v ∉ l := by
+  classical
+  dsimp only [trailIdx]
+  split_ifs with h
+  · simp only [false_iff, not_not]
+    obtain ⟨k, hk⟩ := h
+    exact hk ▸ List.getElem_mem k.isLt
+  · simp only [true_iff]
+    intro hv
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hv
+    exact h ⟨⟨k, hk⟩, rfl⟩
+
+private def isColliderIdx (G : DAG V) (l : List V) (i : ℕ) : Prop :=
+  if _h : 0 < i ∧ i + 1 < l.length then G.edge l[i - 1] l[i] ∧ G.edge l[i + 1] l[i] else False
+
+private theorem isColliderIdx_iff {G : DAG V} {l : List V} {i : ℕ} :
+    isColliderIdx G l i ↔
+      ∃ (_h0 : 0 < i) (_h1 : i + 1 < l.length), G.edge l[i - 1] l[i] ∧ G.edge l[i + 1] l[i] := by
+  dsimp only [isColliderIdx]
+  split_ifs with h
+  · exact ⟨fun ⟨e1, e2⟩ ↦ ⟨h.1, h.2, e1, e2⟩, fun ⟨_, _, e1, e2⟩ ↦ ⟨e1, e2⟩⟩
+  · exact ⟨False.elim, fun ⟨h0, h1, _⟩ ↦ h ⟨h0, h1⟩⟩
+
+private theorem not_isColliderIdx_zero (G : DAG V) (l : List V) :
+    ¬ isColliderIdx G l 0 := by
+  intro h
+  obtain ⟨h0, _⟩ := isColliderIdx_iff.1 h
+  exact Nat.lt_irrefl 0 h0
+
+private theorem not_isColliderIdx_last (G : DAG V) (l : List V) :
+    ¬ isColliderIdx G l (l.length - 1) := by
+  intro h
+  obtain ⟨_, h1, _⟩ := isColliderIdx_iff.1 h
+  omega
+
+private theorem not_isColliderIdx_pred_of_isColliderIdx {G : DAG V} {l : List V} {i : ℕ}
+    (hi : isColliderIdx G l i) : ¬ isColliderIdx G l (i - 1) := by
+  intro hp
+  obtain ⟨h0, _, hi1, _⟩ := isColliderIdx_iff.1 hi
+  obtain ⟨_, _, _, he2⟩ := isColliderIdx_iff.1 hp
+  rw [DAG.list_getElem_congr (by omega) (by omega) (by omega : i - 1 + 1 = i)] at he2
+  exact G.asymm hi1 he2
+
+private def leftTrailPa (G : DAG V) (l : List V) (v : V) (k : Fin l.length)
+    (hkv : l[k.val] = v) : Option (G.parents v) :=
+  if h0 : 0 < k.val then
+    if he : G.edge l[k.val - 1] l[k.val] then
+      some ⟨l[k.val - 1], G.mem_parents.2 (hkv ▸ he)⟩
+    else none
+  else none
+
+private def rightTrailPa (G : DAG V) (l : List V) (v : V) (k : Fin l.length)
+    (hkv : l[k.val] = v) : Option (G.parents v) :=
+  if h1 : k.val + 1 < l.length then
+    if he : G.edge l[k.val + 1] l[k.val] then
+      some ⟨l[k.val + 1], G.mem_parents.2 (hkv ▸ he)⟩
+    else none
+  else none
+
+private theorem leftTrailPa_eq_some {G : DAG V} {l : List V} {v : V} {k : Fin l.length}
+    {hkv : l[k.val] = v} (h0 : 0 < k.val) (he : G.edge l[k.val - 1] l[k.val]) :
+    leftTrailPa G l v k hkv = some ⟨l[k.val - 1], G.mem_parents.2 (hkv ▸ he)⟩ := by
+  simp [leftTrailPa, h0, he]
+
+private theorem leftTrailPa_eq_none {G : DAG V} {l : List V} {v : V} {k : Fin l.length}
+    {hkv : l[k.val] = v} (hnot : ¬ ∃ (_h0 : 0 < k.val), G.edge l[k.val - 1] l[k.val]) :
+    leftTrailPa G l v k hkv = none := by
+  dsimp only [leftTrailPa]
+  split_ifs with h0 he
+  · exact False.elim (hnot ⟨h0, he⟩)
+  · rfl
+  · rfl
+
+private theorem rightTrailPa_eq_some {G : DAG V} {l : List V} {v : V} {k : Fin l.length}
+    {hkv : l[k.val] = v} (h1 : k.val + 1 < l.length) (he : G.edge l[k.val + 1] l[k.val]) :
+    rightTrailPa G l v k hkv = some ⟨l[k.val + 1], G.mem_parents.2 (hkv ▸ he)⟩ := by
+  simp [rightTrailPa, h1, he]
+
+private theorem rightTrailPa_eq_none {G : DAG V} {l : List V} {v : V} {k : Fin l.length}
+    {hkv : l[k.val] = v} (hnot : ¬ ∃ (_h1 : k.val + 1 < l.length), G.edge l[k.val + 1] l[k.val]) :
+    rightTrailPa G l v k hkv = none := by
+  dsimp only [rightTrailPa]
+  split_ifs with h1 he
+  · exact False.elim (hnot ⟨h1, he⟩)
+  · rfl
+  · rfl
+
+private noncomputable def cpdBit0 (G : DAG V) (l : List V) (hnodup : l.Nodup) (m : ℕ)
+    (v : V) (pa : (u : G.parents v) → Bool × (Fin m → Bool)) (b : Bool) : ℝ≥0 :=
+  match h : trailIdx l v with
+  | none => if b = false then 1 else 0
+  | some k =>
+    have hkv : l[k.val] = v := (trailIdx_eq_some_iff hnodup).1 h
+    match leftTrailPa G l v k hkv, rightTrailPa G l v k hkv with
+    | some u₁, some u₂ => if b = xor (pa u₁).1 (pa u₂).1 then 1 else 0
+    | some u₁, none => if b = (pa u₁).1 then 1 else 0
+    | none, some u₂ => if b = (pa u₂).1 then 1 else 0
+    | none, none => (2⁻¹ : ℝ≥0)
+
+private theorem sum_cpdBit0 (G : DAG V) (l : List V) (hnodup : l.Nodup) (m : ℕ)
+    (v : V) (pa : (u : G.parents v) → Bool × (Fin m → Bool)) :
+    ∑ b : Bool, cpdBit0 G l hnodup m v pa b = 1 := by
+  dsimp only [cpdBit0]
+  split
+  · simp
+  · split <;> simp
+
+private theorem cpdBit0_at_trail {G : DAG V} {l : List V} (hnodup : l.Nodup) (m : ℕ)
+    (k : Fin l.length) (pa : (u : G.parents l[k.val]) → Bool × (Fin m → Bool)) (b : Bool) :
+    cpdBit0 G l hnodup m l[k.val] pa b =
+      match leftTrailPa G l l[k.val] k rfl, rightTrailPa G l l[k.val] k rfl with
+      | some u₁, some u₂ => if b = xor (pa u₁).1 (pa u₂).1 then 1 else 0
+      | some u₁, none => if b = (pa u₁).1 then 1 else 0
+      | none, some u₂ => if b = (pa u₂).1 then 1 else 0
+      | none, none => (2⁻¹ : ℝ≥0) := by
+  have hk : trailIdx l l[k.val] = some k := (trailIdx_eq_some_iff hnodup).2 rfl
+  dsimp only [cpdBit0]
+  split
+  · next h => exact absurd (h.symm.trans hk) (by simp)
+  · next k' h =>
+    have hkk' : k' = k := Option.some.inj (h.symm.trans hk)
+    subst hkk'
+    cases leftTrailPa G l l[k'.val] k' rfl <;>
+      cases rightTrailPa G l l[k'.val] k' rfl <;> rfl
+
+private theorem cpdBit0_not_mem {G : DAG V} {l : List V} (hnodup : l.Nodup) (m : ℕ)
+    {v : V} (hv : v ∉ l) (pa : (u : G.parents v) → Bool × (Fin m → Bool)) (b : Bool) :
+    cpdBit0 G l hnodup m v pa b = if b = false then 1 else 0 := by
+  have hn : trailIdx l v = none := trailIdx_eq_none_iff.2 hv
+  dsimp only [cpdBit0]
+  split
+  · rfl
+  · next k h => exact absurd (h.symm.trans hn) (by simp)
+
+private structure ColliderRelay (G : DAG V) (S : Finset V) (v : V) where
+  q : List V
+  hne : q ≠ []
+  chain : q.IsChain G.edge
+  nodup : q.Nodup
+  head_eq : q.head hne = v
+  last_mem : q.getLast hne ∈ S
+
+private noncomputable def cpdRelay (G : DAG V) (l : List V) (S : Finset V)
+    (relays : ∀ i : Fin l.length, isColliderIdx G l i.val → ColliderRelay G S l[i.val])
+    (v : V) (i : Fin l.length) (pa : (u : G.parents v) → Bool × (Fin l.length → Bool))
+    (b : Bool) : ℝ≥0 :=
+  open Classical in
+  if hi : isColliderIdx G l i.val then
+    let r := relays i hi
+    match h : trailIdx r.q v with
+    | none => if b = false then 1 else 0
+    | some t =>
+      if ht0 : t.val = 0 then
+        have hqt : r.q[t.val] = v := (trailIdx_eq_some_iff r.nodup).1 h
+        have h0q : 0 < r.q.length := List.length_pos_of_ne_nil r.hne
+        have hqt0 : r.q[0] = v := by simpa [ht0] using hqt
+        have hlv : l[i.val] = v := by
+          rwa [← List.head_eq_getElem_zero r.hne, r.head_eq] at hqt0
+        have hc := isColliderIdx_iff.1 hi
+        have _hi0 : 0 < i.val := hc.choose
+        have _hi1 : i.val + 1 < l.length := hc.choose_spec.choose
+        let u₁ : G.parents v := ⟨l[i.val - 1], G.mem_parents.2 (hlv ▸ hc.choose_spec.choose_spec.1)⟩
+        let u₂ : G.parents v := ⟨l[i.val + 1], G.mem_parents.2 (hlv ▸ hc.choose_spec.choose_spec.2)⟩
+        if b = xor (pa u₁).1 (pa u₂).1 then 1 else 0
+      else
+        have htpos : 0 < t.val := Nat.pos_of_ne_zero ht0
+        have hed : G.edge r.q[t.val - 1] r.q[t.val] := by
+          have hc := (List.isChain_iff_getElem.1 r.chain) (t.val - 1) (by omega)
+          rwa [DAG.list_getElem_congr (by omega) (by omega) (by omega : t.val - 1 + 1 = t.val)]
+            at hc
+        have hqv : r.q[t.val] = v := (trailIdx_eq_some_iff r.nodup).1 h
+        let u : G.parents v := ⟨r.q[t.val - 1], G.mem_parents.2 (hqv ▸ hed)⟩
+        if b = (pa u).2 i then 1 else 0
+  else
+    if b = false then 1 else 0
+
+private theorem sum_cpdRelay (G : DAG V) (l : List V) (S : Finset V)
+    (relays : ∀ i : Fin l.length, isColliderIdx G l i.val → ColliderRelay G S l[i.val])
+    (v : V) (i : Fin l.length) (pa : (u : G.parents v) → Bool × (Fin l.length → Bool)) :
+    ∑ b : Bool, cpdRelay G l S relays v i pa b = 1 := by
+  dsimp only [cpdRelay]
+  split_ifs with hi
+  · split
+    · simp
+    · split_ifs <;> simp
+  · simp
+
+private theorem cpdRelay_head {G : DAG V} {l : List V} {S : Finset V}
+    {relays : ∀ i : Fin l.length, isColliderIdx G l i.val → ColliderRelay G S l[i.val]}
+    {i : Fin l.length} (hi : isColliderIdx G l i.val)
+    {h0 : 0 < i.val} {h1 : i.val + 1 < l.length}
+    {he1 : G.edge l[i.val - 1] l[i.val]} {he2 : G.edge l[i.val + 1] l[i.val]}
+    (pa : (u : G.parents l[i.val]) → Bool × (Fin l.length → Bool)) (b : Bool) :
+    cpdRelay G l S relays l[i.val] i pa b =
+      if b = xor (pa ⟨l[i.val - 1], G.mem_parents.2 he1⟩).1
+          (pa ⟨l[i.val + 1], G.mem_parents.2 he2⟩).1 then 1 else 0 := by
+  let r := relays i hi
+  have h0q : 0 < r.q.length := List.length_pos_of_ne_nil r.hne
+  have hq0 : r.q[0] = l[i.val] := by
+    rw [← List.head_eq_getElem_zero r.hne, r.head_eq]
+  have ht : trailIdx r.q l[i.val] = some ⟨0, h0q⟩ := (trailIdx_eq_some_iff r.nodup).2 hq0
+  dsimp only [cpdRelay]
+  rw [dite_eq_left hi]
+  split
+  · next h => exact absurd (h.symm.trans ht) (by simp)
+  · next t h =>
+    have htt : t = ⟨0, h0q⟩ := Option.some.inj (h.symm.trans ht)
+    subst htt
+    simp
+
+private theorem cpdRelay_step {G : DAG V} {l : List V} {S : Finset V}
+    {relays : ∀ i : Fin l.length, isColliderIdx G l i.val → ColliderRelay G S l[i.val]}
+    {i : Fin l.length} (hi : isColliderIdx G l i.val)
+    {t : ℕ} (ht0 : 0 < t) (ht : t < (relays i hi).q.length)
+    (hed : G.edge (relays i hi).q[t - 1] (relays i hi).q[t])
+    (pa : (u : G.parents (relays i hi).q[t]) → Bool × (Fin l.length → Bool)) (b : Bool) :
+    cpdRelay G l S relays (relays i hi).q[t] i pa b =
+      if b = (pa ⟨(relays i hi).q[t - 1], G.mem_parents.2 hed⟩).2 i then 1 else 0 := by
+  let r := relays i hi
+  have ht_idx : trailIdx r.q r.q[t] = some ⟨t, ht⟩ := (trailIdx_eq_some_iff r.nodup).2 rfl
+  dsimp only [cpdRelay]
+  rw [dite_eq_left hi]
+  split
+  · next h => exact absurd (h.symm.trans ht_idx) (by simp)
+  · next t' h =>
+    have htt : t' = ⟨t, ht⟩ := Option.some.inj (h.symm.trans ht_idx)
+    subst htt
+    rw [dite_eq_right ht0.ne']
+
+private def isNonColliderVertex (G : DAG V) (l : List V) (v : V) : Prop :=
+  ∃ k : Fin l.length, l[k.val] = v ∧ ¬ isColliderIdx G l k.val
+
+private theorem isNonColliderVertex_at {G : DAG V} {l : List V} (hnodup : l.Nodup)
+    (k : Fin l.length) :
+    isNonColliderVertex G l l[k.val] ↔ ¬ isColliderIdx G l k.val := by
+  constructor
+  · rintro ⟨k', hk', hnc⟩
+    have hkk' : k' = k := (List.nodup_iff_injective_getElem.1 hnodup) hk'
+    exact hkk' ▸ hnc
+  · exact fun hnc ↦ ⟨k, rfl, hnc⟩
+
+private theorem not_condIndep_of_activeTrail {G : DAG V} {A B S : Finset V}
+    (hsub : A ∩ B ⊆ S) {l : List V} (hl : l ≠ []) (hhead : l.head hl ∈ A)
+    (hlast : l.getLast hl ∈ B) (hact : G.IsActiveTrail S l) :
+    ∃ (Y : Type) (_ : Fintype Y) (p : (V → Y) → ℝ≥0),
+      FactorsOverDAG G p ∧
+        ¬ @CondIndep V _ _ (fun _ ↦ Y) _ (fun _ ↦ Classical.decEq Y) p A B S := by
+  classical
+  rcases hact with ⟨hnodup, _, hchain, hnoncol, hcol⟩
+  have hnoncol' : ∀ i (hi : i < l.length), l[i] ∈ S → isColliderIdx G l i := fun i hi his ↦
+    isColliderIdx_iff.2 (hnoncol i hi his)
+  have hrel_ex : ∀ i : Fin l.length, isColliderIdx G l i.val →
+      Nonempty (ColliderRelay G S l[i.val]) := by
+    intro i hi
+    obtain ⟨h0, h1, he1, he2⟩ := isColliderIdx_iff.1 hi
+    obtain ⟨s, hs, hreach⟩ := hcol i.val h0 h1 he1 he2
+    obtain ⟨q, hq, hq_chain, hq_head, hq_last⟩ := G.directedChain_of_isReachable hreach
+    exact ⟨⟨q, hq, hq_chain, G.nodup_of_isChain_edge hq_chain, hq_head, hq_last ▸ hs⟩⟩
+  let relays : ∀ i : Fin l.length, isColliderIdx G l i.val → ColliderRelay G S l[i.val] :=
+    fun i hi ↦ Classical.choice (hrel_ex i hi)
+  let Y : Type := Bool × (Fin l.length → Bool)
+  let f : ∀ v : V, ((u : G.parents v) → Y) → Y → ℝ≥0 := fun v pa y ↦
+    cpdBit0 G l hnodup l.length v pa y.1 *
+      ∏ i : Fin l.length, cpdRelay G l S relays v i pa (y.2 i)
+  let p : (V → Y) → ℝ≥0 := fun w ↦ ∏ v : V, f v (fun u ↦ w u.val) (w v)
+  have hfac : FactorsOverDAG G p := by
+    refine ⟨f, fun v pa ↦ ?_, fun _ ↦ rfl⟩
+    dsimp only [f]
+    rw [Fintype.sum_prod_type]
+    simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
+    rw [sum_cpdBit0, one_mul, ← Fintype.prod_sum]
+    refine Finset.prod_eq_one fun i _ ↦ sum_cpdRelay G l S relays v i pa
+  let x : V → Y := fun _ ↦ (false, fun _ ↦ false)
+  let y : V → Y := fun v ↦ (decide (isNonColliderVertex G l v), fun _ ↦ false)
+  have hx1 : ∀ v, (x v).1 = false := fun _ ↦ rfl
+  have hx2 : ∀ v i, (x v).2 i = false := fun _ _ ↦ rfl
+  have hy2 : ∀ v i, (y v).2 i = false := fun _ _ ↦ rfl
+  have hpx : 0 < p x := by
+    refine Finset.prod_pos fun v _ ↦ mul_pos ?_ (Finset.prod_pos fun i _ ↦ ?_)
+    · dsimp only [cpdBit0]
+      split
+      · simp [hx1]
+      · split <;> simp [hx1]
+    · dsimp only [cpdRelay]
+      split
+      · split
+        · simp [hx2]
+        · split
+          · simp [hx1, hx2]
+          · simp [hx2]
+      · simp [hx2]
+  have hy_at : ∀ (k : Fin l.length),
+      (y l[k.val]).1 = decide (¬ isColliderIdx G l k.val) := by
+    intro k
+    by_cases h : isColliderIdx G l k.val <;>
+      simp [y, isNonColliderVertex_at hnodup k, h]
+  have hpy : 0 < p y := by
+    refine Finset.prod_pos fun v _ ↦ mul_pos ?_ (Finset.prod_pos fun i _ ↦ ?_)
+    · rcases h : trailIdx l v with _ | k
+      · have hv : v ∉ l := trailIdx_eq_none_iff.1 h
+        rw [cpdBit0_not_mem hnodup l.length hv]
+        have hnc : ¬ isNonColliderVertex G l v := by
+          rintro ⟨k, rfl, _⟩
+          exact hv (List.getElem_mem k.isLt)
+        simp [y, hnc]
+      · have hkv : l[k.val] = v := (trailIdx_eq_some_iff hnodup).1 h
+        subst hkv
+        rw [cpdBit0_at_trail]
+        by_cases hcol_k : isColliderIdx G l k.val
+        · obtain ⟨h0, h1, he1, he2⟩ := isColliderIdx_iff.1 hcol_k
+          rw [leftTrailPa_eq_some h0 he1, rightTrailPa_eq_some h1 he2]
+          have hncL : ¬ isColliderIdx G l (k.val - 1) :=
+            not_isColliderIdx_pred_of_isColliderIdx hcol_k
+          have hncR : ¬ isColliderIdx G l (k.val + 1) := by
+            intro hcR
+            have hcR' := not_isColliderIdx_pred_of_isColliderIdx hcR
+            rw [show k.val + 1 - 1 = k.val by omega] at hcR'
+            exact hcR' hcol_k
+          have hy0 : (y l[k.val]).1 = false := by simp [hy_at k, hcol_k]
+          have hyL : (y l[k.val - 1]).1 = true := by
+            rw [hy_at ⟨k.val - 1, by omega⟩]
+            exact decide_eq_true hncL
+          have hyR : (y l[k.val + 1]).1 = true := by
+            rw [hy_at ⟨k.val + 1, h1⟩]
+            exact decide_eq_true hncR
+          simp [hy0, hyL, hyR]
+        · have hy0 : (y l[k.val]).1 = true := by simpa [hy_at k] using hcol_k
+          rcases eq_or_ne (leftTrailPa G l l[k.val] k rfl) none with hL | hL
+          · rcases eq_or_ne (rightTrailPa G l l[k.val] k rfl) none with hR | hR
+            · rw [hL, hR]
+              norm_num
+            · obtain ⟨u₂, hu₂⟩ := Option.ne_none_iff_exists'.1 hR
+              rw [hL, hu₂]
+              have hk1 : ∃ h1 : k.val + 1 < l.length, G.edge l[k.val + 1] l[k.val] := by
+                dsimp only [rightTrailPa] at hu₂
+                split_ifs at hu₂ with h1 he
+                exact ⟨h1, he⟩
+              have hu₂_val : u₂.val = l[k.val + 1]'hk1.choose := by
+                dsimp only [rightTrailPa] at hu₂
+                split_ifs at hu₂ with h1 he
+                exact congrArg Subtype.val (Option.some.inj hu₂).symm
+              have hncR : ¬ isColliderIdx G l (k.val + 1) := by
+                intro hcR
+                obtain ⟨_, _, he_rev, _⟩ := isColliderIdx_iff.1 hcR
+                rw [DAG.list_getElem_congr (by omega) (by omega)
+                  (by omega : k.val + 1 - 1 = k.val)] at he_rev
+                exact G.asymm hk1.choose_spec he_rev
+              have hyR : (y u₂.val).1 = true := by
+                rw [hu₂_val, hy_at ⟨k.val + 1, hk1.choose⟩]
+                exact decide_eq_true hncR
+              simp [hy0, hyR]
+          · obtain ⟨u₁, hu₁⟩ := Option.ne_none_iff_exists'.1 hL
+            have hk0 : ∃ h0 : 0 < k.val, G.edge l[k.val - 1] l[k.val] := by
+              dsimp only [leftTrailPa] at hu₁
+              split_ifs at hu₁ with h0 he
+              exact ⟨h0, he⟩
+            have hu₁_val : u₁.val = l[k.val - 1] := by
+              dsimp only [leftTrailPa] at hu₁
+              split_ifs at hu₁ with h0 he
+              exact congrArg Subtype.val (Option.some.inj hu₁).symm
+            have hR : rightTrailPa G l l[k.val] k rfl = none := by
+              refine rightTrailPa_eq_none ?_
+              rintro ⟨h1, he2⟩
+              exact hcol_k (isColliderIdx_iff.2 ⟨hk0.choose, h1, hk0.choose_spec, he2⟩)
+            rw [hu₁, hR]
+            have hncL : ¬ isColliderIdx G l (k.val - 1) := by
+              intro hcL
+              obtain ⟨_, _, _, he_rev⟩ := isColliderIdx_iff.1 hcL
+              rw [DAG.list_getElem_congr (by omega) (by omega)
+                (by omega : k.val - 1 + 1 = k.val)] at he_rev
+              exact G.asymm hk0.choose_spec he_rev
+            have hyL : (y u₁.val).1 = true := by
+              rw [hu₁_val, hy_at ⟨k.val - 1, by omega⟩]
+              exact decide_eq_true hncL
+            simp [hy0, hyL]
+    · dsimp only [cpdRelay]
+      split
+      · next hi =>
+        split
+        · simp [hy2]
+        · next t h =>
+          split
+          · next ht0 =>
+            have hncL : ¬ isColliderIdx G l (i.val - 1) :=
+              not_isColliderIdx_pred_of_isColliderIdx hi
+            have hc_i := isColliderIdx_iff.1 hi
+            have h1 : i.val + 1 < l.length := hc_i.choose_spec.choose
+            have hncR : ¬ isColliderIdx G l (i.val + 1) := by
+              intro hcR
+              have hcR' := not_isColliderIdx_pred_of_isColliderIdx hcR
+              rw [show i.val + 1 - 1 = i.val by omega] at hcR'
+              exact hcR' hi
+            have hyL : (y l[i.val - 1]).1 = true := by
+              rw [hy_at ⟨i.val - 1, by omega⟩]
+              exact decide_eq_true hncL
+            have hyR : (y l[i.val + 1]).1 = true := by
+              rw [hy_at ⟨i.val + 1, h1⟩]
+              exact decide_eq_true hncR
+            have hlv : l[i.val] = v := by
+              have hqt : (relays i hi).q[t.val] = v :=
+                (trailIdx_eq_some_iff (relays i hi).nodup).1 h
+              have _h0q : 0 < (relays i hi).q.length :=
+                List.length_pos_of_ne_nil (relays i hi).hne
+              have hqt0 : (relays i hi).q[0] = v := by simpa [ht0] using hqt
+              rwa [← List.head_eq_getElem_zero (relays i hi).hne,
+                (relays i hi).head_eq] at hqt0
+            subst hlv
+            simp [hyL, hyR, hy2]
+          · simp [hy2]
+      · simp [hy2]
+  have hyS : ∀ s ∈ S, y s = x s := by
+    intro s hs
+    apply Prod.ext
+    · dsimp only [y, x]
+      have hnc : ¬ isNonColliderVertex G l s := by
+        rintro ⟨k, hks, hknc⟩
+        exact hknc (hnoncol' k.val k.isLt (hks ▸ hs))
+      simp [hnc]
+    · rfl
+  have hlen_pos : 0 < l.length := List.length_pos_of_ne_nil hl
+  have hprop : ∀ w : V → Y, 0 < p w → (∀ s ∈ S, w s = x s) →
+      (w l[l.length - 1]).1 = (w l[0]).1 := by
+    intro w hpw hwS
+    have hf_ne : ∀ v, f v (fun u ↦ w u.val) (w v) ≠ 0 := by
+      intro v hv0
+      have hp0 : p w = 0 := Finset.prod_eq_zero (mem_univ v) hv0
+      exact hpw.ne' hp0
+    have hbit0_ne : ∀ v, cpdBit0 G l hnodup l.length v (fun u ↦ w u.val) (w v).1 ≠ 0 := by
+      intro v hv0
+      apply hf_ne v
+      dsimp only [f]
+      rw [hv0, zero_mul]
+    have hrel_ne : ∀ v i, cpdRelay G l S relays v i (fun u ↦ w u.val) ((w v).2 i) ≠ 0 := by
+      intro v i hv0
+      apply hf_ne v
+      dsimp only [f]
+      rw [Finset.prod_eq_zero (mem_univ i) hv0, mul_zero]
+    have hcol_jump : ∀ i : Fin l.length, isColliderIdx G l i.val →
+        ∀ (_h1 : i.val + 1 < l.length), (w l[i.val - 1]).1 = (w l[i.val + 1]).1 := by
+      intro i hi h1_i
+      let r := relays i hi
+      have hr_false : ∀ d t (ht : t < r.q.length), r.q.length - 1 - t = d →
+          (w r.q[t]).2 i = false := by
+        intro d
+        induction d with
+        | zero =>
+          intro t ht hd
+          have htlast : t = r.q.length - 1 := by omega
+          subst htlast
+          have hmemS : r.q[r.q.length - 1] ∈ S := by
+            rw [← List.getLast_eq_getElem r.hne]
+            exact r.last_mem
+          rw [hwS _ hmemS]
+        | succ d ih =>
+          intro t ht hd
+          have ht1 : t + 1 < r.q.length := by omega
+          have hnext := ih (t + 1) ht1 (by omega)
+          dsimp only [r] at ht1
+          have hed : G.edge (relays i hi).q[t] (relays i hi).q[t + 1] :=
+            (List.isChain_iff_getElem.1 (relays i hi).chain) t ht1
+          have hed' : G.edge (relays i hi).q[(t + 1) - 1] (relays i hi).q[t + 1] := by
+            rwa [DAG.list_getElem_congr (by omega) (by omega) (by omega : t + 1 - 1 = t)]
+          have hne0 := hrel_ne r.q[t + 1] i
+          have hstep := cpdRelay_step (relays := relays) hi (by omega : 0 < t + 1) ht1 hed'
+            (fun u ↦ w u.val) ((w (relays i hi).q[t + 1]).2 i)
+          dsimp only [r] at hne0
+          rw [hstep] at hne0
+          have heq : (w r.q[t + 1]).2 i = (w r.q[t]).2 i := by
+            by_contra hneq
+            exact hne0 (ite_eq_right_iff.2 fun h ↦ absurd h hneq)
+          exact heq.symm.trans hnext
+      have h0q : 0 < r.q.length := List.length_pos_of_ne_nil r.hne
+      have hhead_false : (w l[i.val]).2 i = false := by
+        have hq0 : r.q[0] = l[i.val] := by
+          rw [← List.head_eq_getElem_zero r.hne, r.head_eq]
+        rw [← hq0]
+        exact hr_false (r.q.length - 1 - 0) 0 h0q rfl
+      obtain ⟨h0, _, he1, he2⟩ := isColliderIdx_iff.1 hi
+      have hne0 := hrel_ne l[i.val] i
+      rw [cpdRelay_head hi (h0 := h0) (h1 := h1_i) (he1 := he1) (he2 := he2)] at hne0
+      have hxor : (w l[i.val]).2 i = xor (w l[i.val - 1]).1 (w l[i.val + 1]).1 := by
+        by_contra hneq
+        exact hne0 (ite_eq_right_iff.2 fun h ↦ absurd h hneq)
+      rw [hhead_false] at hxor
+      cases hL : (w l[i.val - 1]).1 <;> cases hR : (w l[i.val + 1]).1 <;>
+        simp [hL, hR] at hxor <;> rfl
+    have hwalk_eq : ∀ j (hj : j < l.length), ¬ isColliderIdx G l j →
+        (w l[j]).1 = (w l[0]).1 := by
+      intro j
+      induction j using Nat.strong_induction_on with
+      | ind j ih =>
+        intro hj hnc
+        rcases Nat.eq_zero_or_pos j with rfl | hjpos
+        · rfl
+        · by_cases hc_prev : isColliderIdx G l (j - 1)
+          · obtain ⟨h0p, h1p, _, _⟩ := isColliderIdx_iff.1 hc_prev
+            have hnc2 : ¬ isColliderIdx G l (j - 2) := by
+              have := not_isColliderIdx_pred_of_isColliderIdx hc_prev
+              rwa [show j - 1 - 1 = j - 2 by omega] at this
+            have ih2 := ih (j - 2) (by omega) (by omega) hnc2
+            have hjump := hcol_jump ⟨j - 1, by omega⟩ hc_prev (by dsimp only; omega)
+            dsimp only at hjump
+            rw [DAG.list_getElem_congr (by omega) (by omega) (by omega : j - 1 - 1 = j - 2),
+              DAG.list_getElem_congr (by omega) (by omega) (by omega : j - 1 + 1 = j)] at hjump
+            exact hjump.symm.trans ih2
+          · have ih1 := ih (j - 1) (by omega) (by omega) hc_prev
+            have hadj := (List.isChain_iff_getElem.1 hchain) (j - 1) (by omega)
+            rw [DAG.skeleton_adj,
+              DAG.list_getElem_congr (by omega) (by omega) (by omega : j - 1 + 1 = j)] at hadj
+            rcases hadj with hed | hed
+            · let k : Fin l.length := ⟨j, hj⟩
+              have hL : leftTrailPa G l l[k.val] k rfl =
+                  some ⟨l[j - 1], G.mem_parents.2 hed⟩ :=
+                leftTrailPa_eq_some hjpos hed
+              have hR : rightTrailPa G l l[k.val] k rfl = none := by
+                refine rightTrailPa_eq_none ?_
+                rintro ⟨h1, heR⟩
+                exact hnc (isColliderIdx_iff.2 ⟨hjpos, h1, hed, heR⟩)
+              have hne0 := hbit0_ne l[j]
+              change cpdBit0 G l hnodup l.length l[k.val] (fun u ↦ w u.val) (w l[k.val]).1 ≠ 0
+                at hne0
+              rw [cpdBit0_at_trail, hL, hR] at hne0
+              dsimp only [k] at hne0
+              have heq : (w l[j]).1 = (w l[j - 1]).1 := by
+                by_contra hneq
+                exact hne0 (ite_eq_right_iff.2 fun h ↦ absurd h hneq)
+              exact heq.trans ih1
+            · let k : Fin l.length := ⟨j - 1, by omega⟩
+              have hk_val : k.val = j - 1 := rfl
+              have hk1 : k.val + 1 < l.length := by rw [hk_val]; omega
+              have he' : G.edge l[k.val + 1] l[k.val] := by
+                rwa [DAG.list_getElem_congr (by omega) (by omega) (by omega : k.val + 1 = j)]
+              have hR : rightTrailPa G l l[k.val] k rfl =
+                  some ⟨l[k.val + 1], G.mem_parents.2 he'⟩ :=
+                rightTrailPa_eq_some hk1 he'
+              have hL : leftTrailPa G l l[k.val] k rfl = none := by
+                refine leftTrailPa_eq_none ?_
+                rintro ⟨h0, heL⟩
+                exact hc_prev (isColliderIdx_iff.2 ⟨h0, hk1, heL, he'⟩)
+              have hne0 := hbit0_ne l[j - 1]
+              change cpdBit0 G l hnodup l.length l[k.val] (fun u ↦ w u.val) (w l[k.val]).1 ≠ 0
+                at hne0
+              rw [cpdBit0_at_trail, hL, hR] at hne0
+              dsimp only [k] at hne0
+              have heq : (w l[j - 1]).1 = (w l[j - 1 + 1]).1 := by
+                by_contra hneq
+                exact hne0 (ite_eq_right_iff.2 fun h ↦ absurd h hneq)
+              rw [DAG.list_getElem_congr (by omega) (by omega) (by omega : j - 1 + 1 = j)] at heq
+              exact heq.symm.trans ih1
+    exact hwalk_eq (l.length - 1) (by omega) (not_isColliderIdx_last G l)
+  refine ⟨Y, inferInstance, p, hfac, ?_⟩
+  intro hci
+  have hci' : CondIndep p A B S := (condIndep_congr_dec _ _).1 hci
+  let z : V → Y := fun v ↦ if v ∈ A ∪ S then x v else y v
+  have hAt := condIndep_iff.1 hci' z
+  have hmS : 0 < margin p S z := by
+    refine hpx.trans_le (le_margin.trans_eq (dependsOn_margin fun v hv ↦ ?_))
+    dsimp only [z]
+    split_ifs with h
+    · rfl
+    · exact absurd (mem_union_right A (Finset.mem_coe.1 hv)) h
+  have hmAS : 0 < margin p (A ∪ S) z := by
+    refine hpx.trans_le (le_margin.trans_eq (dependsOn_margin fun v hv ↦ ?_))
+    dsimp only [z]
+    split_ifs with h
+    · rfl
+    · exact absurd (Finset.mem_coe.1 hv) h
+  have hmBS : 0 < margin p (B ∪ S) z := by
+    refine hpy.trans_le (le_margin.trans_eq (dependsOn_margin fun v hv ↦ ?_))
+    dsimp only [z]
+    have hv' : v ∈ B ∪ S := Finset.mem_coe.1 hv
+    split_ifs with hvAS
+    · by_cases hvS : v ∈ S
+      · exact hyS v hvS
+      · have hvA : v ∈ A := (mem_union.1 hvAS).resolve_right hvS
+        have hvB : v ∈ B := (mem_union.1 hv').resolve_right hvS
+        exact hyS v (hsub (mem_inter.2 ⟨hvA, hvB⟩))
+    · rfl
+  have hmABS : margin p (A ∪ B ∪ S) z = 0 := by
+    rw [margin_def, Finset.sum_eq_zero_iff]
+    intro w hw
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
+    by_contra hpw0
+    have hpw : 0 < p w := pos_iff_ne_zero.2 hpw0
+    have hwS : ∀ s ∈ S, w s = x s := fun s hs ↦ by
+      have hs1 := hw s (mem_union_right _ hs)
+      simpa [z, hs] using hs1
+    have heq_ends := hprop w hpw hwS
+    have hl0_memA : l[0] ∈ A := by
+      rwa [← List.head_eq_getElem_zero hl]
+    have h0_eq : w l[0] = x l[0] := by
+      have h0_z := hw l[0] (mem_union_left _ (mem_union_left _ hl0_memA))
+      simpa [z, hl0_memA] using h0_z
+    have hlast_memB : l[l.length - 1] ∈ B := by
+      rwa [← List.getLast_eq_getElem hl]
+    have hlast_notS : l[l.length - 1] ∉ S := fun hmem ↦
+      not_isColliderIdx_last G l (hnoncol' (l.length - 1)
+        (Nat.sub_lt (List.length_pos_of_ne_nil hl) one_pos) hmem)
+    have hlast_notA : l[l.length - 1] ∉ A := fun hmem ↦
+      hlast_notS (hsub (mem_inter.2 ⟨hmem, hlast_memB⟩))
+    have hlast_eq : w l[l.length - 1] = y l[l.length - 1] := by
+      have hl_z := hw l[l.length - 1] (mem_union_left _ (mem_union_right _ hlast_memB))
+      simpa [z, hlast_notA, hlast_notS] using hl_z
+    have hx0 : (x l[0]).1 = false := rfl
+    have hylast : (y l[l.length - 1]).1 = true := by
+      have hpos_len : 0 < l.length := List.length_pos_of_ne_nil hl
+      have hk_last : (y l[(⟨l.length - 1, by omega⟩ : Fin l.length).val]).1 =
+          decide (¬ isColliderIdx G l (l.length - 1)) := hy_at ⟨l.length - 1, by omega⟩
+      simpa [not_isColliderIdx_last G l] using hk_last
+    rw [h0_eq, hlast_eq, hx0, hylast] at heq_ends
+    exact absurd heq_ends (by decide)
+  rw [hmABS, mul_zero] at hAt
+  exact (mul_pos hmAS hmBS).ne hAt
+
+open Classical in
+/-- **Theorem 17.10 — Completeness of d-Separation** (Wasserman, *All of Statistics*):
+if `A` and `B` are not d-separated by `S` in `G`, then there exists a finite state space `Y`
+and a probability distribution `p : (V → Y) → ℝ≥0` factoring over `G` such that `A ⊥ B | S`
+fails under `p`. -/
+theorem d_separation_complete {G : DAG V} {A B S : Finset V}
+    (hnot : ¬ G.IsDSeparated A B S) :
+    ∃ (Y : Type) (_ : Fintype Y) (p : (V → Y) → ℝ≥0),
+      FactorsOverDAG G p ∧ ¬ CondIndep p A B S := by
+  by_cases hsub : A ∩ B ⊆ S
+  · have hex : ∃ (l : List V) (hl : l ≠ []),
+        l.head hl ∈ A ∧ l.getLast hl ∈ B ∧ G.IsActiveTrail S l := by
+      by_contra hnone
+      apply hnot
+      intro l hl hhead hlast hact
+      exact hnone ⟨l, hl, hhead, hlast, hact⟩
+    obtain ⟨l, hl, hhead, hlast, hact⟩ := hex
+    obtain ⟨Y, hfin, p, hfac, hnotci⟩ := not_condIndep_of_activeTrail hsub hl hhead hlast hact
+    refine ⟨Y, hfin, p, hfac, fun hci ↦ hnotci ?_⟩
+    exact (condIndep_congr_dec _ _).1 hci
+  · let f : ∀ v : V, ((u : G.parents v) → Bool) → Bool → ℝ≥0 := fun _ _ _ ↦ (2⁻¹ : ℝ≥0)
+    let p : (V → Bool) → ℝ≥0 := fun w ↦ ∏ v : V, f v (fun u ↦ w u.val) (w v)
+    have hfac : FactorsOverDAG G p := ⟨f, fun _ _ ↦ by norm_num [Fintype.sum_bool], fun _ ↦ rfl⟩
+    have hp_eq : p = ((2⁻¹ : ℝ≥0) ^ Fintype.card V) • (fun _ : V → Bool ↦ (1 : ℝ≥0)) := by
+      ext w
+      simp [p, f, Pi.smul_apply, smul_eq_mul]
+    refine ⟨Bool, inferInstance, p, hfac, fun hci ↦ hsub ?_⟩
+    have hci' : @CondIndep V _ _ (fun _ ↦ Bool) _ (fun _ ↦ instDecidableEqBool) p A B S :=
+      (condIndep_congr_dec _ _).1 hci
+    rw [hp_eq] at hci'
+    have hci1 := (condIndep_smul_iff (pow_ne_zero _ (by norm_num))).1 hci'
+    exact (condIndep_const_bool_iff _).1 hci1
+
+/-- **Theorem 17.10 (Full Soundness & Completeness of d-Separation)** (Wasserman,
+*All of Statistics*): `A` and `B` are d-separated by `S` in `G` if and only if `A ⊥ B | S`
+holds for every finite state space `Y` and every distribution `p : (V → Y) → ℝ≥0` factoring over
+`G`. -/
+theorem d_separation_iff_forall_factorsOverDAG {G : DAG V} {A B S : Finset V} :
+    G.IsDSeparated A B S ↔
+      ∀ (Y : Type) [Fintype Y] [DecidableEq Y] (p : (V → Y) → ℝ≥0),
+        FactorsOverDAG G p → CondIndep p A B S := by
+  constructor
+  · intro hsep Y _ _ p hfac
+    exact d_separation_sound hfac hsep
+  · intro h
+    by_contra hnot
+    obtain ⟨Y, hfin, p, hfac, hnotci⟩ := d_separation_complete hnot
+    exact hnotci ((condIndep_congr_dec _ _).1
+      (@h Y hfin (Classical.decEq Y) p hfac))
+
+/-- Heterogeneous-alphabet version of `d_separation_iff_forall_factorsOverDAG`: `A` and `B` are
+d-separated by `S` in `G` if and only if `A ⊥ B | S` holds for all finite state spaces
+`X : V → Type` and all laws `p : (∀ v, X v) → ℝ≥0` factoring over `G`. -/
+theorem d_separation_iff_forall_factorsOverDAG_pi {G : DAG V} {A B S : Finset V} :
+    G.IsDSeparated A B S ↔
+      ∀ {X : V → Type} [∀ v, Fintype (X v)] [∀ v, DecidableEq (X v)]
+        (p : (∀ v, X v) → ℝ≥0), FactorsOverDAG G p → CondIndep p A B S := by
+  constructor
+  · intro hsep X _ _ p hfac
+    exact d_separation_sound hfac hsep
+  · intro h
+    by_contra hnot
+    obtain ⟨Y, _, p, hfac, hnotci⟩ := d_separation_complete hnot
+    exact hnotci ((condIndep_congr_dec _ _).1
+      (@h (fun _ ↦ Y) _ (fun _ ↦ Classical.decEq Y) p hfac))
+
+/-- A distribution `p : (V → Y) → ℝ≥0` factoring over a DAG `G` is **faithful** to `G`
+(Wasserman, Section 17.3 / Theorem 17.10) if `p` exhibits no conditional independences beyond
+those entailed by d-separation in `G`. Because `A` and `B` are not assumed disjoint here,
+degenerate deterministic distributions fail faithfulness even on edgeless nonempty graphs via
+`{v} ⊥ {v} | ∅`; see `IsFaithfulDisjoint` for the pairwise-disjoint variant. -/
+def IsFaithful (G : DAG V) {Y : Type*} [Fintype Y] [DecidableEq Y]
+    (p : (V → Y) → ℝ≥0) : Prop :=
+  FactorsOverDAG G p ∧ ∀ A B S, CondIndep p A B S → G.IsDSeparated A B S
+
+/-- Heterogeneous-alphabet version of `IsFaithful`: a law `p : (∀ v, X v) → ℝ≥0` factoring over
+`G` is **faithful** to `G` if every conditional independence `A ⊥ B | S` under `p` is entailed
+by d-separation in `G`. -/
+def IsFaithfulPi (G : DAG V) {X : V → Type*} [∀ v, Fintype (X v)] [∀ v, DecidableEq (X v)]
+    (p : (∀ v, X v) → ℝ≥0) : Prop :=
+  FactorsOverDAG G p ∧ ∀ A B S, CondIndep p A B S → G.IsDSeparated A B S
+
+/-- Disjoint-set version of faithfulness (matching Wasserman / `Ch18` convention): a law
+`p : (V → Y) → ℝ≥0` factoring over `G` is faithful on pairwise disjoint triples `(A, B, S)` if
+`CondIndep p A B S` implies `G.IsDSeparated A B S` whenever `A`, `B`, `S` are pairwise
+disjoint. -/
+def IsFaithfulDisjoint (G : DAG V) {Y : Type*} [Fintype Y] [DecidableEq Y]
+    (p : (V → Y) → ℝ≥0) : Prop :=
+  FactorsOverDAG G p ∧
+    ∀ A B S, Disjoint A B → Disjoint A S → Disjoint B S →
+      CondIndep p A B S → G.IsDSeparated A B S
+
+/-- **Theorem 17.10 (Faithful Characterization)** (Wasserman, *All of Statistics*): under any
+distribution `p : (V → Y) → ℝ≥0` faithful to `G`, `A` and `B` are d-separated by `S` in `G` if
+and only if `A ⊥ B | S` under `p`. -/
+theorem d_separation_iff_condIndep_of_faithful {G : DAG V} {Y : Type*} [Fintype Y]
+    [DecidableEq Y] {p : (V → Y) → ℝ≥0} (hp : IsFaithful G p) {A B S : Finset V} :
+    G.IsDSeparated A B S ↔ CondIndep p A B S :=
+  ⟨fun hsep ↦ d_separation_sound hp.1 hsep, fun hci ↦ hp.2 A B S hci⟩
+
+/-- **Theorem 17.10 (Faithful Characterization, Heterogeneous Alphabets)**: under any law
+`p : (∀ v, X v) → ℝ≥0` satisfying `IsFaithfulPi G p`, `A` and `B` are d-separated by `S` in `G`
+if and only if `A ⊥ B | S` under `p`. -/
+theorem d_separation_iff_condIndep_of_faithful_pi {G : DAG V} {X : V → Type*}
+    [∀ v, Fintype (X v)] [∀ v, DecidableEq (X v)] {p : (∀ v, X v) → ℝ≥0}
+    (hp : IsFaithfulPi G p) {A B S : Finset V} :
+    G.IsDSeparated A B S ↔ CondIndep p A B S :=
+  ⟨fun hsep ↦ d_separation_sound hp.1 hsep, fun hci ↦ hp.2 A B S hci⟩
+
+/-- Under a law `p : (V → Y) → ℝ≥0` satisfying `IsFaithfulDisjoint G p`, d-separation and
+conditional independence agree on every pairwise disjoint triple `(A, B, S)`. -/
+theorem d_separation_iff_condIndep_of_faithfulDisjoint {G : DAG V} {Y : Type*} [Fintype Y]
+    [DecidableEq Y] {p : (V → Y) → ℝ≥0} (hp : IsFaithfulDisjoint G p) {A B S : Finset V}
+    (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S) :
+    G.IsDSeparated A B S ↔ CondIndep p A B S :=
+  ⟨fun hsep ↦ d_separation_sound hp.1 hsep, fun hci ↦ hp.2 A B S hAB hAS hBS hci⟩
+
+/-- A distribution `p : (V → Y) → ℝ≥0` is faithful to `G` if and only if it factors over `G`
+and its conditional independences coincide exactly with d-separation in `G`. -/
+theorem isFaithful_iff {G : DAG V} {Y : Type*} [Fintype Y] [DecidableEq Y]
+    {p : (V → Y) → ℝ≥0} :
+    IsFaithful G p ↔
+      FactorsOverDAG G p ∧ ∀ A B S, G.IsDSeparated A B S ↔ CondIndep p A B S :=
+  ⟨fun hp ↦ ⟨hp.1, fun _ _ _ ↦ d_separation_iff_condIndep_of_faithful hp⟩,
+   fun ⟨hfac, hiff⟩ ↦ ⟨hfac, fun A B S hci ↦ (hiff A B S).2 hci⟩⟩
+
+/-- A distribution `p : (∀ v, X v) → ℝ≥0` satisfies `IsFaithfulPi G p` if and only if it
+factors over `G` and its conditional independences coincide with d-separation in `G`. -/
+theorem isFaithfulPi_iff {G : DAG V} {X : V → Type*} [∀ v, Fintype (X v)]
+    [∀ v, DecidableEq (X v)] {p : (∀ v, X v) → ℝ≥0} :
+    IsFaithfulPi G p ↔
+      FactorsOverDAG G p ∧ ∀ A B S, G.IsDSeparated A B S ↔ CondIndep p A B S :=
+  ⟨fun hp ↦ ⟨hp.1, fun _ _ _ ↦ d_separation_iff_condIndep_of_faithful_pi hp⟩,
+   fun ⟨hfac, hiff⟩ ↦ ⟨hfac, fun A B S hci ↦ (hiff A B S).2 hci⟩⟩
+
+private theorem not_isDSeparated_of_edge {G : DAG V} {u v : V} (huv : G.edge u v) :
+    ¬ G.IsDSeparated {u} {v} ∅ := by
+  have huv_ne : u ≠ v := fun heq ↦ G.irrefl v (heq ▸ huv)
+  intro hsep
+  refine hsep [u, v] (by simp) (by simp) (by simp) ?_
+  refine ⟨List.nodup_cons.2 ⟨by simp [huv_ne], List.nodup_singleton v⟩, by simp, ?_, ?_, ?_⟩
+  · exact List.isChain_cons_cons.2
+      ⟨(DAG.skeleton_adj G).2 (Or.inl huv), List.isChain_singleton _⟩
+  · intro i hi his
+    simp at his
+  · intro i h0 h1
+    simp only [List.length_cons, List.length_nil] at h1
+    omega
+
+private theorem exists_pointMassFalse_factorsOverDAG (G : DAG V) :
+    ∃ p : (V → Bool) → ℝ≥0,
+      FactorsOverDAG G p ∧ ∀ A B : Finset V, CondIndep p A B ∅ := by
+  let f : ∀ w : V, ((u : G.parents w) → Bool) → Bool → ℝ≥0 :=
+    fun _ _ b ↦ if b = false then 1 else 0
+  let p : (V → Bool) → ℝ≥0 := fun w ↦ ∏ u : V, f u (fun z ↦ w z.val) (w u)
+  have hfac : FactorsOverDAG G p := ⟨f, fun _ _ ↦ by simp [f], fun _ ↦ rfl⟩
+  have hp_nz : ∀ w, p w ≠ 0 → ∀ u, w u = false := by
+    intro w hpw u
+    by_contra hu
+    apply hpw
+    refine Finset.prod_eq_zero (mem_univ u) ?_
+    simp [f, hu]
+  refine ⟨p, hfac, fun A B ↦ condIndep_of_determined fun y z hy hz _ w _ ↦ ?_⟩
+  rw [hp_nz y hy w, hp_nz z hz w]
+
+/-- A DAG `G` on `V` has a non-faithful factoring Boolean distribution if and only if `V` is
+nonempty. -/
+theorem exists_nonfaithful_distribution_iff (G : DAG V) :
+    (∃ p : (V → Bool) → ℝ≥0, FactorsOverDAG G p ∧ ¬ IsFaithful G p) ↔ Nonempty V := by
+  constructor
+  · rintro ⟨p, hfac, hnf⟩
+    by_contra hempty
+    have hEmpty : IsEmpty V := not_nonempty_iff.1 hempty
+    apply hnf
+    refine ⟨hfac, fun A B S _ l hl _ _ _ ↦ ?_⟩
+    exact hEmpty.false (l.head hl)
+  · rintro ⟨v⟩
+    obtain ⟨p, hfac, hci⟩ := exists_pointMassFalse_factorsOverDAG G
+    have hnot_sep : ¬ G.IsDSeparated {v} {v} ∅ := by
+      intro hsep
+      refine hsep [v] (by simp) (by simp) (by simp) ?_
+      refine ⟨List.nodup_singleton v, by simp, List.isChain_singleton v, ?_, ?_⟩
+      · intro i hi his
+        simp at his
+      · intro i h0 h1
+        simp only [List.length_singleton] at h1
+        omega
+    exact ⟨p, hfac, fun hf ↦ hnot_sep (hf.2 {v} {v} ∅ (hci {v} {v}))⟩
+
+/-- A DAG `G` on `V` has a non-`IsFaithfulDisjoint` factoring Boolean distribution if and only if
+`G` has at least one directed edge. On an edgeless DAG, every disjoint triple `(A, B, S)` is
+d-separated, whereas on any edge `u → v` the point mass at `false` fails faithfulness on
+`{u}`, `{v}`, `∅`. -/
+theorem exists_disjoint_nonfaithful_distribution_iff (G : DAG V) :
+    (∃ p : (V → Bool) → ℝ≥0, FactorsOverDAG G p ∧ ¬ IsFaithfulDisjoint G p) ↔
+      ∃ u v, G.edge u v := by
+  constructor
+  · rintro ⟨p, hfac, hnf⟩
+    by_contra hno
+    push Not at hno
+    apply hnf
+    refine ⟨hfac, fun A B S hAB _ _ _ l hl hhead hlast ⟨_, _, hchain, _, _⟩ ↦ ?_⟩
+    have hpos_len : 0 < l.length := List.length_pos_of_ne_nil hl
+    have h2 : 1 < l.length := by
+      by_contra hle
+      have hlen1 : l.length = 1 := by omega
+      have hl0A : l[0] ∈ A := by rwa [← List.head_eq_getElem_zero hl]
+      have hl0B : l[0] ∈ B := by
+        have : l.getLast hl = l[0] := by
+          rw [List.getLast_eq_getElem hl]
+          exact DAG.list_getElem_congr (by omega) (by omega) (by omega)
+        rwa [← this]
+      exact Finset.disjoint_left.1 hAB hl0A hl0B
+    have hadj := (List.isChain_iff_getElem.1 hchain) 0 h2
+    rw [DAG.skeleton_adj] at hadj
+    rcases hadj with hed | hed
+    · exact hno l[0] l[1] hed
+    · exact hno l[1] l[0] hed
+  · rintro ⟨u, v, huv⟩
+    obtain ⟨p, hfac, hci⟩ := exists_pointMassFalse_factorsOverDAG G
+    have huv_ne : u ≠ v := fun heq ↦ G.irrefl v (heq ▸ huv)
+    refine ⟨p, hfac, fun hf ↦ not_isDSeparated_of_edge huv ?_⟩
+    exact hf.2 {u} {v} ∅ (Finset.disjoint_singleton.2 huv_ne)
+      (disjoint_empty_right _) (disjoint_empty_right _) (hci {u} {v})
+
+/-- A DAG `G` on `V` has a strictly positive non-faithful factoring Boolean distribution if
+and only if `G` has at least one directed edge. -/
+theorem exists_pos_nonfaithful_distribution_iff (G : DAG V) :
+    (∃ p : (V → Bool) → ℝ≥0,
+      (∀ x, 0 < p x) ∧ FactorsOverDAG G p ∧ ¬ IsFaithful G p) ↔
+      ∃ u v, G.edge u v := by
+  constructor
+  · rintro ⟨p, hpos, hfac, hnf⟩
+    by_contra hno
+    push Not at hno
+    apply hnf
+    refine ⟨hfac, fun A B S hci l hl hhead hlast ⟨_, _, hchain, hnoncol, _⟩ ↦ ?_⟩
+    have hlen1 : l.length = 1 := by
+      by_contra hne1
+      have hpos_len : 0 < l.length := List.length_pos_of_ne_nil hl
+      have h2 : 1 < l.length := by omega
+      have hadj := (List.isChain_iff_getElem.1 hchain) 0 h2
+      rw [DAG.skeleton_adj] at hadj
+      rcases hadj with hed | hed
+      · exact hno l[0] l[1] hed
+      · exact hno l[1] l[0] hed
+    have hl0A : l[0] ∈ A := by rwa [← List.head_eq_getElem_zero hl]
+    have hl0B : l[0] ∈ B := by
+      have : l.getLast hl = l[0] := by
+        rw [List.getLast_eq_getElem hl]
+        exact DAG.list_getElem_congr (by omega) (by omega) (by omega)
+      rwa [← this]
+    have hl0S : l[0] ∉ S := fun hs ↦ by
+      obtain ⟨h0, _⟩ := hnoncol 0 (by omega) hs
+      omega
+    have : Nonempty (V → Bool) := ⟨fun _ ↦ false⟩
+    have hsub := CondIndep.subsingleton_of_pos hci hpos hl0A hl0B hl0S
+    exact Bool.false_ne_true (Subsingleton.elim false true)
+  · rintro ⟨u, v, huv⟩
+    let f : ∀ w : V, ((z : G.parents w) → Bool) → Bool → ℝ≥0 := fun _ _ _ ↦ (2⁻¹ : ℝ≥0)
+    let p : (V → Bool) → ℝ≥0 := fun w ↦ ∏ z : V, f z (fun r ↦ w r.val) (w z)
+    have hfac : FactorsOverDAG G p := ⟨f, fun _ _ ↦ by norm_num [Fintype.sum_bool], fun _ ↦ rfl⟩
+    have hpos : ∀ x, 0 < p x := fun x ↦ Finset.prod_pos fun _ _ ↦ by norm_num [f]
+    have hp_eq : p = ((2⁻¹ : ℝ≥0) ^ Fintype.card V) • (fun _ : V → Bool ↦ (1 : ℝ≥0)) := by
+      ext w
+      simp [p, f, Pi.smul_apply, smul_eq_mul]
+    have huv_ne : u ≠ v := fun heq ↦ G.irrefl v (heq ▸ huv)
+    have hci : CondIndep p {u} {v} ∅ := by
+      rw [hp_eq]
+      refine (condIndep_smul_iff (pow_ne_zero _ (by norm_num))).2 ?_
+      rw [condIndep_const_bool_iff]
+      intro w hw
+      simp only [mem_inter, mem_singleton] at hw
+      exact False.elim (huv_ne (hw.1.symm.trans hw.2))
+    exact ⟨p, hpos, hfac, fun hf ↦ not_isDSeparated_of_edge huv (hf.2 {u} {v} ∅ hci)⟩
+
+end DSeparationComplete
+
 end AllOfStatistics.Ch17
