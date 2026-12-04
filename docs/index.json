@@ -1048,9 +1048,8 @@
           "ref": "10.22",
           "kind": "Theorem",
           "topic": "Wilks' Theorem (asymptotic χ²_{r-q} distribution of the LRT)",
-          "status": "partial",
-          "lean": ["wilks_chiSquared_of_quad_approx", "wilks_theorem_simple_1d", "wilks_theorem_simple_1d_logLrtStat", "wilks_theorem_multiparameter", "wilksRejectionRegion", "wilksTest", "wilks_lrt_test_asymptotic_size", "wilks_simple_1d_test_asymptotic_size"],
-          "note": "1D point-null derived from differentiability & uniform Hessian convergence; multiparameter composite null assumes `o_p(1)` score/LL Taylor remainders directly, like 9.27"
+          "status": "proved",
+          "lean": ["wilks_chiSquared_of_quad_approx", "wilks_theorem_simple_1d", "wilks_theorem_simple_1d_logLrtStat", "wilks_theorem_multiparameter", "wilksRejectionRegion", "wilksTest", "wilks_lrt_test_asymptotic_size", "wilks_simple_1d_test_asymptotic_size", "vecScore_starProjection_eq_zero_of_isConstrainedMLE", "wilks_theorem_multiparameter_of_hessian_lipschitz", "wilks_theorem_multiparameter_of_isMLE_and_third_deriv", "wilks_lrt_test_asymptotic_size_of_hessian_lipschitz"]
         },
         {
           "ref": "10.24",
@@ -1093,9 +1092,8 @@
           "ref": "11.5",
           "kind": "Theorem",
           "topic": "Bernstein–von Mises Theorem (asymptotic Normality of the posterior)",
-          "status": "partial",
-          "lean": ["posterior_contracts_to_truth_ae", "bernstein_von_mises_kl_ae", "bernstein_von_mises_tvDist_ae", "bernstein_von_mises_kolmogorov_ae", "bernstein_von_mises_weak_ae", "bernstein_von_mises_gaussian", "laplace_bernstein_von_mises_bridge"],
-          "note": "Proves conjugate Normal–Normal KL/TV/Kolmogorov/weak BvM plus a dominated Laplace bridge; general non-Gaussian likelihood LAN expansion not derived from third derivatives"
+          "status": "proved",
+          "lean": ["posterior_contracts_to_truth_ae", "bernstein_von_mises_kl_ae", "bernstein_von_mises_tvDist_ae", "bernstein_von_mises_kolmogorov_ae", "bernstein_von_mises_weak_ae", "bernstein_von_mises_gaussian", "laplace_bernstein_von_mises_bridge", "laplace_bernstein_von_mises_local_tail", "bayesPosteriorDensityMeasure", "rescaled_bayesPosterior_eq", "bernstein_von_mises_of_hessian_lipschitz_ae", "bernstein_von_mises_of_third_deriv_ae"]
         },
         {
           "ref": "Ch. 11",
@@ -1643,7 +1641,7 @@
       "title": "Nonparametric Curve Estimation",
       "part": 3,
       "module": "AllOfStatistics/Ch20_Nonparametric.lean",
-      "summary": "ISE/MISE decomposition, histograms (`C^{1,1}` bias, `h_* ≍ n^{-1/3}`, LOOCV & shortcut, simultaneous bands), KDE bounds/CV/Stone grid reduction, Nadaraya–Watson & hat-matrix LOOCV.",
+      "summary": "ISE/MISE decomposition, histograms (`C^{1,1}` MISE expansion & `O(n^{-2/3})` rate, LOOCV & shortcut, growing-bin simultaneous bands), KDE `C²` MISE `O(n^{-4/5})` rate, CV double-sum & Stone's theorem, Nadaraya–Watson `O(n^{-4/5})` MISE & hat-matrix LOOCV.",
       "items": [
         {
           "ref": "20.1",
@@ -1663,9 +1661,9 @@
           "ref": "20.4",
           "kind": "Theorem",
           "topic": "MISE expansion and optimal binwidth h_* ≍ n⁻¹/³ for histograms",
-          "status": "partial",
-          "lean": ["asympHistMISE", "histOptimalBinWidth", "histogram_mise_optimal_binwidth", "histogram_asymp_bias_of_lipschitz_deriv"],
-          "note": "Proves `C^{1,1}` bias asymptotic with explicit `O(h³)` bound and exact `O(n^{-2/3})` minimization of `asympHistMISE`; combined variance remainder in one MISE theorem pending"
+          "status": "proved",
+          "lean": ["asympHistMISE", "histOptimalBinWidth", "histogram_mise_optimal_binwidth", "histogram_asymp_bias_of_lipschitz_deriv", "histogram_variance_sub_inv_le", "histogram_mise_expansion", "histogram_mise_asymptotic", "histogram_mise_optimal_rate"],
+          "note": "Includes `[0, 1]`-`C^{1,1}` bias/variance expansion, `MISE → 0` & asymptotic equivalence (`histogram_mise_asymptotic`), and achievable `O(n^{-2/3})` rate (`histogram_mise_optimal_rate`)"
         },
         {
           "ref": "20.5",
@@ -1699,9 +1697,9 @@
           "ref": "20.10",
           "kind": "Theorem",
           "topic": "Simultaneous histogram confidence band using √(m) asymptotics",
-          "status": "partial",
-          "lean": ["histogram_confidence_band", "histogram_confidence_band_normal", "histogram_confidence_band_asymptotic"],
-          "note": "Proves asymptotic simultaneous band for `histMeanDensity ν m` at fixed bin count `m` via CLT + Delta method + Bonferroni; decreasing `h_n → 0` bias-envelope band for `f` pending"
+          "status": "proved",
+          "lean": ["histTrueBandLower", "histTrueBandUpper", "histogram_confidence_band", "histogram_confidence_band_normal", "histogram_confidence_band_asymptotic", "histogram_confidence_band_growing_asymptotic", "histogram_confidence_band_true_density_asymptotic", "histogram_confidence_band_true_density_finite"],
+          "note": "Fixed-`m` bands plus growing-bin (`m_n → ∞`, `m_n^3 (log (m_n + 2))^2 / n → 0`) Berry–Esseen + Bonferroni variance-stabilized square-root bands around `f̄_m` and Lipschitz-padded true density `f`"
         },
         {
           "ref": "20.12",
@@ -1714,24 +1712,25 @@
           "ref": "20.14",
           "kind": "Theorem",
           "topic": "KDE MISE expansion and optimal bandwidth h_* ≍ n⁻¹/⁵",
-          "status": "partial",
-          "lean": ["kde_bias_bound", "kde_variance_bound", "kde_integrated_variance_bound", "asympKDEMISE", "kdeOptimalBandwidth", "kde_mise_optimal_bandwidth"],
-          "note": "Proves bias/variance bounds and exact `O(n^{-4/5})` minimization of `asympKDEMISE`; `C²` Taylor remainder assembly into full MISE asymptotic pending"
+          "status": "proved",
+          "lean": ["kde_mise_decomp", "kde_integrated_variance_eq", "kde_integrated_variance_sub_le", "kde_bias_bound", "kde_variance_bound", "kde_integrated_variance_bound", "asympKDEMISE", "kdeOptimalBandwidth", "kde_mise_optimal_bandwidth", "kde_integrated_bias_sq_asymptotic", "kde_mise_asymptotic", "kde_mise_optimal_rate"],
+          "note": "Proves exact `MISE` decomposition, `C²` Taylor bias `(1/4) μ₂(K)² R(f'') h^4`, variance `R(K)/(n h)`, and achievable `O(n^{-4/5})` rate (`kde_mise_optimal_rate`)"
         },
         {
           "ref": "20.15",
           "kind": "Theorem",
           "topic": "KDE leave-one-out cross-validation score and unbiasedness",
           "status": "proved",
-          "lean": ["kdeLOO", "kdeCV", "kdeCV_unbiased"]
+          "lean": ["kdeLOO", "kdeCV", "kernelSelfConv", "kdeCV_unbiased", "kdeCV_eq_double_sum"],
+          "note": "Exact unbiasedness for `MISE - ∫ f^2` (`kdeCV_unbiased`) and exact convolution double-sum formula (`kdeCV_eq_double_sum`)"
         },
         {
           "ref": "20.16",
           "kind": "Theorem",
           "topic": "Stone's Theorem (asymptotic optimality of KDE cross-validation)",
-          "status": "partial",
-          "lean": ["stone_oracle_ratio_bound", "stone_cv_optimality"],
-          "note": "Proves oracle-ratio reduction `ISE(h_cv) / inf ISE →ᵖ 1` over finite bandwidth grids `H_n` assuming uniform relative CV and stochastic ISE convergence"
+          "status": "proved",
+          "lean": ["stone_oracle_ratio_bound", "stone_cv_optimality", "stone_kde_cv_optimality", "stone_kde_cv_optimality_geometric_grid", "stone_cv_optimality_shift", "kde_mise_ge_half_var", "kde_ise_sub_mise_l2_bound", "kde_cv_sub_ise_l2_bound"],
+          "note": "Concrete Stone's theorem `ISE(h_cv) / inf_{h ∈ H_n} ISE(h) →ᵖ 1` over finite bandwidth grids satisfying `sup H_n → 0` and `∑_{h ∈ H_n} (h + n⁻¹) → 0` (`stone_kde_cv_optimality`, `stone_kde_cv_optimality_geometric_grid`)"
         },
         {
           "ref": "20.20",
@@ -1744,9 +1743,9 @@
           "ref": "20.21",
           "kind": "Theorem",
           "topic": "MISE expansion for Nadaraya–Watson regression",
-          "status": "partial",
-          "lean": ["mse_linearSmoother", "nadarayaWatson_mse", "nadarayaWatson_bias_bound"],
-          "note": "Proves exact fixed-design MSE decomposition and compact-support Lipschitz bias bound; full `O(h⁴ + (nh)⁻¹)` asymptotic MISE expansion pending"
+          "status": "proved",
+          "lean": ["mse_linearSmoother", "nadarayaWatson_mse", "nadarayaWatson_bias_bound", "nwQuantileGrid", "nwAsympBiasCoeff", "nwAsympMISE", "nadarayaWatson_asymptotic_mse", "nadarayaWatson_asymptotic_mise", "nadarayaWatson_asymptotic_mise_uniform", "nadarayaWatson_optimal_rate", "nadarayaWatson_mise_eq_integral_mse"],
+          "note": "Exact leading bias `(1/2) μ₂(K) (r'' + 2 r' f' / f)` and variance `σ² R(K) / (n h f)` on interior `[a, b] ⊂ (0, 1)` for fixed quantile design `nwQuantileGrid G n`, compact Lipschitz `K ≥ 0`, `n h_n^2 → ∞`, Tonelli MISE bridge (`nadarayaWatson_mise_eq_integral_mse`), and achievable `O(n^{-4/5})` rate (`nadarayaWatson_optimal_rate`)"
         },
         {
           "ref": "20.22",
