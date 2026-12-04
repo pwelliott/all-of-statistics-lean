@@ -5,35 +5,46 @@ Authors: All of Statistics Formalization Contributors
 -/
 module
 
+public import AllOfStatistics.Ch05_Convergence
 public import TauCeti.Statistics.MissingData.AugmentedIPW
 public import Mathlib.Probability.ConditionalProbability
 public import Mathlib.Probability.Independence.Basic
 import Mathlib.MeasureTheory.Integral.Bochner.Set
+import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.Probability.Independence.Integration
+import Mathlib.Probability.Kernel.Condexp
 
 /-!
 # Chapter 16: Causal Inference
 
-Formalization of potential outcomes, causal consistency, randomization identifying the
-average treatment effect (ATE), and doubly robust augmented inverse probability weighting
-(AIPW) from Chapter 16 of Larry Wasserman's *All of Statistics*.
+Formalization of potential outcomes, causal consistency, randomization identifying the average
+treatment effect (ATE) and causal regression, consistent difference-in-means and backdoor
+plug-in estimators, general backdoor adjustment, doubly robust two-arm AIPW, and Simpson's
+paradox from Chapter 16 of Larry Wasserman's *All of Statistics*.
 
 ## Main definitions
 
-* `AllOfStatistics.Ch16.obsOutcome`: the observed outcome under causal consistency,
-  `Y_obs = A Y₁ + (1 - A) Y₀`.
-* `AllOfStatistics.Ch16.ate`: the average treatment effect `𝔼[Y₁] - 𝔼[Y₀]`.
+* `AllOfStatistics.Ch16.obsOutcome` and `AllOfStatistics.Ch16.obsOutcomeGen`: observed
+  outcomes under causal consistency for binary and general treatments.
+* `AllOfStatistics.Ch16.ate` and `AllOfStatistics.Ch16.cate`: the average treatment effect
+  and conditional average treatment effect.
+* `AllOfStatistics.Ch16.causalRegression`: the causal regression `θ(x) = 𝔼[Y | do(X = x)]`.
+* `AllOfStatistics.Ch16.diffInMeansEst` and `AllOfStatistics.Ch16.backdoorPlugInEst`:
+  sample difference-in-means and backdoor plug-in estimators.
 
 ## Main results
 
-* `AllOfStatistics.Ch16.cond_exp_eq_exp_of_indep`: conditioning on an independent Boolean
-  treatment indicator preserves expectations.
-* `AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep`: **Randomization Eliminates
-  Confounding** (Wasserman, Theorem 16.3) — when `A` is independent of `(Y₀, Y₁)`,
-  `𝔼[Y | A = 1] - 𝔼[Y | A = 0] = 𝔼[Y₁] - 𝔼[Y₀]`.
-* `AllOfStatistics.Ch16.aipw_double_robustness_bridge` and
-  `AllOfStatistics.Ch16.aipw_causal_mean_eq`: bridges `TauCeti.integral_aipwScore_eq` to
-  observational causal inference on `(Ω, μ)`.
+* `AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep` and
+  `AllOfStatistics.Ch16.diffInMeansEst_weakly_consistent`: Theorem 16.3 and consistent
+  estimation of the ATE under randomization.
+* `AllOfStatistics.Ch16.randomization_causalRegression_eq_condExp` and
+  `AllOfStatistics.Ch16.causalRegression_ne_obsRegression_without_randomization`:
+  Theorem 16.4 (identifiability of `𝔼[Y | do(X = x)]` vs observational regression).
+* `AllOfStatistics.Ch16.backdoor_adjustment_general` and
+  `AllOfStatistics.Ch16.backdoor_plugIn_consistent`: Theorem 16.6 (general backdoor
+  adjustment and consistent plug-in estimation).
+* `AllOfStatistics.Ch16.aipw_ate_double_robustness` and `AllOfStatistics.Ch16.simpsons_paradox`:
+  doubly robust two-arm ATE AIPW and Simpson's paradox (§16.4).
 -/
 
 @[expose] public section
@@ -947,5 +958,803 @@ theorem backdoor_adjustment_cate {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] [St
   ring
 
 end CausationAndAdjustment
+
+section EstimatorConsistencyAndGeneralTreatments
+
+open Filter
+open scoped Topology ENNReal
+
+/-- **Sample Difference-in-Means Estimator** for a binary treatment (Wasserman, Theorem 16.3):
+`θ̂ₙ = Ȳ₁ - Ȳ₀`, the difference between the empirical sample means in the treated and
+control groups. -/
+noncomputable def diffInMeansEst {Ω : Type*} (A : ℕ → Ω → Bool) (Y : ℕ → Ω → ℝ)
+    (n : ℕ) (ω : Ω) : ℝ :=
+  (∑ i ∈ Finset.range n, if A i ω then Y i ω else 0) /
+      (∑ i ∈ Finset.range n, if A i ω then (1 : ℝ) else 0) -
+    (∑ i ∈ Finset.range n, if A i ω then 0 else Y i ω) /
+      (∑ i ∈ Finset.range n, if A i ω then (0 : ℝ) else 1)
+
+private lemma cond_indep_expectation_indicator {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {A : Ω → Bool} (hA : Measurable A) {Y : Ω → ℝ}
+    (hY : Integrable Y μ) (hAY : IndepFun A Y μ) (b : Bool) :
+    μ[fun ω ↦ if A ω = b then Y ω else 0] = μ.real (A ⁻¹' {b}) * μ[Y] := by
+  let ind : Bool → ℝ := fun b' ↦ if b' = b then 1 else 0
+  have hind_m : Measurable ind :=
+    Measurable.ite (measurableSet_singleton b) measurable_const measurable_const
+  have h_eq : (fun ω ↦ if A ω = b then Y ω else 0) = fun ω ↦ (ind ∘ A) ω * Y ω := by
+    ext ω
+    by_cases hω : A ω = b <;> simp [ind, hω]
+  have h_eq_ind : (ind ∘ A) = (A ⁻¹' {b}).indicator (1 : Ω → ℝ) := by
+    ext ω
+    by_cases hω : A ω = b <;> simp [ind, Set.indicator, hω]
+  have hmul := (hAY.comp hind_m measurable_id).integral_fun_mul_eq_mul_integral
+    (hind_m.comp hA).aestronglyMeasurable hY.aestronglyMeasurable
+  simp only [Function.id_comp] at hmul
+  rw [h_eq, hmul, h_eq_ind, integral_indicator_one (hA (measurableSet_singleton b))]
+
+/-- **Strong Consistency of Difference-in-Means Under Randomization** (Wasserman, Theorem 16.3):
+for i.i.d. observations `(Aᵢ, Y₀ᵢ, Y₁ᵢ)` where `A₀` is independent of `Y₀₀` and `Y₁₀` and
+both arm probabilities are nonzero, `θ̂ₙ = Ȳ₁ - Ȳ₀ → ate μ (Y₀ 0) (Y₁ 0)` almost surely. -/
+theorem diffInMeansEst_tendsto_ae {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {A : ℕ → Ω → Bool} {Y₀ Y₁ : ℕ → Ω → ℝ}
+    (hA0 : Measurable (A 0)) (_hY₀m : Measurable (Y₀ 0)) (_hY₁m : Measurable (Y₁ 0))
+    (hY₀ : Integrable (Y₀ 0) μ) (hY₁ : Integrable (Y₁ 0) μ)
+    (h_pos_true : μ (A 0 ⁻¹' {true}) ≠ 0) (h_pos_false : μ (A 0 ⁻¹' {false}) ≠ 0)
+    (h_indep₀ : IndepFun (A 0) (Y₀ 0) μ) (h_indep₁ : IndepFun (A 0) (Y₁ 0) μ)
+    (hiid_indep : iIndepFun (fun i ω ↦ (A i ω, Y₀ i ω, Y₁ i ω)) μ)
+    (hiid_ident : ∀ i,
+      IdentDistrib (fun ω ↦ (A i ω, Y₀ i ω, Y₁ i ω)) (fun ω ↦ (A 0 ω, Y₀ 0 ω, Y₁ 0 ω)) μ μ) :
+    ∀ᵐ ω ∂μ,
+      Tendsto (fun n ↦ diffInMeansEst A (fun i ↦ obsOutcome (A i) (Y₀ i) (Y₁ i)) n ω)
+        atTop (𝓝 (ate μ (Y₀ 0) (Y₁ 0))) := by
+  let g1N : Bool × ℝ × ℝ → ℝ := fun p ↦ if p.1 then p.2.2 else 0
+  let g1D : Bool × ℝ × ℝ → ℝ := fun p ↦ if p.1 then 1 else 0
+  let g0N : Bool × ℝ × ℝ → ℝ := fun p ↦ if p.1 then 0 else p.2.1
+  let g0D : Bool × ℝ × ℝ → ℝ := fun p ↦ if p.1 then 0 else 1
+  have hg1N_m : Measurable g1N := Measurable.ite
+    (measurable_fst (measurableSet_singleton true)) (measurable_snd.comp measurable_snd)
+    measurable_const
+  have hg1D_m : Measurable g1D := Measurable.ite
+    (measurable_fst (measurableSet_singleton true)) measurable_const measurable_const
+  have hg0N_m : Measurable g0N := Measurable.ite
+    (measurable_fst (measurableSet_singleton true)) measurable_const
+    (measurable_fst.comp measurable_snd)
+  have hg0D_m : Measurable g0D := Measurable.ite
+    (measurable_fst (measurableSet_singleton true)) measurable_const measurable_const
+  let X1N : ℕ → Ω → ℝ := fun i ω ↦ g1N (A i ω, Y₀ i ω, Y₁ i ω)
+  let X1D : ℕ → Ω → ℝ := fun i ω ↦ g1D (A i ω, Y₀ i ω, Y₁ i ω)
+  let X0N : ℕ → Ω → ℝ := fun i ω ↦ g0N (A i ω, Y₀ i ω, Y₁ i ω)
+  let X0D : ℕ → Ω → ℝ := fun i ω ↦ g0D (A i ω, Y₀ i ω, Y₁ i ω)
+  have slln_comp {g : Bool × ℝ × ℝ → ℝ} (hg : Measurable g)
+      (hint : Integrable (fun ω ↦ g (A 0 ω, Y₀ 0 ω, Y₁ 0 ω)) μ) :
+      ∀ᵐ ω ∂μ, Tendsto (fun n ↦ (∑ i ∈ Finset.range n, g (A i ω, Y₀ i ω, Y₁ i ω)) / (n : ℝ))
+        atTop (𝓝 μ[fun ω ↦ g (A 0 ω, Y₀ 0 ω, Y₁ 0 ω)]) :=
+    Ch05.strong_law_of_large_numbers hint
+      (fun _ _ hij ↦ (hiid_indep.comp (fun _ ↦ g) (fun _ ↦ hg)).indepFun hij)
+      fun i ↦ (hiid_ident i).comp hg
+  have h1N_int : Integrable (X1N 0) μ := by
+    have heq : X1N 0 = (A 0 ⁻¹' {true}).indicator (Y₁ 0) := by
+      ext ω
+      by_cases hω : A 0 ω = true <;> simp [X1N, g1N, Set.indicator, hω]
+    rw [heq]
+    exact hY₁.indicator (hA0 (measurableSet_singleton true))
+  have h1D_int : Integrable (X1D 0) μ := by
+    have heq : X1D 0 = (A 0 ⁻¹' {true}).indicator (1 : Ω → ℝ) := by
+      ext ω
+      by_cases hω : A 0 ω = true <;> simp [X1D, g1D, Set.indicator, hω]
+    rw [heq]
+    exact (integrable_const (1 : ℝ)).indicator (hA0 (measurableSet_singleton true))
+  have h0N_int : Integrable (X0N 0) μ := by
+    have heq : X0N 0 = (A 0 ⁻¹' {false}).indicator (Y₀ 0) := by
+      ext ω
+      by_cases hω : A 0 ω = true <;> simp [X0N, g0N, Set.indicator, hω]
+    rw [heq]
+    exact hY₀.indicator (hA0 (measurableSet_singleton false))
+  have h0D_int : Integrable (X0D 0) μ := by
+    have heq : X0D 0 = (A 0 ⁻¹' {false}).indicator (1 : Ω → ℝ) := by
+      ext ω
+      by_cases hω : A 0 ω = true <;> simp [X0D, g0D, Set.indicator, hω]
+    rw [heq]
+    exact (integrable_const (1 : ℝ)).indicator (hA0 (measurableSet_singleton false))
+  have hp1_pos : 0 < μ.real (A 0 ⁻¹' {true}) := by
+    rw [measureReal_def]
+    exact ENNReal.toReal_pos h_pos_true (measure_ne_top μ _)
+  have hp0_pos : 0 < μ.real (A 0 ⁻¹' {false}) := by
+    rw [measureReal_def]
+    exact ENNReal.toReal_pos h_pos_false (measure_ne_top μ _)
+  have hE1N : μ[X1N 0] = μ.real (A 0 ⁻¹' {true}) * μ[Y₁ 0] := by
+    simpa [X1N, g1N] using cond_indep_expectation_indicator hA0 hY₁ h_indep₁ true
+  have hE1D : μ[X1D 0] = μ.real (A 0 ⁻¹' {true}) := by
+    have heq : X1D 0 = (A 0 ⁻¹' {true}).indicator (1 : Ω → ℝ) := by
+      ext ω
+      by_cases hω : A 0 ω = true <;> simp [X1D, g1D, Set.indicator, hω]
+    rw [heq, integral_indicator_one (hA0 (measurableSet_singleton true))]
+  have hE0N : μ[X0N 0] = μ.real (A 0 ⁻¹' {false}) * μ[Y₀ 0] := by
+    have heq : (fun ω ↦ if A 0 ω = false then Y₀ 0 ω else 0) = X0N 0 := by
+      ext ω
+      cases h : A 0 ω <;> simp [X0N, g0N, h]
+    rw [← heq]
+    exact cond_indep_expectation_indicator hA0 hY₀ h_indep₀ false
+  have hE0D : μ[X0D 0] = μ.real (A 0 ⁻¹' {false}) := by
+    have heq : X0D 0 = (A 0 ⁻¹' {false}).indicator (1 : Ω → ℝ) := by
+      ext ω
+      by_cases hω : A 0 ω = true <;> simp [X0D, g0D, Set.indicator, hω]
+    rw [heq, integral_indicator_one (hA0 (measurableSet_singleton false))]
+  filter_upwards [slln_comp hg1N_m h1N_int, slln_comp hg1D_m h1D_int,
+    slln_comp hg0N_m h0N_int, slln_comp hg0D_m h0D_int] with ω h1N h1D h0N h0D
+  rw [hE1N] at h1N
+  rw [hE1D] at h1D
+  rw [hE0N] at h0N
+  rw [hE0D] at h0D
+  have hratio1 := h1N.div h1D hp1_pos.ne'
+  have hratio0 := h0N.div h0D hp0_pos.ne'
+  have hsub := hratio1.sub hratio0
+  have hlim_eq :
+      μ.real (A 0 ⁻¹' {true}) * μ[Y₁ 0] / μ.real (A 0 ⁻¹' {true}) -
+        μ.real (A 0 ⁻¹' {false}) * μ[Y₀ 0] / μ.real (A 0 ⁻¹' {false}) =
+        ate μ (Y₀ 0) (Y₁ 0) := by
+    rw [mul_div_cancel_left₀ _ hp1_pos.ne', mul_div_cancel_left₀ _ hp0_pos.ne', ate]
+  rw [hlim_eq] at hsub
+  refine hsub.congr' ?_
+  filter_upwards [eventually_ge_atTop 1] with n hn
+  have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hnum1 : ∑ i ∈ Finset.range n, (if A i ω then obsOutcome (A i) (Y₀ i) (Y₁ i) ω else 0) =
+      ∑ i ∈ Finset.range n, X1N i ω := by
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    cases h : A i ω <;> simp [obsOutcome, X1N, g1N, h]
+  have hnum0 : ∑ i ∈ Finset.range n, (if A i ω then 0 else obsOutcome (A i) (Y₀ i) (Y₁ i) ω) =
+      ∑ i ∈ Finset.range n, X0N i ω := by
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    cases h : A i ω <;> simp [obsOutcome, X0N, g0N, h]
+  simp only [diffInMeansEst, hnum1, hnum0, X1N, X0N, g1D, g0D, Pi.div_apply]
+  rw [div_div_div_cancel_right₀ hn0, div_div_div_cancel_right₀ hn0]
+
+/-- **Weak Consistency of Difference-in-Means Estimator** (Wasserman, Theorem 16.3):
+under the hypotheses of `diffInMeansEst_tendsto_ae`, `θ̂ₙ → ate μ (Y₀ 0) (Y₁ 0)` in probability.
+-/
+theorem diffInMeansEst_weakly_consistent {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {A : ℕ → Ω → Bool} {Y₀ Y₁ : ℕ → Ω → ℝ}
+    (hA : ∀ i, Measurable (A i)) (hY₀m : ∀ i, Measurable (Y₀ i)) (hY₁m : ∀ i, Measurable (Y₁ i))
+    (hY₀ : Integrable (Y₀ 0) μ) (hY₁ : Integrable (Y₁ 0) μ)
+    (h_pos_true : μ (A 0 ⁻¹' {true}) ≠ 0) (h_pos_false : μ (A 0 ⁻¹' {false}) ≠ 0)
+    (h_indep₀ : IndepFun (A 0) (Y₀ 0) μ) (h_indep₁ : IndepFun (A 0) (Y₁ 0) μ)
+    (hiid_indep : iIndepFun (fun i ω ↦ (A i ω, Y₀ i ω, Y₁ i ω)) μ)
+    (hiid_ident : ∀ i,
+      IdentDistrib (fun ω ↦ (A i ω, Y₀ i ω, Y₁ i ω)) (fun ω ↦ (A 0 ω, Y₀ 0 ω, Y₁ 0 ω)) μ μ) :
+    TendstoInMeasure μ
+      (diffInMeansEst A (fun i ↦ obsOutcome (A i) (Y₀ i) (Y₁ i))) atTop
+      (fun _ ↦ ate μ (Y₀ 0) (Y₁ 0)) := by
+  have hae := diffInMeansEst_tendsto_ae (hA 0) (hY₀m 0) (hY₁m 0) hY₀ hY₁
+    h_pos_true h_pos_false h_indep₀ h_indep₁ hiid_indep hiid_ident
+  refine tendstoInMeasure_of_tendsto_ae (fun n ↦ ?_) hae
+  have hobs_m : ∀ i, Measurable fun ω ↦ obsOutcome (A i) (Y₀ i) (Y₁ i) ω := fun i ↦
+    Measurable.ite (hA i (measurableSet_singleton true)) (hY₁m i) (hY₀m i)
+  have hnum1 : Measurable fun ω ↦
+      ∑ i ∈ Finset.range n, if A i ω then obsOutcome (A i) (Y₀ i) (Y₁ i) ω else 0 :=
+    Finset.measurable_fun_sum _ fun i _ ↦
+      Measurable.ite (hA i (measurableSet_singleton true)) (hobs_m i) measurable_const
+  have hden1 : Measurable fun ω ↦ ∑ i ∈ Finset.range n, if A i ω then (1 : ℝ) else 0 :=
+    Finset.measurable_fun_sum _ fun i _ ↦
+      Measurable.ite (hA i (measurableSet_singleton true)) measurable_const measurable_const
+  have hnum0 : Measurable fun ω ↦
+      ∑ i ∈ Finset.range n, if A i ω then 0 else obsOutcome (A i) (Y₀ i) (Y₁ i) ω :=
+    Finset.measurable_fun_sum _ fun i _ ↦
+      Measurable.ite (hA i (measurableSet_singleton true)) measurable_const (hobs_m i)
+  have hden0 : Measurable fun ω ↦ ∑ i ∈ Finset.range n, if A i ω then (0 : ℝ) else 1 :=
+    Finset.measurable_fun_sum _ fun i _ ↦
+      Measurable.ite (hA i (measurableSet_singleton true)) measurable_const measurable_const
+  exact ((hnum1.div hden1).sub (hnum0.div hden0)).aestronglyMeasurable
+
+/-- **Causal Regression Function** for a general (possibly non-binary) treatment `X` and
+counterfactual outcome process `C : Ω → 𝓧 → ℝ` (Wasserman, §16.2 & Theorem 16.4):
+`θ(x) = 𝔼[C(x)]`. -/
+noncomputable def causalRegression {Ω 𝓧 : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (C : Ω → 𝓧 → ℝ) (x : 𝓧) : ℝ :=
+  μ[fun ω ↦ C ω x]
+
+/-- **Observed Outcome for a General Treatment `X`** (Wasserman, §16.2): `Y = C(X)`. -/
+def obsOutcomeGen {Ω 𝓧 : Type*} (X : Ω → 𝓧) (C : Ω → 𝓧 → ℝ) (ω : Ω) : ℝ :=
+  C ω (X ω)
+
+/-- **Observational Regression on a Discrete Atom** `X = x`: `r(x) = 𝔼[Y | X = x]`. -/
+noncomputable def obsRegressionAtom {Ω 𝓧 : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (X : Ω → 𝓧) (Y : Ω → ℝ) (x : 𝓧) : ℝ :=
+  (μ[|X ⁻¹' {x}])[Y]
+
+/-- **Randomization Identifies General Causal Regression** (Wasserman, Theorem 16.4):
+for any treatment `X : Ω → 𝓧` (discrete or continuous) independent of latent counterfactual
+state `U : Ω → 𝒰` with counterfactual map `C : 𝒰 → 𝓧 → ℝ`, the observational conditional
+expectation `𝔼[Y | X]` equals the causal regression `θ(X) = 𝔼[C(X)]` almost surely. -/
+theorem randomization_causalRegression_eq_condExp {Ω 𝓧 𝒰 : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace 𝓧] [MeasurableSpace 𝒰]
+    {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {X : Ω → 𝓧} (hX : Measurable X) {U : Ω → 𝒰} (hU : Measurable U)
+    {C : 𝒰 → 𝓧 → ℝ} (hC : Measurable (Function.uncurry C))
+    (h_indep : IndepFun X U μ)
+    (hY_int : Integrable (fun ω ↦ C (U ω) (X ω)) μ) :
+    μ[fun ω ↦ C (U ω) (X ω) | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+      fun ω ↦ causalRegression μ (fun ω' x ↦ C (U ω') x) (X ω) := by
+  let θ : 𝓧 → ℝ := fun x ↦ ∫ u, C u x ∂(μ.map U)
+  have hθ_eq (x : 𝓧) : θ x = causalRegression μ (fun ω' x' ↦ C (U ω') x') x := by
+    have hCx : Measurable fun u ↦ C u x := hC.comp (measurable_id.prodMk measurable_const)
+    exact integral_map hU.aemeasurable hCx.aestronglyMeasurable
+  have hmap_prod : μ.map (fun ω ↦ (X ω, U ω)) = (μ.map X).prod (μ.map U) :=
+    h_indep.map_prod_eq_prod_map_map hX.aemeasurable hU.aemeasurable
+  let F : 𝓧 × 𝒰 → ℝ := fun p ↦ C p.2 p.1
+  have hF_m : Measurable F := hC.comp measurable_swap
+  have hF_int : Integrable F ((μ.map X).prod (μ.map U)) := by
+    rw [← hmap_prod]
+    exact (integrable_map_measure hF_m.aestronglyMeasurable
+      (hX.prodMk hU).aemeasurable).mpr hY_int
+  have hθ_int_map : Integrable θ (μ.map X) := hF_int.integral_prod_left
+  have hθ_sm : StronglyMeasurable θ := hF_m.stronglyMeasurable.integral_prod_right'
+  have hθX_int : Integrable (fun ω ↦ θ (X ω)) μ :=
+    (integrable_map_measure hθ_sm.aestronglyMeasurable hX.aemeasurable).mp hθ_int_map
+  have hθX_sm : StronglyMeasurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ θ (X ω)) :=
+    hθ_sm.comp_measurable (comap_measurable X)
+  have hae : (fun ω ↦ θ (X ω)) =ᵐ[μ]
+      μ[fun ω ↦ C (U ω) (X ω) | MeasurableSpace.comap X inferInstance] := by
+    refine ae_eq_condExp_of_forall_setIntegral_eq hX.comap_le hY_int
+      (fun s _ _ ↦ hθX_int.integrableOn) ?_ hθX_sm.aestronglyMeasurable
+    intro s hs _
+    rcases hs with ⟨S, hS, rfl⟩
+    have h1 : ∫ ω in X ⁻¹' S, θ (X ω) ∂μ = ∫ x in S, θ x ∂(μ.map X) :=
+      (setIntegral_map hS hθ_sm.aestronglyMeasurable hX.aemeasurable).symm
+    have h2 : ∫ ω in X ⁻¹' S, C (U ω) (X ω) ∂μ =
+        ∫ p in S ×ˢ Set.univ, F p ∂((μ.map X).prod (μ.map U)) := by
+      have hXU : (fun ω ↦ (X ω, U ω)) ⁻¹' (S ×ˢ Set.univ) = X ⁻¹' S := by
+        ext ω
+        simp
+      rw [← hmap_prod, setIntegral_map (hS.prod MeasurableSet.univ) hF_m.aestronglyMeasurable
+        (hX.prodMk hU).aemeasurable, hXU]
+    have h3 : ∫ p in S ×ˢ Set.univ, F p ∂((μ.map X).prod (μ.map U)) =
+        ∫ x in S, θ x ∂(μ.map X) := by
+      rw [setIntegral_prod F hF_int.integrableOn]
+      simp only [F, θ, Measure.restrict_univ]
+    rw [h1, h2, h3]
+  filter_upwards [hae] with ω hω
+  rw [← hω, hθ_eq (X ω)]
+
+/-- **Randomization Identifies Causal Regression at Discrete Treatment Atoms**
+(Wasserman, Theorem 16.4): when `X ⊥ C(x)` and `P(X = x) ≠ 0`, `r(x) = 𝔼[Y | X = x] = 𝔼[C(x)]`.
+-/
+theorem randomization_causalRegression_eq_atom {Ω 𝓧 : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace 𝓧] [MeasurableSingletonClass 𝓧] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {X : Ω → 𝓧} (hX : Measurable X) {C : Ω → 𝓧 → ℝ} (x : 𝓧)
+    (hCx : Integrable (fun ω ↦ C ω x) μ) (hx : μ (X ⁻¹' {x}) ≠ 0)
+    (h_indep : IndepFun X (fun ω ↦ C ω x) μ) :
+    obsRegressionAtom μ X (obsOutcomeGen X C) x = causalRegression μ C x := by
+  classical
+  have hSx : MeasurableSet (X ⁻¹' {x}) := hX (measurableSet_singleton x)
+  have hae_x : obsOutcomeGen X C =ᵐ[μ[|X ⁻¹' {x}]] fun ω ↦ C ω x := by
+    filter_upwards [ae_cond_mem hSx] with ω hω
+    have hXx : X ω = x := Set.mem_singleton_iff.mp hω
+    simp [obsOutcomeGen, hXx]
+  let ind : 𝓧 → ℝ := fun x' ↦ if x' = x then 1 else 0
+  have hind_m : Measurable ind :=
+    Measurable.ite (measurableSet_singleton x) measurable_const measurable_const
+  have h_eq_mul : (X ⁻¹' {x}).indicator (fun ω ↦ C ω x) =
+      fun ω ↦ (ind ∘ X) ω * C ω x := by
+    ext ω
+    by_cases hω : X ω = x <;> simp [ind, Set.indicator, hω]
+  have h_eq_one : ind ∘ X = (X ⁻¹' {x}).indicator (1 : Ω → ℝ) := by
+    ext ω
+    by_cases hω : X ω = x <;> simp [ind, Set.indicator, hω]
+  have h_mul := (h_indep.comp hind_m measurable_id).integral_fun_mul_eq_mul_integral
+    (hind_m.comp hX).aestronglyMeasurable hCx.aestronglyMeasurable
+  simp only [Function.id_comp] at h_mul
+  rw [obsRegressionAtom, integral_congr_ae hae_x, ProbabilityTheory.cond,
+    integral_smul_measure, smul_eq_mul, ENNReal.toReal_inv, ← integral_indicator hSx, h_eq_mul,
+    h_mul, h_eq_one, integral_indicator_one hSx, measureReal_def]
+  have htoReal : (μ (X ⁻¹' {x})).toReal ≠ 0 :=
+    ENNReal.toReal_ne_zero.mpr ⟨hx, measure_ne_top μ _⟩
+  exact inv_mul_cancel_left₀ htoReal (causalRegression μ C x)
+
+/-- **Observational Regression ≠ Causal Regression for Non-Binary Treatments Without Randomization**
+(Wasserman, Theorem 16.4): a 3-dose counterexample `(𝓧 = Fin 3)` where every treatment level has
+positive probability, `θ(x) = 0` everywhere, yet `r(x) = 𝔼[Y | X = x] ≠ θ(x)` at every `x`. -/
+theorem causalRegression_ne_obsRegression_without_randomization :
+    ∃ (Ω : Type) (_ : MeasurableSpace Ω) (μ : Measure Ω) (_ : IsProbabilityMeasure μ)
+      (X : Ω → Fin 3) (_ : Measurable X) (C : Ω → Fin 3 → ℝ),
+      (∀ x, Integrable (fun ω ↦ C ω x) μ) ∧
+      (∀ x, μ (X ⁻¹' {x}) ≠ 0) ∧
+      ∀ x, causalRegression μ C x = 0 ∧
+        obsRegressionAtom μ X (obsOutcomeGen X C) x ≠ causalRegression μ C x := by
+  let μ₃ : Measure (Fin 3) := (3 : ℝ≥0∞)⁻¹ • Measure.count
+  have hprob : IsProbabilityMeasure μ₃ := by
+    refine ⟨?_⟩
+    rw [smul_apply, smul_eq_mul, Measure.count_univ, ENat.card_eq_coe_fintype_card,
+      Fintype.card_fin]
+    simp [ENNReal.inv_mul_cancel]
+  let X : Fin 3 → Fin 3 := id
+  let C : Fin 3 → Fin 3 → ℝ := fun i _ ↦ if i = 0 then (2 : ℝ) else -1
+  have hint : ∀ x, Integrable (fun ω ↦ C ω x) μ₃ := fun _ ↦ Integrable.of_finite
+  have hpos : ∀ x : Fin 3, μ₃ (X ⁻¹' {x}) ≠ 0 := by
+    intro x
+    simp [μ₃, X]
+  have hθ : ∀ x : Fin 3, causalRegression μ₃ C x = 0 := by
+    intro x
+    rw [causalRegression, integral_smul_measure, smul_eq_mul,
+      integral_fintype Integrable.of_finite, Fin.sum_univ_three]
+    simp [C]
+    norm_num
+  have hμ₃_atom : ∀ y : Fin 3, μ₃ {y} = (3 : ℝ≥0∞)⁻¹ := by
+    intro y
+    simp [μ₃, smul_apply, smul_eq_mul]
+  have hr : ∀ x : Fin 3, obsRegressionAtom μ₃ X (obsOutcomeGen X C) x ≠ 0 := by
+    intro x
+    have hpre : X ⁻¹' {x} = ({x} : Set (Fin 3)) := rfl
+    have hcond_eq : μ₃[|({x} : Set (Fin 3))] = Measure.dirac x := by
+      ext s hs
+      rw [ProbabilityTheory.cond_apply (measurableSet_singleton x), hμ₃_atom x, inv_inv]
+      by_cases hx_s : x ∈ s
+      · have hsx : {x} ∩ s = {x} := Set.inter_eq_left.mpr (Set.singleton_subset_iff.mpr hx_s)
+        rw [hsx, hμ₃_atom x, ENNReal.mul_inv_cancel (by norm_num) (by norm_num),
+          Measure.dirac_apply' _ hs, Set.indicator_of_mem hx_s, Pi.one_apply]
+      · have hsx : {x} ∩ s = ∅ := Set.disjoint_iff_inter_eq_empty.mp
+          (Set.disjoint_singleton_left.mpr hx_s)
+        rw [hsx, measure_empty, mul_zero, Measure.dirac_apply' _ hs,
+          Set.indicator_of_notMem hx_s]
+    rw [obsRegressionAtom, hpre, hcond_eq, integral_dirac]
+    fin_cases x <;> simp [C, obsOutcomeGen, X]
+  exact ⟨Fin 3, inferInstance, μ₃, hprob, X, Measurable.of_discrete, C, hint, hpos,
+    fun x ↦ ⟨hθ x, by rw [hθ x]; exact hr x⟩⟩
+
+private lemma condExp_indicator_mul_of_condIndepFun {Ω 𝓧 𝓩 : Type*}
+    [MeasurableSpace Ω] [StandardBorelSpace Ω] [MeasurableSpace 𝓧] [MeasurableSpace 𝓩]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {Z : Ω → 𝓩} (hZ : Measurable Z)
+    {X : Ω → 𝓧} (hX : Measurable X) {Y : Ω → ℝ} (hY : Measurable Y) (hYi : Integrable Y μ)
+    (hCI : Y ⟂ᵢ[Z, hZ; μ] X) {S : Set 𝓧} (hS : MeasurableSet S) :
+    μ[(X ⁻¹' S).indicator Y | MeasurableSpace.comap Z inferInstance] =ᵐ[μ]
+      fun ω ↦ (μ⟦X ⁻¹' S | MeasurableSpace.comap Z inferInstance⟧) ω *
+        (μ[Y | MeasurableSpace.comap Z inferInstance]) ω := by
+  have hmZ : MeasurableSpace.comap Z inferInstance ≤ _ := hZ.comap_le
+  let indX : 𝓧 → ℝ := S.indicator (1 : 𝓧 → ℝ)
+  have hindX_m : Measurable indX := measurable_const.indicator hS
+  let ind : Ω → ℝ := indX ∘ X
+  have hind_m : Measurable ind := hindX_m.comp hX
+  have hCI' : CondIndepFun (MeasurableSpace.comap Z inferInstance) hZ.comap_le Y ind μ := by
+    simpa only [Function.id_comp] using hCI.comp measurable_id hindX_m
+  have hprod_map :=
+    (condIndepFun_iff_map_prod_eq_prod_map_map hY hind_m).mp hCI'
+  have hae_map :
+      ∀ᵐ ω ∂μ,
+        (condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω).map
+            (fun ω' ↦ (Y ω', ind ω')) =
+          ((condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω).map Y).prod
+            ((condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω).map ind) := by
+    refine ae_of_ae_trim hmZ ?_
+    filter_upwards [hprod_map] with ω hω
+    simpa only [Kernel.map_apply _ (hY.prodMk hind_m), Kernel.prod_apply,
+      Kernel.map_apply _ hY, Kernel.map_apply _ hind_m] using hω
+  have hae_indep :
+      ∀ᵐ ω ∂μ,
+        IndepFun Y ind (condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω) := by
+    filter_upwards [hae_map] with ω hω
+    exact (indepFun_iff_map_prod_eq_prod_map_map hY.aemeasurable hind_m.aemeasurable).mpr hω
+  have hae_Y_cond :
+      μ[Y | MeasurableSpace.comap Z inferInstance] =ᵐ[μ]
+        fun ω ↦ ∫ ω', Y ω' ∂condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω :=
+    condExp_ae_eq_integral_condExpKernel hmZ hYi
+  have h_ind_eq : (X ⁻¹' S).indicator Y = fun ω ↦ Y ω * ind ω := by
+    ext ω
+    by_cases hω : X ω ∈ S <;> simp [ind, indX, Set.indicator, hω]
+  have hae_indY_cond :
+      μ[(X ⁻¹' S).indicator Y | MeasurableSpace.comap Z inferInstance] =ᵐ[μ]
+        fun ω ↦ ∫ ω', Y ω' * ind ω'
+          ∂condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω := by
+    rw [h_ind_eq]
+    exact condExp_ae_eq_integral_condExpKernel hmZ
+      (by simpa [← h_ind_eq] using hYi.indicator (hX hS))
+  have hae_prob :
+      (fun ω ↦ (condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω).real (X ⁻¹' S)) =ᵐ[μ]
+        μ⟦X ⁻¹' S | MeasurableSpace.comap Z inferInstance⟧ :=
+    condExpKernel_ae_eq_condExp hmZ (hX hS)
+  filter_upwards [hae_indep, hae_Y_cond, hae_indY_cond, hae_prob] with ω hω_ind hωY hωindY hωp
+  rw [hωindY]
+  have hmul := hω_ind.integral_fun_mul_eq_mul_integral hY.aestronglyMeasurable
+    hind_m.aestronglyMeasurable
+  have hind_set : ind = (X ⁻¹' S).indicator (1 : Ω → ℝ) := by
+    ext ω'
+    by_cases hω' : X ω' ∈ S <;> simp [ind, indX, Set.indicator, hω']
+  have hind_int :
+      ∫ ω', ind ω' ∂condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω =
+        (condExpKernel μ (MeasurableSpace.comap Z inferInstance) ω).real (X ⁻¹' S) := by
+    rw [hind_set, integral_indicator_one (hX hS)]
+  rw [hmul, hind_int, ← hωY, hωp, mul_comm]
+
+/-- **General Back-Door / Conditional Ignorability Adjustment Formula** (Wasserman, Theorem 16.6):
+on arbitrary measurable treatment spaces `𝓧` and arbitrary measurable confounder spaces `𝓩`
+(no finiteness required), if `C(x) ⫫ X | Z`, `𝔼[Y | X = x, Z = z] = r(x, z)`, and positivity
+`P(X = x | Z) > 0` holds almost surely, then `θ(x) = ∫ r(x, z) dF_Z(z)`. -/
+theorem backdoor_adjustment_general {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] [StandardBorelSpace Ω]
+    [MeasurableSpace 𝓧] [MeasurableSingletonClass 𝓧] [MeasurableSpace 𝓩]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {X : Ω → 𝓧} (hX : Measurable X)
+    {Z : Ω → 𝓩} (hZ : Measurable Z) {C : Ω → 𝓧 → ℝ} (x : 𝓧) {r : 𝓧 → 𝓩 → ℝ}
+    (hCx_m : Measurable (fun ω ↦ C ω x)) (hCx_i : Integrable (fun ω ↦ C ω x) μ)
+    (hr_m : Measurable (r x)) (hr_i : Integrable (fun ω ↦ r x (Z ω)) μ)
+    (hobs : ∀ T : Set 𝓩, MeasurableSet T →
+      ∫ ω in X ⁻¹' {x} ∩ Z ⁻¹' T, obsOutcomeGen X C ω ∂μ =
+        ∫ ω in X ⁻¹' {x} ∩ Z ⁻¹' T, r x (Z ω) ∂μ)
+    (hCI : (fun ω ↦ C ω x) ⟂ᵢ[Z, hZ; μ] X)
+    (hpos : ∀ᵐ ω ∂μ, 0 < (μ⟦X ⁻¹' {x} | MeasurableSpace.comap Z inferInstance⟧) ω) :
+    causalRegression μ C x = ∫ z, r x z ∂(μ.map Z) := by
+  have hmZ : MeasurableSpace.comap Z inferInstance ≤ _ := hZ.comap_le
+  have hSx : MeasurableSet (X ⁻¹' {x}) := hX (measurableSet_singleton x)
+  have hCx_ind : Integrable ((X ⁻¹' {x}).indicator fun ω ↦ C ω x) μ := hCx_i.indicator hSx
+  have hr_ind : Integrable ((X ⁻¹' {x}).indicator fun ω ↦ r x (Z ω)) μ := hr_i.indicator hSx
+  have h_cond_eq :
+      μ[(X ⁻¹' {x}).indicator (fun ω ↦ C ω x) | MeasurableSpace.comap Z inferInstance] =ᵐ[μ]
+        μ[(X ⁻¹' {x}).indicator (fun ω ↦ r x (Z ω)) |
+          MeasurableSpace.comap Z inferInstance] := by
+    refine ae_eq_condExp_of_forall_setIntegral_eq hmZ hr_ind
+      (fun s _ _ ↦ integrable_condExp.integrableOn) (fun s hs _ ↦ ?_)
+      stronglyMeasurable_condExp.aestronglyMeasurable
+    rcases hs with ⟨T, hT, rfl⟩
+    have hind_comm : ∀ f : Ω → ℝ,
+        ∫ ω in Z ⁻¹' T, (X ⁻¹' {x}).indicator f ω ∂μ =
+          ∫ ω in X ⁻¹' {x} ∩ Z ⁻¹' T, f ω ∂μ := by
+      intro f
+      rw [← integral_indicator (hZ hT), Set.indicator_indicator,
+        Set.inter_comm (Z ⁻¹' T) (X ⁻¹' {x}), integral_indicator (hSx.inter (hZ hT))]
+    rw [setIntegral_condExp hmZ hCx_ind ⟨T, hT, rfl⟩, hind_comm, hind_comm]
+    have hset : ∫ ω in X ⁻¹' {x} ∩ Z ⁻¹' T, C ω x ∂μ =
+        ∫ ω in X ⁻¹' {x} ∩ Z ⁻¹' T, obsOutcomeGen X C ω ∂μ := by
+      refine setIntegral_congr_fun (hSx.inter (hZ hT)) fun ω hω ↦ ?_
+      have hXx : X ω = x := Set.mem_singleton_iff.mp hω.1
+      simp [obsOutcomeGen, hXx]
+    exact hset.trans (hobs T hT)
+  have hlhs := condExp_indicator_mul_of_condIndepFun hZ hX hCx_m hCx_i hCI
+    (measurableSet_singleton x)
+  have h_ind_mul : (X ⁻¹' {x}).indicator (fun ω ↦ r x (Z ω)) =
+      (X ⁻¹' {x}).indicator (1 : Ω → ℝ) * (fun ω ↦ r x (Z ω)) := by
+    ext ω
+    by_cases hω : X ω = x <;> simp [Set.indicator, hω]
+  have hrhs :
+      μ[(X ⁻¹' {x}).indicator (fun ω ↦ r x (Z ω)) | MeasurableSpace.comap Z inferInstance] =ᵐ[μ]
+        fun ω ↦ (μ⟦X ⁻¹' {x} | MeasurableSpace.comap Z inferInstance⟧) ω * r x (Z ω) := by
+    rw [h_ind_mul]
+    exact condExp_mul_of_stronglyMeasurable_right
+      (hr_m.stronglyMeasurable.comp_measurable (comap_measurable Z))
+      (by simpa [← h_ind_mul] using hr_ind) ((integrable_const (1 : ℝ)).indicator hSx)
+  have h_cancel :
+      μ[fun ω ↦ C ω x | MeasurableSpace.comap Z inferInstance] =ᵐ[μ] fun ω ↦ r x (Z ω) := by
+    filter_upwards [h_cond_eq, hlhs, hrhs, hpos] with ω h1 h2 h3 h4
+    have hmul :
+        (μ⟦X ⁻¹' {x} | MeasurableSpace.comap Z inferInstance⟧) ω *
+            (μ[fun ω' ↦ C ω' x | MeasurableSpace.comap Z inferInstance]) ω =
+          (μ⟦X ⁻¹' {x} | MeasurableSpace.comap Z inferInstance⟧) ω * r x (Z ω) :=
+      h2.symm.trans (h1.trans h3)
+    exact mul_left_cancel₀ h4.ne' hmul
+  calc causalRegression μ C x
+      = μ[fun ω ↦ C ω x] := rfl
+    _ = μ[μ[fun ω ↦ C ω x | MeasurableSpace.comap Z inferInstance]] := (integral_condExp hmZ).symm
+    _ = μ[fun ω ↦ r x (Z ω)] := integral_congr_ae h_cancel
+    _ = ∫ z, r x z ∂(μ.map Z) := (integral_map hZ.aemeasurable hr_m.aestronglyMeasurable).symm
+
+/-- **Back-Door Plug-In Estimator** `θ̂(x) = n⁻¹ ∑_{i < n} r̂ₙ(x, Zᵢ)`
+(Wasserman, Theorem 16.6). -/
+noncomputable def backdoorPlugInEst {Ω 𝓧 𝓩 : Type*} (rHat : ℕ → 𝓧 → 𝓩 → ℝ)
+    (Z : ℕ → Ω → 𝓩) (x : 𝓧) (n : ℕ) (ω : Ω) : ℝ :=
+  (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, rHat n x (Z i ω)
+
+/-- **Weak Consistency of the Back-Door Plug-In Estimator** (Wasserman, Theorem 16.6):
+for i.i.d. confounders `Zᵢ` and estimated regression `r̂ₙ(x, ·)` whose empirical error
+`n⁻¹ ∑_{i < n} |r̂ₙ(x, Zᵢ) - r(x, Zᵢ)| → 0` in probability, `θ̂(x) → ∫ r(x, z) dF_Z(z)` in
+probability. -/
+theorem backdoor_plugIn_consistent {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] [MeasurableSpace 𝓩]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {rHat : ℕ → 𝓧 → 𝓩 → ℝ}
+    {Z : ℕ → Ω → 𝓩} (hZ : ∀ i, Measurable (Z i))
+    (hZ_indep : Pairwise fun i j ↦ IndepFun (Z i) (Z j) μ)
+    (hZ_ident : ∀ i, IdentDistrib (Z i) (Z 0) μ μ)
+    {r : 𝓧 → 𝓩 → ℝ} (x : 𝓧) (hr_m : Measurable (r x))
+    (hr_i : Integrable (fun ω ↦ r x (Z 0 ω)) μ)
+    (_hrHat_m : ∀ n, Measurable (rHat n x))
+    (h_err : TendstoInMeasure μ
+      (fun (n : ℕ) ω ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)|)
+      atTop (fun _ ↦ 0)) :
+    TendstoInMeasure μ (backdoorPlugInEst rHat Z x) atTop
+      (fun _ ↦ ∫ z, r x z ∂(μ.map (Z 0))) := by
+  let θ := ∫ z, r x z ∂(μ.map (Z 0))
+  have hE : μ[fun ω ↦ r x (Z 0 ω)] = θ :=
+    (integral_map (hZ 0).aemeasurable hr_m.aestronglyMeasurable).symm
+  have hslln := Ch05.strong_law_of_large_numbers hr_i
+    (fun i j hij ↦ (hZ_indep hij).comp hr_m hr_m)
+    fun i ↦ (hZ_ident i).comp hr_m
+  have hslln_prob : TendstoInMeasure μ
+      (fun (n : ℕ) ω ↦ (∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ)) atTop (fun _ ↦ θ) := by
+    refine tendstoInMeasure_of_tendsto_ae (fun n ↦ ?_)
+      (by simpa only [Function.comp_apply, hE] using hslln)
+    exact Measurable.aestronglyMeasurable
+      ((Finset.measurable_fun_sum _ fun i _ ↦ hr_m.comp (hZ i)).div_const _)
+  rw [tendstoInMeasure_iff_measureReal_dist] at h_err hslln_prob ⊢
+  intro ε hε
+  have hle_tend : Tendsto (fun (n : ℕ) ↦
+      μ.real {ω | ε / 2 ≤ dist ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+        |rHat n x (Z i ω) - r x (Z i ω)|) 0} +
+      μ.real {ω | ε / 2 ≤ dist ((∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ)) θ})
+      atTop (𝓝 (0 + 0)) :=
+    (h_err (ε / 2) (half_pos hε)).add (hslln_prob (ε / 2) (half_pos hε))
+  rw [add_zero] at hle_tend
+  refine squeeze_zero (fun _ ↦ measureReal_nonneg) (fun n ↦ ?_) hle_tend
+  have hsub : {ω | ε ≤ dist (backdoorPlugInEst rHat Z x n ω) θ} ⊆
+      {ω | ε / 2 ≤ dist ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+        |rHat n x (Z i ω) - r x (Z i ω)|) 0} ∪
+      {ω | ε / 2 ≤ dist ((∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ)) θ} := by
+    intro ω hω
+    by_contra hnot
+    simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le, Real.dist_eq,
+      sub_zero] at hω hnot
+    have htri : |backdoorPlugInEst rHat Z x n ω - θ| ≤
+        |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n x (Z i ω) - r x (Z i ω)|)| +
+        |(∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ) - θ| := by
+      have hsplit : backdoorPlugInEst rHat Z x n ω - θ =
+          ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n x (Z i ω) - r x (Z i ω))) +
+          ((∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ) - θ) := by
+        simp only [backdoorPlugInEst, Finset.sum_sub_distrib, div_eq_inv_mul]
+        ring
+      have hbd1 : |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n x (Z i ω) - r x (Z i ω))| ≤
+          |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n x (Z i ω) - r x (Z i ω)|)| := by
+        have hsum_nn : 0 ≤ ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)| :=
+          Finset.sum_nonneg fun _ _ ↦ abs_nonneg _
+        rw [abs_mul, abs_mul, abs_of_nonneg (inv_nonneg.mpr (Nat.cast_nonneg n)),
+          abs_of_nonneg hsum_nn]
+        exact mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _)
+          (inv_nonneg.mpr (Nat.cast_nonneg n))
+      calc |backdoorPlugInEst rHat Z x n ω - θ|
+          ≤ |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n x (Z i ω) - r x (Z i ω))| +
+              |(∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ) - θ| := by
+            rw [hsplit]
+            exact abs_add_le _ _
+        _ ≤ _ := add_le_add hbd1 le_rfl
+    linarith [hω, hnot.1, hnot.2, htri]
+  exact (measureReal_mono hsub).trans (measureReal_union_le _ _)
+
+/-- **Uniform-Error Corollary for Back-Door Plug-In Consistency** (Wasserman, Theorem 16.6):
+if `sup_z |r̂ₙ(x, z) - r(x, z)| ≤ eₙ → 0` in probability, then `θ̂(x) → ∫ r(x, z) dF_Z(z)` in
+probability. -/
+theorem backdoor_plugIn_consistent_of_uniform {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace 𝓩] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {rHat : ℕ → 𝓧 → 𝓩 → ℝ} {Z : ℕ → Ω → 𝓩} (hZ : ∀ i, Measurable (Z i))
+    (hZ_indep : Pairwise fun i j ↦ IndepFun (Z i) (Z j) μ)
+    (hZ_ident : ∀ i, IdentDistrib (Z i) (Z 0) μ μ)
+    {r : 𝓧 → 𝓩 → ℝ} (x : 𝓧) (hr_m : Measurable (r x))
+    (hr_i : Integrable (fun ω ↦ r x (Z 0 ω)) μ) (_hrHat_m : ∀ n, Measurable (rHat n x))
+    {e : ℕ → Ω → ℝ} (he_bd : ∀ n ω z, |rHat n x z - r x z| ≤ e n ω)
+    (he_tend : TendstoInMeasure μ e atTop (fun _ ↦ 0)) :
+    TendstoInMeasure μ (backdoorPlugInEst rHat Z x) atTop
+      (fun _ ↦ ∫ z, r x z ∂(μ.map (Z 0))) := by
+  refine backdoor_plugIn_consistent hZ hZ_indep hZ_ident x hr_m hr_i _hrHat_m ?_
+  rw [tendstoInMeasure_iff_measureReal_dist] at he_tend ⊢
+  intro ε hε
+  refine squeeze_zero (fun _ ↦ measureReal_nonneg) (fun n ↦ ?_) (he_tend ε hε)
+  refine measureReal_mono fun ω hω ↦ ?_
+  simp only [Set.mem_ofPred_eq, Real.dist_eq, sub_zero] at hω ⊢
+  have hle : |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n x (Z i ω) - r x (Z i ω)|)| ≤
+      |e n ω| := by
+    by_cases hn0 : n = 0
+    · subst hn0
+      simp [abs_nonneg]
+    · have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn0)
+      have hsum_le : ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)| ≤ (n : ℝ) * e n ω := by
+        simpa [Finset.sum_const, Finset.card_range, nsmul_eq_mul] using
+          Finset.sum_le_sum fun i (_ : i ∈ Finset.range n) ↦ he_bd n ω (Z i ω)
+      have hnn : 0 ≤ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)| :=
+        mul_nonneg (inv_nonneg.mpr hn_pos.le) (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _)
+      rw [abs_of_nonneg hnn]
+      calc (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)|
+          ≤ (n : ℝ)⁻¹ * ((n : ℝ) * e n ω) :=
+            mul_le_mul_of_nonneg_left hsum_le (inv_nonneg.mpr hn_pos.le)
+        _ = e n ω := inv_mul_cancel_left₀ hn_pos.ne' _
+        _ ≤ |e n ω| := le_abs_self _
+  exact hω.trans hle
+
+end EstimatorConsistencyAndGeneralTreatments
+
+section TwoArmAIPWAndSimpsonsParadox
+
+/-- **Two-Arm ATE AIPW Double Robustness** (Ch. 16 supplemental):
+combining `aipw_causal_mean_eq` on both treatment arms gives an unbiased estimator of `ate μ Y₀ Y₁`
+under `obsOutcome A Y₀ Y₁` whenever either:
+1. the propensity model `π₀` is correctly specified and bounded inside `[δ, 1 - δ]` (`δ > 0`), for
+   any measurable integrable outcome regressions `(m₀, m₁)`; or
+2. both outcome regressions `(m₀, m₁)` are correctly specified, for any measurable propensity `π`
+   bounded inside `[δ', 1 - δ']` (`δ' > 0`). -/
+theorem aipw_ate_double_robustness {Ω 𝓧 : Type*} [MeasurableSpace Ω] [MeasurableSpace 𝓧]
+    (μ : Measure Ω) [IsProbabilityMeasure μ] {A : Ω → Bool} (hA : Measurable A)
+    {X : Ω → 𝓧} (hX : Measurable X) {Y₀ Y₁ : Ω → ℝ}
+    (hY₀m : Measurable Y₀) (hY₀i : Integrable Y₀ μ)
+    (hY₁m : Measurable Y₁) (hY₁i : Integrable Y₁ μ)
+    (π₀ m₀ m₁ : 𝓧 → ℝ) (hπ₀m : Measurable π₀) (hπ₀01 : ∀ x, π₀ x ∈ Icc (0 : ℝ) 1)
+    (hprop1 : ∀ B : Set (𝓧 × ℝ), MeasurableSet B →
+      μ.real {ω | A ω = true ∧ (X ω, Y₁ ω) ∈ B} =
+        ∫ ω in {ω | (X ω, Y₁ ω) ∈ B}, π₀ (X ω) ∂μ)
+    (hprop0 : ∀ B : Set (𝓧 × ℝ), MeasurableSet B →
+      μ.real {ω | A ω = false ∧ (X ω, Y₀ ω) ∈ B} =
+        ∫ ω in {ω | (X ω, Y₀ ω) ∈ B}, (1 - π₀ (X ω)) ∂μ)
+    (hm₀m : Measurable m₀) (hm₀i : Integrable (m₀ ∘ X) μ)
+    (hm₁m : Measurable m₁) (hm₁i : Integrable (m₁ ∘ X) μ)
+    (hreg0 : ∀ S : Set 𝓧, MeasurableSet S →
+      ∫ ω in {ω | X ω ∈ S}, Y₀ ω ∂μ = ∫ ω in {ω | X ω ∈ S}, m₀ (X ω) ∂μ)
+    (hreg1 : ∀ S : Set 𝓧, MeasurableSet S →
+      ∫ ω in {ω | X ω ∈ S}, Y₁ ω ∂μ = ∫ ω in {ω | X ω ∈ S}, m₁ (X ω) ∂μ) :
+    (∀ δ > 0, (∀ x, π₀ x ∈ Icc δ (1 - δ)) →
+      ∀ m₀' m₁' : 𝓧 → ℝ, Measurable m₀' → Integrable (m₀' ∘ X) μ →
+        Measurable m₁' → Integrable (m₁' ∘ X) μ →
+      ∫ ω, (TauCeti.aipwScore m₁' π₀ (A ω, X ω, obsOutcome A Y₀ Y₁ ω) -
+        TauCeti.aipwScore m₀' (fun x ↦ 1 - π₀ x)
+          (!(A ω), X ω, obsOutcome A Y₀ Y₁ ω)) ∂μ = ate μ Y₀ Y₁) ∧
+    (∀ π : 𝓧 → ℝ, Measurable π → ∀ δ' > 0, (∀ x, π x ∈ Icc δ' (1 - δ')) →
+      ∫ ω, (TauCeti.aipwScore m₁ π (A ω, X ω, obsOutcome A Y₀ Y₁ ω) -
+        TauCeti.aipwScore m₀ (fun x ↦ 1 - π x)
+          (!(A ω), X ω, obsOutcome A Y₀ Y₁ ω)) ∂μ = ate μ Y₀ Y₁) := by
+  have h1 := aipw_causal_mean_eq μ hA hX Y₀ hY₁m hY₁i π₀ m₁ hπ₀m hπ₀01 hprop1 hm₁m hm₁i hreg1
+  have hNotA : Measurable fun ω ↦ !(A ω) := Measurable.of_discrete.comp hA
+  have h1_pi0_m : Measurable fun x ↦ 1 - π₀ x := measurable_const.sub hπ₀m
+  have h1_pi0_01 : ∀ x, (1 - π₀ x) ∈ Icc (0 : ℝ) 1 := fun x ↦
+    ⟨by linarith [(hπ₀01 x).2], by linarith [(hπ₀01 x).1]⟩
+  have hprop0' : ∀ B : Set (𝓧 × ℝ), MeasurableSet B →
+      μ.real {ω | (!(A ω)) = true ∧ (X ω, Y₀ ω) ∈ B} =
+        ∫ ω in {ω | (X ω, Y₀ ω) ∈ B}, (1 - π₀ (X ω)) ∂μ := by
+    intro B hB
+    simpa [Bool.not_eq_true] using hprop0 B hB
+  have h0 := aipw_causal_mean_eq μ hNotA hX Y₁ hY₀m hY₀i (fun x ↦ 1 - π₀ x) m₀ h1_pi0_m
+    h1_pi0_01 hprop0' hm₀m hm₀i hreg0
+  have hobs_swap : ∀ ω, obsOutcome (fun ω' ↦ !(A ω')) Y₁ Y₀ ω = obsOutcome A Y₀ Y₁ ω := by
+    intro ω
+    cases h : A ω <;> simp [obsOutcome, h]
+  have hint_score : ∀ (m π : 𝓧 → ℝ) (A' : Ω → Bool) (Y₀' Y₁' : Ω → ℝ),
+      Measurable A' → Measurable m → Integrable (m ∘ X) μ → Measurable π →
+      (∃ δ > 0, ∀ x, δ ≤ π x) → Integrable Y₁' μ →
+      Integrable (fun ω ↦ TauCeti.aipwScore m π (A' ω, X ω, obsOutcome A' Y₀' Y₁' ω)) μ := by
+    intro m π A' Y₀' Y₁' hA' hmm hmX hπm ⟨δ, hδ, hπδ⟩ hY₁'i
+    have hEq : (fun ω ↦ TauCeti.aipwScore m π (A' ω, X ω, obsOutcome A' Y₀' Y₁' ω)) =
+        fun ω ↦ m (X ω) +
+          (A' ⁻¹' {true}).indicator (fun ω ↦ (Y₁' ω - m (X ω)) / π (X ω)) ω := by
+      ext ω
+      cases h : A' ω <;> simp [TauCeti.aipwScore_def, obsOutcome, h]
+    rw [hEq]
+    refine hmX.add (((hY₁'i.sub hmX).norm.const_mul δ⁻¹).mono' ?_ (ae_of_all _ fun ω ↦ ?_))
+    · refine AEStronglyMeasurable.indicator ?_ (hA' (measurableSet_singleton true))
+      have hdiv_eq : (fun ω ↦ (Y₁' ω - m (X ω)) / π (X ω)) =
+          (Y₁' - m ∘ X) * (π ∘ X)⁻¹ := by
+        ext ω
+        simp [div_eq_mul_inv]
+      rw [hdiv_eq]
+      exact (hY₁'i.aestronglyMeasurable.sub hmX.aestronglyMeasurable).mul
+        (hπm.comp hX).inv.aestronglyMeasurable
+    · by_cases h : A' ω = true
+      · have hπpos : 0 < π (X ω) := hδ.trans_le (hπδ (X ω))
+        rw [Set.indicator_of_mem h, Real.norm_eq_abs, abs_div, abs_of_pos hπpos, div_eq_inv_mul]
+        exact mul_le_mul_of_nonneg_right (inv_anti₀ hδ (hπδ (X ω))) (abs_nonneg _)
+      · rw [Set.indicator_of_notMem h, norm_zero]
+        exact mul_nonneg (inv_nonneg.2 hδ.le) (norm_nonneg _)
+  refine ⟨fun δ hδ hπ₀_bnd m₀' m₁' hm₀'m hm₀'i hm₁'m hm₁'i ↦ ?_,
+      fun π hπm δ' hδ' hπ_bnd ↦ ?_⟩
+  · have h1_eq := h1.1 δ hδ (fun x ↦ (hπ₀_bnd x).1) m₁' hm₁'m hm₁'i
+    have h0_eq := h0.1 δ hδ (fun x ↦ by linarith [(hπ₀_bnd x).2]) m₀' hm₀'m hm₀'i
+    have hi1 : Integrable
+        (fun ω ↦ TauCeti.aipwScore m₁' π₀ (A ω, X ω, obsOutcome A Y₀ Y₁ ω)) μ :=
+      hint_score m₁' π₀ A Y₀ Y₁ hA hm₁'m hm₁'i hπ₀m ⟨δ, hδ, fun x ↦ (hπ₀_bnd x).1⟩ hY₁i
+    have hi0 : Integrable
+        (fun ω ↦ TauCeti.aipwScore m₀' (fun x ↦ 1 - π₀ x)
+          (!(A ω), X ω, obsOutcome A Y₀ Y₁ ω)) μ := by
+      simpa only [hobs_swap] using
+        hint_score m₀' (fun x ↦ 1 - π₀ x) (fun ω ↦ !(A ω)) Y₁ Y₀ hNotA hm₀'m hm₀'i
+          h1_pi0_m ⟨δ, hδ, fun x ↦ by linarith [(hπ₀_bnd x).2]⟩ hY₀i
+    have h0_eq' :
+        ∫ ω, TauCeti.aipwScore m₀' (fun x ↦ 1 - π₀ x)
+          (!(A ω), X ω, obsOutcome A Y₀ Y₁ ω) ∂μ = μ[Y₀] := by
+      simpa only [hobs_swap] using h0_eq
+    rw [integral_sub hi1 hi0, h1_eq, h0_eq', ate]
+  · have h1_pi_m : Measurable fun x ↦ 1 - π x := measurable_const.sub hπm
+    have h1_eq := h1.2 π hπm δ' hδ' (fun x ↦ (hπ_bnd x).1)
+    have h0_eq := h0.2 (fun x ↦ 1 - π x) h1_pi_m δ' hδ' (fun x ↦ by linarith [(hπ_bnd x).2])
+    have hi1 : Integrable
+        (fun ω ↦ TauCeti.aipwScore m₁ π (A ω, X ω, obsOutcome A Y₀ Y₁ ω)) μ :=
+      hint_score m₁ π A Y₀ Y₁ hA hm₁m hm₁i hπm ⟨δ', hδ', fun x ↦ (hπ_bnd x).1⟩ hY₁i
+    have hi0 : Integrable
+        (fun ω ↦ TauCeti.aipwScore m₀ (fun x ↦ 1 - π x)
+          (!(A ω), X ω, obsOutcome A Y₀ Y₁ ω)) μ := by
+      simpa only [hobs_swap] using
+        hint_score m₀ (fun x ↦ 1 - π x) (fun ω ↦ !(A ω)) Y₁ Y₀ hNotA hm₀m hm₀i
+          h1_pi_m ⟨δ', hδ', fun x ↦ by linarith [(hπ_bnd x).2]⟩ hY₀i
+    have h0_eq' :
+        ∫ ω, TauCeti.aipwScore m₀ (fun x ↦ 1 - π x)
+          (!(A ω), X ω, obsOutcome A Y₀ Y₁ ω) ∂μ = μ[Y₀] := by
+      simpa only [hobs_swap] using h0_eq
+    rw [integral_sub hi1 hi0, h1_eq, h0_eq', ate]
+
+/-- **Simpson's Paradox** (Wasserman, Section 16.4):
+there exists a finite probability space with treatment `A`, confounder `Z`, and binary outcome
+`Y` where every stratum `Z = z` strictly favors treatment (`P(Y = 1 | A = 1, Z = z) >
+P(Y = 1 | A = 0, Z = z)` for both `z = false` and `z = true`), yet marginally treatment has strictly
+lower success rate (`P(Y = 1 | A = 1) < P(Y = 1 | A = 0)`). -/
+theorem simpsons_paradox :
+    ∃ (Ω : Type) (_ : MeasurableSpace Ω) (μ : Measure Ω) (_ : IsProbabilityMeasure μ)
+      (A Z Y : Ω → Bool) (_ : Measurable A) (_ : Measurable Z) (_ : Measurable Y),
+      (∀ z : Bool, μ (A ⁻¹' {true} ∩ Z ⁻¹' {z}) ≠ 0 ∧ μ (A ⁻¹' {false} ∩ Z ⁻¹' {z}) ≠ 0) ∧
+      μ (A ⁻¹' {true}) ≠ 0 ∧ μ (A ⁻¹' {false}) ≠ 0 ∧
+      (∀ z : Bool, (μ[|A ⁻¹' {false} ∩ Z ⁻¹' {z}]).real (Y ⁻¹' {true}) <
+        (μ[|A ⁻¹' {true} ∩ Z ⁻¹' {z}]).real (Y ⁻¹' {true})) ∧
+      (μ[|A ⁻¹' {true}]).real (Y ⁻¹' {true}) < (μ[|A ⁻¹' {false}]).real (Y ⁻¹' {true}) := by
+  classical
+  let w : Bool × Bool × Bool → ℕ := fun p ↦ match p with
+    | (true, false, true) => 9
+    | (true, false, false) => 1
+    | (false, false, true) => 80
+    | (false, false, false) => 20
+    | (true, true, true) => 20
+    | (true, true, false) => 80
+    | (false, true, true) => 1
+    | (false, true, false) => 9
+  let pMass : Bool × Bool × Bool → ℝ := fun p ↦ (w p : ℝ) / 220
+  have hpMass_nn : ∀ p, 0 ≤ pMass p := fun p ↦ by positivity
+  let μ : Measure (Bool × Bool × Bool) :=
+    ∑ p : Bool × Bool × Bool, (ENNReal.ofReal (pMass p)) • Measure.dirac p
+  have hsum_one : ∑ p : Bool × Bool × Bool, pMass p = 1 := by
+    simp [pMass, Fintype.sum_prod_type, w]
+    norm_num
+  have hprob : IsProbabilityMeasure μ := by
+    refine ⟨?_⟩
+    change (∑ p : Bool × Bool × Bool, (ENNReal.ofReal (pMass p)) • Measure.dirac p) univ = 1
+    rw [_root_.sum_apply]
+    simp only [smul_apply, smul_eq_mul, measure_univ, mul_one]
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun p _ ↦ hpMass_nn p), hsum_one, ENNReal.ofReal_one]
+  let A : Bool × Bool × Bool → Bool := fun p ↦ p.1
+  let Z : Bool × Bool × Bool → Bool := fun p ↦ p.2.1
+  let Y : Bool × Bool × Bool → Bool := fun p ↦ p.2.2
+  have hmeas_sum (s : Set (Bool × Bool × Bool)) :
+      μ s = ENNReal.ofReal (∑ p : Bool × Bool × Bool, if p ∈ s then pMass p else 0) := by
+    change (∑ p : Bool × Bool × Bool, (ENNReal.ofReal (pMass p)) • Measure.dirac p) s = _
+    rw [_root_.sum_apply]
+    have hnn : ∀ p ∈ (Finset.univ : Finset (Bool × Bool × Bool)),
+        0 ≤ if p ∈ s then pMass p else 0 := fun p _ ↦ by
+      split_ifs <;> [exact hpMass_nn p; exact le_rfl]
+    rw [ENNReal.ofReal_sum_of_nonneg hnn]
+    refine Finset.sum_congr rfl fun p _ ↦ ?_
+    by_cases hp : p ∈ s <;> simp [Measure.dirac_apply' _ MeasurableSet.of_discrete, hp]
+  have hreal_sum (s : Set (Bool × Bool × Bool)) :
+      μ.real s = ∑ p : Bool × Bool × Bool, if p ∈ s then pMass p else 0 := by
+    rw [measureReal_def, hmeas_sum s, ENNReal.toReal_ofReal]
+    exact Finset.sum_nonneg fun p _ ↦ by split_ifs <;> [exact hpMass_nn p; exact le_rfl]
+  have hcond_real (s t : Set (Bool × Bool × Bool)) :
+      μ[|s].real t = (μ.real s)⁻¹ * μ.real (s ∩ t) := by
+    rw [measureReal_def, ProbabilityTheory.cond_apply MeasurableSet.of_discrete,
+      ENNReal.toReal_mul, ENNReal.toReal_inv, ← measureReal_def, ← measureReal_def]
+  have hstratum_pos : ∀ z : Bool,
+      μ (A ⁻¹' {true} ∩ Z ⁻¹' {z}) ≠ 0 ∧ μ (A ⁻¹' {false} ∩ Z ⁻¹' {z}) ≠ 0 := by
+    intro z
+    cases z <;> refine ⟨?_, ?_⟩ <;>
+      · intro h0
+        have h0' := congr_arg ENNReal.toReal h0
+        rw [← measureReal_def, hreal_sum, ENNReal.toReal_zero] at h0'
+        simp [pMass, Fintype.sum_prod_type, w, A, Z] at h0'
+        norm_num at h0'
+  have harm_pos : μ (A ⁻¹' {true}) ≠ 0 ∧ μ (A ⁻¹' {false}) ≠ 0 := by
+    refine ⟨?_, ?_⟩ <;>
+      · intro h0
+        have h0' := congr_arg ENNReal.toReal h0
+        rw [← measureReal_def, hreal_sum, ENNReal.toReal_zero] at h0'
+        simp [pMass, Fintype.sum_prod_type, w, A] at h0'
+        norm_num at h0'
+  have hstratum_lt : ∀ z : Bool,
+      (μ[|A ⁻¹' {false} ∩ Z ⁻¹' {z}]).real (Y ⁻¹' {true}) <
+        (μ[|A ⁻¹' {true} ∩ Z ⁻¹' {z}]).real (Y ⁻¹' {true}) := by
+    intro z
+    rw [hcond_real, hcond_real, hreal_sum, hreal_sum, hreal_sum, hreal_sum]
+    cases z <;>
+      · simp [pMass, Fintype.sum_prod_type, w, A, Z, Y]
+        norm_num
+  have hmarg_lt :
+      (μ[|A ⁻¹' {true}]).real (Y ⁻¹' {true}) < (μ[|A ⁻¹' {false}]).real (Y ⁻¹' {true}) := by
+    rw [hcond_real, hcond_real, hreal_sum, hreal_sum, hreal_sum, hreal_sum]
+    simp [pMass, Fintype.sum_prod_type, w, A, Y]
+    norm_num
+  exact ⟨Bool × Bool × Bool, inferInstance, μ, hprob, A, Z, Y, Measurable.of_discrete,
+    Measurable.of_discrete, Measurable.of_discrete, hstratum_pos, harm_pos.1, harm_pos.2,
+    hstratum_lt, hmarg_lt⟩
+
+end TwoArmAIPWAndSimpsonsParadox
 
 end AllOfStatistics.Ch16
