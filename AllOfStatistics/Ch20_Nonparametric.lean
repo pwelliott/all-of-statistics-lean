@@ -3719,5 +3719,1796 @@ theorem nadarayaWatson_loocv_shortcut {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (x y
 
 end NadarayaWatsonRegression
 
+section HistogramMISEAndBandsComplete
+
+private lemma memLp_two_of_hasDensity_continuous_supp {ν : Measure ℝ} {f : ℝ → ℝ}
+    (hf : TauCeti.HasDensity ν volume f) (hf_cont : Continuous f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0) :
+    MemLp f 2 volume := by
+  have hsq_intOn : IntegrableOn (fun t ↦ f t ^ 2) (Set.Icc (0 : ℝ) 1) volume :=
+    (hf_cont.pow 2).continuousOn.integrableOn_Icc
+  have heq : (fun t ↦ f t ^ 2) = (Set.Icc (0 : ℝ) 1).indicator (fun t ↦ f t ^ 2) := by
+    ext t
+    by_cases ht : t ∈ Set.Icc (0 : ℝ) 1
+    · simp [ht]
+    · simp [ht, hf_supp t ht]
+  rw [memLp_two_iff_integrable_sq hf.measurable.aestronglyMeasurable, heq,
+    integrable_indicator_iff measurableSet_Icc]
+  exact hsq_intOn
+
+/-- **Exact Variance-Excess Identity and Cauchy–Schwarz Bound** (Wasserman, Theorem 20.4):
+For a probability density `f` supported on `[0, 1]` with `f ∈ L²(volume)`, `0 < n`, `0 < m`:
+1. The bin probabilities sum to `1`: `∑ j, p_j = 1`.
+2. `∑ j, p_j^2 / h = ∫_[0, 1] f̄_m(t)^2 dt ≤ ∫_[0, 1] f(t)^2 dt`.
+3. `0 ≤ (n h)⁻¹ - ∑ j, p_j (1 - p_j) / (n h) ≤ n⁻¹ ∫_[0, 1] f(t)^2 dt`. -/
+theorem histogram_variance_sub_inv_le {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {f : ℝ → ℝ} {n m : ℕ} (hn : 0 < n) (hm : 0 < m)
+    (hf : TauCeti.HasDensity ν volume f) (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf_L2 : MemLp f 2 volume) :
+    ∑ j : Fin m, histBinProb ν m j = 1 ∧
+      (∑ j : Fin m, histBinProb ν m j ^ 2 / binWidth m =
+          ∫ t in Set.Icc (0 : ℝ) 1, histMeanDensity ν m t ^ 2 ∧
+        ∫ t in Set.Icc (0 : ℝ) 1, histMeanDensity ν m t ^ 2 ≤
+          ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2) ∧
+      (0 ≤ ((n : ℝ) * binWidth m)⁻¹ -
+          ∑ j : Fin m, histBinProb ν m j * (1 - histBinProb ν m j) / ((n : ℝ) * binWidth m) ∧
+        ((n : ℝ) * binWidth m)⁻¹ -
+          ∑ j : Fin m, histBinProb ν m j * (1 - histBinProb ν m j) / ((n : ℝ) * binWidth m) ≤
+          (n : ℝ)⁻¹ * ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2) := by
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hh_pos : 0 < binWidth m := inv_pos.mpr hm_pos
+  have hh_ne : binWidth m ≠ 0 := hh_pos.ne'
+  have hdisj : Set.Pairwise (↑(Finset.univ : Finset (Fin m)) : Set (Fin m))
+      (fun j k ↦ Disjoint (histBin m j) (histBin m k)) :=
+    fun j _ k _ hjk ↦ pairwise_disjoint_histBin m hjk
+  have hunion : (⋃ j ∈ (Finset.univ : Finset (Fin m)), histBin m j) = Set.Icc (0 : ℝ) 1 := by
+    simpa only [Finset.mem_univ, Set.iUnion_true] using iUnion_histBin_eq_Icc hm
+  have h_supp_ind : f = (Set.Icc (0 : ℝ) 1).indicator f := by
+    ext t
+    by_cases ht : t ∈ Set.Icc (0 : ℝ) 1
+    · simp [ht]
+    · simp [ht, hf_supp t ht]
+  have h_int_Icc : ∫ t in Set.Icc (0 : ℝ) 1, f t = 1 := by
+    calc ∫ t in Set.Icc (0 : ℝ) 1, f t
+        = ∫ t, (Set.Icc (0 : ℝ) 1).indicator f t := (integral_indicator measurableSet_Icc).symm
+      _ = ∫ t, f t := by rw [← h_supp_ind]
+      _ = 1 := hf.integral_eq_one
+  have h_sum_one : ∑ j : Fin m, histBinProb ν m j = 1 := by
+    have hunion_m :
+        (∑ j : Fin m, ν.real (histBin m j)) =
+          ν.real (⋃ j ∈ (Finset.univ : Finset (Fin m)), histBin m j) :=
+      (measureReal_biUnion_finset hdisj (fun j _ ↦ measurableSet_histBin m j)).symm
+    change ∑ j : Fin m, ν.real (histBin m j) = 1
+    rw [hunion_m, hunion, hf.measureReal_apply measurableSet_Icc.nullMeasurableSet, h_int_Icc]
+  have hmean_int (j : Fin m) :
+      IntegrableOn (fun t ↦ histMeanDensity ν m t ^ 2) (histBin m j) volume := by
+    have hsub : Set.EqOn (fun t ↦ histMeanDensity ν m t ^ 2)
+        (fun _ ↦ (histBinProb ν m j / binWidth m) ^ 2) (histBin m j) :=
+      fun t ht ↦ by dsimp only; rw [histMeanDensity_apply_of_mem ht]
+    have hconst : IntegrableOn (fun _ : ℝ ↦ (histBinProb ν m j / binWidth m) ^ 2)
+        (histBin m j) volume :=
+      integrableOn_const (by rw [volume_histBin j]; exact ENNReal.ofReal_lt_top.ne)
+    exact hconst.congr_fun (fun t ht ↦ (hsub ht).symm) (measurableSet_histBin m j)
+  have hmean_sq_eq :
+      ∑ j : Fin m, histBinProb ν m j ^ 2 / binWidth m =
+        ∫ t in Set.Icc (0 : ℝ) 1, histMeanDensity ν m t ^ 2 := by
+    rw [← hunion, integral_biUnion_finset Finset.univ (fun j _ ↦ measurableSet_histBin m j)
+      hdisj (fun j _ ↦ hmean_int j)]
+    refine Finset.sum_congr rfl fun j _ ↦ ?_
+    have hcongr :
+        ∫ t in histBin m j, histMeanDensity ν m t ^ 2 =
+          ∫ _t in histBin m j, (histBinProb ν m j / binWidth m) ^ 2 :=
+      setIntegral_congr_fun (measurableSet_histBin m j) fun t ht ↦ by
+        rw [histMeanDensity_apply_of_mem ht]
+    rw [hcongr, setIntegral_const, smul_eq_mul, volume_real_histBin j]
+    field_simp [hh_ne]
+  have hf_int : Integrable f volume := hf.integrable
+  have hf2_int : Integrable (fun t ↦ f t ^ 2) volume := by
+    simpa [pow_two] using hf_L2.integrable_sq
+  have hbin_cs (j : Fin m) :
+      histBinProb ν m j ^ 2 / binWidth m ≤ ∫ t in histBin m j, f t ^ 2 := by
+    set c : ℝ := histBinProb ν m j / binWidth m
+    have hc_int : IntegrableOn (fun _ : ℝ ↦ c) (histBin m j) volume :=
+      integrableOn_const (by rw [volume_histBin j]; exact ENNReal.ofReal_lt_top.ne)
+    have hc2_int : IntegrableOn (fun _ : ℝ ↦ c ^ 2) (histBin m j) volume :=
+      integrableOn_const (by rw [volume_histBin j]; exact ENNReal.ofReal_lt_top.ne)
+    have hf_on : IntegrableOn f (histBin m j) volume := hf_int.integrableOn
+    have hf2_on : IntegrableOn (fun t ↦ f t ^ 2) (histBin m j) volume := hf2_int.integrableOn
+    have hsq_nonneg : 0 ≤ ∫ t in histBin m j, (f t - c) ^ 2 :=
+      setIntegral_nonneg (measurableSet_histBin m j) fun t _ ↦ sq_nonneg _
+    have hexp :
+        (fun t ↦ (f t - c) ^ 2) = fun t ↦ (f t ^ 2 - 2 * c * f t) + c ^ 2 := by
+      ext t; ring
+    have hlin1 :
+        ∫ t in histBin m j, ((f t ^ 2 - 2 * c * f t) + c ^ 2) =
+          (∫ t in histBin m j, (f t ^ 2 - 2 * c * f t)) + ∫ _t in histBin m j, c ^ 2 :=
+      integral_add (hf2_on.sub (hf_on.const_mul (2 * c))) hc2_int
+    have hlin2 :
+        ∫ t in histBin m j, (f t ^ 2 - 2 * c * f t) =
+          (∫ t in histBin m j, f t ^ 2) - ∫ t in histBin m j, (2 * c) * f t := by
+      rw [integral_sub hf2_on (hf_on.const_mul (2 * c))]
+    have hf_bin : ∫ t in histBin m j, f t = histBinProb ν m j := by
+      rw [histBinProb, hf.measureReal_apply (measurableSet_histBin m j).nullMeasurableSet]
+    rw [hexp, hlin1, hlin2, integral_const_mul, hf_bin, setIntegral_const, smul_eq_mul,
+      volume_real_histBin j] at hsq_nonneg
+    have hdiff_eq :
+        (∫ t in histBin m j, f t ^ 2) - 2 * c * histBinProb ν m j + c ^ 2 * binWidth m =
+          (∫ t in histBin m j, f t ^ 2) - histBinProb ν m j ^ 2 / binWidth m := by
+      dsimp only [c]
+      field_simp [hh_ne]
+      ring
+    linarith [hdiff_eq]
+  have hmean_le :
+      ∫ t in Set.Icc (0 : ℝ) 1, histMeanDensity ν m t ^ 2 ≤
+        ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2 := by
+    rw [← hmean_sq_eq, ← hunion,
+      integral_biUnion_finset Finset.univ (fun j _ ↦ measurableSet_histBin m j)
+        hdisj (fun j _ ↦ hf2_int.integrableOn)]
+    exact Finset.sum_le_sum fun j _ ↦ hbin_cs j
+  have h_var_diff_eq :
+      ((n : ℝ) * binWidth m)⁻¹ -
+          ∑ j : Fin m, histBinProb ν m j * (1 - histBinProb ν m j) / ((n : ℝ) * binWidth m) =
+        (n : ℝ)⁻¹ * ∑ j : Fin m, histBinProb ν m j ^ 2 / binWidth m := by
+    have h1 :
+        ((n : ℝ) * binWidth m)⁻¹ =
+          (∑ j : Fin m, histBinProb ν m j) / ((n : ℝ) * binWidth m) := by
+      rw [h_sum_one, one_div]
+    rw [h1, Finset.sum_div, ← Finset.sum_sub_distrib, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ ↦ ?_
+    field_simp [hn_pos.ne', hh_ne]
+    ring
+  have h_diff_nn :
+      0 ≤ ((n : ℝ) * binWidth m)⁻¹ -
+        ∑ j : Fin m, histBinProb ν m j * (1 - histBinProb ν m j) / ((n : ℝ) * binWidth m) := by
+    rw [h_var_diff_eq]
+    refine mul_nonneg (inv_nonneg.mpr hn_pos.le) (Finset.sum_nonneg fun j _ ↦ ?_)
+    exact div_nonneg (sq_nonneg _) hh_pos.le
+  have h_diff_le :
+      ((n : ℝ) * binWidth m)⁻¹ -
+          ∑ j : Fin m, histBinProb ν m j * (1 - histBinProb ν m j) / ((n : ℝ) * binWidth m) ≤
+        (n : ℝ)⁻¹ * ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2 := by
+    rw [h_var_diff_eq, hmean_sq_eq]
+    exact mul_le_mul_of_nonneg_left hmean_le (inv_nonneg.mpr hn_pos.le)
+  exact ⟨h_sum_one, ⟨hmean_sq_eq, hmean_le⟩, ⟨h_diff_nn, h_diff_le⟩⟩
+
+/-- **Combined Histogram MISE Expansion with Explicit `O(h³ + n⁻¹)` Remainder**
+(Wasserman, Theorem 20.4):
+For `0 < n`, `0 < m`, i.i.d. observations from a `C^{1,1}` density `f` supported on `[0, 1]`
+with `|f'| ≤ B` and `f'` `M`-Lipschitz on `[0, 1]`,
+`|MISE(f̂_n, f) - (h^2 R(f') / 12 + (n h)⁻¹)| ≤`
+`(7 B M / 12) h^3 + (M^2 / 4) h^4 + n⁻¹ ∫_[0,1] f^2`. -/
+theorem histogram_mise_expansion {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {n m : ℕ}
+    (hn : 0 < n) (hm : 0 < m) {X : Fin n → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf' : ∀ x, HasDerivAt f (f' x) x) (hcont' : Continuous f') {B M : ℝ}
+    (hB : ∀ x ∈ Set.Icc (0 : ℝ) 1, |f' x| ≤ B)
+    (hM : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f' x - f' y| ≤ M * |x - y|) :
+    |mise P f (fun ω ↦ histogramEstimator m (fun i ↦ X i ω)) -
+        asympHistMISE (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) n (binWidth m)| ≤
+      (7 * B * M / 12) * binWidth m ^ 3 + (M ^ 2 / 4) * binWidth m ^ 4 +
+        (n : ℝ)⁻¹ * ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2 := by
+  have hprob_nu : IsProbabilityMeasure ν := by
+    have hmap : IsProbabilityMeasure (P.map (X ⟨0, hn⟩)) := inferInstance
+    rwa [hX_law ⟨0, hn⟩] at hmap
+  have hf_cont : Continuous f :=
+    continuous_iff_continuousAt.mpr fun x ↦ (hf' x).continuousAt
+  have hf_L2 : MemLp f 2 volume := memLp_two_of_hasDensity_continuous_supp hf hf_cont hf_supp
+  obtain ⟨hmise_eq, _⟩ :=
+    histogram_mise_decomp hn hm hX_meas hX_law hX_indep hf hf_supp hf_L2
+  have hbias := histogram_asymp_bias_of_lipschitz_deriv hm hf hf' hcont' hB hM
+  obtain ⟨_, _, hvar_lo, hvar_hi⟩ :=
+    histogram_variance_sub_inv_le hn hm hf hf_supp hf_L2
+  set biasTerm : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2
+  set varTerm : ℝ :=
+    ∑ j : Fin m, histBinProb ν m j * (1 - histBinProb ν m j) / ((n : ℝ) * binWidth m)
+  set asympBias : ℝ := (binWidth m ^ 2 / 12) * ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
+  set asympVar : ℝ := ((n : ℝ) * binWidth m)⁻¹
+  have hdiff :
+      mise P f (fun ω ↦ histogramEstimator m (fun i ↦ X i ω)) -
+          asympHistMISE (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) n (binWidth m) =
+        (biasTerm - asympBias) + (varTerm - asympVar) := by
+    rw [hmise_eq]
+    unfold asympHistMISE
+    dsimp only [biasTerm, varTerm, asympBias, asympVar]
+    ring
+  have hvar_abs : |varTerm - asympVar| ≤ (n : ℝ)⁻¹ * ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2 := by
+    rw [abs_sub_comm, abs_of_nonneg hvar_lo]
+    exact hvar_hi
+  calc |mise P f (fun ω ↦ histogramEstimator m (fun i ↦ X i ω)) -
+          asympHistMISE (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) n (binWidth m)|
+      = |(biasTerm - asympBias) + (varTerm - asympVar)| := by rw [hdiff]
+    _ ≤ |biasTerm - asympBias| + |varTerm - asympVar| := abs_add_le _ _
+    _ ≤ ((7 * B * M / 12) * binWidth m ^ 3 + (M ^ 2 / 4) * binWidth m ^ 4) +
+          (n : ℝ)⁻¹ * ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2 := add_le_add hbias hvar_abs
+    _ = (7 * B * M / 12) * binWidth m ^ 3 + (M ^ 2 / 4) * binWidth m ^ 4 +
+          (n : ℝ)⁻¹ * ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2 := by ring
+
+/-- **Asymptotic Histogram MISE Convergence** (Wasserman, Theorem 20.4):
+For any bin schedule `m : ℕ → ℕ` satisfying `m n → ∞` and `m n / n → 0` and i.i.d. draws from
+a `C^{1,1}` density `f` supported on `[0, 1]`,
+1. `|MISE(f̂_n, f) - MISE_asymp(h_n)| / (h_n^2 + (n h_n)⁻¹) → 0` as `n → ∞`.
+2. When `0 < R(f') := ∫_[0, 1] (f')^2`, `MISE(f̂_n, f) / MISE_asymp(h_n) → 1` as `n → ∞`. -/
+theorem histogram_mise_asymptotic {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf' : ∀ x, HasDerivAt f (f' x) x) (hcont' : Continuous f') {B M : ℝ}
+    (hB : ∀ x ∈ Set.Icc (0 : ℝ) 1, |f' x| ≤ B)
+    (hM : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f' x - f' y| ≤ M * |x - y|)
+    (m : ℕ → ℕ) (hm_tend : Tendsto m atTop atTop)
+    (_hm_rate : Tendsto (fun n ↦ (m n : ℝ) / (n : ℝ)) atTop (𝓝 0)) :
+    let R_fp : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
+    Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| /
+          (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) atTop (𝓝 0) ∧
+      (0 < R_fp →
+        Tendsto (fun n ↦
+          mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 1)) := by
+  intro R_fp
+  set I_f2 : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2
+  have hI_nn : 0 ≤ I_f2 := integral_nonneg fun _ ↦ sq_nonneg _
+  have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 ⟨le_rfl, zero_le_one⟩)
+  have hM0 : 0 ≤ M := by
+    have h := hM 0 ⟨le_rfl, zero_le_one⟩ 1 ⟨zero_le_one, le_rfl⟩
+    have h01 : |(0 : ℝ) - 1| = 1 := by norm_num
+    rw [h01, mul_one] at h
+    exact le_trans (abs_nonneg _) h
+  have hh_tend : Tendsto (fun n ↦ binWidth (m n)) atTop (𝓝 0) :=
+    tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.comp hm_tend)
+  have h_ev : ∀ᶠ n in atTop, 1 ≤ n ∧ 1 ≤ m n :=
+    (eventually_ge_atTop 1).and (hm_tend.eventually (eventually_ge_atTop 1))
+  have h_rel_bound :
+      ∀ᶠ n in atTop,
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| /
+          (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) ≤
+          (7 * B * M / 12) * binWidth (m n) + (M ^ 2 / 4) * binWidth (m n) ^ 2 +
+            I_f2 * binWidth (m n) := by
+    filter_upwards [h_ev] with n ⟨hn1, hm1⟩
+    have hn : 0 < n := by omega
+    have hm : 0 < m n := by omega
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    have hh_pos : 0 < binWidth (m n) := inv_pos.mpr (Nat.cast_pos.mpr hm)
+    have hnh_pos : 0 < ((n : ℝ) * binWidth (m n))⁻¹ := inv_pos.mpr (mul_pos hn_pos hh_pos)
+    have hD_pos : 0 < binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ := by positivity
+    have hexp := histogram_mise_expansion hn hm (fun i : Fin n ↦ hX_meas i)
+      (fun i : Fin n ↦ hX_law i) (hX_indep.precomp Fin.val_injective) hf hf_supp hf' hcont' hB hM
+    have hD_ge_h2 : binWidth (m n) ^ 2 ≤ binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ :=
+      le_add_of_nonneg_right hnh_pos.le
+    have hD_ge_inv :
+        ((n : ℝ) * binWidth (m n))⁻¹ ≤ binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ :=
+      le_add_of_nonneg_left (sq_nonneg _)
+    have h1 :
+        (7 * B * M / 12) * binWidth (m n) ^ 3 /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) ≤
+          (7 * B * M / 12) * binWidth (m n) := by
+      calc (7 * B * M / 12) * binWidth (m n) ^ 3 /
+              (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)
+          ≤ (7 * B * M / 12) * binWidth (m n) ^ 3 / binWidth (m n) ^ 2 :=
+            div_le_div_of_nonneg_left (by positivity) (sq_pos_of_pos hh_pos) hD_ge_h2
+        _ = (7 * B * M / 12) * binWidth (m n) := by field_simp [hh_pos.ne']
+    have h2 :
+        (M ^ 2 / 4) * binWidth (m n) ^ 4 /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) ≤
+          (M ^ 2 / 4) * binWidth (m n) ^ 2 := by
+      calc (M ^ 2 / 4) * binWidth (m n) ^ 4 /
+              (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)
+          ≤ (M ^ 2 / 4) * binWidth (m n) ^ 4 / binWidth (m n) ^ 2 :=
+            div_le_div_of_nonneg_left (by positivity) (sq_pos_of_pos hh_pos) hD_ge_h2
+        _ = (M ^ 2 / 4) * binWidth (m n) ^ 2 := by field_simp [hh_pos.ne']
+    have h3 :
+        ((n : ℝ)⁻¹ * I_f2) / (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) ≤
+          I_f2 * binWidth (m n) := by
+      calc ((n : ℝ)⁻¹ * I_f2) / (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)
+          ≤ ((n : ℝ)⁻¹ * I_f2) / ((n : ℝ) * binWidth (m n))⁻¹ :=
+            div_le_div_of_nonneg_left (by positivity) hnh_pos hD_ge_inv
+        _ = I_f2 * binWidth (m n) := by field_simp [hn_pos.ne', hh_pos.ne']
+    calc |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| /
+          (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)
+        ≤ ((7 * B * M / 12) * binWidth (m n) ^ 3 + (M ^ 2 / 4) * binWidth (m n) ^ 4 +
+            (n : ℝ)⁻¹ * I_f2) / (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) :=
+          div_le_div_of_nonneg_right hexp hD_pos.le
+      _ = (7 * B * M / 12) * binWidth (m n) ^ 3 /
+              (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) +
+            (M ^ 2 / 4) * binWidth (m n) ^ 4 /
+              (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) +
+            ((n : ℝ)⁻¹ * I_f2) / (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) := by ring
+      _ ≤ (7 * B * M / 12) * binWidth (m n) + (M ^ 2 / 4) * binWidth (m n) ^ 2 +
+            I_f2 * binWidth (m n) := add_le_add (add_le_add h1 h2) h3
+  have h_rhs_tend :
+      Tendsto (fun n ↦ (7 * B * M / 12) * binWidth (m n) + (M ^ 2 / 4) * binWidth (m n) ^ 2 +
+          I_f2 * binWidth (m n)) atTop (𝓝 0) := by
+    have ht1 : Tendsto (fun n ↦ (7 * B * M / 12) * binWidth (m n)) atTop (𝓝 0) := by
+      simpa using hh_tend.const_mul (7 * B * M / 12)
+    have ht2 : Tendsto (fun n ↦ (M ^ 2 / 4) * binWidth (m n) ^ 2) atTop (𝓝 0) := by
+      simpa using (hh_tend.pow 2).const_mul (M ^ 2 / 4)
+    have ht3 : Tendsto (fun n ↦ I_f2 * binWidth (m n)) atTop (𝓝 0) := by
+      simpa using hh_tend.const_mul I_f2
+    simpa using (ht1.add ht2).add ht3
+  have h_rel_tend :
+      Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| /
+          (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) atTop (𝓝 0) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds h_rhs_tend
+      (Eventually.of_forall fun n ↦
+        div_nonneg (abs_nonneg _)
+          (add_nonneg (sq_nonneg _)
+            (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg _)
+              (inv_nonneg.mpr (Nat.cast_nonneg _))))))
+      h_rel_bound
+  refine ⟨h_rel_tend, fun hR ↦ ?_⟩
+  set c : ℝ := min (R_fp / 12) 1
+  have hc_pos : 0 < c := lt_min (by positivity) zero_lt_one
+  have hc_le1 : c ≤ R_fp / 12 := min_le_left _ _
+  have hc_le2 : c ≤ 1 := min_le_right _ _
+  have h_ratio_bound :
+      ∀ᶠ n in atTop,
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n)) - 1| ≤
+          (|mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) / c := by
+    filter_upwards [h_ev] with n ⟨hn1, hm1⟩
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+    have hh_pos : 0 < binWidth (m n) := inv_pos.mpr (Nat.cast_pos.mpr (by omega))
+    have hnh_pos : 0 < ((n : ℝ) * binWidth (m n))⁻¹ := inv_pos.mpr (mul_pos hn_pos hh_pos)
+    have hD_pos : 0 < binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ := by positivity
+    have h_asymp_ge :
+        c * (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) ≤
+          asympHistMISE R_fp n (binWidth (m n)) := by
+      unfold asympHistMISE
+      calc c * (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)
+          = c * binWidth (m n) ^ 2 + c * ((n : ℝ) * binWidth (m n))⁻¹ := by ring
+        _ ≤ (R_fp / 12) * binWidth (m n) ^ 2 + 1 * ((n : ℝ) * binWidth (m n))⁻¹ :=
+            add_le_add (mul_le_mul_of_nonneg_right hc_le1 (sq_nonneg _))
+              (mul_le_mul_of_nonneg_right hc_le2 hnh_pos.le)
+        _ = binWidth (m n) ^ 2 * R_fp / 12 + ((n : ℝ) * binWidth (m n))⁻¹ := by ring
+    have h_asymp_pos : 0 < asympHistMISE R_fp n (binWidth (m n)) :=
+      lt_of_lt_of_le (mul_pos hc_pos hD_pos) h_asymp_ge
+    rw [show mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+          asympHistMISE R_fp n (binWidth (m n)) - 1 =
+        (mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+          asympHistMISE R_fp n (binWidth (m n))) /
+            asympHistMISE R_fp n (binWidth (m n)) by field_simp [h_asymp_pos.ne']]
+    rw [abs_div, abs_of_pos h_asymp_pos]
+    calc |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| / asympHistMISE R_fp n (binWidth (m n))
+        ≤ |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (c * (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) :=
+          div_le_div_of_nonneg_left (abs_nonneg _) (mul_pos hc_pos hD_pos) h_asymp_ge
+      _ = (|mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) / c := by
+          rw [mul_comm c, div_mul_eq_div_div]
+  have h_sub_tend :
+      Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n)) - 1|) atTop (𝓝 0) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+      (by simpa using h_rel_tend.div_const c)
+      (Eventually.of_forall fun _ ↦ abs_nonneg _) h_ratio_bound
+  exact tendsto_iff_norm_sub_tendsto_zero.mpr (by simpa only [Real.norm_eq_abs] using h_sub_tend)
+
+/-- **Achievable `n^{-2/3}` Optimal Histogram MISE Rate** (Wasserman, Theorem 20.4):
+For a `C^{1,1}` density `f` supported on `[0, 1]` with `R(f') := ∫_[0, 1] (f')^2 > 0`, the
+integer bin schedule `m_* n := max 1 ⌈(h_* n)⁻¹⌉` (with `h_* n = (6 / (n R(f')))^(1/3)`)
+satisfies `MISE(f̂_n, f) / ((R(f') / 4) (6 / R(f'))^(2/3) n^(-2/3)) → 1`. -/
+theorem histogram_mise_optimal_rate {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf' : ∀ x, HasDerivAt f (f' x) x) (hcont' : Continuous f') {B M : ℝ}
+    (hB : ∀ x ∈ Set.Icc (0 : ℝ) 1, |f' x| ≤ B)
+    (hM : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f' x - f' y| ≤ M * |x - y|)
+    (hR : 0 < ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) :
+    let R_fp : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
+    let m_opt : ℕ → ℕ := fun n ↦ max 1 (Nat.ceil ((histOptimalBinWidth R_fp n)⁻¹))
+    Tendsto (fun n ↦
+      mise P f (fun ω ↦ histogramEstimator (m_opt n) (fun i : Fin n ↦ X i ω)) /
+        (((R_fp / 4) * (6 / R_fp) ^ ((2 : ℝ) / 3)) * (n : ℝ) ^ (-(2 : ℝ) / 3)))
+      atTop (𝓝 1) := by
+  intro R_fp m_opt
+  set h_opt : ℕ → ℝ := histOptimalBinWidth R_fp
+  have hR_ne : R_fp ≠ 0 := hR.ne'
+  have h_inner_tend : Tendsto (fun n : ℕ ↦ 6 / ((n : ℝ) * R_fp)) atTop (𝓝 0) :=
+    tendsto_const_nhds.div_atTop
+      (Tendsto.atTop_mul_const hR tendsto_natCast_atTop_atTop)
+  have hh_opt_tend : Tendsto h_opt atTop (𝓝 0) := by
+    have hpow := h_inner_tend.rpow_const (p := (1 : ℝ) / 3) (Or.inr (by norm_num))
+    rw [Real.zero_rpow (by norm_num)] at hpow
+    exact hpow
+  have hh_opt_pos : ∀ᶠ n in atTop, 0 < h_opt n := by
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    exact (histogram_mise_optimal_binwidth (by omega : 0 < n) hR).1
+  have hh_inv_tend : Tendsto (fun n ↦ (h_opt n)⁻¹) atTop atTop := by
+    refine tendsto_inv_nhdsGT_zero.comp ?_
+    exact tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ hh_opt_tend hh_opt_pos
+  have hm_tend : Tendsto m_opt atTop atTop := by
+    refine tendsto_atTop_atTop.mpr fun K ↦ ?_
+    have h_ev := hh_inv_tend.eventually (eventually_ge_atTop (K : ℝ))
+    obtain ⟨N, hN⟩ := eventually_atTop.mp h_ev
+    refine ⟨N, fun n hn ↦ ?_⟩
+    have hceil : (K : ℝ) ≤ Nat.ceil ((h_opt n)⁻¹) := (hN n hn).trans (Nat.le_ceil _)
+    have hle : K ≤ Nat.ceil ((h_opt n)⁻¹) := by exact_mod_cast hceil
+    exact hle.trans (le_max_right _ _)
+  have hnh_tend : Tendsto (fun n : ℕ ↦ (n : ℝ) * h_opt n) atTop atTop := by
+    have hcube_tend : Tendsto (fun n : ℕ ↦ ((n : ℝ) * h_opt n) ^ 3) atTop atTop := by
+      have h_eq : ∀ᶠ n : ℕ in atTop, ((n : ℝ) * h_opt n) ^ 3 = (6 / R_fp) * (n : ℝ) ^ 2 := by
+        filter_upwards [eventually_ge_atTop (1 : ℕ)] with n hn
+        have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+        have hnn : (0 : ℝ) ≤ 6 / ((n : ℝ) * R_fp) := by positivity
+        have h_cubed : h_opt n ^ 3 = 6 / ((n : ℝ) * R_fp) := by
+          calc h_opt n ^ 3 = ((6 / ((n : ℝ) * R_fp)) ^ ((1 : ℝ) / 3)) ^ (3 : ℝ) := by norm_cast
+            _ = (6 / ((n : ℝ) * R_fp)) ^ (((1 : ℝ) / 3) * 3) := (Real.rpow_mul hnn _ _).symm
+            _ = 6 / ((n : ℝ) * R_fp) := by norm_num
+        rw [mul_pow, h_cubed]
+        field_simp [hn_pos.ne', hR_ne]
+      refine Tendsto.congr' (EventuallyEq.symm h_eq) ?_
+      have hpow2 : Tendsto (fun x : ℝ ↦ x ^ 2) atTop atTop := tendsto_pow_atTop (by norm_num)
+      exact Tendsto.const_mul_atTop (div_pos (by norm_num) hR)
+        (hpow2.comp tendsto_natCast_atTop_atTop)
+    refine tendsto_atTop_atTop.mpr fun K ↦ ?_
+    have h_ev := (hcube_tend.eventually (eventually_ge_atTop ((max K 0) ^ 3))).and
+      (hh_opt_pos.and (eventually_ge_atTop 1))
+    obtain ⟨N, hN⟩ := eventually_atTop.mp h_ev
+    refine ⟨N, fun n hn ↦ ?_⟩
+    obtain ⟨hcube, hh_pos, hn1⟩ := hN n hn
+    have hnn : 0 ≤ (n : ℝ) * h_opt n := mul_nonneg (Nat.cast_nonneg n) hh_pos.le
+    have hle : max K 0 ≤ (n : ℝ) * h_opt n := by
+      by_contra hlt
+      push Not at hlt
+      have : ((n : ℝ) * h_opt n) ^ 3 < (max K 0) ^ 3 := pow_lt_pow_left₀ hlt hnn (by norm_num)
+      linarith
+    exact (le_max_left K 0).trans hle
+  have hm_ev_ceil : ∀ᶠ n in atTop, m_opt n = Nat.ceil ((h_opt n)⁻¹) := by
+    filter_upwards [hh_inv_tend.eventually (eventually_ge_atTop (1 : ℝ))] with n hn
+    have h1 : 1 ≤ Nat.ceil ((h_opt n)⁻¹) := Nat.one_le_cast.mp (hn.trans (Nat.le_ceil _))
+    exact max_eq_right h1
+  have hm_rate : Tendsto (fun n ↦ (m_opt n : ℝ) / (n : ℝ)) atTop (𝓝 0) := by
+    have h_ub :
+        ∀ᶠ n in atTop,
+          (m_opt n : ℝ) / (n : ℝ) ≤ ((n : ℝ) * h_opt n)⁻¹ + (n : ℝ)⁻¹ := by
+      filter_upwards [hm_ev_ceil, hh_opt_pos, eventually_ge_atTop 1] with n hmeq hh_pos hn1
+      have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+      have hceil_lt : (m_opt n : ℝ) < (h_opt n)⁻¹ + 1 := by
+        rw [hmeq]
+        exact Nat.ceil_lt_add_one (inv_nonneg.mpr hh_pos.le)
+      calc (m_opt n : ℝ) / (n : ℝ)
+          ≤ ((h_opt n)⁻¹ + 1) / (n : ℝ) := div_le_div_of_nonneg_right hceil_lt.le hn_pos.le
+        _ = ((n : ℝ) * h_opt n)⁻¹ + (n : ℝ)⁻¹ := by field_simp [hn_pos.ne', hh_pos.ne']
+    have hrhs : Tendsto (fun n : ℕ ↦ ((n : ℝ) * h_opt n)⁻¹ + (n : ℝ)⁻¹) atTop (𝓝 0) := by
+      have hinvn : Tendsto (fun n : ℕ ↦ (n : ℝ)⁻¹) atTop (𝓝 0) :=
+        tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop
+      simpa using (tendsto_inv_atTop_zero.comp hnh_tend).add hinvn
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs
+      (Eventually.of_forall fun n ↦ div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) h_ub
+  have h_asymp := (histogram_mise_asymptotic hX_meas hX_law hX_indep hf hf_supp hf' hcont' hB hM
+    m_opt hm_tend hm_rate).2 hR
+  have hr_tend : Tendsto (fun n ↦ binWidth (m_opt n) / h_opt n) atTop (𝓝 1) := by
+    have hprod_lo : ∀ᶠ n in atTop, 1 ≤ (m_opt n : ℝ) * h_opt n := by
+      filter_upwards [hm_ev_ceil, hh_opt_pos] with n hmeq hh_pos
+      have hm_ge : (h_opt n)⁻¹ ≤ (m_opt n : ℝ) := by
+        rw [hmeq]
+        exact Nat.le_ceil _
+      calc (1 : ℝ) = (h_opt n)⁻¹ * h_opt n := (inv_mul_cancel₀ hh_pos.ne').symm
+        _ ≤ (m_opt n : ℝ) * h_opt n := mul_le_mul_of_nonneg_right hm_ge hh_pos.le
+    have hprod_hi : ∀ᶠ n in atTop, (m_opt n : ℝ) * h_opt n ≤ 1 + h_opt n := by
+      filter_upwards [hm_ev_ceil, hh_opt_pos] with n hmeq hh_pos
+      have hm_lt : (m_opt n : ℝ) < (h_opt n)⁻¹ + 1 := by
+        rw [hmeq]
+        exact Nat.ceil_lt_add_one (inv_nonneg.mpr hh_pos.le)
+      calc (m_opt n : ℝ) * h_opt n
+          ≤ ((h_opt n)⁻¹ + 1) * h_opt n := mul_le_mul_of_nonneg_right hm_lt.le hh_pos.le
+        _ = 1 + h_opt n := by field_simp [hh_pos.ne']
+    have hprod_tend : Tendsto (fun n ↦ (m_opt n : ℝ) * h_opt n) atTop (𝓝 1) :=
+      tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+        (by simpa using tendsto_const_nhds.add hh_opt_tend) hprod_lo hprod_hi
+    have hinv_tend := hprod_tend.inv₀ one_ne_zero
+    rw [inv_one] at hinv_tend
+    refine hinv_tend.congr fun n ↦ ?_
+    unfold binWidth
+    rw [mul_inv, div_eq_mul_inv]
+  have h_ratio_asymp :
+      Tendsto (fun n ↦ asympHistMISE R_fp n (binWidth (m_opt n)) /
+        asympHistMISE R_fp n (h_opt n)) atTop (𝓝 1) := by
+    have h_eq :
+        ∀ᶠ n in atTop,
+          asympHistMISE R_fp n (binWidth (m_opt n)) / asympHistMISE R_fp n (h_opt n) =
+            (binWidth (m_opt n) / h_opt n) ^ 2 / 3 +
+              2 / (3 * (binWidth (m_opt n) / h_opt n)) := by
+      filter_upwards [eventually_ge_atTop 1, hh_opt_pos] with n hn1 hh_pos
+      have hn : 0 < n := by omega
+      have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+      have hm_pos : 0 < (m_opt n : ℝ) := by positivity
+      have hb_pos : 0 < binWidth (m_opt n) := inv_pos.mpr hm_pos
+      have h_cubed : h_opt n ^ 3 = 6 / ((n : ℝ) * R_fp) := by
+        have hnn : (0 : ℝ) ≤ 6 / ((n : ℝ) * R_fp) := by positivity
+        calc h_opt n ^ 3 = ((6 / ((n : ℝ) * R_fp)) ^ ((1 : ℝ) / 3)) ^ (3 : ℝ) := by norm_cast
+          _ = (6 / ((n : ℝ) * R_fp)) ^ (((1 : ℝ) / 3) * 3) := (Real.rpow_mul hnn _ _).symm
+          _ = 6 / ((n : ℝ) * R_fp) := by norm_num
+      have hn_inv : (n : ℝ)⁻¹ = (R_fp / 6) * h_opt n ^ 3 := by
+        rw [h_cubed]
+        field_simp [hn_pos.ne', hR_ne]
+      have hopt_sq : asympHistMISE R_fp n (h_opt n) = (R_fp / 4) * h_opt n ^ 2 := by
+        unfold asympHistMISE
+        rw [mul_inv, hn_inv]
+        field_simp [hh_pos.ne']
+        ring
+      have h_r : binWidth (m_opt n) = (binWidth (m_opt n) / h_opt n) * h_opt n := by
+        field_simp [hh_pos.ne']
+      rw [hopt_sq]
+      unfold asympHistMISE
+      rw [h_r, mul_inv, mul_inv, hn_inv]
+      have hr_ne : binWidth (m_opt n) / h_opt n ≠ 0 := (div_pos hb_pos hh_pos).ne'
+      field_simp [hh_pos.ne', hr_ne, hR_ne]
+      ring
+    have h_lim :
+        Tendsto (fun n ↦ (binWidth (m_opt n) / h_opt n) ^ 2 / 3 +
+          2 / (3 * (binWidth (m_opt n) / h_opt n))) atTop (𝓝 (1 ^ 2 / 3 + 2 / (3 * 1))) :=
+      ((hr_tend.pow 2).div_const 3).add (tendsto_const_nhds.div (hr_tend.const_mul 3) (by norm_num))
+    rw [show (1 : ℝ) ^ 2 / 3 + 2 / (3 * 1) = 1 by norm_num] at h_lim
+    exact h_lim.congr' (EventuallyEq.symm h_eq)
+  have h_prod := h_asymp.mul h_ratio_asymp
+  rw [one_mul] at h_prod
+  refine h_prod.congr' ?_
+  filter_upwards [eventually_ge_atTop 1] with n hn1
+  have hn : 0 < n := by omega
+  obtain ⟨_, _, hopt_val⟩ := histogram_mise_optimal_binwidth hn hR
+  have h_pos_asymp : 0 < asympHistMISE R_fp n (binWidth (m_opt n)) := by
+    unfold asympHistMISE
+    have hm_pos : 0 < (m_opt n : ℝ) := by positivity
+    have hb_pos : 0 < binWidth (m_opt n) := inv_pos.mpr hm_pos
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    positivity
+  have h_asymp_ne : asympHistMISE R_fp n (binWidth (m_opt n)) ≠ 0 := h_pos_asymp.ne'
+  have hopt_val' : asympHistMISE R_fp n (h_opt n) =
+      ((R_fp / 4) * (6 / R_fp) ^ ((2 : ℝ) / 3)) * (n : ℝ) ^ (-(2 : ℝ) / 3) := hopt_val
+  rw [← hopt_val']
+  dsimp only [R_fp] at h_asymp_ne ⊢
+  field_simp [h_asymp_ne]
+
+/-- **Pointwise Histogram Bias Bound under Global Lipschitz Smoothness**
+(Wasserman, Theorem 20.10):
+If `ν` has density `f` that is `L`-Lipschitz on `[0, 1]`, then for all `0 < m` and `t ∈ [0, 1]`,
+`|histMeanDensity ν m t - f t| ≤ L * binWidth m`. -/
+theorem histMeanDensity_sub_le_of_lipschitz {ν : Measure ℝ} {f : ℝ → ℝ} {m : ℕ} (hm : 0 < m)
+    (hf : TauCeti.HasDensity ν volume f) {L : ℝ}
+    (hLip : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f x - f y| ≤ L * |x - y|)
+    {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) 1) :
+    |histMeanDensity ν m t - f t| ≤ L * binWidth m := by
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hh_pos : 0 < binWidth m := inv_pos.mpr hm_pos
+  have hL0 : 0 ≤ L := by
+    have h := hLip 0 ⟨le_rfl, zero_le_one⟩ 1 ⟨zero_le_one, le_rfl⟩
+    have h01 : |(0 : ℝ) - 1| = 1 := by norm_num
+    rw [h01, mul_one] at h
+    exact le_trans (abs_nonneg _) h
+  have hcont : ContinuousOn f (Set.Icc (0 : ℝ) 1) := by
+    rw [Metric.continuousOn_iff]
+    intro x hx ε hε
+    refine ⟨ε / (L + 1), div_pos hε (by linarith), fun y hy hxy ↦ ?_⟩
+    rw [Real.dist_eq] at hxy ⊢
+    calc |f y - f x| ≤ L * |y - x| := hLip y hy x hx
+      _ ≤ L * (ε / (L + 1)) := mul_le_mul_of_nonneg_left hxy.le hL0
+      _ < (L + 1) * (ε / (L + 1)) :=
+          mul_lt_mul_of_pos_right (by linarith) (div_pos hε (by linarith))
+      _ = ε := mul_div_cancel₀ ε (by linarith)
+  have ht_icc : t ∈ ⋃ j : Fin m, histBin m j := by
+    rw [iUnion_histBin_eq_Icc hm]
+    exact ht
+  obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+  rw [histMeanDensity_apply_of_mem htj]
+  set a : ℝ := (j.val : ℝ) * binWidth m
+  set b : ℝ := ((j.val + 1 : ℕ) : ℝ) * binWidth m
+  have hab : a < b := by
+    have : (j.val : ℝ) < ((j.val + 1 : ℕ) : ℝ) := by push_cast; linarith
+    exact mul_lt_mul_of_pos_right this hh_pos
+  have hba : b - a = binWidth m := by
+    simp only [a, b]
+    push_cast
+    ring
+  have ha0 : 0 ≤ a := mul_nonneg (Nat.cast_nonneg _) hh_pos.le
+  have hb1 : b ≤ 1 := by
+    have hj1 : ((j.val + 1 : ℕ) : ℝ) ≤ m := by exact_mod_cast j.isLt
+    calc b = ((j.val + 1 : ℕ) : ℝ) * (m : ℝ)⁻¹ := rfl
+      _ ≤ (m : ℝ) * (m : ℝ)⁻¹ := mul_le_mul_of_nonneg_right hj1 hh_pos.le
+      _ = 1 := mul_inv_cancel₀ hm_pos.ne'
+  have hIoc_sub : Set.Ioc a b ⊆ Set.Icc (0 : ℝ) 1 :=
+    fun u hu ↦ ⟨ha0.trans hu.1.le, hu.2.trans hb1⟩
+  have hprob : histBinProb ν m j = ∫ u in Set.Ioc a b, f u := by
+    rw [histBinProb, hf.measureReal_apply (measurableSet_histBin m j).nullMeasurableSet]
+    unfold histBin
+    split_ifs with h0
+    · rw [MeasureTheory.setIntegral_congr_set Ioc_ae_eq_Icc.symm]
+      simp [a, b, h0]
+    · rfl
+  have hf_on : IntegrableOn f (Set.Ioc a b) volume :=
+    hcont.integrableOn_Icc.mono_set hIoc_sub
+  have hc_on : IntegrableOn (fun _ : ℝ ↦ f t) (Set.Ioc a b) volume :=
+    integrableOn_const (by rw [Real.volume_Ioc]; exact ENNReal.ofReal_lt_top.ne)
+  have hdiff_eq :
+      histBinProb ν m j / binWidth m - f t =
+        (binWidth m)⁻¹ * ∫ u in Set.Ioc a b, (f u - f t) := by
+    rw [hprob, integral_sub hf_on hc_on, setIntegral_const, smul_eq_mul,
+      Real.volume_real_Ioc_of_le hab.le, hba]
+    field_simp [hh_pos.ne']
+  have hnorm :
+      ‖∫ u in Set.Ioc a b, (f u - f t)‖ ≤ (L * binWidth m) * volume.real (Set.Ioc a b) := by
+    refine norm_setIntegral_le_of_norm_le_const
+      (by rw [Real.volume_Ioc]; exact ENNReal.ofReal_lt_top) fun u hu ↦ ?_
+    rw [Real.norm_eq_abs]
+    have hut : |u - t| ≤ binWidth m := by
+      have ht_Icc : t ∈ Set.Icc a b := by
+        unfold histBin at htj
+        split_ifs at htj with h0
+        · simp [a, b, h0, htj]
+        · exact Set.Ioc_subset_Icc_self htj
+      rw [abs_le]
+      constructor <;> linarith [hu.1, hu.2, ht_Icc.1, ht_Icc.2, hba]
+    calc |f u - f t| ≤ L * |u - t| := hLip u (hIoc_sub hu) t ht
+      _ ≤ L * binWidth m := mul_le_mul_of_nonneg_left hut hL0
+  rw [Real.norm_eq_abs, Real.volume_real_Ioc_of_le hab.le, hba] at hnorm
+  rw [hdiff_eq, abs_mul, abs_of_pos (inv_pos.mpr hh_pos)]
+  calc (binWidth m)⁻¹ * |∫ u in Set.Ioc a b, (f u - f t)|
+      ≤ (binWidth m)⁻¹ * ((L * binWidth m) * binWidth m) :=
+        mul_le_mul_of_nonneg_left hnorm (inv_nonneg.mpr hh_pos.le)
+    _ = L * binWidth m := by field_simp [hh_pos.ne']
+
+private lemma cdf_gaussianReal_sub_le {a b : ℝ} (hab : a ≤ b) :
+    cdf (gaussianReal 0 1) b - cdf (gaussianReal 0 1) a ≤ b - a := by
+  rcases hab.eq_or_lt with rfl | hlt
+  · simp
+  have hcont : ContinuousOn (cdf (gaussianReal 0 1)) (Set.Icc a b) :=
+    fun x _ ↦ (TauCeti.Probability.hasDerivAt_cdf_gaussianReal 0 one_ne_zero x
+      ).continuousAt.continuousWithinAt
+  have hderiv : ∀ x ∈ Set.Ioo a b,
+      HasDerivAt (cdf (gaussianReal 0 1)) (gaussianPDFReal 0 1 x) x :=
+    fun x _ ↦ TauCeti.Probability.hasDerivAt_cdf_gaussianReal 0 one_ne_zero x
+  obtain ⟨c, _, hc⟩ := exists_hasDerivAt_eq_slope (cdf (gaussianReal 0 1))
+    (gaussianPDFReal 0 1) hlt hcont hderiv
+  have hpdf_le : gaussianPDFReal 0 1 c ≤ 1 := by
+    rw [gaussianPDFReal_def]
+    simp only [NNReal.coe_one, mul_one, sub_zero]
+    have hsqrt_ge : 1 ≤ √(2 * Real.pi) :=
+      Real.one_le_sqrt.mpr (by linarith [Real.two_le_pi])
+    have hinv : (√(2 * Real.pi))⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hsqrt_ge
+    have hexp : Real.exp (-c ^ 2 / 2) ≤ 1 :=
+      Real.exp_le_one_iff.mpr (div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (sq_nonneg c))
+        zero_le_two)
+    calc (√(2 * Real.pi))⁻¹ * Real.exp (-c ^ 2 / 2) ≤ 1 * 1 :=
+          mul_le_mul hinv hexp (Real.exp_pos _).le zero_le_one
+      _ = 1 := one_mul 1
+  have hba : 0 < b - a := sub_pos.mpr hlt
+  calc cdf (gaussianReal 0 1) b - cdf (gaussianReal 0 1) a
+      = gaussianPDFReal 0 1 c * (b - a) := by
+        rw [hc, div_mul_cancel₀ _ hba.ne']
+    _ ≤ 1 * (b - a) := mul_le_mul_of_nonneg_right hpdf_le hba.le
+    _ = b - a := one_mul _
+
+private lemma normalQuantile_sq_le {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    {m : ℕ} (hm : 0 < m) :
+    Ch06.normalQuantile (1 - α / (2 * (m : ℝ))) ^ 2 ≤ 2 * Real.log ((m : ℝ) / α) := by
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hm_ge1 : (1 : ℝ) ≤ m := Nat.one_le_cast.mpr hm
+  have hα2m_pos : 0 < α / (2 * (m : ℝ)) := div_pos hα.1 (by positivity)
+  have hα2m_le : α / (2 * (m : ℝ)) ≤ α / 2 :=
+    div_le_div_of_nonneg_left hα.1.le two_pos (by linarith [hm_ge1])
+  have hu : 1 - α / (2 * (m : ℝ)) ∈ Set.Ioo (0 : ℝ) 1 :=
+    ⟨by linarith [hα.2], by linarith⟩
+  set z : ℝ := Ch06.normalQuantile (1 - α / (2 * (m : ℝ)))
+  have hz_pos : 0 < z := Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith)
+  have hcdf : 1 - cdf (gaussianReal 0 1) z = α / (2 * (m : ℝ)) := by
+    dsimp only [z]
+    rw [Ch06.normalQuantile, TauCeti.Probability.cdf_quantile_gaussianReal 0 one_ne_zero hu]
+    ring
+  have htail := TauCeti.Probability.one_sub_cdf_gaussianReal_le_exp_div_two hz_pos.le
+  rw [hcdf] at htail
+  have h_exp_neg : α / (m : ℝ) ≤ Real.exp (-(z ^ 2 / 2)) := by
+    have h2 : α / (m : ℝ) = 2 * (α / (2 * (m : ℝ))) := by ring
+    rw [h2, ← neg_div]
+    linarith
+  have h_exp_pos : Real.exp (z ^ 2 / 2) ≤ (m : ℝ) / α := by
+    rw [Real.exp_neg] at h_exp_neg
+    have h_inv := inv_anti₀ (div_pos hα.1 hm_pos) h_exp_neg
+    simpa [inv_inv, inv_div] using h_inv
+  have hlog := Real.log_le_log (Real.exp_pos _) h_exp_pos
+  rw [Real.log_exp] at hlog
+  linarith
+
+private lemma histBinProb_bounds_of_bounds {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {f : ℝ → ℝ} {m : ℕ} (hm : 0 < m) (hf : TauCeti.HasDensity ν volume f)
+    {f_min f_max : ℝ} (hf_bounds : ∀ t ∈ Set.Icc (0 : ℝ) 1, f_min ≤ f t ∧ f t ≤ f_max)
+    (j : Fin m) :
+    f_min / (m : ℝ) ≤ histBinProb ν m j ∧ histBinProb ν m j ≤ f_max / (m : ℝ) := by
+  have hprob : histBinProb ν m j = ∫ t in histBin m j, f t := by
+    rw [histBinProb, hf.measureReal_apply (measurableSet_histBin m j).nullMeasurableSet]
+  have hf_on : IntegrableOn f (histBin m j) volume := hf.integrable.integrableOn
+  have hc_min : IntegrableOn (fun _ : ℝ ↦ f_min) (histBin m j) volume :=
+    integrableOn_const (by rw [volume_histBin j]; exact ENNReal.ofReal_lt_top.ne)
+  have hc_max : IntegrableOn (fun _ : ℝ ↦ f_max) (histBin m j) volume :=
+    integrableOn_const (by rw [volume_histBin j]; exact ENNReal.ofReal_lt_top.ne)
+  have hlo : ∫ _t in histBin m j, f_min ≤ ∫ t in histBin m j, f t :=
+    setIntegral_mono_on hc_min hf_on (measurableSet_histBin m j) fun t ht ↦
+      (hf_bounds t (histBin_subset_Icc hm j ht)).1
+  have hhi : ∫ t in histBin m j, f t ≤ ∫ _t in histBin m j, f_max :=
+    setIntegral_mono_on hf_on hc_max (measurableSet_histBin m j) fun t ht ↦
+      (hf_bounds t (histBin_subset_Icc hm j ht)).2
+  rw [setIntegral_const, smul_eq_mul, volume_real_histBin j, binWidth, inv_mul_eq_div] at hlo hhi
+  rw [hprob]
+  exact ⟨hlo, hhi⟩
+
+private lemma tendsto_histConfidenceHalfWidth_zero {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (m : ℕ → ℕ) (hm_tend : Tendsto m atTop atTop)
+    (hm_rate : Tendsto (fun n ↦ ((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ))
+      atTop (𝓝 0)) :
+    Tendsto (fun n ↦ histConfidenceHalfWidth (m n) n α) atTop (𝓝 0) := by
+  have hm_ev_log : ∀ᶠ n in atTop, Real.exp 1 ≤ (m n : ℝ) + 2 :=
+    ((tendsto_natCast_atTop_atTop.comp hm_tend).eventually
+      (eventually_ge_atTop (Real.exp 1))).mono fun _ hn ↦ by
+        dsimp only [Function.comp_apply] at hn; linarith
+  have h_sq_bound :
+      ∀ᶠ n in atTop,
+        histConfidenceHalfWidth (m n) n α ^ 2 ≤
+          ((1 + Real.log α⁻¹) / 2) *
+            (((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+    filter_upwards [eventually_ge_atTop 1, hm_tend.eventually (eventually_ge_atTop 1),
+      hm_ev_log] with n hn1 hm1 hlog_e
+    have hn : 0 < n := by omega
+    have hm : 0 < m n := by omega
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    have hm_pos : (0 : ℝ) < m n := Nat.cast_pos.mpr hm
+    have hm_ge1 : (1 : ℝ) ≤ m n := Nat.one_le_cast.mpr hm
+    have hlog_ge1 : 1 ≤ Real.log ((m n : ℝ) + 2) := by
+      calc (1 : ℝ) = Real.log (Real.exp 1) := Real.log_exp 1 |>.symm
+        _ ≤ Real.log ((m n : ℝ) + 2) := Real.log_le_log (Real.exp_pos 1) hlog_e
+    have hα_inv_ge1 : 1 ≤ α⁻¹ := one_le_inv₀ hα.1 |>.mpr hα.2.le
+    have hlog_α_nn : 0 ≤ Real.log α⁻¹ := Real.log_nonneg hα_inv_ge1
+    have hz_sq := normalQuantile_sq_le hα hm
+    have hm_div_le : (m n : ℝ) / α ≤ ((m n : ℝ) + 2) * α⁻¹ := by
+      rw [div_eq_mul_inv]
+      exact mul_le_mul_of_nonneg_right (by linarith) (inv_nonneg.mpr hα.1.le)
+    have hlog_sum :
+        Real.log ((m n : ℝ) / α) ≤ (1 + Real.log α⁻¹) * Real.log ((m n : ℝ) + 2) := by
+      calc Real.log ((m n : ℝ) / α)
+          ≤ Real.log (((m n : ℝ) + 2) * α⁻¹) :=
+            Real.log_le_log (div_pos hm_pos hα.1) hm_div_le
+        _ = Real.log ((m n : ℝ) + 2) + Real.log α⁻¹ :=
+            Real.log_mul (by positivity) (inv_ne_zero hα.1.ne')
+        _ ≤ Real.log ((m n : ℝ) + 2) + Real.log α⁻¹ * Real.log ((m n : ℝ) + 2) := by
+            gcongr
+            exact le_mul_of_one_le_right hlog_α_nn hlog_ge1
+        _ = (1 + Real.log α⁻¹) * Real.log ((m n : ℝ) + 2) := by ring
+    have h_hw_sq :
+        histConfidenceHalfWidth (m n) n α ^ 2 =
+          Ch06.normalQuantile (1 - α / (2 * (m n : ℝ))) ^ 2 * (m n : ℝ) / (4 * (n : ℝ)) := by
+      unfold histConfidenceHalfWidth binWidth
+      rw [div_pow, mul_pow, Real.sq_sqrt (mul_nonneg hn_pos.le (inv_nonneg.mpr hm_pos.le))]
+      field_simp [hn_pos.ne', hm_pos.ne']
+      ring
+    have hm_cube : (m n : ℝ) ≤ (m n : ℝ) ^ 3 := by
+      calc (m n : ℝ) = (m n : ℝ) * 1 := (mul_one _).symm
+        _ ≤ (m n : ℝ) * (m n : ℝ) ^ 2 :=
+            mul_le_mul_of_nonneg_left (one_le_pow₀ hm_ge1) hm_pos.le
+        _ = (m n : ℝ) ^ 3 := by ring
+    have hlog_sq : Real.log ((m n : ℝ) + 2) ≤ (Real.log ((m n : ℝ) + 2)) ^ 2 := by
+      calc Real.log ((m n : ℝ) + 2) = Real.log ((m n : ℝ) + 2) * 1 := (mul_one _).symm
+        _ ≤ Real.log ((m n : ℝ) + 2) * Real.log ((m n : ℝ) + 2) :=
+            mul_le_mul_of_nonneg_left hlog_ge1 (by linarith)
+        _ = (Real.log ((m n : ℝ) + 2)) ^ 2 := by ring
+    calc histConfidenceHalfWidth (m n) n α ^ 2
+        = Ch06.normalQuantile (1 - α / (2 * (m n : ℝ))) ^ 2 * (m n : ℝ) / (4 * (n : ℝ)) :=
+          h_hw_sq
+      _ ≤ (2 * Real.log ((m n : ℝ) / α)) * (m n : ℝ) / (4 * (n : ℝ)) := by gcongr
+      _ ≤ (2 * ((1 + Real.log α⁻¹) * Real.log ((m n : ℝ) + 2))) * (m n : ℝ) / (4 * (n : ℝ)) := by
+          gcongr
+      _ = ((1 + Real.log α⁻¹) / 2) *
+            (((m n : ℝ) * Real.log ((m n : ℝ) + 2)) / (n : ℝ)) := by ring
+      _ ≤ ((1 + Real.log α⁻¹) / 2) *
+            (((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+          gcongr
+  have h_sq_tend : Tendsto (fun n ↦ histConfidenceHalfWidth (m n) n α ^ 2) atTop (𝓝 0) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+      (by simpa using hm_rate.const_mul ((1 + Real.log α⁻¹) / 2))
+      (Eventually.of_forall fun _ ↦ sq_nonneg _) h_sq_bound
+  have h_nn_ev : ∀ᶠ n in atTop, 0 ≤ histConfidenceHalfWidth (m n) n α := by
+    filter_upwards [hm_tend.eventually (eventually_ge_atTop 1)] with n hm1
+    have hm : 0 < m n := by omega
+    have hm_ge1 : (1 : ℝ) ≤ m n := Nat.one_le_cast.mpr hm
+    have hα2m_le : α / (2 * (m n : ℝ)) ≤ α / 2 :=
+      div_le_div_of_nonneg_left hα.1.le two_pos (by linarith [hm_ge1])
+    have hα2m_pos : 0 < α / (2 * (m n : ℝ)) := div_pos hα.1 (by positivity)
+    have hz_pos : 0 < Ch06.normalQuantile (1 - α / (2 * (m n : ℝ))) :=
+      Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith)
+    unfold histConfidenceHalfWidth
+    exact div_nonneg hz_pos.le (by positivity)
+  have h_sqrt := h_sq_tend.sqrt
+  rw [Real.sqrt_zero] at h_sqrt
+  refine h_sqrt.congr' ?_
+  filter_upwards [h_nn_ev] with n hn
+  exact Real.sqrt_sq hn
+
+private lemma normalQuantile_log_bound {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) {m : ℕ}
+    (hm : 0 < m) (hlog_ge1 : 1 ≤ Real.log ((m : ℝ) + 2)) :
+    Ch06.normalQuantile (1 - α / (2 * (m : ℝ))) ^ 2 ≤
+      2 * (1 + Real.log α⁻¹) * Real.log ((m : ℝ) + 2) := by
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hz_sq := normalQuantile_sq_le hα hm
+  have hα_inv_ge1 : 1 ≤ α⁻¹ := (one_le_inv₀ hα.1).mpr hα.2.le
+  have hlog_α_nn : 0 ≤ Real.log α⁻¹ := Real.log_nonneg hα_inv_ge1
+  have hm_div_le : (m : ℝ) / α ≤ ((m : ℝ) + 2) * α⁻¹ := by
+    rw [div_eq_mul_inv]
+    exact mul_le_mul_of_nonneg_right (le_add_of_nonneg_right zero_le_two)
+      (inv_nonneg.mpr hα.1.le)
+  calc Ch06.normalQuantile (1 - α / (2 * (m : ℝ))) ^ 2
+      ≤ 2 * Real.log ((m : ℝ) / α) := hz_sq
+    _ ≤ 2 * Real.log (((m : ℝ) + 2) * α⁻¹) :=
+        mul_le_mul_of_nonneg_left (Real.log_le_log (div_pos hm_pos hα.1) hm_div_le) zero_le_two
+    _ = 2 * (Real.log ((m : ℝ) + 2) + Real.log α⁻¹) := by
+        rw [Real.log_mul (by positivity) (inv_ne_zero hα.1.ne')]
+    _ ≤ 2 * (Real.log ((m : ℝ) + 2) + Real.log α⁻¹ * Real.log ((m : ℝ) + 2)) := by
+        gcongr
+        exact le_mul_of_one_le_right hlog_α_nn hlog_ge1
+    _ = 2 * (1 + Real.log α⁻¹) * Real.log ((m : ℝ) + 2) := by ring
+
+private lemma histogram_bin_tail_growing_bound {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {f : ℝ → ℝ} {X : ℕ → Ω → ℝ} (hX_meas : ∀ i, Measurable (X i))
+    (hX_law : ∀ i, P.map (X i) = ν) (hX_indep : iIndepFun X P)
+    (hf : TauCeti.HasDensity ν volume f) {f_min f_max : ℝ} (hf_min_pos : 0 < f_min)
+    (hf_max_pos : 0 < f_max) (hf_bounds : ∀ t ∈ Set.Icc (0 : ℝ) 1, f_min ≤ f t ∧ f t ≤ f_max)
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) {n m : ℕ} (hn : 0 < n) (hm : 0 < m)
+    (hm_ge_2fmax : 2 * f_max ≤ m) (j : Fin m) :
+    let z : ℝ := Ch06.normalQuantile (1 - α / (2 * (m : ℝ)))
+    let δ_n : ℝ := z ^ 2 / (4 * √(n : ℝ) * √(f_min / (2 * (m : ℝ))))
+    P.real {ω | histConfidenceHalfWidth m n α <
+        |√(histBinProbHat m (fun i : Fin n ↦ X i ω) j / binWidth m) -
+            √(histBinProb ν m j / binWidth m)|} ≤
+      α / (m : ℝ) + δ_n + (33 / 2 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ)) := by
+  intro z δ_n
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hm_ge1 : (1 : ℝ) ≤ m := Nat.one_le_cast.mpr hm
+  have hα2m_le : α / (2 * (m : ℝ)) ≤ α / 2 :=
+    div_le_div_of_nonneg_left hα.1.le two_pos (by linarith [hm_ge1])
+  have hα2m_pos : 0 < α / (2 * (m : ℝ)) := div_pos hα.1 (by positivity)
+  have hu : 1 - α / (2 * (m : ℝ)) ∈ Set.Ioo (0 : ℝ) 1 :=
+    ⟨by linarith [hα.2], by linarith⟩
+  have hz_pos : 0 < z := Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith)
+  have hcdf_z : 1 - cdf (gaussianReal 0 1) z = α / (2 * (m : ℝ)) := by
+    dsimp only [z]
+    rw [Ch06.normalQuantile, TauCeti.Probability.cdf_quantile_gaussianReal 0 one_ne_zero hu]
+    ring
+  have hcdf_neg_z : cdf (gaussianReal 0 1) (-z) = α / (2 * (m : ℝ)) := by
+    rw [TauCeti.Probability.cdf_gaussianReal_zero_one_neg, hcdf_z]
+  have hδ_nn : 0 ≤ δ_n := by positivity
+  set p_j : ℝ := histBinProb ν m j
+  have hp_bounds := histBinProb_bounds_of_bounds hm hf hf_bounds j
+  have hp_lo : f_min / (m : ℝ) ≤ p_j := hp_bounds.1
+  have hp_hi : p_j ≤ f_max / (m : ℝ) := hp_bounds.2
+  have hp_pos : 0 < p_j := lt_of_lt_of_le (div_pos hf_min_pos hm_pos) hp_lo
+  have hp_le_half : p_j ≤ 1 / 2 := by
+    calc p_j ≤ f_max / (m : ℝ) := hp_hi
+      _ ≤ f_max / (2 * f_max) :=
+          div_le_div_of_nonneg_left hf_max_pos.le (by positivity) hm_ge_2fmax
+      _ = 1 / 2 := by field_simp [hf_max_pos.ne']
+  have h1p_ge : 1 / 2 ≤ 1 - p_j := by linarith
+  have h1p_pos : 0 < 1 - p_j := by linarith
+  have h1p_le : 1 - p_j ≤ 1 := by linarith
+  set σ_j : ℝ := √(p_j * (1 - p_j))
+  have hσ_pos : 0 < σ_j := Real.sqrt_pos.mpr (mul_pos hp_pos h1p_pos)
+  have hσ_ge : √(f_min / (2 * (m : ℝ))) ≤ σ_j := by
+    refine Real.sqrt_le_sqrt ?_
+    calc f_min / (2 * (m : ℝ)) = (f_min / (m : ℝ)) * (1 / 2) := by ring
+      _ ≤ p_j * (1 - p_j) := mul_le_mul hp_lo h1p_ge (by norm_num) hp_pos.le
+  set Y : Fin n → Ω → ℝ := fun i ω ↦ (histBin m j).indicator (1 : ℝ → ℝ) (X i ω)
+  have hind_meas : Measurable ((histBin m j).indicator (1 : ℝ → ℝ)) :=
+    measurable_one.indicator (measurableSet_histBin m j)
+  have hY_meas (i : Fin n) : Measurable (Y i) := hind_meas.comp (hX_meas i.val)
+  have hY3 : MemLp (Y ⟨0, hn⟩) 3 P := by
+    refine MemLp.of_bound (hY_meas ⟨0, hn⟩).aestronglyMeasurable 1 (ae_of_all _ fun ω ↦ ?_)
+    by_cases hxi : X 0 ω ∈ histBin m j <;> simp [Y, hxi]
+  have hY_mean : P[Y ⟨0, hn⟩] = p_j := by
+    rw [← integral_map (hX_meas 0).aemeasurable hind_meas.aestronglyMeasurable, hX_law 0,
+      integral_indicator_one (measurableSet_histBin m j)]
+    rfl
+  have hY_mem2 : MemLp (Y ⟨0, hn⟩) 2 P :=
+    hY3.mono_exponent (by norm_num : (2 : ℝ≥0∞) ≤ 3)
+  have hY_var : Var[Y ⟨0, hn⟩; P] = σ_j ^ 2 := by
+    rw [Ch03.variance_eq_sub_sq hY_mem2, hY_mean]
+    have hsq : (fun ω ↦ (Y ⟨0, hn⟩ ω) ^ 2) = Y ⟨0, hn⟩ := by
+      ext ω
+      by_cases hxi : X 0 ω ∈ histBin m j <;> simp [Y, hxi]
+    change P[fun ω ↦ (Y ⟨0, hn⟩ ω) ^ 2] - p_j ^ 2 = σ_j ^ 2
+    rw [hsq, hY_mean, Real.sq_sqrt (mul_pos hp_pos h1p_pos).le]
+    ring
+  have hY_indep : iIndepFun Y P :=
+    (hX_indep.precomp Fin.val_injective).comp
+      (fun _ ↦ (histBin m j).indicator (1 : ℝ → ℝ)) (fun _ ↦ hind_meas)
+  have hY_ident (i : Fin n) : IdentDistrib (Y i) (Y ⟨0, hn⟩) P P :=
+    { aemeasurable_fst := (hY_meas i).aemeasurable
+      aemeasurable_snd := (hY_meas ⟨0, hn⟩).aemeasurable
+      map_eq := by
+        change Measure.map (((histBin m j).indicator 1) ∘ X i.val) P =
+          Measure.map (((histBin m j).indicator 1) ∘ X 0) P
+        rw [← Measure.map_map hind_meas (hX_meas i.val),
+          ← Measure.map_map hind_meas (hX_meas 0), hX_law i.val, hX_law 0] }
+  have hρ_le : (∫ ω, |Y ⟨0, hn⟩ ω - P[Y ⟨0, hn⟩]| ^ 3 ∂P) ≤ σ_j ^ 2 := by
+    rw [hY_mean]
+    have h_pt (ω : Ω) : |Y ⟨0, hn⟩ ω - p_j| ^ 3 ≤ (Y ⟨0, hn⟩ ω - p_j) ^ 2 := by
+      have h_abs_le1 : |Y ⟨0, hn⟩ ω - p_j| ≤ 1 := by
+        rw [abs_le]
+        by_cases hxi : X 0 ω ∈ histBin m j
+        · simp only [Y, Set.indicator_of_mem hxi, Pi.one_apply]
+          constructor <;> linarith [hp_pos, hp_le_half]
+        · simp only [Y, Set.indicator_of_notMem hxi]
+          constructor <;> linarith [hp_pos, hp_le_half]
+      calc |Y ⟨0, hn⟩ ω - p_j| ^ 3
+          = |Y ⟨0, hn⟩ ω - p_j| * |Y ⟨0, hn⟩ ω - p_j| ^ 2 := by ring
+        _ ≤ 1 * |Y ⟨0, hn⟩ ω - p_j| ^ 2 :=
+            mul_le_mul_of_nonneg_right h_abs_le1 (sq_nonneg _)
+        _ = (Y ⟨0, hn⟩ ω - p_j) ^ 2 := by rw [one_mul, sq_abs]
+    have h3_int : Integrable (fun ω ↦ |Y ⟨0, hn⟩ ω - p_j| ^ 3) P := by
+      simpa [hY_mean] using (hY3.sub (memLp_const P[Y ⟨0, hn⟩])).integrable_norm_pow'
+    have h2_int : Integrable (fun ω ↦ (Y ⟨0, hn⟩ ω - p_j) ^ 2) P := by
+      simpa [hY_mean] using (hY_mem2.sub (memLp_const P[Y ⟨0, hn⟩])).integrable_sq
+    calc ∫ ω, |Y ⟨0, hn⟩ ω - p_j| ^ 3 ∂P
+        ≤ ∫ ω, (Y ⟨0, hn⟩ ω - p_j) ^ 2 ∂P := integral_mono h3_int h2_int h_pt
+      _ = Var[Y ⟨0, hn⟩; P] := by
+          rw [← hY_mean, variance_eq_integral hY_mem2.aemeasurable]
+      _ = σ_j ^ 2 := hY_var
+  have h_be_bound :
+      (33 / 4 : ℝ) * (∫ ω, |Y ⟨0, hn⟩ ω - p_j| ^ 3 ∂P) / (√(n : ℝ) * σ_j ^ 3) ≤
+        (33 / 4 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ)) := by
+    rw [← hY_mean]
+    have h1 :
+        (33 / 4 : ℝ) * (∫ ω, |Y ⟨0, hn⟩ ω - P[Y ⟨0, hn⟩]| ^ 3 ∂P) / (√(n : ℝ) * σ_j ^ 3) ≤
+          (33 / 4 : ℝ) * σ_j ^ 2 / (√(n : ℝ) * σ_j ^ 3) := by
+      gcongr
+    have h2 :
+        (33 / 4 : ℝ) * σ_j ^ 2 / (√(n : ℝ) * σ_j ^ 3) =
+          (33 / 4 : ℝ) / (√(n : ℝ) * σ_j) := by
+      field_simp [hσ_pos.ne', (Real.sqrt_pos.mpr hn_pos).ne']
+    have h3 :
+        (33 / 4 : ℝ) / (√(n : ℝ) * σ_j) ≤
+          (33 / 4 : ℝ) / (√(n : ℝ) * √(f_min / (2 * (m : ℝ)))) := by
+      gcongr
+    have h4 :
+        (33 / 4 : ℝ) / (√(n : ℝ) * √(f_min / (2 * (m : ℝ)))) =
+          (33 / 4 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ)) := by
+      rw [Real.sqrt_div hf_min_pos.le, Real.sqrt_mul zero_le_two, Real.sqrt_div hm_pos.le]
+      have hsqn_ne : √(n : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hn_pos).ne'
+      have hsqm_ne : √(m : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hm_pos).ne'
+      have hsqf_ne : √f_min ≠ 0 := (Real.sqrt_pos.mpr hf_min_pos).ne'
+      have hsq2_ne : √2 ≠ 0 := (Real.sqrt_pos.mpr zero_lt_two).ne'
+      field_simp [hsqn_ne, hsqm_ne, hsqf_ne, hsq2_ne]
+    linarith [h1, h2, h3, h4]
+  set Z_j : Ω → ℝ :=
+    fun ω ↦ √(n : ℝ) * (((n : ℝ)⁻¹ * ∑ i : Fin n, Y i ω) - p_j) / σ_j
+  have hZ_meas : Measurable Z_j := by
+    refine (((Finset.measurable_sum _ fun i _ ↦ hY_meas i).const_mul _).sub_const _
+      |>.const_mul _).div_const _
+  have hbe_up := Ch05.berry_esseen_pointwise hn hY3 hσ_pos hY_var hY_indep hY_ident z
+  have hbe_lo := Ch05.berry_esseen_pointwise hn hY3 hσ_pos hY_var hY_indep hY_ident (-z + δ_n)
+  rw [hY_mean] at hbe_up hbe_lo
+  have h_up_tail :
+      P.real {ω | z < Z_j ω} ≤
+        α / (2 * (m : ℝ)) + (33 / 4 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ)) := by
+    have hcompl : {ω | z < Z_j ω} = {ω | Z_j ω ≤ z}ᶜ := by
+      ext ω
+      simp [not_le]
+    have hmeas_le : MeasurableSet {ω | Z_j ω ≤ z} := hZ_meas measurableSet_Iic
+    rw [hcompl, measureReal_compl hmeas_le, probReal_univ]
+    have hle_cdf := (abs_sub_le_iff.mp hbe_up).2
+    change cdf (gaussianReal 0 1) z - P.real {ω | Z_j ω ≤ z} ≤ _ at hle_cdf
+    have hbe_sub := hle_cdf.trans h_be_bound
+    linarith [hcdf_z]
+  have h_lo_tail :
+      P.real {ω | Z_j ω ≤ -z + δ_n} ≤
+        α / (2 * (m : ℝ)) + δ_n +
+          (33 / 4 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ)) := by
+    have hle_cdf := (abs_sub_le_iff.mp hbe_lo).1
+    change P.real {ω | Z_j ω ≤ -z + δ_n} - cdf (gaussianReal 0 1) (-z + δ_n) ≤ _ at hle_cdf
+    have hmvt : cdf (gaussianReal 0 1) (-z + δ_n) - cdf (gaussianReal 0 1) (-z) ≤ δ_n := by
+      simpa using cdf_gaussianReal_sub_le (by linarith [hδ_nn] : -z ≤ -z + δ_n)
+    have hbe_sub := hle_cdf.trans h_be_bound
+    linarith [hcdf_neg_z, hmvt]
+  have h_sub_union :
+      {ω | histConfidenceHalfWidth m n α <
+          |√(histBinProbHat m (fun i : Fin n ↦ X i ω) j / binWidth m) -
+              √(histBinProb ν m j / binWidth m)|} ⊆
+        {ω | z < Z_j ω} ∪ {ω | Z_j ω ≤ -z + δ_n} := by
+    intro ω hω
+    simp only [Set.mem_ofPred_eq, Set.mem_union] at hω ⊢
+    set p_hat : ℝ := histBinProbHat m (fun i : Fin n ↦ X i ω) j
+    have hp_hat_nn : 0 ≤ p_hat := by
+      dsimp only [p_hat, histBinProbHat, histCount]
+      exact mul_nonneg (inv_nonneg.mpr hn_pos.le)
+        (Finset.sum_nonneg fun _ _ ↦ Set.indicator_nonneg (fun _ _ ↦ zero_le_one) _)
+    have h_Z_eq : Z_j ω = √(n : ℝ) * (p_hat - p_j) / σ_j := by
+      dsimp only [Z_j, p_hat, histBinProbHat, histCount, Y]
+    set Δ : ℝ := z / (2 * √(n : ℝ))
+    have hΔ_pos : 0 < Δ := div_pos hz_pos (mul_pos two_pos (Real.sqrt_pos.mpr hn_pos))
+    have h_rw1 :
+        √(p_hat / binWidth m) - √(p_j / binWidth m) = √(m : ℝ) * (√p_hat - √p_j) := by
+      unfold binWidth
+      rw [div_inv_eq_mul, div_inv_eq_mul, Real.sqrt_mul hp_hat_nn, Real.sqrt_mul hp_pos.le]
+      ring
+    have h_rw2 : histConfidenceHalfWidth m n α = √(m : ℝ) * Δ := by
+      unfold histConfidenceHalfWidth binWidth
+      rw [Real.sqrt_mul hn_pos.le, Real.sqrt_inv]
+      dsimp only [z, Δ]
+      have hsqn_ne : √(n : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hn_pos).ne'
+      have hsqm_ne : √(m : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hm_pos).ne'
+      field_simp [hsqn_ne, hsqm_ne]
+    rw [h_rw1, abs_mul, abs_of_pos (Real.sqrt_pos.mpr hm_pos), h_rw2] at hω
+    have hΔ_lt : Δ < |√p_hat - √p_j| := lt_of_mul_lt_mul_left hω (Real.sqrt_nonneg _)
+    have h1p_sqrt_le : √(1 - p_j) ≤ 1 := Real.sqrt_le_one.mpr h1p_le
+    have h1p_sqrt_pos : 0 < √(1 - p_j) := Real.sqrt_pos.mpr h1p_pos
+    have hp_sqrt_pos : 0 < √p_j := Real.sqrt_pos.mpr hp_pos
+    have hσ_fac : σ_j = √p_j * √(1 - p_j) := Real.sqrt_mul hp_pos.le (1 - p_j)
+    have hz_eq_Δ : 2 * √(n : ℝ) * Δ = z := by
+      dsimp only [Δ]
+      field_simp [(Real.sqrt_pos.mpr hn_pos).ne']
+    rcases lt_abs.mp hΔ_lt with hup | hlo
+    · left
+      have hlt_sq : (√p_j + Δ) ^ 2 < √p_hat ^ 2 :=
+        pow_lt_pow_left₀ (by linarith) (by positivity) (by norm_num)
+      rw [Real.sq_sqrt hp_hat_nn] at hlt_sq
+      have hsq_exp : (√p_j + Δ) ^ 2 = p_j + 2 * √p_j * Δ + Δ ^ 2 := by
+        rw [add_sq, Real.sq_sqrt hp_pos.le]
+      have hdiff_gt : 2 * √p_j * Δ < p_hat - p_j := by nlinarith [sq_nonneg Δ]
+      rw [h_Z_eq]
+      have h1 : z ≤ z / √(1 - p_j) :=
+        le_div_iff₀ h1p_sqrt_pos |>.mpr (mul_le_of_le_one_right hz_pos.le h1p_sqrt_le)
+      have h2 : z / √(1 - p_j) = √(n : ℝ) * (2 * √p_j * Δ) / σ_j := by
+        rw [hσ_fac, ← hz_eq_Δ]
+        field_simp [hp_sqrt_pos.ne', h1p_sqrt_pos.ne']
+      have h3 : √(n : ℝ) * (2 * √p_j * Δ) / σ_j < √(n : ℝ) * (p_hat - p_j) / σ_j :=
+        div_lt_div_of_pos_right (mul_lt_mul_of_pos_left hdiff_gt (Real.sqrt_pos.mpr hn_pos))
+          hσ_pos
+      linarith
+    · right
+      have h_pos_sub : 0 < √p_j - Δ := lt_of_le_of_lt (Real.sqrt_nonneg p_hat) (by linarith)
+      have hlt_sq : √p_hat ^ 2 < (√p_j - Δ) ^ 2 :=
+        pow_lt_pow_left₀ (by linarith) (Real.sqrt_nonneg _) (by norm_num)
+      rw [Real.sq_sqrt hp_hat_nn] at hlt_sq
+      have hsq_exp : (√p_j - Δ) ^ 2 = p_j - 2 * √p_j * Δ + Δ ^ 2 := by
+        rw [sub_sq, Real.sq_sqrt hp_pos.le]
+      have hdiff_lt : p_hat - p_j < -2 * √p_j * Δ + Δ ^ 2 := by linarith
+      rw [h_Z_eq]
+      have h_main :
+          √(n : ℝ) * (p_hat - p_j) / σ_j < -z / √(1 - p_j) + √(n : ℝ) * Δ ^ 2 / σ_j := by
+        have h1 :
+            √(n : ℝ) * (p_hat - p_j) / σ_j < √(n : ℝ) * (-2 * √p_j * Δ + Δ ^ 2) / σ_j :=
+          div_lt_div_of_pos_right (mul_lt_mul_of_pos_left hdiff_lt (Real.sqrt_pos.mpr hn_pos))
+            hσ_pos
+        have h2 :
+            √(n : ℝ) * (-2 * √p_j * Δ + Δ ^ 2) / σ_j =
+              -z / √(1 - p_j) + √(n : ℝ) * Δ ^ 2 / σ_j := by
+          rw [hσ_fac, ← hz_eq_Δ]
+          field_simp [hp_sqrt_pos.ne', h1p_sqrt_pos.ne']
+        linarith
+      have h_neg_z : -z / √(1 - p_j) ≤ -z := by
+        have h1 : z ≤ z / √(1 - p_j) :=
+          le_div_iff₀ h1p_sqrt_pos |>.mpr (mul_le_of_le_one_right hz_pos.le h1p_sqrt_le)
+        calc -z / √(1 - p_j) = -(z / √(1 - p_j)) := by ring
+          _ ≤ -z := neg_le_neg h1
+      have h_err_term : √(n : ℝ) * Δ ^ 2 / σ_j ≤ δ_n := by
+        have heq : √(n : ℝ) * Δ ^ 2 / σ_j = z ^ 2 / (4 * √(n : ℝ) * σ_j) := by
+          dsimp only [Δ]
+          have hsqn_ne : √(n : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hn_pos).ne'
+          field_simp [hsqn_ne, hσ_pos.ne']
+          norm_num
+        rw [heq]
+        dsimp only [δ_n]
+        gcongr
+      linarith
+  calc P.real {ω | histConfidenceHalfWidth m n α <
+          |√(histBinProbHat m (fun i : Fin n ↦ X i ω) j / binWidth m) -
+              √(histBinProb ν m j / binWidth m)|}
+      ≤ P.real ({ω | z < Z_j ω} ∪ {ω | Z_j ω ≤ -z + δ_n}) := measureReal_mono h_sub_union
+    _ ≤ P.real {ω | z < Z_j ω} + P.real {ω | Z_j ω ≤ -z + δ_n} := measureReal_union_le _ _
+    _ ≤ (α / (2 * (m : ℝ)) + (33 / 4 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ))) +
+          (α / (2 * (m : ℝ)) + δ_n +
+            (33 / 4 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ))) :=
+        add_le_add h_up_tail h_lo_tail
+    _ = α / (m : ℝ) + δ_n + (33 / 2 : ℝ) * (√2 / √f_min) * √((m : ℝ) / (n : ℝ)) := by ring
+
+/-- **Simultaneous Growing-Bin Variance-Stabilized Histogram Confidence Band**
+(Wasserman, Theorem 20.10):
+For i.i.d. draws `X : ℕ → Ω → ℝ` from a density `f` bounded uniformly away from `0` and `∞`
+on `[0, 1]` (`0 < f_min ≤ f(t) ≤ f_max`), `α ∈ (0, 1)`, and a growing bin schedule `m_n → ∞`
+with `m_n^3 (log(m_n + 2))^2 / n → 0`, the variance-stabilized square-root band
+`[histBandLower (m n) α, histBandUpper (m n) α]` has measurable coverage events and achieves
+simultaneous asymptotic coverage `≥ 1 - α` for `histMeanDensity ν (m n)` on `[0, 1]`. -/
+theorem histogram_confidence_band_growing_asymptotic {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] {ν : Measure ℝ} {f : ℝ → ℝ}
+    {X : ℕ → Ω → ℝ} (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    {f_min f_max : ℝ} (hf_min_pos : 0 < f_min)
+    (hf_bounds : ∀ t ∈ Set.Icc (0 : ℝ) 1, f_min ≤ f t ∧ f t ≤ f_max)
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) (m : ℕ → ℕ)
+    (hm_tend : Tendsto m atTop atTop)
+    (hm_rate : Tendsto (fun n ↦ ((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ))
+      atTop (𝓝 0)) :
+    (∀ n, MeasurableSet {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+      histMeanDensity ν (m n) t ∈ Set.Icc
+        (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+        (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)}) ∧
+      ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
+        1 - α - ε ≤ P.real {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+          histMeanDensity ν (m n) t ∈ Set.Icc
+            (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+            (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)} := by
+  have hprob_nu : IsProbabilityMeasure ν := by
+    have hmap : IsProbabilityMeasure (P.map (X 0)) := inferInstance
+    rwa [hX_law 0] at hmap
+  have hevent_eq (n : ℕ) (hm : 0 < m n) :
+      {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+          histMeanDensity ν (m n) t ∈ Set.Icc
+            (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+            (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)} =
+        ⋂ j : Fin (m n), {ω |
+          |√(histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n)) -
+              √(histBinProb ν (m n) j / binWidth (m n))| ≤
+            histConfidenceHalfWidth (m n) n α} := by
+    have hm_pos : (0 : ℝ) < m n := Nat.cast_pos.mpr hm
+    have hm_ge1 : (1 : ℝ) ≤ m n := Nat.one_le_cast.mpr hm
+    have hα2m_le : α / (2 * (m n : ℝ)) ≤ α / 2 :=
+      div_le_div_of_nonneg_left hα.1.le two_pos (by linarith [hm_ge1])
+    have hα2m_pos : 0 < α / (2 * (m n : ℝ)) := div_pos hα.1 (by positivity)
+    have hz_pos : 0 < Ch06.normalQuantile (1 - α / (2 * (m n : ℝ))) :=
+      Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith)
+    have hc_nn : 0 ≤ histConfidenceHalfWidth (m n) n α := by
+      unfold histConfidenceHalfWidth
+      exact div_nonneg hz_pos.le (by positivity)
+    ext ω
+    simp only [Set.mem_ofPred_eq, Set.mem_iInter]
+    constructor
+    · intro h j
+      have ht_mem : ((j.val : ℝ) + 1 / 2) * binWidth (m n) ∈ histBin (m n) j := by
+        unfold histBin
+        have hj1 : (j.val : ℝ) + 1 / 2 ≤ (j.val + 1 : ℕ) := by push_cast; linarith
+        split_ifs with h0
+        · refine ⟨mul_nonneg (by positivity) (inv_nonneg.mpr hm_pos.le), ?_⟩
+          have : (j.val : ℝ) + 1 / 2 ≤ 1 := by simp [h0]; norm_num
+          exact mul_le_of_le_one_left (inv_nonneg.mpr hm_pos.le) this
+        · refine ⟨?_, ?_⟩
+          · exact mul_lt_mul_of_pos_right (by linarith) (inv_pos.mpr hm_pos)
+          · exact mul_le_mul_of_nonneg_right hj1 (inv_nonneg.mpr hm_pos.le)
+      have h_at := h (((j.val : ℝ) + 1 / 2) * binWidth (m n)) (histBin_subset_Icc hm j ht_mem)
+      dsimp only [histBandLower, histBandUpper] at h_at
+      rw [histMeanDensity_apply_of_mem ht_mem, histogramEstimator_apply_of_mem (m n) _ ht_mem]
+        at h_at
+      have hfb : 0 ≤ histBinProb ν (m n) j / binWidth (m n) :=
+        div_nonneg measureReal_nonneg (inv_nonneg.mpr hm_pos.le)
+      have hfh : 0 ≤ histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n) := by
+        have h_est := histogramEstimator_nonneg (m n) (fun i : Fin n ↦ X i ω)
+          (((j.val : ℝ) + 1 / 2) * binWidth (m n))
+        rwa [histogramEstimator_apply_of_mem (m n) _ ht_mem] at h_est
+      exact (mem_histBand_iff_abs_sqrt_le hfb hfh hc_nn).mp h_at
+    · intro hj t ht
+      have ht_icc : t ∈ ⋃ j : Fin (m n), histBin (m n) j := by
+        rw [iUnion_histBin_eq_Icc hm]
+        exact ht
+      obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+      dsimp only [histBandLower, histBandUpper]
+      rw [histMeanDensity_apply_of_mem htj, histogramEstimator_apply_of_mem (m n) _ htj]
+      have hfb : 0 ≤ histBinProb ν (m n) j / binWidth (m n) :=
+        div_nonneg measureReal_nonneg (inv_nonneg.mpr hm_pos.le)
+      have hfh : 0 ≤ histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n) := by
+        have := histogramEstimator_nonneg (m n) (fun i : Fin n ↦ X i ω) t
+        rwa [histogramEstimator_apply_of_mem (m n) _ htj] at this
+      exact (mem_histBand_iff_abs_sqrt_le hfb hfh hc_nn).mpr (hj j)
+  have hmeas_all (n : ℕ) :
+      MeasurableSet {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+        histMeanDensity ν (m n) t ∈ Set.Icc
+          (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+          (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)} := by
+    by_cases hm0 : m n = 0
+    · have huniv :
+          {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+            histMeanDensity ν (m n) t ∈ Set.Icc
+              (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+              (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)} = Set.univ := by
+        ext ω
+        simp [hm0, histMeanDensity, histBandLower, histBandUpper, histogramEstimator,
+          histConfidenceHalfWidth, binWidth]
+      rw [huniv]
+      exact MeasurableSet.univ
+    · have hm : 0 < m n := Nat.pos_of_ne_zero hm0
+      rw [hevent_eq n hm]
+      refine MeasurableSet.iInter fun j ↦ ?_
+      have hm_hat : Measurable fun ω ↦ histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j := by
+        unfold histBinProbHat histCount
+        refine (Finset.measurable_sum _ fun i _ ↦ ?_).const_mul _
+        exact (measurable_one.indicator (measurableSet_histBin (m n) j)).comp (hX_meas i.val)
+      exact measurableSet_le
+        (continuous_abs.measurable.comp ((hm_hat.div_const _).sqrt.sub_const _))
+        measurable_const
+  refine ⟨hmeas_all, fun ε hε ↦ ?_⟩
+  have hf_max_pos : 0 < f_max := by
+    have h0 := hf_bounds 0 ⟨le_rfl, zero_le_one⟩
+    linarith
+  set M₀ : ℕ := max 2 (Nat.ceil (2 * f_max))
+  have hm_ev_M : ∀ᶠ n in atTop, M₀ ≤ m n := hm_tend.eventually (eventually_ge_atTop M₀)
+  have hm_ev_e : ∀ᶠ n in atTop, Real.exp 1 ≤ (m n : ℝ) + 2 :=
+    ((tendsto_natCast_atTop_atTop.comp hm_tend).eventually
+      (eventually_ge_atTop (Real.exp 1))).mono fun _ hn ↦ by
+        dsimp only [Function.comp_apply] at hn; linarith
+  set C_err : ℝ :=
+    (√2 / (2 * √f_min)) * (1 + Real.log α⁻¹) + (33 / 2 : ℝ) * (√2 / √f_min)
+  have hC_err_nn : 0 ≤ C_err := by
+    have h1 : 0 ≤ 1 + Real.log α⁻¹ := by
+      have : 0 ≤ Real.log α⁻¹ := Real.log_nonneg ((one_le_inv₀ hα.1).mpr hα.2.le)
+      linarith
+    positivity
+  have h_rate_sqrt :
+      Tendsto (fun n ↦ √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)))
+        atTop (𝓝 0) := by
+    simpa [Real.sqrt_zero] using hm_rate.sqrt
+  have h_err_tend :
+      Tendsto (fun n ↦ C_err * √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)))
+        atTop (𝓝 0) := by
+    simpa using h_rate_sqrt.const_mul C_err
+  have h_err_ev :
+      ∀ᶠ n in atTop,
+        C_err * √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) ≤ ε :=
+    (tendsto_order.1 h_err_tend).2 ε hε |>.mono fun _ h ↦ h.le
+  filter_upwards [eventually_ge_atTop 1, hm_ev_M, hm_ev_e, h_err_ev]
+    with n hn1 hmM hlog_e hε_bound
+  have hn : 0 < n := by omega
+  have hm : 0 < m n := lt_of_lt_of_le (by omega : 0 < M₀) hmM
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hm_pos : (0 : ℝ) < m n := Nat.cast_pos.mpr hm
+  have hm_ge_2fmax : 2 * f_max ≤ m n := by
+    have : Nat.ceil (2 * f_max) ≤ m n := (le_max_right _ _).trans hmM
+    exact (Nat.le_ceil _).trans (by exact_mod_cast this)
+  have hlog_ge1 : 1 ≤ Real.log ((m n : ℝ) + 2) := by
+    calc (1 : ℝ) = Real.log (Real.exp 1) := (Real.log_exp 1).symm
+      _ ≤ Real.log ((m n : ℝ) + 2) := Real.log_le_log (Real.exp_pos 1) hlog_e
+  set z : ℝ := Ch06.normalQuantile (1 - α / (2 * (m n : ℝ)))
+  set δ_n : ℝ := z ^ 2 / (4 * √(n : ℝ) * √(f_min / (2 * (m n : ℝ))))
+  have hz_sq_bound := normalQuantile_log_bound hα hm hlog_ge1
+  have hsqrt_mn3 :
+      √((m n : ℝ) ^ 3 / (n : ℝ)) ≤
+        √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+    refine Real.sqrt_le_sqrt (div_le_div_of_nonneg_right ?_ hn_pos.le)
+    exact le_mul_of_one_le_right (pow_nonneg hm_pos.le 3) (one_le_pow₀ hlog_ge1)
+  have hm_sqrt_mn :
+      (m n : ℝ) * √((m n : ℝ) / (n : ℝ)) = √((m n : ℝ) ^ 3 / (n : ℝ)) := by
+    calc (m n : ℝ) * √((m n : ℝ) / (n : ℝ))
+        = √((m n : ℝ) ^ 2) * √((m n : ℝ) / (n : ℝ)) := by rw [Real.sqrt_sq hm_pos.le]
+      _ = √((m n : ℝ) ^ 2 * ((m n : ℝ) / (n : ℝ))) := (Real.sqrt_mul (sq_nonneg _) _).symm
+      _ = √((m n : ℝ) ^ 3 / (n : ℝ)) := by congr 1; ring
+  have hm_δ_bound :
+      (m n : ℝ) * δ_n ≤
+        (√2 / (2 * √f_min)) * (1 + Real.log α⁻¹) *
+          √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+    have hδ_rw :
+        (m n : ℝ) * δ_n = (√2 / (4 * √f_min)) * z ^ 2 * √((m n : ℝ) ^ 3 / (n : ℝ)) := by
+      have hm3 : √((m n : ℝ) ^ 3 / (n : ℝ)) = (m n : ℝ) * √(m n : ℝ) / √(n : ℝ) := by
+        rw [Real.sqrt_div (pow_nonneg hm_pos.le 3),
+          show (m n : ℝ) ^ 3 = (m n : ℝ) ^ 2 * (m n : ℝ) by ring,
+          Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hm_pos.le]
+      rw [hm3]
+      dsimp only [δ_n]
+      rw [Real.sqrt_div hf_min_pos.le, Real.sqrt_mul zero_le_two]
+      have hsqn_ne : √(n : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hn_pos).ne'
+      have hsqm_ne : √(m n : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hm_pos).ne'
+      have hsqf_ne : √f_min ≠ 0 := (Real.sqrt_pos.mpr hf_min_pos).ne'
+      have hsq2_ne : √2 ≠ 0 := (Real.sqrt_pos.mpr zero_lt_two).ne'
+      field_simp [hsqn_ne, hsqm_ne, hsqf_ne, hsq2_ne]
+    have hlog_prod :
+        Real.log ((m n : ℝ) + 2) * √((m n : ℝ) ^ 3 / (n : ℝ)) =
+          √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+      have hlog_nn : 0 ≤ Real.log ((m n : ℝ) + 2) := by linarith
+      calc Real.log ((m n : ℝ) + 2) * √((m n : ℝ) ^ 3 / (n : ℝ))
+          = √(Real.log ((m n : ℝ) + 2) ^ 2) * √((m n : ℝ) ^ 3 / (n : ℝ)) := by
+            rw [Real.sqrt_sq hlog_nn]
+        _ = √(Real.log ((m n : ℝ) + 2) ^ 2 * ((m n : ℝ) ^ 3 / (n : ℝ))) :=
+            (Real.sqrt_mul (sq_nonneg _) _).symm
+        _ = √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+            congr 1; ring
+    calc (m n : ℝ) * δ_n
+        = (√2 / (4 * √f_min)) * z ^ 2 * √((m n : ℝ) ^ 3 / (n : ℝ)) := hδ_rw
+      _ ≤ (√2 / (4 * √f_min)) * (2 * (1 + Real.log α⁻¹) * Real.log ((m n : ℝ) + 2)) *
+            √((m n : ℝ) ^ 3 / (n : ℝ)) := by gcongr
+      _ = (√2 / (2 * √f_min)) * (1 + Real.log α⁻¹) *
+            (Real.log ((m n : ℝ) + 2) * √((m n : ℝ) ^ 3 / (n : ℝ))) := by ring
+      _ = (√2 / (2 * √f_min)) * (1 + Real.log α⁻¹) *
+            √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+          rw [hlog_prod]
+  have hcompl :
+      {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+          histMeanDensity ν (m n) t ∈ Set.Icc
+            (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+            (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)}ᶜ =
+        ⋃ j : Fin (m n), {ω | histConfidenceHalfWidth (m n) n α <
+          |√(histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n)) -
+            √(histBinProb ν (m n) j / binWidth (m n))|} := by
+    rw [hevent_eq n hm, Set.compl_iInter]
+    refine Set.iUnion_congr fun j ↦ ?_
+    ext ω
+    simp [not_le]
+  have hfail :
+      P.real {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+          histMeanDensity ν (m n) t ∈ Set.Icc
+            (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+            (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)}ᶜ ≤ α + ε := by
+    rw [hcompl]
+    calc P.real (⋃ j : Fin (m n), {ω | histConfidenceHalfWidth (m n) n α <
+            |√(histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n)) -
+              √(histBinProb ν (m n) j / binWidth (m n))|})
+        ≤ ∑ j : Fin (m n), P.real {ω | histConfidenceHalfWidth (m n) n α <
+            |√(histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n)) -
+              √(histBinProb ν (m n) j / binWidth (m n))|} :=
+          measureReal_iUnion_fintype_le _
+      _ ≤ ∑ _j : Fin (m n),
+            (α / (m n : ℝ) + δ_n + (33 / 2 : ℝ) * (√2 / √f_min) * √((m n : ℝ) / (n : ℝ))) :=
+          Finset.sum_le_sum fun j _ ↦
+            histogram_bin_tail_growing_bound hX_meas hX_law hX_indep hf hf_min_pos hf_max_pos
+              hf_bounds hα hn hm hm_ge_2fmax j
+      _ = α + (m n : ℝ) * δ_n +
+            (33 / 2 : ℝ) * (√2 / √f_min) * ((m n : ℝ) * √((m n : ℝ) / (n : ℝ))) := by
+          rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+          field_simp [hm_pos.ne']
+      _ = α + (m n : ℝ) * δ_n + (33 / 2 : ℝ) * (√2 / √f_min) * √((m n : ℝ) ^ 3 / (n : ℝ)) := by
+          rw [hm_sqrt_mn]
+      _ ≤ α + (√2 / (2 * √f_min)) * (1 + Real.log α⁻¹) *
+              √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) +
+            (33 / 2 : ℝ) * (√2 / √f_min) *
+              √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+          gcongr
+      _ = α + C_err * √(((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ)) := by
+          dsimp only [C_err]; ring
+      _ ≤ α + ε := by linarith
+  rw [measureReal_compl (hmeas_all n), probReal_univ] at hfail
+  linarith
+
+/-- Lower bound of the bias-adjusted simultaneous confidence band for the true density `f`
+(Wasserman, Theorem 20.10): `max (histBandLower m α x t - L * binWidth m) 0`. -/
+noncomputable def histTrueBandLower {n : ℕ} (m : ℕ) (α L : ℝ) (x : Fin n → ℝ) (t : ℝ) : ℝ :=
+  max (histBandLower m α x t - L * binWidth m) 0
+
+/-- Upper bound of the bias-adjusted simultaneous confidence band for the true density `f`
+(Wasserman, Theorem 20.10): `histBandUpper m α x t + L * binWidth m`. -/
+noncomputable def histTrueBandUpper {n : ℕ} (m : ℕ) (α L : ℝ) (x : Fin n → ℝ) (t : ℝ) : ℝ :=
+  histBandUpper m α x t + L * binWidth m
+
+private lemma measurableSet_forall_Icc_mem_histBand {Ω : Type*} [MeasurableSpace Ω]
+    {f : ℝ → ℝ} (m : ℕ) (lo hi : Ω → ℝ → ℝ)
+    {f_lo f_hi : ℝ} (hf_bdd : ∀ t ∈ Set.Icc (0 : ℝ) 1, f_lo ≤ f t ∧ f t ≤ f_hi)
+    (h_zero : m = 0 → ∀ t ∈ Set.Icc (0 : ℝ) 1, ∀ ω₁ ω₂, lo ω₁ t = lo ω₂ t ∧ hi ω₁ t = hi ω₂ t)
+    (h_pos : 0 < m → ∀ j : Fin m, ∃ lo_j hi_j : Ω → ℝ,
+      Measurable lo_j ∧ Measurable hi_j ∧
+      (∀ ω, ∀ t ∈ histBin m j, lo ω t = lo_j ω ∧ hi ω t = hi_j ω)) :
+    MeasurableSet {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω t) (hi ω t)} := by
+  by_cases hm0 : m = 0
+  · have h_const :
+        ∀ ω₁ ω₂ : Ω,
+          (∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω₁ t) (hi ω₁ t)) ↔
+          (∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω₂ t) (hi ω₂ t)) := by
+      intro ω₁ ω₂
+      refine forall₂_congr fun t ht ↦ ?_
+      obtain ⟨h1, h2⟩ := h_zero hm0 t ht ω₁ ω₂
+      rw [h1, h2]
+    by_cases h_ne : Nonempty Ω
+    · obtain ⟨ω₀⟩ := h_ne
+      by_cases h0 : ∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω₀ t) (hi ω₀ t)
+      · have : {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω t) (hi ω t)} = Set.univ := by
+          ext ω
+          simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+          exact (h_const ω ω₀).mpr h0
+        rw [this]; exact MeasurableSet.univ
+      · have : {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω t) (hi ω t)} = ∅ := by
+          ext ω
+          simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+          exact fun h ↦ h0 ((h_const ω ω₀).mp h)
+        rw [this]; exact MeasurableSet.empty
+    · have : {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω t) (hi ω t)} = ∅ := by
+        ext ω; exact absurd ⟨ω⟩ h_ne
+      rw [this]; exact MeasurableSet.empty
+  · have hm : 0 < m := Nat.pos_of_ne_zero hm0
+    have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+    choose lo_j hi_j hlo_meas hhi_meas h_eq_bin using h_pos hm
+    have hevent :
+        {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1, f t ∈ Set.Icc (lo ω t) (hi ω t)} =
+          ⋂ j : Fin m, {ω | lo_j j ω ≤ sInf (f '' histBin m j) ∧
+            sSup (f '' histBin m j) ≤ hi_j j ω} := by
+      ext ω
+      simp only [Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_Icc]
+      have h_ne_bin (j : Fin m) : (f '' histBin m j).Nonempty := by
+        have ht_mem : ((j.val : ℝ) + 1 / 2) * binWidth m ∈ histBin m j := by
+          unfold histBin
+          have hj1 : (j.val : ℝ) + 1 / 2 ≤ (j.val + 1 : ℕ) := by push_cast; linarith
+          split_ifs with h0
+          · refine ⟨mul_nonneg (by positivity) (inv_nonneg.mpr hm_pos.le), ?_⟩
+            have : (j.val : ℝ) + 1 / 2 ≤ 1 := by simp [h0]; norm_num
+            exact mul_le_of_le_one_left (inv_nonneg.mpr hm_pos.le) this
+          · refine ⟨?_, ?_⟩
+            · exact mul_lt_mul_of_pos_right (by linarith) (inv_pos.mpr hm_pos)
+            · exact mul_le_mul_of_nonneg_right hj1 (inv_nonneg.mpr hm_pos.le)
+        exact ⟨f _, _, ht_mem, rfl⟩
+      have h_bdd_lo (j : Fin m) : BddBelow (f '' histBin m j) :=
+        ⟨f_lo, fun y ⟨t, ht, hy⟩ ↦ hy ▸ (hf_bdd t (histBin_subset_Icc hm j ht)).1⟩
+      have h_bdd_hi (j : Fin m) : BddAbove (f '' histBin m j) :=
+        ⟨f_hi, fun y ⟨t, ht, hy⟩ ↦ hy ▸ (hf_bdd t (histBin_subset_Icc hm j ht)).2⟩
+      constructor
+      · intro h j
+        refine ⟨le_csInf (h_ne_bin j) ?_, csSup_le (h_ne_bin j) ?_⟩
+        · rintro y ⟨t, ht, rfl⟩
+          rw [← (h_eq_bin j ω t ht).1]
+          exact (h t (histBin_subset_Icc hm j ht)).1
+        · rintro y ⟨t, ht, rfl⟩
+          rw [← (h_eq_bin j ω t ht).2]
+          exact (h t (histBin_subset_Icc hm j ht)).2
+      · intro hj t ht
+        have ht_icc : t ∈ ⋃ j : Fin m, histBin m j := by
+          rw [iUnion_histBin_eq_Icc hm]
+          exact ht
+        obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+        obtain ⟨hlo_j, hhi_j⟩ := hj j
+        rw [(h_eq_bin j ω t htj).1, (h_eq_bin j ω t htj).2]
+        exact ⟨hlo_j.trans (csInf_le (h_bdd_lo j) ⟨t, htj, rfl⟩),
+          (le_csSup (h_bdd_hi j) ⟨t, htj, rfl⟩).trans hhi_j⟩
+    rw [hevent]
+    refine MeasurableSet.iInter fun j ↦ ?_
+    exact (measurableSet_le (hlo_meas j) measurable_const).inter
+      (measurableSet_le measurable_const (hhi_meas j))
+
+/-- **Asymptotic Simultaneous Confidence Band for the True Density `f`**
+(Wasserman, Theorem 20.10):
+Under the growing-bin hypotheses of `histogram_confidence_band_growing_asymptotic` together with
+global `L`-Lipschitz smoothness of `f` on `[0, 1]`:
+1. The bias-enlarged variance-stabilized band `[histTrueBandLower, histTrueBandUpper]` is an
+   asymptotic `(1 - α)` simultaneous confidence band for `f` on `[0, 1]`.
+2. The deterministic bias + half-width envelope `L * h_n + c_n` converges to `0`.
+3. The uniform band width `sup_{t ∈ [0, 1]} (u_n(t) - l_n(t))` converges to `0` in probability. -/
+theorem histogram_confidence_band_true_density_asymptotic {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] {ν : Measure ℝ} {f : ℝ → ℝ}
+    {X : ℕ → Ω → ℝ} (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    {f_min f_max L : ℝ} (hf_min_pos : 0 < f_min)
+    (hf_bounds : ∀ t ∈ Set.Icc (0 : ℝ) 1, f_min ≤ f t ∧ f t ≤ f_max)
+    (hLip : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f x - f y| ≤ L * |x - y|)
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) (m : ℕ → ℕ)
+    (hm_tend : Tendsto m atTop atTop)
+    (hm_rate : Tendsto (fun n ↦ ((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ))
+      atTop (𝓝 0)) :
+    HasAsymptoticDensityConfidenceBand P f (Set.Icc 0 1)
+      (fun n ω t ↦ histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t)
+      (fun n ω t ↦ histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t) α ∧
+      Tendsto (fun n ↦ L * binWidth (m n) + histConfidenceHalfWidth (m n) n α)
+        Filter.atTop (𝓝 0) ∧
+      ∀ δ : ℝ, 0 < δ → Tendsto (fun n ↦ P.real {ω | ∃ t ∈ Set.Icc (0 : ℝ) 1,
+        δ ≤ histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t -
+          histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t}) Filter.atTop (𝓝 0) := by
+  have hprob_nu : IsProbabilityMeasure ν := by
+    have hmap : IsProbabilityMeasure (P.map (X 0)) := inferInstance
+    rwa [hX_law 0] at hmap
+  have hL0 : 0 ≤ L := by
+    have h := hLip 0 ⟨le_rfl, zero_le_one⟩ 1 ⟨zero_le_one, le_rfl⟩
+    have h01 : |(0 : ℝ) - 1| = 1 := by norm_num
+    rw [h01, mul_one] at h
+    exact le_trans (abs_nonneg _) h
+  have h_grow := histogram_confidence_band_growing_asymptotic hX_meas hX_law hX_indep hf
+    hf_min_pos hf_bounds hα m hm_tend hm_rate
+  have hmeas_true (n : ℕ) :
+      MeasurableSet {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+        f t ∈ Set.Icc
+          (histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t)
+          (histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t)} := by
+    refine measurableSet_forall_Icc_mem_histBand (m n)
+      (fun ω t ↦ histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t)
+      (fun ω t ↦ histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t) hf_bounds ?_ ?_
+    · intro hm0 t _ ω₁ ω₂
+      simp [hm0, histTrueBandLower, histTrueBandUpper, histBandLower, histBandUpper,
+        histogramEstimator, histConfidenceHalfWidth, binWidth]
+    · intro hm j
+      have hm_pos : (0 : ℝ) < m n := Nat.cast_pos.mpr hm
+      set t_j : ℝ := ((j.val : ℝ) + 1 / 2) * binWidth (m n)
+      have hm_hat : Measurable fun ω ↦ histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j := by
+        unfold histBinProbHat histCount
+        refine (Finset.measurable_sum _ fun i _ ↦ ?_).const_mul _
+        exact (measurable_one.indicator (measurableSet_histBin (m n) j)).comp (hX_meas i.val)
+      have h_est_meas :
+          Measurable fun ω ↦ histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n) :=
+        hm_hat.div_const _
+      refine ⟨fun ω ↦ max ((max (√(histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j /
+            binWidth (m n)) - histConfidenceHalfWidth (m n) n α) 0) ^ 2 -
+            L * binWidth (m n)) 0,
+          fun ω ↦ (√(histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j / binWidth (m n)) +
+            histConfidenceHalfWidth (m n) n α) ^ 2 + L * binWidth (m n), ?_, ?_, ?_⟩
+      · exact ((h_est_meas.sqrt.sub_const _).max measurable_const |>.pow_const 2
+          |>.sub_const _).max measurable_const
+      · exact ((h_est_meas.sqrt.add_const _).pow_const 2).add_const _
+      · intro ω t ht
+        dsimp only [histTrueBandLower, histTrueBandUpper, histBandLower, histBandUpper]
+        rw [histogramEstimator_apply_of_mem (m n) _ ht]
+        exact ⟨rfl, rfl⟩
+  have hcov :
+      HasAsymptoticDensityConfidenceBand P f (Set.Icc 0 1)
+        (fun n ω t ↦ histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t)
+        (fun n ω t ↦ histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t) α := by
+    refine ⟨inferInstance, hmeas_true, fun ε hε ↦ ?_⟩
+    filter_upwards [h_grow.2 ε hε, hm_tend.eventually (eventually_ge_atTop 1)]
+      with n hcov_n hm1
+    have hm : 0 < m n := by omega
+    have h_sub :
+        {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+          histMeanDensity ν (m n) t ∈ Set.Icc
+            (histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+            (histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t)} ⊆
+        {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+          f t ∈ Set.Icc
+            (histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t)
+            (histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t)} := by
+      intro ω hω t ht
+      obtain ⟨hlo, hhi⟩ := hω t ht
+      have hbias := abs_le.mp (histMeanDensity_sub_le_of_lipschitz hm hf hLip ht)
+      have hf_nn : 0 ≤ f t := hf_min_pos.le.trans (hf_bounds t ht).1
+      refine ⟨max_le (by linarith) hf_nn, ?_⟩
+      dsimp only [histTrueBandUpper]
+      linarith
+    exact hcov_n.trans (measureReal_mono h_sub)
+  have hh_tend : Tendsto (fun n ↦ binWidth (m n)) atTop (𝓝 0) :=
+    tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.comp hm_tend)
+  have hhw_tend := tendsto_histConfidenceHalfWidth_zero hα m hm_tend hm_rate
+  have hwidth_det :
+      Tendsto (fun n ↦ L * binWidth (m n) + histConfidenceHalfWidth (m n) n α)
+        Filter.atTop (𝓝 0) := by
+    simpa using (hh_tend.const_mul L).add hhw_tend
+  refine ⟨hcov, hwidth_det, fun δ hδ ↦ ?_⟩
+  have hf_max_pos : 0 < f_max := by
+    have h0 := hf_bounds 0 ⟨le_rfl, zero_le_one⟩
+    linarith
+  have hdet_width_tend :
+      Tendsto (fun n ↦
+        4 * histConfidenceHalfWidth (m n) n α * √(f_max + 1) +
+          4 * histConfidenceHalfWidth (m n) n α ^ 2 + 2 * L * binWidth (m n))
+        atTop (𝓝 0) := by
+    have h1 := (hhw_tend.const_mul 4).mul_const √(f_max + 1)
+    have h2 := (hhw_tend.pow 2).const_mul 4
+    have h3 := hh_tend.const_mul (2 * L)
+    simpa using (h1.add h2).add h3
+  have hm_ev_e : ∀ᶠ n in atTop, Real.exp 1 ≤ (m n : ℝ) + 2 :=
+    ((tendsto_natCast_atTop_atTop.comp hm_tend).eventually
+      (eventually_ge_atTop (Real.exp 1))).mono fun _ hn ↦ by
+        dsimp only [Function.comp_apply] at hn; linarith
+  have hm3_n_tend : Tendsto (fun n ↦ (m n : ℝ) ^ 3 / (n : ℝ)) atTop (𝓝 0) := by
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hm_rate
+      (Eventually.of_forall fun _ ↦ div_nonneg (pow_nonneg (Nat.cast_nonneg _) 3)
+        (Nat.cast_nonneg _)) ?_
+    filter_upwards [hm_ev_e] with n hlog_e
+    have hlog_ge1 : 1 ≤ Real.log ((m n : ℝ) + 2) := by
+      calc (1 : ℝ) = Real.log (Real.exp 1) := (Real.log_exp 1).symm
+        _ ≤ Real.log ((m n : ℝ) + 2) := Real.log_le_log (Real.exp_pos 1) hlog_e
+    refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+    exact le_mul_of_one_le_right (pow_nonneg (Nat.cast_nonneg _) 3) (one_le_pow₀ hlog_ge1)
+  have hhoeff_tail_tend :
+      Tendsto (fun n ↦ 2 * (m n : ℝ) * Real.exp (-2 * (m n : ℝ))) atTop (𝓝 0) := by
+    have h1 := Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero 1
+    simp only [pow_one] at h1
+    have h2 : Tendsto (fun n ↦ (2 * (m n : ℝ)) * Real.exp (-(2 * (m n : ℝ)))) atTop (𝓝 0) :=
+      h1.comp ((tendsto_natCast_atTop_atTop.comp hm_tend).const_mul_atTop two_pos)
+    refine h2.congr fun n ↦ ?_
+    ring_nf
+  have h_prob_ub :
+      ∀ᶠ n in atTop,
+        P.real {ω | ∃ t ∈ Set.Icc (0 : ℝ) 1,
+          δ ≤ histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t -
+            histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t} ≤
+          2 * (m n : ℝ) * Real.exp (-2 * (m n : ℝ)) := by
+    filter_upwards [eventually_ge_atTop 1, hm_tend.eventually (eventually_ge_atTop 1),
+      (tendsto_order.1 hdet_width_tend).2 δ hδ,
+      (tendsto_order.1 hm3_n_tend).2 1 zero_lt_one] with n hn1 hm1 hdet_lt hm3_lt
+    have hn : 0 < n := by omega
+    have hm : 0 < m n := by omega
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    have hm_pos : (0 : ℝ) < m n := Nat.cast_pos.mpr hm
+    have hm_ge1 : (1 : ℝ) ≤ m n := Nat.one_le_cast.mpr hm
+    have hα2m_le : α / (2 * (m n : ℝ)) ≤ α / 2 :=
+      div_le_div_of_nonneg_left hα.1.le two_pos (by linarith [hm_ge1])
+    have hα2m_pos : 0 < α / (2 * (m n : ℝ)) := div_pos hα.1 (by positivity)
+    have hz_pos : 0 < Ch06.normalQuantile (1 - α / (2 * (m n : ℝ))) :=
+      Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith)
+    have hc_nn : 0 ≤ histConfidenceHalfWidth (m n) n α := by
+      unfold histConfidenceHalfWidth
+      exact div_nonneg hz_pos.le (by positivity)
+    have h_sub :
+        {ω | ∃ t ∈ Set.Icc (0 : ℝ) 1,
+          δ ≤ histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t -
+            histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t} ⊆
+          ⋃ j : Fin (m n), {ω | (m n : ℝ)⁻¹ ≤
+            |histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j - histBinProb ν (m n) j|} := by
+      intro ω ⟨t, ht, hδ_le⟩
+      by_contra hnot
+      rw [Set.mem_iUnion] at hnot
+      push Not at hnot
+      simp only [Set.mem_ofPred_eq, not_le] at hnot
+      have ht_icc : t ∈ ⋃ j : Fin (m n), histBin (m n) j := by
+        rw [iUnion_histBin_eq_Icc hm]
+        exact ht
+      obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+      have hj_le := (hnot j).le
+      have hp_hi := (histBinProb_bounds_of_bounds hm hf hf_bounds j).2
+      have hp_hat_le : histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j ≤
+          (f_max + 1) / (m n : ℝ) := by
+        have h1 := (abs_sub_le_iff.mp hj_le).1
+        calc histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j
+            ≤ histBinProb ν (m n) j + (m n : ℝ)⁻¹ := by linarith
+          _ ≤ f_max / (m n : ℝ) + (m n : ℝ)⁻¹ := by gcongr
+          _ = (f_max + 1) / (m n : ℝ) := by ring
+      have hf_hat_le : histogramEstimator (m n) (fun i : Fin n ↦ X i ω) t ≤ f_max + 1 := by
+        rw [histogramEstimator_apply_of_mem (m n) _ htj]
+        unfold binWidth
+        rw [div_inv_eq_mul]
+        calc histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j * (m n : ℝ)
+            ≤ ((f_max + 1) / (m n : ℝ)) * (m n : ℝ) :=
+              mul_le_mul_of_nonneg_right hp_hat_le hm_pos.le
+          _ = f_max + 1 := div_mul_cancel₀ _ hm_pos.ne'
+      set f_hat : ℝ := histogramEstimator (m n) (fun i : Fin n ↦ X i ω) t
+      set c : ℝ := histConfidenceHalfWidth (m n) n α
+      have hf_hat_nn : 0 ≤ f_hat := histogramEstimator_nonneg _ _ _
+      have h_sqrt_le : √f_hat ≤ √(f_max + 1) := Real.sqrt_le_sqrt hf_hat_le
+      have h_band_diff : histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t -
+            histBandLower (m n) α (fun i : Fin n ↦ X i ω) t ≤
+          4 * c * √(f_max + 1) + 4 * c ^ 2 := by
+        dsimp only [histBandUpper, histBandLower, f_hat, c]
+        rcases le_total (√f_hat) c with h_le | h_ge
+        · have h1 : max (√f_hat - c) 0 = 0 := max_eq_right (by linarith)
+          rw [h1, zero_pow two_ne_zero, sub_zero]
+          calc (√f_hat + c) ^ 2 ≤ (c + c) ^ 2 := by gcongr
+            _ = 4 * c ^ 2 := by ring
+            _ ≤ 4 * c * √(f_max + 1) + 4 * c ^ 2 :=
+                le_add_of_nonneg_left (by positivity)
+        · have h1 : max (√f_hat - c) 0 = √f_hat - c := max_eq_left (by linarith)
+          rw [h1]
+          calc (√f_hat + c) ^ 2 - (√f_hat - c) ^ 2 = 4 * c * √f_hat := by ring
+            _ ≤ 4 * c * √(f_max + 1) := by gcongr
+            _ ≤ 4 * c * √(f_max + 1) + 4 * c ^ 2 := le_add_of_nonneg_right (by positivity)
+      have h_true_diff :
+          histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t -
+              histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t ≤
+            4 * c * √(f_max + 1) + 4 * c ^ 2 + 2 * L * binWidth (m n) := by
+        have hlo_ge : histBandLower (m n) α (fun i : Fin n ↦ X i ω) t - L * binWidth (m n) ≤
+            histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t :=
+          le_max_left _ _
+        dsimp only [histTrueBandUpper]
+        linarith
+      linarith [h_true_diff, hdet_lt]
+    have h_hoeff_bin (j : Fin (m n)) :
+        P.real {ω | (m n : ℝ)⁻¹ ≤
+            |histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j - histBinProb ν (m n) j|} ≤
+          2 * Real.exp (-2 * (m n : ℝ)) := by
+      have hind_meas : Measurable ((histBin (m n) j).indicator (1 : ℝ → ℝ)) :=
+        measurable_one.indicator (measurableSet_histBin (m n) j)
+      have hmean_i (i : Fin n) :
+          P[fun ω ↦ (histBin (m n) j).indicator (1 : ℝ → ℝ) (X i.val ω)] =
+            histBinProb ν (m n) j := by
+        rw [← integral_map (hX_meas i.val).aemeasurable hind_meas.aestronglyMeasurable,
+          hX_law i.val, integral_indicator_one (measurableSet_histBin (m n) j), histBinProb]
+      have hb (i : Fin n) :
+          ∀ᵐ ω ∂P, (histBin (m n) j).indicator (1 : ℝ → ℝ) (X i.val ω) ∈ Set.Icc (0 : ℝ) 1 :=
+        ae_of_all _ fun ω ↦ by
+          by_cases hxi : X i.val ω ∈ histBin (m n) j <;> simp [hxi]
+      have hhoeff := Ch04.hoeffding_inequality_mean_const_mean (μ := P) hn
+        ((hX_indep.precomp Fin.val_injective).comp
+          (fun _ ↦ (histBin (m n) j).indicator (1 : ℝ → ℝ)) (fun _ ↦ hind_meas))
+        (fun i ↦ (hind_meas.comp (hX_meas i.val)).aemeasurable)
+        (a := 0) (b := 1) hb hmean_i (ε := (m n : ℝ)⁻¹) (inv_nonneg.mpr hm_pos.le)
+      have hm_le_n : (m n : ℝ) ≤ (n : ℝ) / (m n : ℝ) ^ 2 := by
+        have hm3_le : (m n : ℝ) ^ 3 ≤ (n : ℝ) := (div_lt_one hn_pos).mp hm3_lt |>.le
+        rw [le_div_iff₀ (sq_pos_of_pos hm_pos)]
+        linarith [show (m n : ℝ) * (m n : ℝ) ^ 2 = (m n : ℝ) ^ 3 by ring]
+      have hexp_le :
+          -2 * (n : ℝ) * ((m n : ℝ)⁻¹) ^ 2 / (1 - 0) ^ 2 ≤ -2 * (m n : ℝ) := by
+        rw [sub_zero, one_pow, div_one]
+        have heq : (n : ℝ) * ((m n : ℝ)⁻¹) ^ 2 = (n : ℝ) / (m n : ℝ) ^ 2 := by ring
+        linarith
+      calc P.real {ω | (m n : ℝ)⁻¹ ≤
+              |histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j - histBinProb ν (m n) j|}
+          ≤ 2 * Real.exp (-2 * (n : ℝ) * ((m n : ℝ)⁻¹) ^ 2 / (1 - 0) ^ 2) := hhoeff
+        _ ≤ 2 * Real.exp (-2 * (m n : ℝ)) := by gcongr
+    calc P.real {ω | ∃ t ∈ Set.Icc (0 : ℝ) 1,
+            δ ≤ histTrueBandUpper (m n) α L (fun i : Fin n ↦ X i ω) t -
+              histTrueBandLower (m n) α L (fun i : Fin n ↦ X i ω) t}
+        ≤ P.real (⋃ j : Fin (m n), {ω | (m n : ℝ)⁻¹ ≤
+            |histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j - histBinProb ν (m n) j|}) :=
+          measureReal_mono h_sub
+      _ ≤ ∑ j : Fin (m n), P.real {ω | (m n : ℝ)⁻¹ ≤
+            |histBinProbHat (m n) (fun i : Fin n ↦ X i ω) j - histBinProb ν (m n) j|} :=
+          measureReal_iUnion_fintype_le _
+      _ ≤ ∑ _j : Fin (m n), 2 * Real.exp (-2 * (m n : ℝ)) :=
+          Finset.sum_le_sum fun j _ ↦ h_hoeff_bin j
+      _ = 2 * (m n : ℝ) * Real.exp (-2 * (m n : ℝ)) := by
+          rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+          ring
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hhoeff_tail_tend
+    (Eventually.of_forall fun _ ↦ measureReal_nonneg) h_prob_ub
+
+/-- **Finite-Sample Simultaneous Confidence Band for the True Density**
+(Wasserman, §20.2 & Theorem 20.10):
+For `0 < n`, `0 < m`, `α ∈ (0, 1]`, and i.i.d. draws from an `L`-Lipschitz density `f` on
+`[0, 1]`, adding the Lipschitz discretization bias bound `L * binWidth m` to the Hoeffding
+Bonferroni band `histogram_confidence_band` yields an exact finite-sample `(1 - α)` simultaneous
+confidence band for `f` on `[0, 1]`. -/
+theorem histogram_confidence_band_true_density_finite {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] {ν : Measure ℝ} {f : ℝ → ℝ} {n m : ℕ}
+    (hn : 0 < n) (hm : 0 < m) {X : Fin n → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f) {L : ℝ}
+    (hLip : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, |f x - f y| ≤ L * |x - y|)
+    {α : ℝ} (hα : α ∈ Set.Ioc (0 : ℝ) 1) :
+    let eps : ℝ := (m : ℝ) * √(Real.log (2 * (m : ℝ) / α) / (2 * (n : ℝ))) + L * binWidth m
+    IsDensityConfidenceBand P f (Set.Icc 0 1)
+      (fun ω t ↦ histogramEstimator m (fun i ↦ X i ω) t - eps)
+      (fun ω t ↦ histogramEstimator m (fun i ↦ X i ω) t + eps) α := by
+  intro eps
+  set eps₀ : ℝ := (m : ℝ) * √(Real.log (2 * (m : ℝ) / α) / (2 * (n : ℝ)))
+  have hL0 : 0 ≤ L := by
+    have h := hLip 0 ⟨le_rfl, zero_le_one⟩ 1 ⟨zero_le_one, le_rfl⟩
+    have h01 : |(0 : ℝ) - 1| = 1 := by norm_num
+    rw [h01, mul_one] at h
+    exact le_trans (abs_nonneg _) h
+  have hf_bdd : ∀ t ∈ Set.Icc (0 : ℝ) 1, f 0 - L ≤ f t ∧ f t ≤ f 0 + L := by
+    intro t ht
+    have h := hLip t ht 0 ⟨le_rfl, zero_le_one⟩
+    have ht1 : |t - 0| ≤ 1 := by
+      rw [sub_zero, abs_of_nonneg ht.1]
+      exact ht.2
+    have hle : |f t - f 0| ≤ L := h.trans (mul_le_of_le_one_right hL0 ht1)
+    rw [abs_sub_le_iff] at hle
+    exact ⟨by linarith, by linarith⟩
+  have hmeas :
+      MeasurableSet {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+        f t ∈ Set.Icc
+          (histogramEstimator m (fun i ↦ X i ω) t - eps)
+          (histogramEstimator m (fun i ↦ X i ω) t + eps)} := by
+    refine measurableSet_forall_Icc_mem_histBand m
+      (fun ω t ↦ histogramEstimator m (fun i ↦ X i ω) t - eps)
+      (fun ω t ↦ histogramEstimator m (fun i ↦ X i ω) t + eps) hf_bdd
+      (fun hm0 ↦ absurd hm0 hm.ne') fun _ j ↦ ?_
+    have hm_hat : Measurable fun ω ↦ histBinProbHat m (fun i ↦ X i ω) j := by
+      unfold histBinProbHat histCount
+      refine (Finset.measurable_sum _ fun i _ ↦ ?_).const_mul _
+      exact (measurable_one.indicator (measurableSet_histBin m j)).comp (hX_meas i)
+    refine ⟨fun ω ↦ histBinProbHat m (fun i ↦ X i ω) j / binWidth m - eps,
+      fun ω ↦ histBinProbHat m (fun i ↦ X i ω) j / binWidth m + eps,
+      (hm_hat.div_const _).sub_const _, (hm_hat.div_const _).add_const _, ?_⟩
+    intro ω t ht
+    rw [histogramEstimator_apply_of_mem m _ ht]
+    exact ⟨rfl, rfl⟩
+  have hband := histogram_confidence_band hn hm hX_meas hX_law hX_indep hα
+  have h_sub :
+      {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+        histMeanDensity ν m t ∈ Set.Icc
+          (histogramEstimator m (fun i ↦ X i ω) t - eps₀)
+          (histogramEstimator m (fun i ↦ X i ω) t + eps₀)} ⊆
+      {ω | ∀ t ∈ Set.Icc (0 : ℝ) 1,
+        f t ∈ Set.Icc
+          (histogramEstimator m (fun i ↦ X i ω) t - eps)
+          (histogramEstimator m (fun i ↦ X i ω) t + eps)} := by
+    intro ω hω t ht
+    obtain ⟨hlo, hhi⟩ := hω t ht
+    have hbias := abs_le.mp (histMeanDensity_sub_le_of_lipschitz hm hf hLip ht)
+    dsimp only [eps, eps₀]
+    exact ⟨by linarith, by linarith⟩
+  refine ⟨inferInstance, hmeas, hband.2.2.trans (measureReal_mono h_sub)⟩
+
+end HistogramMISEAndBandsComplete
+
 end AllOfStatistics.Ch20
 
