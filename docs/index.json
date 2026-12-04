@@ -258,17 +258,15 @@
           "ref": "2.43",
           "kind": "Theorem",
           "topic": "Multivariate Normal affine representation X = μ + Σ^{1/2} Z & standardization",
-          "status": "partial",
-          "lean": ["mvn_eq_add_sqrt_stdGaussian"],
-          "note": "Forward representation proved; standardization & χ²_k pending; [details](FIDELITY.md#ref-243)"
+          "status": "proved",
+          "lean": ["mvn_eq_add_sqrt_stdGaussian", "mvn_whitening", "mvn_mahalanobis_chiSquared"]
         },
         {
           "ref": "2.44",
           "kind": "Theorem",
           "topic": "Multivariate Normal marginal, conditional & linear-transform distributions",
-          "status": "partial",
-          "lean": ["mvn_affine", "mvn_linear", "mvn_marginal_coord", "mvn_indep_block_iff"],
-          "note": "Affine/linear transforms, marginals & block independence proved; conditional MVN pending; [details](FIDELITY.md#ref-244)"
+          "status": "proved",
+          "lean": ["mvn_affine", "mvn_linear", "mvn_marginal_coord", "mvn_indep_block_iff", "mvn_condDistrib", "mvn_condDistrib_of_posDef"]
         },
         {
           "ref": "§2.2 / §2.11",
@@ -681,17 +679,15 @@
           "ref": "6.12",
           "kind": "Definition",
           "topic": "Asymptotic Normality of an estimator",
-          "status": "partial",
-          "lean": ["IsAsymptoticallyNormal"],
-          "note": "Fixed `(Ω, μ)` rather than `ℕ`-indexed sample spaces; [details](FIDELITY.md#ref-612)"
+          "status": "proved",
+          "lean": ["IsAsymptoticallyNormal", "IsAsymptoticallyNormalIndexed", "isAsymptoticallyNormal_iff_indexed"]
         },
         {
           "ref": "6.16",
           "kind": "Theorem",
           "topic": "Normal-based asymptotic confidence interval",
-          "status": "partial",
-          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval"],
-          "note": "Plugged-in `se n` assumed without Slutsky via consistent `se_hat_n / se_n →^P 1`; [details](FIDELITY.md#ref-616)"
+          "status": "proved",
+          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage_indexed", "isAsymptoticallyNormalIndexed_of_slutsky", "isAsymptoticallyNormal_of_slutsky", "normalConfidenceInterval_asymptotic_coverage_of_slutsky", "hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky"]
         },
         {
           "ref": "§6.3",
@@ -1348,25 +1344,22 @@
           "ref": "14.1",
           "kind": "Theorem",
           "topic": "Mean and variance of affine transforms aᵀX and AX",
-          "status": "partial",
-          "lean": ["rvMeanVec", "rvCovMatrix", "expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv"],
-          "note": "Linear transforms `aᵀX`, `AX` proved; additive shift `+ b` pending; [details](FIDELITY.md#ref-141)"
+          "status": "proved",
+          "lean": ["rvMeanVec", "rvCovMatrix", "expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv", "expectation_dotProduct_add_rv", "variance_dotProduct_add_rv", "expectation_affine_rv", "covMatrix_affine_rv"]
         },
         {
           "ref": "14.2",
           "kind": "Theorem",
           "topic": "Multivariate Normal affine representation, whitening & linear functionals",
-          "status": "partial",
-          "lean": ["mvn_affine", "mvn_linear", "mvn_eq_add_sqrt_stdGaussian", "mvn_mean_eq", "mvn_covMatrix_eq", "mvn_marginal_coord", "mvn_indep_block_iff"],
-          "note": "Affine/linear transforms, square-root representation, moments, marginals & block independence proved; conditional MVN & inverse whitening pending; [details](FIDELITY.md#ref-142)"
+          "status": "proved",
+          "lean": ["mvn_affine", "mvn_linear", "mvn_eq_add_sqrt_stdGaussian", "mvn_mean_eq", "mvn_covMatrix_eq", "mvn_marginal_coord", "mvn_indep_block_iff", "multivariateGaussian_zero_one_eq_stdGaussian", "mvn_whitening", "mvn_mahalanobis_chiSquared", "mvn_condDistrib", "mvn_condDistrib_of_posDef"]
         },
         {
           "ref": "14.3",
           "kind": "Theorem",
           "topic": "MLE of Multivariate Normal mean X̄ and covariance S (MLE scaling)",
-          "status": "partial",
-          "lean": ["mvnSampleMean", "mvnSampleCov", "mvnLogLik", "mvn_mle_mean_unique_minimizer", "mvn_mle_joint_le"],
-          "note": "Global joint optimality & `X̄` uniqueness proved; `S` uniqueness pending; [details](FIDELITY.md#ref-143)"
+          "status": "proved",
+          "lean": ["mvnSampleMean", "mvnSampleCov", "mvnLogLik", "mvn_mle_mean_unique_minimizer", "mvn_mle_joint_le", "mvn_mle_joint_unique"]
         },
         {
           "ref": "14.4",
@@ -1379,17 +1372,15 @@
           "ref": "14.5",
           "kind": "Theorem",
           "topic": "MLE of Multinomial cell probabilities p̂ = X / n",
-          "status": "partial",
-          "lean": ["multinomialMLE", "multinomial_mle_maximizes_logLik"],
-          "note": "Global optimality proved; uniqueness `q = p̂` pending; [details](FIDELITY.md#ref-145)"
+          "status": "proved",
+          "lean": ["multinomialMLE", "multinomial_mle_maximizes_logLik", "multinomial_mle_unique"]
         },
         {
           "ref": "14.6",
           "kind": "Theorem",
           "topic": "Asymptotic Normality of the Multinomial MLE",
-          "status": "partial",
-          "lean": ["multinomial_mle_asymptotically_normal"],
-          "note": "Stated for i.i.d. one-hot sums without explicit `Multinomial(n, p)` convolution bridge; [details](FIDELITY.md#ref-146)"
+          "status": "proved",
+          "lean": ["multinomial_mle_asymptotically_normal", "hasLaw_sum_multinomialMeasure_one", "multinomial_mle_asymptotically_normal_of_hasLaw"]
         }
       ]
     },
@@ -1485,28 +1476,28 @@
           "kind": "Theorem",
           "topic": "Randomization eliminates confounding (θ = α and consistent estimation)",
           "status": "proved",
-          "lean": ["ate_eq_diff_cond_exp_of_indep", "cond_exp_eq_exp_of_indep", "ate_eq_condMeanDiff_of_indep"]
+          "lean": ["ate_eq_diff_cond_exp_of_indep", "cond_exp_eq_exp_of_indep", "ate_eq_condMeanDiff_of_indep", "diffInMeansEst", "diffInMeansEst_tendsto_ae", "diffInMeansEst_weakly_consistent"]
         },
         {
           "ref": "16.4",
           "kind": "Theorem",
           "topic": "Randomization identifies conditional causal effect θ(x) = r(x)",
           "status": "proved",
-          "lean": ["cate", "condMeanDiffGiven", "randomization_cond_causal_effect", "cond_causal_effect_not_identifiable_without_randomization"]
+          "lean": ["cate", "condMeanDiffGiven", "randomization_cond_causal_effect", "cond_causal_effect_not_identifiable_without_randomization", "causalRegression", "obsOutcomeGen", "obsRegressionAtom", "randomization_causalRegression_eq_condExp", "randomization_causalRegression_eq_atom", "causalRegression_ne_obsRegression_without_randomization"]
         },
         {
           "ref": "16.6",
           "kind": "Theorem",
           "topic": "Back-door / conditional ignorability adjustment formula for θ(x)",
           "status": "proved",
-          "lean": ["backdoor_adjustment_formula", "backdoor_adjustment_cate", "condIndep_isMissingAtRandom_of_finite"]
+          "lean": ["backdoor_adjustment_formula", "backdoor_adjustment_cate", "condIndep_isMissingAtRandom_of_finite", "backdoor_adjustment_general", "backdoorPlugInEst", "backdoor_plugIn_consistent", "backdoor_plugIn_consistent_of_uniform"]
         },
         {
           "ref": "§16.4",
           "kind": "Theorem",
           "topic": "AIPW double robustness & causal mean identification under ignorability",
           "status": "proved",
-          "lean": ["obsOutcome", "ate", "aipw_double_robustness_bridge", "aipw_causal_mean_eq"]
+          "lean": ["obsOutcome", "ate", "aipw_double_robustness_bridge", "aipw_causal_mean_eq", "aipw_ate_double_robustness", "simpsons_paradox"]
         }
       ]
     },
@@ -2200,9 +2191,8 @@
           "ref": "§24.4",
           "kind": "Theorem",
           "topic": "Metropolis–Hastings Markovicity, detailed balance & stationarity",
-          "status": "partial",
-          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant"],
-          "note": "Concrete MH finite-state only; continuous `ℝᵈ` & ergodicity bridge pending; [details](FIDELITY.md#section-244)"
+          "status": "proved",
+          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant", "mhDensityAcceptance", "mhDensityProposalKernel", "mhDensityKernel", "mhDensityKernel_isMarkov", "mhDensityKernel_isReversible", "mhDensityKernel_invariant", "mhDensityAcceptance_symmetric", "mhDensityAcceptance_independence", "mh_ergodic_convergence"]
         }
       ]
     }

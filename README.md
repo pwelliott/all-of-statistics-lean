@@ -7,10 +7,10 @@ A Lean 4 formalization of Larry Wasserman's *All of Statistics: A Concise Course
 
 <!-- BEGIN GENERATED: status (scripts/gen_docs.py) -->
 <p align="center">
-  <img src="docs/progress.svg" alt="Formalization progress: 195 of 244 numbered results proved, 49 partial, 0 not yet formalized" width="820">
+  <img src="docs/progress.svg" alt="Formalization progress: 204 of 244 numbered results proved, 40 partial, 0 not yet formalized" width="820">
 </p>
 
-<p align="center"><b>195 / 244</b> numbered definitions, lemmas &amp; theorems proved (80%) · <b>49</b> partial · <b>0</b> not yet formalized</p>
+<p align="center"><b>204 / 244</b> numbered definitions, lemmas &amp; theorems proved (84%) · <b>40</b> partial · <b>0</b> not yet formalized</p>
 <!-- END GENERATED: status -->
 
 <p align="center">
@@ -49,12 +49,12 @@ Click a chapter to jump to its entries in the [full index](#full-index). ✅ pro
 | ---: | --- | --- | :---: | :---: | :---: | :---: |
 | | **Part I: Probability** | | | | | |
 | 1 | [Probability](#ch-01) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 8 | 0 | 0 | 8 |
-| 2 | [Random Variables](#ch-02) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟨 | 18 | 2 | 0 | 20 |
+| 2 | [Random Variables](#ch-02) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 20 | 0 | 0 | 20 |
 | 3 | [Expectation](#ch-03) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 19 | 0 | 0 | 19 |
 | 4 | [Inequalities](#ch-04) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 7 | 0 | 0 | 7 |
 | 5 | [Convergence of Random Variables](#ch-05) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 15 | 0 | 0 | 15 |
 | | **Part II: Statistical Inference** | | | | | |
-| 6 | [Models, Statistical Inference and Learning](#ch-06) | 🟩🟩🟩🟩🟩🟩🟨🟨🟨🟨 | 3 | 2 | 0 | 5 |
+| 6 | [Models, Statistical Inference and Learning](#ch-06) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 5 | 0 | 0 | 5 |
 | 7 | [Estimating the CDF and Statistical Functionals](#ch-07) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟨 | 6 | 1 | 0 | 7 |
 | 8 | [The Bootstrap](#ch-08) | 🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨 | 0 | 1 | 0 | 1 |
 | 9 | [Parametric Inference](#ch-09) | 🟩🟩🟩🟩🟩🟩🟩🟨🟨🟨 | 15 | 6 | 0 | 21 |
@@ -63,7 +63,7 @@ Click a chapter to jump to its entries in the [full index](#full-index). ✅ pro
 | 12 | [Statistical Decision Theory](#ch-12) | 🟩🟩🟩🟩🟩🟩🟩🟩🟨🟨 | 11 | 3 | 0 | 14 |
 | | **Part III: Statistical Models and Methods** | | | | | |
 | 13 | [Linear and Logistic Regression](#ch-13) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 10 | 0 | 0 | 10 |
-| 14 | [Multivariate Models](#ch-14) | 🟩🟩🟨🟨🟨🟨🟨🟨🟨🟨 | 1 | 5 | 0 | 6 |
+| 14 | [Multivariate Models](#ch-14) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 6 | 0 | 0 | 6 |
 | 15 | [Inference About Independence](#ch-15) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟨 | 8 | 1 | 0 | 9 |
 | 16 | [Causal Inference](#ch-16) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 4 | 0 | 0 | 4 |
 | 17 | [Directed Graphs and Conditional Independence](#ch-17) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 6 | 0 | 0 | 6 |
@@ -74,7 +74,7 @@ Click a chapter to jump to its entries in the [full index](#full-index). ✅ pro
 | 22 | [Classification](#ch-22) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟨 | 15 | 2 | 0 | 17 |
 | 23 | [Probability Redux: Stochastic Processes](#ch-23) | 🟩🟩🟩🟩🟩🟩🟨🟨🟨🟨 | 13 | 10 | 0 | 23 |
 | 24 | [Simulation Methods](#ch-24) | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | 1 | 0 | 0 | 1 |
-| | **All chapters** | 🟩🟩🟩🟩🟩🟩🟩🟩🟨🟨 | **195** | **49** | **0** | **244** |
+| | **All chapters** | 🟩🟩🟩🟩🟩🟩🟩🟩🟨🟨 | **204** | **40** | **0** | **244** |
 <!-- END GENERATED: progress-table -->
 
 ## License
@@ -113,7 +113,7 @@ Every numbered **Definition**, **Lemma** and **Theorem** in Wasserman's *All of 
 
 #### Chapter 2: Random Variables
 
-18/20 proved, 2 partial · 3 supporting results · Module: [`AllOfStatistics/Ch02_RandomVariables.lean`](AllOfStatistics/Ch02_RandomVariables.lean) — Random variables, CDF characterization (incl. Stieltjes converse), PMFs, continuous & discrete joint/marginal/conditional distributions, quantile functions, inverse transform sampling, named distribution closures, independence factorization, rectangle factorization converse, density transformations, i.i.d. samples.
+20/20 proved · 3 supporting results · Module: [`AllOfStatistics/Ch02_RandomVariables.lean`](AllOfStatistics/Ch02_RandomVariables.lean) — Random variables, CDF characterization (incl. Stieltjes converse), PMFs, continuous & discrete joint/marginal/conditional distributions, quantile functions, inverse transform sampling, named distribution closures, independence factorization, rectangle factorization converse, density transformations, i.i.d. samples.
 
 | Ref | Kind | Name / Topic | Status | Lean |
 | --- | --- | --- | --- | --- |
@@ -135,8 +135,8 @@ Every numbered **Definition**, **Lemma** and **Theorem** in Wasserman's *All of 
 | 2.36 | Definition | Conditional PDF f_{X\|Y}(x \| y) | ✅ Proved | [`condPDF`](AllOfStatistics/Ch02_RandomVariables.lean#L801), [`condPDF_nonneg`](AllOfStatistics/Ch02_RandomVariables.lean#L804), [`integral_condPDF_eq_one`](AllOfStatistics/Ch02_RandomVariables.lean#L808) |
 | 2.41 | Definition | Independent and identically distributed (i.i.d.) random sample | ✅ Proved | [`IsIIDSample`](AllOfStatistics/Ch02_RandomVariables.lean#L998), [`isIIDSample_iff_identDistrib`](AllOfStatistics/Ch02_RandomVariables.lean#L1011), [`IsIIDSample.map_fun_eq_pi`](AllOfStatistics/Ch02_RandomVariables.lean#L1017) |
 | 2.42 | Lemma | Multinomial marginal distribution is Binomial(n, p_j) | ✅ Proved | [`multinomial_marginal_binomial`](AllOfStatistics/Ch14_Multivariate.lean#L708) |
-| 2.43 | Theorem | Multivariate Normal affine representation X = μ + Σ^{1/2} Z & standardization | 🚧 Partial | [`mvn_eq_add_sqrt_stdGaussian`](AllOfStatistics/Ch14_Multivariate.lean#L225) (Forward representation proved; standardization & χ²_k pending; [details](FIDELITY.md#ref-243)) |
-| 2.44 | Theorem | Multivariate Normal marginal, conditional & linear-transform distributions | 🚧 Partial | [`mvn_affine`](AllOfStatistics/Ch14_Multivariate.lean#L207), [`mvn_linear`](AllOfStatistics/Ch14_Multivariate.lean#L216), [`mvn_marginal_coord`](AllOfStatistics/Ch14_Multivariate.lean#L251), [`mvn_indep_block_iff`](AllOfStatistics/Ch14_Multivariate.lean#L259) (Affine/linear transforms, marginals & block independence proved; conditional MVN pending; [details](FIDELITY.md#ref-244)) |
+| 2.43 | Theorem | Multivariate Normal affine representation X = μ + Σ^{1/2} Z & standardization | ✅ Proved | [`mvn_eq_add_sqrt_stdGaussian`](AllOfStatistics/Ch14_Multivariate.lean#L225), [`mvn_whitening`](AllOfStatistics/Ch14_Multivariate.lean#L281), [`mvn_mahalanobis_chiSquared`](AllOfStatistics/Ch14_Multivariate.lean#L300) |
+| 2.44 | Theorem | Multivariate Normal marginal, conditional & linear-transform distributions | ✅ Proved | [`mvn_affine`](AllOfStatistics/Ch14_Multivariate.lean#L207), [`mvn_linear`](AllOfStatistics/Ch14_Multivariate.lean#L216), [`mvn_marginal_coord`](AllOfStatistics/Ch14_Multivariate.lean#L251), [`mvn_indep_block_iff`](AllOfStatistics/Ch14_Multivariate.lean#L259), [`mvn_condDistrib`](AllOfStatistics/Ch14_Multivariate.lean#L322), [`mvn_condDistrib_of_posDef`](AllOfStatistics/Ch14_Multivariate.lean#L351) |
 | §2.2 / §2.11 | Theorem | Inverse transform sampling & probability integral transform | ✅ Proved | [`inverse_transform_sampling`](AllOfStatistics/Ch02_RandomVariables.lean#L217), [`hasLaw_quantile_of_isUniform`](AllOfStatistics/Ch02_RandomVariables.lean#L223), [`probability_integral_transform`](AllOfStatistics/Ch02_RandomVariables.lean#L239) |
 | §2.4–2.5 | Theorem | Affine/convolution closures of Gaussian, Poisson & Binomial laws | ✅ Proved | [`gaussianReal_map_affine`](AllOfStatistics/Ch02_RandomVariables.lean#L252), [`hasLaw_add_gaussianReal`](AllOfStatistics/Ch02_RandomVariables.lean#L263), [`poissonMeasure_conv`](AllOfStatistics/Ch02_RandomVariables.lean#L273), [`hasLaw_add_poissonMeasure`](AllOfStatistics/Ch02_RandomVariables.lean#L279), [`binomial_conv`](AllOfStatistics/Ch02_RandomVariables.lean#L296), [`hasLaw_add_binomial`](AllOfStatistics/Ch02_RandomVariables.lean#L302) |
 | §2.11 | Theorem | CDFs & densities under strictly monotone, affine & smooth transforms | ✅ Proved | [`cdf_strictMono_transform`](AllOfStatistics/Ch02_RandomVariables.lean#L409), [`cdf_orderIso_transform`](AllOfStatistics/Ch02_RandomVariables.lean#L441), [`hasDensity_affine_of_hasDensity`](AllOfStatistics/Ch02_RandomVariables.lean#L449), [`hasDensity_map_equiv_of_hasDerivAt`](AllOfStatistics/Ch02_RandomVariables.lean#L479) |
@@ -221,15 +221,15 @@ Every numbered **Definition**, **Lemma** and **Theorem** in Wasserman's *All of 
 
 #### Chapter 6: Models, Statistical Inference and Learning
 
-3/5 proved, 2 partial · 1 supporting result · Module: [`AllOfStatistics/Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean) — Parametric statistical models, bias, MSE, Tau Ceti risk bridge, Bias–Variance Decomposition, consistency, Normal asymptotic CIs.
+5/5 proved · 1 supporting result · Module: [`AllOfStatistics/Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean) — Parametric statistical models, bias, MSE, Tau Ceti risk bridge, Bias–Variance Decomposition, consistency, Normal asymptotic CIs.
 
 | Ref | Kind | Name / Topic | Status | Lean |
 | --- | --- | --- | --- | --- |
 | 6.7 | Definition | Consistency of a point estimator θ̂_n →^P θ | ✅ Proved | [`IsWeaklyConsistent`](AllOfStatistics/Ch06_Models.lean#L120) |
 | 6.9 | Theorem | Bias–Variance Decomposition: MSE = bias² + V(θ̂_n) | ✅ Proved | [`mse_eq_bias_sq_add_variance`](AllOfStatistics/Ch06_Models.lean#L82) |
 | 6.10 | Theorem | Consistency from vanishing bias and standard error (MSE → 0) | ✅ Proved | [`isWeaklyConsistent_of_mse_tendsto_zero`](AllOfStatistics/Ch06_Models.lean#L168) |
-| 6.12 | Definition | Asymptotic Normality of an estimator | 🚧 Partial | [`IsAsymptoticallyNormal`](AllOfStatistics/Ch06_Models.lean#L195) (Fixed `(Ω, μ)` rather than `ℕ`-indexed sample spaces; [details](FIDELITY.md#ref-612)) |
-| 6.16 | Theorem | Normal-based asymptotic confidence interval | 🚧 Partial | [`normalConfidenceInterval`](AllOfStatistics/Ch06_Models.lean#L224), [`normalConfidenceInterval_asymptotic_coverage`](AllOfStatistics/Ch06_Models.lean#L313), [`hasAsymptoticCoverage_normalConfidenceInterval`](AllOfStatistics/Ch06_Models.lean#L323) (Plugged-in `se n` assumed without Slutsky via consistent `se_hat_n / se_n →^P 1`; [details](FIDELITY.md#ref-616)) |
+| 6.12 | Definition | Asymptotic Normality of an estimator | ✅ Proved | [`IsAsymptoticallyNormal`](AllOfStatistics/Ch06_Models.lean#L195), [`IsAsymptoticallyNormalIndexed`](AllOfStatistics/Ch06_Models.lean#L204), [`isAsymptoticallyNormal_iff_indexed`](AllOfStatistics/Ch06_Models.lean#L212) |
+| 6.16 | Theorem | Normal-based asymptotic confidence interval | ✅ Proved | [`normalConfidenceInterval`](AllOfStatistics/Ch06_Models.lean#L224), [`normalConfidenceInterval_asymptotic_coverage`](AllOfStatistics/Ch06_Models.lean#L313), [`hasAsymptoticCoverage_normalConfidenceInterval`](AllOfStatistics/Ch06_Models.lean#L323), [`normalConfidenceInterval_asymptotic_coverage_indexed`](AllOfStatistics/Ch06_Models.lean#L290), [`isAsymptoticallyNormalIndexed_of_slutsky`](AllOfStatistics/Ch06_Models.lean#L484), [`isAsymptoticallyNormal_of_slutsky`](AllOfStatistics/Ch06_Models.lean#L503), [`normalConfidenceInterval_asymptotic_coverage_of_slutsky`](AllOfStatistics/Ch06_Models.lean#L518), [`hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky`](AllOfStatistics/Ch06_Models.lean#L535) |
 | §6.3 | Definition | Bias, MSE, TauCeti risk bridge, asymptotic coverage & level | ✅ Proved | [`bias`](AllOfStatistics/Ch06_Models.lean#L57), [`mse`](AllOfStatistics/Ch06_Models.lean#L63), [`mse_eq_tauceti_risk`](AllOfStatistics/Ch06_Models.lean#L70), [`HasAsymptoticCoverage`](AllOfStatistics/Ch06_Models.lean#L128), [`HasAsymptoticLevel`](AllOfStatistics/Ch06_Models.lean#L139) |
 
 <a id="ch-07"></a>
@@ -379,16 +379,16 @@ Every numbered **Definition**, **Lemma** and **Theorem** in Wasserman's *All of 
 
 #### Chapter 14: Multivariate Models
 
-1/6 proved, 5 partial · Module: [`AllOfStatistics/Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) — Affine mean/covariance transforms, MVN properties & joint MLE, Multinomial moments, MLE & asymptotic Normality.
+6/6 proved · Module: [`AllOfStatistics/Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) — Affine mean/covariance transforms, MVN properties & joint MLE, Multinomial moments, MLE & asymptotic Normality.
 
 | Ref | Kind | Name / Topic | Status | Lean |
 | --- | --- | --- | --- | --- |
-| 14.1 | Theorem | Mean and variance of affine transforms aᵀX and AX | 🚧 Partial | [`rvMeanVec`](AllOfStatistics/Ch14_Multivariate.lean#L66), [`rvCovMatrix`](AllOfStatistics/Ch14_Multivariate.lean#L71), [`expectation_dotProduct_rv`](AllOfStatistics/Ch14_Multivariate.lean#L77), [`variance_dotProduct_rv`](AllOfStatistics/Ch14_Multivariate.lean#L87), [`expectation_mulVec_rv`](AllOfStatistics/Ch14_Multivariate.lean#L112), [`covMatrix_mulVec_rv`](AllOfStatistics/Ch14_Multivariate.lean#L120) (Linear transforms `aᵀX`, `AX` proved; additive shift `+ b` pending; [details](FIDELITY.md#ref-141)) |
-| 14.2 | Theorem | Multivariate Normal affine representation, whitening & linear functionals | 🚧 Partial | [`mvn_affine`](AllOfStatistics/Ch14_Multivariate.lean#L207), [`mvn_linear`](AllOfStatistics/Ch14_Multivariate.lean#L216), [`mvn_eq_add_sqrt_stdGaussian`](AllOfStatistics/Ch14_Multivariate.lean#L225), [`mvn_mean_eq`](AllOfStatistics/Ch14_Multivariate.lean#L238), [`mvn_covMatrix_eq`](AllOfStatistics/Ch14_Multivariate.lean#L244), [`mvn_marginal_coord`](AllOfStatistics/Ch14_Multivariate.lean#L251), [`mvn_indep_block_iff`](AllOfStatistics/Ch14_Multivariate.lean#L259) (Affine/linear transforms, square-root representation, moments, marginals & block independence proved; conditional MVN & inverse whitening pending; [details](FIDELITY.md#ref-142)) |
-| 14.3 | Theorem | MLE of Multivariate Normal mean X̄ and covariance S (MLE scaling) | 🚧 Partial | [`mvnSampleMean`](AllOfStatistics/Ch14_Multivariate.lean#L374), [`mvnSampleCov`](AllOfStatistics/Ch14_Multivariate.lean#L379), [`mvnLogLik`](AllOfStatistics/Ch14_Multivariate.lean#L386), [`mvn_mle_mean_unique_minimizer`](AllOfStatistics/Ch14_Multivariate.lean#L441), [`mvn_mle_joint_le`](AllOfStatistics/Ch14_Multivariate.lean#L504) (Global joint optimality & `X̄` uniqueness proved; `S` uniqueness pending; [details](FIDELITY.md#ref-143)) |
+| 14.1 | Theorem | Mean and variance of affine transforms aᵀX and AX | ✅ Proved | [`rvMeanVec`](AllOfStatistics/Ch14_Multivariate.lean#L66), [`rvCovMatrix`](AllOfStatistics/Ch14_Multivariate.lean#L71), [`expectation_dotProduct_rv`](AllOfStatistics/Ch14_Multivariate.lean#L77), [`variance_dotProduct_rv`](AllOfStatistics/Ch14_Multivariate.lean#L87), [`expectation_mulVec_rv`](AllOfStatistics/Ch14_Multivariate.lean#L112), [`covMatrix_mulVec_rv`](AllOfStatistics/Ch14_Multivariate.lean#L120), [`expectation_dotProduct_add_rv`](AllOfStatistics/Ch14_Multivariate.lean#L143), [`variance_dotProduct_add_rv`](AllOfStatistics/Ch14_Multivariate.lean#L156), [`expectation_affine_rv`](AllOfStatistics/Ch14_Multivariate.lean#L169), [`covMatrix_affine_rv`](AllOfStatistics/Ch14_Multivariate.lean#L178) |
+| 14.2 | Theorem | Multivariate Normal affine representation, whitening & linear functionals | ✅ Proved | [`mvn_affine`](AllOfStatistics/Ch14_Multivariate.lean#L207), [`mvn_linear`](AllOfStatistics/Ch14_Multivariate.lean#L216), [`mvn_eq_add_sqrt_stdGaussian`](AllOfStatistics/Ch14_Multivariate.lean#L225), [`mvn_mean_eq`](AllOfStatistics/Ch14_Multivariate.lean#L238), [`mvn_covMatrix_eq`](AllOfStatistics/Ch14_Multivariate.lean#L244), [`mvn_marginal_coord`](AllOfStatistics/Ch14_Multivariate.lean#L251), [`mvn_indep_block_iff`](AllOfStatistics/Ch14_Multivariate.lean#L259), [`multivariateGaussian_zero_one_eq_stdGaussian`](AllOfStatistics/Ch14_Multivariate.lean#L268), [`mvn_whitening`](AllOfStatistics/Ch14_Multivariate.lean#L281), [`mvn_mahalanobis_chiSquared`](AllOfStatistics/Ch14_Multivariate.lean#L300), [`mvn_condDistrib`](AllOfStatistics/Ch14_Multivariate.lean#L322), [`mvn_condDistrib_of_posDef`](AllOfStatistics/Ch14_Multivariate.lean#L351) |
+| 14.3 | Theorem | MLE of Multivariate Normal mean X̄ and covariance S (MLE scaling) | ✅ Proved | [`mvnSampleMean`](AllOfStatistics/Ch14_Multivariate.lean#L374), [`mvnSampleCov`](AllOfStatistics/Ch14_Multivariate.lean#L379), [`mvnLogLik`](AllOfStatistics/Ch14_Multivariate.lean#L386), [`mvn_mle_mean_unique_minimizer`](AllOfStatistics/Ch14_Multivariate.lean#L441), [`mvn_mle_joint_le`](AllOfStatistics/Ch14_Multivariate.lean#L504), [`mvn_mle_joint_unique`](AllOfStatistics/Ch14_Multivariate.lean#L596) |
 | 14.4 | Theorem | Multinomial marginals, mean vector np, and covariance matrix | ✅ Proved | [`multinomial_marginal_binomial`](AllOfStatistics/Ch14_Multivariate.lean#L708), [`multinomial_mean`](AllOfStatistics/Ch14_Multivariate.lean#L714), [`multinomial_variance`](AllOfStatistics/Ch14_Multivariate.lean#L729), [`multinomial_covariance`](AllOfStatistics/Ch14_Multivariate.lean#L739), [`multinomial_covMatrix`](AllOfStatistics/Ch14_Multivariate.lean#L748) |
-| 14.5 | Theorem | MLE of Multinomial cell probabilities p̂ = X / n | 🚧 Partial | [`multinomialMLE`](AllOfStatistics/Ch14_Multivariate.lean#L757), [`multinomial_mle_maximizes_logLik`](AllOfStatistics/Ch14_Multivariate.lean#L779) (Global optimality proved; uniqueness `q = p̂` pending; [details](FIDELITY.md#ref-145)) |
-| 14.6 | Theorem | Asymptotic Normality of the Multinomial MLE | 🚧 Partial | [`multinomial_mle_asymptotically_normal`](AllOfStatistics/Ch14_Multivariate.lean#L921) (Stated for i.i.d. one-hot sums without explicit `Multinomial(n, p)` convolution bridge; [details](FIDELITY.md#ref-146)) |
+| 14.5 | Theorem | MLE of Multinomial cell probabilities p̂ = X / n | ✅ Proved | [`multinomialMLE`](AllOfStatistics/Ch14_Multivariate.lean#L757), [`multinomial_mle_maximizes_logLik`](AllOfStatistics/Ch14_Multivariate.lean#L779), [`multinomial_mle_unique`](AllOfStatistics/Ch14_Multivariate.lean#L827) |
+| 14.6 | Theorem | Asymptotic Normality of the Multinomial MLE | ✅ Proved | [`multinomial_mle_asymptotically_normal`](AllOfStatistics/Ch14_Multivariate.lean#L921), [`hasLaw_sum_multinomialMeasure_one`](AllOfStatistics/Ch14_Multivariate.lean#L963), [`multinomial_mle_asymptotically_normal_of_hasLaw`](AllOfStatistics/Ch14_Multivariate.lean#L979) |
 
 <a id="ch-15"></a>
 
@@ -417,10 +417,10 @@ Every numbered **Definition**, **Lemma** and **Theorem** in Wasserman's *All of 
 | Ref | Kind | Name / Topic | Status | Lean |
 | --- | --- | --- | --- | --- |
 | 16.1 | Theorem | Association is not causation (θ ≠ α in general) | ✅ Proved | [`condMeanDiff`](AllOfStatistics/Ch16_CausalInference.lean#L241), [`association_not_causation`](AllOfStatistics/Ch16_CausalInference.lean#L298) |
-| 16.3 | Theorem | Randomization eliminates confounding (θ = α and consistent estimation) | ✅ Proved | [`ate_eq_diff_cond_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L98), [`cond_exp_eq_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L70), [`ate_eq_condMeanDiff_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L246) |
-| 16.4 | Theorem | Randomization identifies conditional causal effect θ(x) = r(x) | ✅ Proved | [`cate`](AllOfStatistics/Ch16_CausalInference.lean#L355), [`condMeanDiffGiven`](AllOfStatistics/Ch16_CausalInference.lean#L361), [`randomization_cond_causal_effect`](AllOfStatistics/Ch16_CausalInference.lean#L417), [`cond_causal_effect_not_identifiable_without_randomization`](AllOfStatistics/Ch16_CausalInference.lean#L455) |
-| 16.6 | Theorem | Back-door / conditional ignorability adjustment formula for θ(x) | ✅ Proved | [`backdoor_adjustment_formula`](AllOfStatistics/Ch16_CausalInference.lean#L821), [`backdoor_adjustment_cate`](AllOfStatistics/Ch16_CausalInference.lean#L877), [`condIndep_isMissingAtRandom_of_finite`](AllOfStatistics/Ch16_CausalInference.lean#L654) |
-| §16.4 | Theorem | AIPW double robustness & causal mean identification under ignorability | ✅ Proved | [`obsOutcome`](AllOfStatistics/Ch16_CausalInference.lean#L59), [`ate`](AllOfStatistics/Ch16_CausalInference.lean#L63), [`aipw_double_robustness_bridge`](AllOfStatistics/Ch16_CausalInference.lean#L125), [`aipw_causal_mean_eq`](AllOfStatistics/Ch16_CausalInference.lean#L206) |
+| 16.3 | Theorem | Randomization eliminates confounding (θ = α and consistent estimation) | ✅ Proved | [`ate_eq_diff_cond_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L98), [`cond_exp_eq_exp_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L70), [`ate_eq_condMeanDiff_of_indep`](AllOfStatistics/Ch16_CausalInference.lean#L246), [`diffInMeansEst`](AllOfStatistics/Ch16_CausalInference.lean#L970), [`diffInMeansEst_tendsto_ae`](AllOfStatistics/Ch16_CausalInference.lean#L998), [`diffInMeansEst_weakly_consistent`](AllOfStatistics/Ch16_CausalInference.lean#L1115) |
+| 16.4 | Theorem | Randomization identifies conditional causal effect θ(x) = r(x) | ✅ Proved | [`cate`](AllOfStatistics/Ch16_CausalInference.lean#L355), [`condMeanDiffGiven`](AllOfStatistics/Ch16_CausalInference.lean#L361), [`randomization_cond_causal_effect`](AllOfStatistics/Ch16_CausalInference.lean#L417), [`cond_causal_effect_not_identifiable_without_randomization`](AllOfStatistics/Ch16_CausalInference.lean#L455), [`causalRegression`](AllOfStatistics/Ch16_CausalInference.lean#L1151), [`obsOutcomeGen`](AllOfStatistics/Ch16_CausalInference.lean#L1156), [`obsRegressionAtom`](AllOfStatistics/Ch16_CausalInference.lean#L1160), [`randomization_causalRegression_eq_condExp`](AllOfStatistics/Ch16_CausalInference.lean#L1168), [`randomization_causalRegression_eq_atom`](AllOfStatistics/Ch16_CausalInference.lean#L1221), [`causalRegression_ne_obsRegression_without_randomization`](AllOfStatistics/Ch16_CausalInference.lean#L1256) |
+| 16.6 | Theorem | Back-door / conditional ignorability adjustment formula for θ(x) | ✅ Proved | [`backdoor_adjustment_formula`](AllOfStatistics/Ch16_CausalInference.lean#L821), [`backdoor_adjustment_cate`](AllOfStatistics/Ch16_CausalInference.lean#L877), [`condIndep_isMissingAtRandom_of_finite`](AllOfStatistics/Ch16_CausalInference.lean#L654), [`backdoor_adjustment_general`](AllOfStatistics/Ch16_CausalInference.lean#L1370), [`backdoorPlugInEst`](AllOfStatistics/Ch16_CausalInference.lean#L1437), [`backdoor_plugIn_consistent`](AllOfStatistics/Ch16_CausalInference.lean#L1445), [`backdoor_plugIn_consistent_of_uniform`](AllOfStatistics/Ch16_CausalInference.lean#L1516) |
+| §16.4 | Theorem | AIPW double robustness & causal mean identification under ignorability | ✅ Proved | [`obsOutcome`](AllOfStatistics/Ch16_CausalInference.lean#L59), [`ate`](AllOfStatistics/Ch16_CausalInference.lean#L63), [`aipw_double_robustness_bridge`](AllOfStatistics/Ch16_CausalInference.lean#L125), [`aipw_causal_mean_eq`](AllOfStatistics/Ch16_CausalInference.lean#L206), [`aipw_ate_double_robustness`](AllOfStatistics/Ch16_CausalInference.lean#L1563), [`simpsons_paradox`](AllOfStatistics/Ch16_CausalInference.lean#L1673) |
 
 <a id="ch-17"></a>
 
@@ -578,7 +578,7 @@ Every numbered **Definition**, **Lemma** and **Theorem** in Wasserman's *All of 
 | 24.5 | Theorem | Optimal importance sampling proposal density g^*(x) ∝ \|h(x)\| f(x) | ✅ Proved | [`optimalImportanceDensity`](AllOfStatistics/Ch24_Simulation.lean#L198), [`importanceSampling_second_moment_ge`](AllOfStatistics/Ch24_Simulation.lean#L241), [`importanceSampling_optimal_second_moment`](AllOfStatistics/Ch24_Simulation.lean#L267), [`importanceSampling_optimal_variance`](AllOfStatistics/Ch24_Simulation.lean#L315) |
 | §24.2 | Theorem | Basic Monte Carlo unbiasedness, variance O(1/n), SLLN & CLT | ✅ Proved | [`mcEstimate`](AllOfStatistics/Ch24_Simulation.lean#L49), [`mcEstimate_unbiased`](AllOfStatistics/Ch24_Simulation.lean#L56), [`mcEstimate_variance`](AllOfStatistics/Ch24_Simulation.lean#L74), [`mcEstimate_tendsto_ae`](AllOfStatistics/Ch24_Simulation.lean#L103), [`mcEstimate_clt`](AllOfStatistics/Ch24_Simulation.lean#L123) |
 | §24.3 | Theorem | Importance sampling unbiasedness & finite/measurable lower bound | ✅ Proved | [`importanceWeight`](AllOfStatistics/Ch24_Simulation.lean#L148), [`importanceSampling_integral_eq`](AllOfStatistics/Ch24_Simulation.lean#L160), [`importanceSampling_unbiased`](AllOfStatistics/Ch24_Simulation.lean#L177) |
-| §24.4 | Theorem | Metropolis–Hastings Markovicity, detailed balance & stationarity | 🚧 Partial | [`metropolisHastings_isMarkovKernel`](AllOfStatistics/Ch24_Simulation.lean#L383), [`metropolisHastings_isReversible_iff`](AllOfStatistics/Ch24_Simulation.lean#L391), [`metropolisHastings_invariant_of_reversible`](AllOfStatistics/Ch24_Simulation.lean#L400), [`mh_detailed_balance`](AllOfStatistics/Ch24_Simulation.lean#L420), [`mh_kernel_invariant`](AllOfStatistics/Ch24_Simulation.lean#L449) (Concrete MH finite-state only; continuous `ℝᵈ` & ergodicity bridge pending; [details](FIDELITY.md#section-244)) |
+| §24.4 | Theorem | Metropolis–Hastings Markovicity, detailed balance & stationarity | ✅ Proved | [`metropolisHastings_isMarkovKernel`](AllOfStatistics/Ch24_Simulation.lean#L383), [`metropolisHastings_isReversible_iff`](AllOfStatistics/Ch24_Simulation.lean#L391), [`metropolisHastings_invariant_of_reversible`](AllOfStatistics/Ch24_Simulation.lean#L400), [`mh_detailed_balance`](AllOfStatistics/Ch24_Simulation.lean#L420), [`mh_kernel_invariant`](AllOfStatistics/Ch24_Simulation.lean#L449), [`mhDensityAcceptance`](AllOfStatistics/Ch24_Simulation.lean#L462), [`mhDensityProposalKernel`](AllOfStatistics/Ch24_Simulation.lean#L490), [`mhDensityKernel`](AllOfStatistics/Ch24_Simulation.lean#L514), [`mhDensityKernel_isMarkov`](AllOfStatistics/Ch24_Simulation.lean#L521), [`mhDensityKernel_isReversible`](AllOfStatistics/Ch24_Simulation.lean#L536), [`mhDensityKernel_invariant`](AllOfStatistics/Ch24_Simulation.lean#L610), [`mhDensityAcceptance_symmetric`](AllOfStatistics/Ch24_Simulation.lean#L621), [`mhDensityAcceptance_independence`](AllOfStatistics/Ch24_Simulation.lean#L629), [`mh_ergodic_convergence`](AllOfStatistics/Ch24_Simulation.lean#L638) |
 
 ### Appendix: Shared Foundations
 
