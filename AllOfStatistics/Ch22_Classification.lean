@@ -22,6 +22,7 @@ import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
 import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.Prod
+import TauCeti.Geometry.Convex.Cone.Farkas
 
 /-!
 # Chapter 22: Classification
@@ -2225,7 +2226,7 @@ end LinearClassifierVC
 
 section MaxMarginSVM
 
-open scoped RealInnerProductSpace
+open scoped RealInnerProductSpace Matrix
 
 /-- A labeled finite dataset `(xᵢ, yᵢ)` is **strictly linearly separable** if there exist
 `w, b` such that `yᵢ (⟪w, xᵢ⟫ + b) > 0` for all `i`. -/
@@ -2622,6 +2623,281 @@ theorem svm_kkt_dual_optimal {E : Type*} [NormedAddCommGroup E] [InnerProductSpa
   · intro α hα1 hα2
     rw [hgap]
     exact svm_weak_duality hα1 hα2 hprimal
+
+/-- **Existence of SVM KKT Multipliers (Farkas' Lemma)** (Wasserman, Theorems 22.28–22.29):
+In a finite-dimensional inner product space, any primal minimizer `(w*, b*)` of `‖w‖²` over
+`SvmFeasible x y` admits dual multipliers `α* ≥ 0` satisfying balance `∑ i, α*ᵢ yᵢ = 0`,
+stationarity `w* = ∑ i, (α*ᵢ yᵢ) xᵢ`, and complementary slackness. -/
+theorem exists_svm_kkt_multipliers {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [FiniteDimensional ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {w_star : E} {b_star : ℝ}
+    (hprimal : (w_star, b_star) ∈ SvmFeasible x y)
+    (hmin : ∀ q ∈ SvmFeasible x y, ‖w_star‖ ^ 2 ≤ ‖q.1‖ ^ 2) :
+    ∃ α_star : Fin m → ℝ,
+      (∀ i, 0 ≤ α_star i) ∧
+      (∑ i : Fin m, α_star i * y i = 0) ∧
+      (w_star = ∑ i : Fin m, (α_star i * y i) • x i) ∧
+      (∀ i, α_star i * (y i * (⟪w_star, x i⟫ + b_star) - 1) = 0) := by
+  classical
+  let d : ℕ := Module.finrank ℝ E
+  let e : OrthonormalBasis (Fin d) ℝ E := stdOrthonormalBasis ℝ E
+  let active : Finset (Fin m) := Finset.univ.filter fun i ↦ y i * (⟪w_star, x i⟫ + b_star) = 1
+  let inactive : Finset (Fin m) := Finset.univ.filter fun i ↦ i ∉ active
+  let fromVec (v : Fin d ⊕ Unit → ℝ) : E × ℝ := (∑ k : Fin d, v (.inl k) • e k, v (.inr ()))
+  have hinner_fromVec (u : E) (v : Fin d ⊕ Unit → ℝ) :
+      ⟪(fromVec v).1, u⟫ = ∑ k : Fin d, v (.inl k) * ⟪e k, u⟫ := by
+    simp only [fromVec, sum_inner, real_inner_smul_left]
+  let A : Matrix {i : Fin m // i ∈ active} (Fin d ⊕ Unit) ℝ :=
+    fun i col ↦ Sum.elim (fun k ↦ -(y i.val * ⟪e k, x i.val⟫)) (fun _ ↦ -y i.val) col
+  let c : Fin d ⊕ Unit → ℝ := Sum.elim (fun k ↦ -⟪e k, w_star⟫) (fun _ ↦ 0)
+  have hA_mulVec (v : Fin d ⊕ Unit → ℝ) (i : {i : Fin m // i ∈ active}) :
+      (A *ᵥ v) i = -(y i.val * (⟪(fromVec v).1, x i.val⟫ + (fromVec v).2)) := by
+    change A i ⬝ᵥ v = _
+    simp only [dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, A, Sum.elim_inl,
+      Sum.elim_inr, hinner_fromVec, fromVec]
+    rw [show (default : Unit) = () from rfl, mul_add, Finset.mul_sum, neg_add,
+      ← Finset.sum_neg_distrib]
+    exact congrArg₂ (· + ·) (Finset.sum_congr rfl fun k _ ↦ by ring) (by ring)
+  have hc_dot (v : Fin d ⊕ Unit → ℝ) : c ⬝ᵥ v = -⟪w_star, (fromVec v).1⟫ := by
+    simp only [dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, c, Sum.elim_inl,
+      Sum.elim_inr, zero_mul, add_zero]
+    rw [real_inner_comm, hinner_fromVec, ← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun k _ ↦ ?_
+    ring
+  have himp : ∀ v : Fin d ⊕ Unit → ℝ, A *ᵥ v ≤ 0 → c ⬝ᵥ v ≤ 0 := by
+    intro v hv
+    let d_dir : E := (fromVec v).1
+    let δ : ℝ := (fromVec v).2
+    have hact : ∀ i ∈ active, 0 ≤ y i * (⟪d_dir, x i⟫ + δ) := fun i hi ↦ by
+      have hvi : (A *ᵥ v) ⟨i, hi⟩ ≤ 0 := hv ⟨i, hi⟩
+      rw [hA_mulVec v ⟨i, hi⟩] at hvi
+      exact neg_nonpos.mp hvi
+    have hinact_step :
+        ∀ s : Finset (Fin m), (∀ j ∈ s, j ∉ active) →
+          ∃ t₀ : ℝ, 0 < t₀ ∧ ∀ t : ℝ, 0 < t → t ≤ t₀ →
+            ∀ j ∈ s, 1 ≤ y j * (⟪w_star + t • d_dir, x j⟫ + (b_star + t * δ)) := by
+      intro s
+      induction s using Finset.induction_on with
+      | empty =>
+          intro _
+          exact ⟨1, zero_lt_one, fun _ _ _ j hj ↦ absurd hj (Finset.notMem_empty j)⟩
+      | @insert a s ha ih =>
+          intro hs
+          obtain ⟨t₁, ht₁_pos, ht₁⟩ := ih fun j hj ↦ hs j (Finset.mem_insert_of_mem hj)
+          have ha_not : a ∉ active := hs a (Finset.mem_insert_self a s)
+          have ha_gt : 1 < y a * (⟪w_star, x a⟫ + b_star) := by
+            have hle : 1 ≤ y a * (⟪w_star, x a⟫ + b_star) := hprimal a
+            have hne : y a * (⟪w_star, x a⟫ + b_star) ≠ 1 := by
+              intro heq
+              exact ha_not (Finset.mem_filter.mpr ⟨Finset.mem_univ a, heq⟩)
+            exact lt_of_le_of_ne hle hne.symm
+          let gap : ℝ := y a * (⟪w_star, x a⟫ + b_star) - 1
+          have hgap_pos : 0 < gap := sub_pos.mpr ha_gt
+          let slope : ℝ := y a * (⟪d_dir, x a⟫ + δ)
+          have ha_bound (t : ℝ) (ht_pos : 0 < t)
+              (ht_le : slope < 0 → t ≤ gap / (-slope)) :
+              1 ≤ y a * (⟪w_star + t • d_dir, x a⟫ + (b_star + t * δ)) := by
+            have hexp :
+                y a * (⟪w_star + t • d_dir, x a⟫ + (b_star + t * δ)) =
+                  y a * (⟪w_star, x a⟫ + b_star) + t * slope := by
+              rw [inner_add_left, real_inner_smul_left]
+              dsimp only [slope]
+              ring
+            rw [hexp]
+            by_cases hsn : 0 ≤ slope
+            · have : 0 ≤ t * slope := mul_nonneg ht_pos.le hsn
+              linarith
+            · push Not at hsn
+              have hneg_pos : 0 < -slope := neg_pos.mpr hsn
+              have hts : t * (-slope) ≤ gap := (le_div_iff₀ hneg_pos).mp (ht_le hsn)
+              dsimp only [gap] at hts
+              linarith
+          by_cases hsn : 0 ≤ slope
+          · refine ⟨t₁, ht₁_pos, fun t ht_pos ht_le j hj ↦ ?_⟩
+            rcases Finset.mem_insert.mp hj with rfl | hjs
+            · exact ha_bound t ht_pos fun hs' ↦ absurd hsn (not_le.mpr hs')
+            · exact ht₁ t ht_pos ht_le j hjs
+          · push Not at hsn
+            have hneg_pos : 0 < -slope := neg_pos.mpr hsn
+            let t₀ : ℝ := min t₁ (gap / (-slope))
+            have ht₀_pos : 0 < t₀ := lt_min ht₁_pos (div_pos hgap_pos hneg_pos)
+            refine ⟨t₀, ht₀_pos, fun t ht_pos ht_le j hj ↦ ?_⟩
+            rcases Finset.mem_insert.mp hj with rfl | hjs
+            · exact ha_bound t ht_pos fun _ ↦ ht_le.trans (min_le_right _ _)
+            · exact ht₁ t ht_pos (ht_le.trans (min_le_left _ _)) j hjs
+    obtain ⟨t₀, ht₀_pos, ht₀⟩ := hinact_step inactive fun j hj ↦ (Finset.mem_filter.mp hj).2
+    have hfeas (t : ℝ) (ht_pos : 0 < t) (ht_le : t ≤ t₀) :
+        (w_star + t • d_dir, b_star + t * δ) ∈ SvmFeasible x y := by
+      intro i
+      by_cases hi : i ∈ active
+      · have hi_eq : y i * (⟪w_star, x i⟫ + b_star) = 1 := (Finset.mem_filter.mp hi).2
+        have hexp :
+            y i * (⟪w_star + t • d_dir, x i⟫ + (b_star + t * δ)) =
+              y i * (⟪w_star, x i⟫ + b_star) + t * (y i * (⟪d_dir, x i⟫ + δ)) := by
+          rw [inner_add_left, real_inner_smul_left]
+          ring
+        rw [hexp, hi_eq]
+        have hnn : 0 ≤ t * (y i * (⟪d_dir, x i⟫ + δ)) := mul_nonneg ht_pos.le (hact i hi)
+        linarith
+      · exact ht₀ t ht_pos ht_le i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩)
+    have hinner_nn : 0 ≤ ⟪w_star, d_dir⟫ := by
+      by_contra hneg
+      push Not at hneg
+      have hnum_pos : 0 < -⟪w_star, d_dir⟫ := neg_pos.mpr hneg
+      have hden_pos : 0 < ‖d_dir‖ ^ 2 + 1 := by positivity
+      let t : ℝ := min t₀ (-⟪w_star, d_dir⟫ / (‖d_dir‖ ^ 2 + 1))
+      have ht_pos : 0 < t := lt_min ht₀_pos (div_pos hnum_pos hden_pos)
+      have ht_le_t₀ : t ≤ t₀ := min_le_left _ _
+      have ht_le_frac : t ≤ -⟪w_star, d_dir⟫ / (‖d_dir‖ ^ 2 + 1) := min_le_right _ _
+      have hmin_t : ‖w_star‖ ^ 2 ≤ ‖w_star + t • d_dir‖ ^ 2 :=
+        hmin (w_star + t • d_dir, b_star + t * δ) (hfeas t ht_pos ht_le_t₀)
+      have hnorm_exp :
+          ‖w_star + t • d_dir‖ ^ 2 =
+            ‖w_star‖ ^ 2 + 2 * t * ⟪w_star, d_dir⟫ + t ^ 2 * ‖d_dir‖ ^ 2 := by
+        rw [norm_add_sq_real, real_inner_smul_right, norm_smul, Real.norm_of_nonneg ht_pos.le,
+          mul_pow]
+        ring
+      have ht_mul : t * (‖d_dir‖ ^ 2 + 1) ≤ -⟪w_star, d_dir⟫ :=
+        (le_div_iff₀ hden_pos).mp ht_le_frac
+      have hquad_lt : 2 * ⟪w_star, d_dir⟫ + t * ‖d_dir‖ ^ 2 < 0 := by linarith
+      have hlt_sq : ‖w_star + t • d_dir‖ ^ 2 < ‖w_star‖ ^ 2 := by
+        have hmul_lt : t * (2 * ⟪w_star, d_dir⟫ + t * ‖d_dir‖ ^ 2) < 0 :=
+          mul_neg_of_pos_of_neg ht_pos hquad_lt
+        rw [hnorm_exp]
+        linarith
+      linarith
+    rw [hc_dot]
+    exact neg_nonpos.mpr hinner_nn
+  obtain ⟨lam, hlam_nn, hlam_eq⟩ :=
+    (Matrix.forall_dotProduct_nonpos_iff_exists_vecMul_eq A c).mp himp
+  let α_star : Fin m → ℝ := fun i ↦ if hi : i ∈ active then lam ⟨i, hi⟩ else 0
+  have hsum_α (g : Fin m → ℝ) :
+      (∑ i : Fin m, α_star i * g i) =
+        ∑ i : {i : Fin m // i ∈ active}, lam i * g i.val := by
+    rw [← Finset.sum_subset (Finset.subset_univ active) (fun i _ hi ↦ by simp [α_star, hi]),
+      ← Finset.sum_coe_sort active (fun i ↦ α_star i * g i)]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    simp [α_star, i.property]
+  refine ⟨α_star, ?_, ?_, ?_, ?_⟩
+  · intro i
+    dsimp only [α_star]
+    split_ifs with hi
+    · exact hlam_nn ⟨i, hi⟩
+    · exact le_rfl
+  · have hbal_raw : (lam ᵥ* A) (.inr ()) = c (.inr ()) := congrFun hlam_eq (.inr ())
+    change (∑ i : {i : Fin m // i ∈ active}, lam i * A i (.inr ())) = c (.inr ()) at hbal_raw
+    simp only [A, c, Sum.elim_inr] at hbal_raw
+    rw [hsum_α y]
+    have hneg : -(∑ i : {i : Fin m // i ∈ active}, lam i * y i.val) = 0 := by
+      rw [← hbal_raw, ← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      ring
+    linarith
+  · refine e.repr.injective ?_
+    ext k
+    rw [e.repr_apply_apply, e.repr_apply_apply]
+    have hk_raw : (lam ᵥ* A) (.inl k) = c (.inl k) := congrFun hlam_eq (.inl k)
+    change (∑ i : {i : Fin m // i ∈ active}, lam i * A i (.inl k)) = c (.inl k) at hk_raw
+    simp only [A, c, Sum.elim_inl] at hk_raw
+    have hinner_rhs :
+        ⟪e k, ∑ i : Fin m, (α_star i * y i) • x i⟫ =
+          ∑ i : {i : Fin m // i ∈ active}, lam i * (y i.val * ⟪e k, x i.val⟫) := by
+      rw [inner_sum]
+      have heq : (∑ i : Fin m, ⟪e k, (α_star i * y i) • x i⟫) =
+          ∑ i : Fin m, α_star i * (y i * ⟪e k, x i⟫) := by
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        rw [real_inner_smul_right, mul_assoc]
+      rw [heq, hsum_α (fun i ↦ y i * ⟪e k, x i⟫)]
+    rw [hinner_rhs]
+    have hneg_sum :
+        -(∑ i : {i : Fin m // i ∈ active}, lam i * (y i.val * ⟪e k, x i.val⟫)) =
+          -⟪e k, w_star⟫ := by
+      rw [← hk_raw, ← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      ring
+    linarith
+  · intro i
+    dsimp only [α_star]
+    by_cases hi : i ∈ active
+    · have hi_eq : y i * (⟪w_star, x i⟫ + b_star) = 1 := (Finset.mem_filter.mp hi).2
+      simp [hi, hi_eq]
+    · simp [hi]
+
+/-- **SVM Strong Duality & Primal-Dual Existence** (Wasserman, Theorems 22.28 & 22.29):
+Whenever a finite dataset `(x, y)` in a finite-dimensional inner product space is
+margin-separable (`MarginSeparable x y`), there exist a primal max-margin minimizer
+`(w*, b*)` and dual multipliers `α* ≥ 0` attaining zero duality gap `W(α*) = (1/2) ‖w*‖²`,
+global primal/dual optimality, and the support-vector representation `w* = ∑ i, α*ᵢ yᵢ xᵢ`. -/
+theorem svm_strong_duality {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [FiniteDimensional ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    (hsep : MarginSeparable x y) :
+    ∃ (w_star : E) (b_star : ℝ) (α_star : Fin m → ℝ),
+      (w_star, b_star) ∈ SvmFeasible x y ∧
+      (∀ p ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖p.1‖ ^ 2) ∧
+      (∀ i, 0 ≤ α_star i) ∧
+      (∑ i : Fin m, α_star i * y i = 0) ∧
+      (w_star = ∑ i : Fin m, (α_star i * y i) • x i) ∧
+      (∀ i, α_star i * (y i * (⟪w_star, x i⟫ + b_star) - 1) = 0) ∧
+      svmDualObj x y α_star = (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ∧
+      (∀ α : Fin m → ℝ, (∀ i, 0 ≤ α i) → ∑ i : Fin m, α i * y i = 0 →
+        svmDualObj x y α ≤ svmDualObj x y α_star) := by
+  obtain ⟨⟨w_star, b_star⟩, hprimal, hmin⟩ := exists_maxMargin_minimizer hsep
+  obtain ⟨α_star, hα_nonneg, hα_bal, hstat, hcs⟩ :=
+    exists_svm_kkt_multipliers hprimal hmin
+  obtain ⟨hgap, hprimal_opt, hdual_opt⟩ :=
+    svm_kkt_dual_optimal hprimal hα_nonneg hα_bal hstat hcs
+  exact ⟨w_star, b_star, α_star, hprimal, hprimal_opt, hα_nonneg, hα_bal, hstat, hcs,
+    hgap, hdual_opt⟩
+
+/-- **SVM Support-Vector Intercept Recovery** (Wasserman, Theorem 22.29):
+For any support vector `j` (`α*ⱼ > 0`) with binary label `yⱼ ∈ {1, -1}`, complementary
+slackness forces `b* = yⱼ - ⟪w*, xⱼ⟫`. -/
+theorem svm_support_vector_bias {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {w_star : E} {b_star : ℝ} {α_star : Fin m → ℝ} {j : Fin m}
+    (hyj : y j = 1 ∨ y j = -1) (hαj : 0 < α_star j)
+    (hcs : α_star j * (y j * (⟪w_star, x j⟫ + b_star) - 1) = 0) :
+    b_star = y j - ⟪w_star, x j⟫ := by
+  have hmargin : y j * (⟪w_star, x j⟫ + b_star) = 1 := by
+    have h0 := (mul_eq_zero.mp hcs).resolve_left hαj.ne'
+    linarith
+  rcases hyj with hy1 | hy1
+  · rw [hy1, one_mul] at hmargin
+    linarith
+  · rw [hy1] at hmargin
+    linarith
+
+/-- Whenever both binary classes (`y i = 1` and `y j = -1`) appear in a primal-feasible
+dataset, any KKT solution has at least one strictly positive support-vector multiplier
+`α* k > 0` (since `w* ≠ 0`). -/
+theorem svm_exists_support_vector {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {w_star : E} {b_star : ℝ} {α_star : Fin m → ℝ}
+    (hprimal : (w_star, b_star) ∈ SvmFeasible x y) {i j : Fin m}
+    (hi : y i = 1) (hj : y j = -1)
+    (hα_nonneg : ∀ k, 0 ≤ α_star k)
+    (hstat : w_star = ∑ k : Fin m, (α_star k * y k) • x k) :
+    ∃ k : Fin m, 0 < α_star k := by
+  have hw_ne : w_star ≠ 0 := (svm_geometric_margin_bound hprimal hi hj).1
+  by_contra hno
+  push Not at hno
+  have hzero : ∀ k : Fin m, α_star k = 0 := fun k ↦ le_antisymm (hno k) (hα_nonneg k)
+  apply hw_ne
+  rw [hstat]
+  simp [hzero]
+
+/-- **Dual Classifier Score Expansion** (Wasserman, Theorem 22.29):
+Under stationarity `w* = ∑ i, (α*ᵢ yᵢ) xᵢ`, the separating hyperplane score evaluates purely
+via inner products `⟪xᵢ, x_new⟫`. -/
+theorem svm_dual_classifier_eq {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {w_star : E} {b_star : ℝ} {α_star : Fin m → ℝ}
+    (hstat : w_star = ∑ i : Fin m, (α_star i * y i) • x i) (x_new : E) :
+    ⟪w_star, x_new⟫ + b_star = (∑ i : Fin m, α_star i * y i * ⟪x i, x_new⟫) + b_star := by
+  rw [hstat, sum_inner]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ ↦ ?_
+  rw [real_inner_smul_left, mul_assoc]
 
 end MaxMarginSVM
 
