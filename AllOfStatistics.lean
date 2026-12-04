@@ -25,6 +25,8 @@ public import AllOfStatistics.Ch16_CausalInference
 public import AllOfStatistics.Ch17_GraphicalModels
 public import AllOfStatistics.Ch18_UndirectedGraphs
 public import AllOfStatistics.Ch19_LogLinearModels
+public import AllOfStatistics.Ch20_Nonparametric
+public import AllOfStatistics.Ch21_OrthogonalFunctions
 public import AllOfStatistics.Ch22_Classification
 public import AllOfStatistics.Ch23_StochasticProcesses
 public import AllOfStatistics.Ch24_Simulation

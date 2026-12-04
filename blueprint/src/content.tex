@@ -530,8 +530,10 @@ wrapper structure.
 \label{ch:ecdf}
 
 This chapter formalizes the empirical cumulative distribution function (ECDF) in both
-its sequential and finite-sample forms, measurability of the Kolmogorov distance, and
-pointwise unbiasedness and strong consistency.
+its sequential and finite-sample forms, exact pointwise variance/MSE, measurability of
+Kolmogorov distance, Glivenko--Cantelli uniform strong consistency for arbitrary probability
+laws (including atoms), a Hoeffding-net Dvoretzky--Kiefer--Wolfowitz (DKW) bound, and
+plug-in estimation of linear statistical functionals.
 
 \begin{definition}[Sequential and Finite-Sample Empirical CDF]
   \label{def:empirical_cdf}
@@ -560,11 +562,11 @@ pointwise unbiasedness and strong consistency.
 
 \begin{lemma}[Measurability of Kolmogorov Distance]
   \label{lem:kolmogorov_meas}
-  \lean{AllOfStatistics.Ch07.measurable_kolmogorovDist_empirical}
+  \lean{AllOfStatistics.Ch07.measurable_kolmogorovDist_empirical, AllOfStatistics.Ch07.aemeasurable_kolmogorovDist_empirical}
   \uses{lem:ecdf_eval}
   \leanok
-  For measurable $X_i : \Omega \to \R$ and any measure $\nu$ on $\R$, the Kolmogorov
-  distance $\omega \mapsto d_K(\hat{\PP}_n(\omega), \nu)$ is measurable.
+  For measurable (or a.e.\ measurable) $X_i : \Omega \to \R$ and any measure $\nu$ on $\R$,
+  the Kolmogorov distance $\omega \mapsto d_K(\hat{\PP}_n(\omega), \nu)$ is measurable.
 \end{lemma}
 \begin{proof}
   \leanok
@@ -572,61 +574,107 @@ pointwise unbiasedness and strong consistency.
   thresholds $q \in \mathbb{Q}$.
 \end{proof}
 
-\begin{theorem}[Pointwise Unbiasedness and Strong Consistency of the ECDF]
+\begin{theorem}[Pointwise Mean, Variance, MSE, and Consistency of the ECDF]
   \label{thm:ecdf_unbiased_consistent}
-  \lean{AllOfStatistics.Ch07.integral_empiricalCDF_eq_cdf, AllOfStatistics.Ch07.empiricalCDF_tendsto_ae}
+  \lean{AllOfStatistics.Ch07.integral_empiricalCDF_eq_cdf, AllOfStatistics.Ch07.integral_finiteEmpiricalCDF_eq_cdf, AllOfStatistics.Ch07.variance_finiteEmpiricalCDF, AllOfStatistics.Ch07.variance_empiricalCDF, AllOfStatistics.Ch07.mse_finiteEmpiricalCDF, AllOfStatistics.Ch07.mse_empiricalCDF, AllOfStatistics.Ch07.mse_empiricalCDF_integral, AllOfStatistics.Ch07.empiricalCDF_weakly_consistent, AllOfStatistics.Ch07.empiricalCDF_tendstoInMeasure, AllOfStatistics.Ch07.empiricalCDF_tendsto_ae, AllOfStatistics.Ch07.empiricalCDF_pointwise_properties}
   \uses{lem:ecdf_eval}
   \leanok
-  For identically distributed observations $X_i$, $\E[\hat{F}_n(t)] = F(t)$ for every $n$
-  and $t \in \R$. If the $X_i$ are additionally pairwise independent, then
-  $\hat{F}_n(t) \to F(t)$ almost surely for every $t \in \R$.
+  For pairwise independent identically distributed observations $X_i$ with CDF $F(t)$,
+  $\E[\hat{F}_n(t)] = F(t)$, $\Var(\hat{F}_n(t)) = \MSE(\hat{F}_n(t)) = F(t)(1 - F(t))/(n+1)$,
+  $\hat{F}_n(t) \to F(t)$ in probability, and $\hat{F}_n(t) \to F(t)$ almost surely.
 \end{theorem}
 \begin{proof}
   \leanok
-  Linearity of expectation gives unbiasedness; Etemadi's SLLN applied to the bounded
-  indicators $\mathbf{1}_{X_i \le t}$ yields almost-sure convergence.
+  Linearity of expectation and variance of independent Bernoulli indicators give exact
+  unbiasedness, variance, and MSE; Chebyshev/MSE gives weak consistency and Etemadi's SLLN
+  yields almost-sure convergence.
 \end{proof}
+
+\begin{theorem}[Glivenko--Cantelli Theorem and Exponential DKW Bound]
+  \label{thm:glivenko_cantelli_dkw}
+  \lean{AllOfStatistics.Ch07.quantileGrid, AllOfStatistics.Ch07.card_quantileGrid_le, AllOfStatistics.Ch07.kolmogorovDist_le_add_of_quantileGrid, AllOfStatistics.Ch07.exists_finset_kolmogorovDist_le_add_general, AllOfStatistics.Ch07.glivenko_cantelli, AllOfStatistics.Ch07.glivenko_cantelli_identDistrib, AllOfStatistics.Ch07.glivenko_cantelli_of_continuous, AllOfStatistics.Ch07.glivenko_cantelli_tendstoInMeasure, AllOfStatistics.Ch07.dkw_inequality_finite, AllOfStatistics.Ch07.dkw_inequality, AllOfStatistics.Ch07.dkw_inequality_tendsto_zero}
+  \uses{lem:kolmogorov_meas, thm:ecdf_unbiased_consistent}
+  \leanok
+  For any probability law $\nu$ on $\R$ (possibly with atoms), $d_K(\hat{\PP}_n, \nu) \to 0$
+  almost surely and in probability. Under joint independence, the Hoeffding-net DKW inequality
+  bounds $\PP(d_K(\hat{\PP}, \nu) > \varepsilon) \le (8/\varepsilon)\exp(-m\varepsilon^2/2)$
+  ($m = |\kappa|$ or $n + 1$, with Massart's sharp $2\exp(-2m\varepsilon^2)$ tracked as a
+  further refinement).
+\end{theorem}
+\begin{proof}
+  \leanok
+  Construct an interior quantile grid $\{F^{-1}(j/K)\}$ bracketing jumps at atoms, apply
+  Etemadi's SLLN at finitely many CDF and left-limit levels for Glivenko--Cantelli, and
+  combine Hoeffding's inequality over the quantile net for DKW.
+\end{proof}
+
+\begin{definition}[Statistical Functionals and Plug-In Estimators]
+  \label{def:plugin_functional}
+  \lean{AllOfStatistics.Ch07.plugInFunctional, AllOfStatistics.Ch07.linearFunctional, AllOfStatistics.Ch07.plugIn_linearFunctional_eq, AllOfStatistics.Ch07.plugIn_linearFunctional_eq_of_stronglyMeasurable, AllOfStatistics.Ch07.integral_sampleAverage_comp_eq_linearFunctional, AllOfStatistics.Ch07.plugIn_linearFunctional_unbiased, AllOfStatistics.Ch07.variance_sampleAverage_comp, AllOfStatistics.Ch07.plugIn_linearFunctional_variance}
+  \leanok
+  For a functional $T : \mathcal{M}(\alpha) \to \R$, the plug-in estimator is
+  $T(\hat{\PP}_\kappa)$. When $T(\nu) = \int r\,d\nu$ is a linear functional,
+  $T(\hat{\PP}_\kappa) = |\kappa|^{-1}\sum_{i \in \kappa} r(x_i)$, which is unbiased with
+  variance $|\kappa|^{-1}\Var_\nu(r)$ for i.i.d.\ draws $X_i \sim \nu$.
+\end{definition}
 
 \chapter{The Bootstrap}
 \label{ch:bootstrap}
 
-This chapter models the nonparametric bootstrap measure on finite samples and verifies
-the exact bootstrap mean and variance formulas for the sample mean.
+This chapter models the nonparametric bootstrap measure on finite samples, proves exact
+bootstrap mean and plug-in variance identities, establishes measure-valued measurability of
+the bootstrap kernel, and proves asymptotic coverage of the scaled pivotal bootstrap CI.
 
-\begin{definition}[Nonparametric Bootstrap Measure and Sample Mean]
+\begin{definition}[Nonparametric Bootstrap Measure, Sample Mean, and Plug-In Variance]
   \label{def:bootstrap}
-  \lean{AllOfStatistics.Ch08.bootstrapMeasure, AllOfStatistics.Ch08.sampleMean}
+  \lean{AllOfStatistics.Ch08.bootstrapMeasure, AllOfStatistics.Ch08.sampleMean, AllOfStatistics.Ch08.sampleMean_eq_finiteMean, AllOfStatistics.Ch08.bootstrapEmpiricalVariance, AllOfStatistics.Ch08.measurable_bootstrapMeasure, AllOfStatistics.Ch08.measurable_map_bootstrapMeasure}
   \leanok
-  Given a nonempty finite sample $x : \kappa \to \alpha$, the bootstrap resampling measure
-  \texttt{bootstrapMeasure x} is the product probability measure $\PP_* = \hat{F}^{\otimes \kappa}$
-  on $\kappa \to \alpha$ with coordinates drawn independently from
-  \texttt{empiricalMeasureOfFintype x}. For $x : \kappa \to \R$, \texttt{sampleMean x} is
-  $|\kappa|^{-1}\sum_i x_i$.
+  Given a nonempty finite sample $x : \kappa \to \alpha$, \texttt{bootstrapMeasure x} is the
+  product probability measure $\PP_* = \hat{F}^{\otimes \kappa}$ on $\kappa \to \alpha$
+  with coordinates drawn independently from \texttt{empiricalMeasureOfFintype x}, and the
+  map $x \mapsto \PP_*$ is measurable into $\mathcal{M}(\kappa \to \alpha)$.
 \end{definition}
 
-\begin{theorem}[Bootstrap Expectation and Variance of the Sample Mean]
+\begin{theorem}[Bootstrap Expectation, Plug-In Variance, and Unbiasedness Scaling]
   \label{thm:bootstrap_mean_var}
-  \lean{AllOfStatistics.Ch08.integral_id_empiricalMeasureOfFintype, AllOfStatistics.Ch08.integral_sampleMean_bootstrapMeasure, AllOfStatistics.Ch08.variance_coord_bootstrapMeasure, AllOfStatistics.Ch08.variance_id_empiricalMeasureOfFintype, AllOfStatistics.Ch08.variance_coord_eq_bootstrapMeasure, AllOfStatistics.Ch08.variance_sampleMean_bootstrapMeasure}
+  \lean{AllOfStatistics.Ch08.integral_id_empiricalMeasureOfFintype, AllOfStatistics.Ch08.integral_sampleMean_bootstrapMeasure, AllOfStatistics.Ch08.variance_coord_bootstrapMeasure, AllOfStatistics.Ch08.variance_id_empiricalMeasureOfFintype, AllOfStatistics.Ch08.variance_coord_eq_bootstrapMeasure, AllOfStatistics.Ch08.variance_sampleMean_bootstrapMeasure, AllOfStatistics.Ch08.bootstrapEmpiricalVariance_eq_variance_id, AllOfStatistics.Ch08.bootstrapEmpiricalVariance_eq_sampleVariance, AllOfStatistics.Ch08.bootstrap_variance_plugin_eq, AllOfStatistics.Ch08.bootstrap_variance_plugin, AllOfStatistics.Ch08.integral_bootstrapEmpiricalVariance_pi, AllOfStatistics.Ch08.integral_variance_sampleMean_bootstrapMeasure_pi}
   \uses{def:bootstrap}
   \leanok
-  Under \texttt{bootstrapMeasure x}:
-  \begin{enumerate}
-    \item $\E_*[\bar{X}^*] = \bar{x}$,
-    \item $\Var_*[X_i^*] = \Var_{\hat{F}}(\mathrm{id}) = |\kappa|^{-1} \sum_j (x_j - \bar{x})^2$,
-    \item $\Var_*[\bar{X}^*] = |\kappa|^{-1} \Var_{\hat{F}}(\mathrm{id})$.
-  \end{enumerate}
+  Under \texttt{bootstrapMeasure x}, $\E_*[\bar{X}^*] = \bar{x}$ and
+  $\Var_*[\bar{X}^*] = |\kappa|^{-1}\hat{v}(x) = ((n-1)/n)(S^2/n)$, with
+  $\E[\Var_*[\bar{X}^*]] = ((n-1)/n^2)\Var_\nu(\mathrm{id})$.
 \end{theorem}
 \begin{proof}
   \leanok
-  Use coordinatewise measure preservation into \texttt{empiricalMeasureOfFintype x}
-  and Mathlib's product-measure variance identity \texttt{variance\_sum\_pi}.
+  Use coordinatewise measure preservation into \texttt{empiricalMeasureOfFintype x},
+  Mathlib's product-measure variance identity, and Bessel-corrected sample variance unbiasedness.
+\end{proof}
+
+\begin{theorem}[Asymptotic Coverage of the Pivotal Bootstrap Confidence Interval]
+  \label{thm:pivotal_bootstrap_ci}
+  \lean{AllOfStatistics.Ch08.pivotalBootstrapCI, AllOfStatistics.Ch08.pivotalBootstrapInterval, AllOfStatistics.Ch08.pivotalBootstrapOpenInterval, AllOfStatistics.Ch08.mem_pivotalBootstrapInterval_iff, AllOfStatistics.Ch08.mem_pivotalBootstrapOpenInterval_iff, AllOfStatistics.Ch08.quantile_map_sub_const, AllOfStatistics.Ch08.cdf_map_mul_pos, AllOfStatistics.Ch08.kolmogorovDist_map_mul_pos, AllOfStatistics.Ch08.quantile_map_mul_sub_const, AllOfStatistics.Ch08.abs_cdf_quantile_sub_le_kolmogorovDist, AllOfStatistics.Ch08.tendsto_cdf_quantile_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.tendsto_quantile_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.measurable_kolmogorovDist_map_sub, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage, AllOfStatistics.Ch08.pivotalBootstrapCI_open_asymptotic_coverage, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage_of_ae, AllOfStatistics.Ch08.hasAsymptoticCoverage_pivotalBootstrapCI}
+  \uses{def:bootstrap, def:asymptotic_inference}
+  \leanok
+  If there exists a positive rate sequence $r_n > 0$ such that $r_n(T_n - \theta) \to^d G$
+  for a continuous CDF $F_G$, and the bootstrap pivot error converges in probability
+  $d_K(H_n^*, H_n) \to^P 0$, then the pivotal interval
+  $[2T_n - q_{1-\alpha/2}^*, 2T_n - q_{\alpha/2}^*]$ achieves asymptotic coverage $1 - \alpha$
+  and satisfies \texttt{Ch06.HasAsymptoticCoverage}.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Scale-invariance of \texttt{kolmogorovDist} and equivariance of quantiles under
+  $t \mapsto r_n(t - c)$ reduce to quantile bracketing inside continuity intervals of $G$.
 \end{proof}
 
 \chapter{Parametric Inference}
 \label{ch:parametric}
 
-This chapter covers finite-sample parametric lower bounds (Cram\'er--Rao) and
-maximum likelihood equivariance from Chapter~9 of \emph{All of Statistics}.
+This chapter formalizes the parametric inference theory of Chapter~9 of
+\emph{All of Statistics}: method of moments estimation (consistency and asymptotic Normality),
+likelihood and KL divergence, MLE consistency and equivariance, score and Fisher information,
+1D and multiparameter MLE asymptotic Normality, Wald CIs, Cram\'er--Rao efficiency, delta
+methods, sufficiency, Neyman--Fisher factorization, Rao--Blackwell, and exponential families.
 
 \begin{definition}[Regular Density Model]
   \label{def:regular_density_model}
@@ -639,41 +687,92 @@ maximum likelihood equivariance from Chapter~9 of \emph{All of Statistics}.
   and the Fisher information $I(\theta) = \texttt{TauCeti.fisherInformation P f }\theta$ is positive.
 \end{definition}
 
-\begin{theorem}[Cram\'er--Rao Lower Bound]
+\begin{theorem}[Cram\'er--Rao Lower Bound and Asymptotic Relative Efficiency]
   \label{thm:cramer_rao}
-  \lean{AllOfStatistics.Ch09.cramer_rao_of_hasDerivAt, AllOfStatistics.Ch09.cramer_rao_unbiased, AllOfStatistics.Ch09.cramer_rao_mse_unbiased}
+  \lean{AllOfStatistics.Ch09.cramer_rao_of_hasDerivAt, AllOfStatistics.Ch09.cramer_rao_unbiased, AllOfStatistics.Ch09.cramer_rao_mse_unbiased, AllOfStatistics.Ch09.asymptoticRelativeEfficiency, AllOfStatistics.Ch09.are_le_one_of_le, AllOfStatistics.Ch09.regularDensityModel_pi, AllOfStatistics.Ch09.are_le_one_of_cramer_rao, AllOfStatistics.Ch09.cramer_rao_variance_le_of_eq_inv_fisherInfo, AllOfStatistics.Ch09.cramer_rao_isMinimumVarianceUnbiasedEstimator}
   \uses{def:regular_density_model, thm:bias_variance}
   \leanok
-  Under \texttt{RegularDensityModel P $\mu$ f $\theta$}, for any $W \in L^2(P_\theta)$
-  whose expectation satisfies differentiation under the integral sign with derivative $d$,
-  $\Var_{P_\theta}(W) \ge d^2 / I(\theta)$. In particular, any regular estimator that is
-  locally unbiased in a neighborhood of $\theta$ has $\MSE(W) = \Var_{P_\theta}(W) \ge I(\theta)^{-1}$.
+  Under \texttt{RegularDensityModel P $\mu$ f $\theta$}, $\Var_{P_\theta}(W) \ge d^2 / I(\theta)$,
+  unbiased regular estimators have $\MSE(W) \ge I(\theta)^{-1}$ (yielding UMVU when attained),
+  and any regular locally unbiased sequence has asymptotic relative efficiency $\mathrm{ARE} \le 1$.
 \end{theorem}
 \begin{proof}
   \leanok
-  Bridges to Tau Ceti's \texttt{sq\_deriv\_le\_variance\_mul\_fisherInformation} and
-  Theorem~\ref{thm:bias_variance}.
+  Bridges to Tau Ceti's \texttt{sq\_deriv\_le\_variance\_mul\_fisherInformation}, product
+  regular density construction \texttt{regularDensityModel\_pi}, and limit order preservation.
 \end{proof}
 
-\begin{definition}[Maximum Likelihood Estimator]
-  \label{def:is_mle}
-  \lean{AllOfStatistics.Ch09.IsMLE}
+\begin{theorem}[Method of Moments Consistency and Asymptotic Normality]
+  \label{thm:mom}
+  \lean{AllOfStatistics.Ch09.sampleMoment, AllOfStatistics.Ch09.sampleMomentVec, AllOfStatistics.Ch09.popMoment, AllOfStatistics.Ch09.popMomentVec, AllOfStatistics.Ch09.IsMethodOfMomentsOn, AllOfStatistics.Ch09.IsMethodOfMoments, AllOfStatistics.Ch09.IsMethodOfMoments.isMethodOfMomentsOn, AllOfStatistics.Ch09.isMethodOfMoments_iff_forall_moment, AllOfStatistics.Ch09.sampleMoment_tendstoInMeasure, AllOfStatistics.Ch09.sampleMomentVec_tendstoInMeasure, AllOfStatistics.Ch09.methodOfMoments_weakly_consistent, AllOfStatistics.Ch09.methodOfMoments_weakly_consistent_global, AllOfStatistics.Ch09.methodOfMoments_asymptotically_normal, AllOfStatistics.Ch09.methodOfMoments_asymptotically_normal_of_jacobian}
+  \uses{thm:ch05_modes_clt, thm:delta_method}
   \leanok
-  $\hat{\theta} : X \to \Theta$ is an MLE for $f : \Theta \to X \to \R$ if
-  $f(\theta, x) \le f(\hat{\theta}(x), x)$ for all $x, \theta$.
-\end{definition}
-
-\begin{theorem}[Equivariance of the MLE]
-  \label{thm:mle_equivariance}
-  \lean{AllOfStatistics.Ch09.isMLE_comp_of_equiv}
-  \uses{def:is_mle}
-  \leanok
-  If $\hat{\theta}$ is an MLE for $f$ and $g : \Theta \simeq \Psi$ is a bijection, then
-  $g \circ \hat{\theta}$ is an MLE for the reparameterized likelihood $\psi \mapsto f(g^{-1}(\psi))$.
+  Sample moments $\hat{\alpha}_j \to^P \alpha_j(\theta_0)$ under $L^1$ moment existence and
+  satisfy the multivariate CLT under $2k$ finite moments; under a continuous (resp.\ Fr\'echet
+  differentiable) local inverse $g$ of $\alpha(\theta)$, any MoM estimator is weakly consistent
+  and asymptotically Normal with sandwich covariance $D g(\alpha_0)\,\Sigma\,D g(\alpha_0)^\top$.
 \end{theorem}
 \begin{proof}
   \leanok
-  Evaluate the defining maximization inequality at $\theta = g^{-1}(\psi)$.
+  Apply WLLN and CMT for consistency, then multivariate CLT on $k$-moment vectors followed
+  by Theorem~\ref{thm:delta_method}.
+\end{proof}
+
+\begin{definition}[Likelihood, Score Function, Fisher Information, and MLE]
+  \label{def:is_mle}
+  \lean{AllOfStatistics.Ch09.IsMLE, AllOfStatistics.Ch09.isMLE_comp_of_equiv, AllOfStatistics.Ch09.likelihoodProd, AllOfStatistics.Ch09.logLikelihoodSum, AllOfStatistics.Ch09.log_likelihoodProd_eq_logLikelihoodSum, AllOfStatistics.Ch09.likelihoodProd_eq_exp_logLikelihoodSum, AllOfStatistics.Ch09.isMLE_logLikelihoodSum_of_likelihoodProd, AllOfStatistics.Ch09.isMLE_likelihoodProd_iff_logLikelihoodSum, AllOfStatistics.Ch09.scoreFunction, AllOfStatistics.Ch09.sampleScore, AllOfStatistics.Ch09.sampleFisherInfo, AllOfStatistics.Ch09.vecScore, AllOfStatistics.Ch09.fisherInfoMatrix}
+  \leanok
+  Defines abstract maximizer predicate \texttt{IsMLE} (with bijective equivariance),
+  product likelihood $L_n$, log-likelihood $\ell_n = \sum \log f$, scalar/vector score
+  functions, and Fisher information $I(\theta), I_n(\theta)$, and matrix $\mathcal{I}(\theta)$.
+\end{definition}
+
+\begin{theorem}[KL Identifiability, MLE Consistency, and Fisher Information Identities]
+  \label{thm:mle_consistency_fisher}
+  \lean{AllOfStatistics.Ch09.hasDensity_pi_likelihoodProd, AllOfStatistics.Ch09.hasDensity_of_hasDensity_div, AllOfStatistics.Ch09.llr_ae_eq_log_div, AllOfStatistics.Ch09.klDiv_eq_ofReal_integral_log_div, AllOfStatistics.Ch09.integral_log_div_nonneg, AllOfStatistics.Ch09.integral_log_div_pos_of_ne, AllOfStatistics.Ch09.mle_weakly_consistent_of_logLikelihoodSum, AllOfStatistics.Ch09.mle_weakly_consistent, AllOfStatistics.Ch09.mle_weakly_consistent_klDiv, AllOfStatistics.Ch09.expectation_score_eq_zero, AllOfStatistics.Ch09.memLp_scoreFunction, AllOfStatistics.Ch09.variance_scoreFunction_eq_fisherInformation, AllOfStatistics.Ch09.sampleScore_ae_eq_likelihoodScore_prod, AllOfStatistics.Ch09.fisherInfo_iIndep_add, AllOfStatistics.Ch09.fisherInfo_iIndep_add_fin, AllOfStatistics.Ch09.variance_sum_scoreFunction, AllOfStatistics.Ch09.integral_sq_sum_scoreFunction, AllOfStatistics.Ch09.fisherInfo_eq_neg_expectation_second_deriv_of_ae_zero, AllOfStatistics.Ch09.fisherInfo_eq_neg_expectation_second_deriv}
+  \uses{def:regular_density_model, def:is_mle}
+  \leanok
+  Under KL separation and uniform log-likelihood ratio convergence, the MLE is weakly
+  consistent. In a regular density model, $\E_\theta[s] = 0$, $\Var_\theta(s) = I(\theta)$,
+  $I_n(\theta) = n\,I(\theta)$ for i.i.d.\ samples, and $I(\theta) = -\E_\theta[\partial_\theta^2 \log f]$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Relate product log-density ratios to KL divergence via Gibbs' inequality; differentiate
+  under the integral sign once for $\E[s] = 0$ and twice for $-\E[s']$.
+\end{proof}
+
+\begin{theorem}[Asymptotic Normality, Wald CIs, Delta Method, and Multiparameter MLE]
+  \label{thm:mle_asymptotics}
+  \lean{AllOfStatistics.Ch09.score_central_limit_theorem, AllOfStatistics.Ch09.mle_asymptotically_normal_of_taylor, AllOfStatistics.Ch09.mle_asymptotically_normal, AllOfStatistics.Ch09.mleStdErr, AllOfStatistics.Ch09.mleStdErr_pos, AllOfStatistics.Ch09.mleStdErr_of_pos, AllOfStatistics.Ch09.mle_studentized_asymptotically_normal, AllOfStatistics.Ch09.mle_asymptotic_ci_coverage, AllOfStatistics.Ch09.hasAsymptoticCoverage_mle_ci, AllOfStatistics.Ch09.mle_delta_method, AllOfStatistics.Ch09.fisherInfoMatrix_posSemidef, AllOfStatistics.Ch09.fisherInfoMatrix_eq_covMatrix_map, AllOfStatistics.Ch09.score_vec_central_limit_theorem, AllOfStatistics.Ch09.mle_multiparameter_asymptotically_normal, AllOfStatistics.Ch09.mle_multiparameter_marginal_asymptotically_normal, AllOfStatistics.Ch09.mle_multiparameter_delta_method_real, AllOfStatistics.Ch09.mle_multiparameter_delta_method}
+  \uses{thm:mle_consistency_fisher, def:normal_ci, thm:slutsky, thm:delta_method}
+  \leanok
+  Establishes $\sqrt{n}(\hat{\theta}_n - \theta_0) \to^d \mathcal{N}(0, I(\theta_0)^{-1})$,
+  studentized Normality and asymptotic $1-\alpha$ coverage of the MLE Wald interval, 1D MLE
+  delta method, and multiparameter counterparts
+  $\sqrt{n}(\hat{\theta}_n - \theta_0) \to^d \mathcal{N}(0, \mathcal{I}(\theta_0)^{-1})$,
+  coordinate marginals, and smooth-functional delta methods.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Apply CLT to the mean score, invert the empirical negative Hessian average via Slutsky and
+  matrix adjugate continuity, and apply Theorem~\ref{thm:delta_method}.
+\end{proof}
+
+\begin{theorem}[Sufficiency, Neyman--Fisher Factorization, Rao--Blackwell, and Exponential Families]
+  \label{thm:sufficiency_rb_expfam}
+  \lean{AllOfStatistics.Ch09.isSufficientStatistic_iff_condExp, AllOfStatistics.Ch09.isSufficientStatistic_exists_kernel, AllOfStatistics.Ch09.likelihoodRatio_isMinimalSufficient, AllOfStatistics.Ch09.minimalSufficient_likelihoodRatio, AllOfStatistics.Ch09.neyman_fisher_factorization, AllOfStatistics.Ch09.exists_factorization_of_isSufficientStatistic, AllOfStatistics.Ch09.raoBlackwellMap, AllOfStatistics.Ch09.raoBlackwellEstimator, AllOfStatistics.Ch09.rao_blackwell_of_condExp, AllOfStatistics.Ch09.rao_blackwell, AllOfStatistics.Ch09.expFamily_naturalParameterSpace_convex, AllOfStatistics.Ch09.expFamily_isProbabilityMeasure, AllOfStatistics.Ch09.expFamily_hasFDerivAt_and_second_deriv, AllOfStatistics.Ch09.expFamily_mean_eq_fderiv_logPartition, AllOfStatistics.Ch09.expFamily_mean_coord_eq_partial_logPartition, AllOfStatistics.Ch09.expFamily_mean_eq_grad_logPartition, AllOfStatistics.Ch09.expFamily_mean_eq_deriv_logPartition, AllOfStatistics.Ch09.expFamily_cov_eq_second_fderiv_logPartition, AllOfStatistics.Ch09.expFamily_covMatrix_eq_hessian_logPartition, AllOfStatistics.Ch09.expFamily_var_eq_second_deriv_logPartition, AllOfStatistics.Ch09.expFamily_hessian_posSemidef}
+  \uses{thm:bias_variance, thm:ch03_cond_mgf}
+  \leanok
+  Characterizes sufficiency via conditional expectation, Markov kernels, minimal sufficiency
+  of likelihood ratios (for countable $\Theta$), and the Neyman--Fisher factorization; proves
+  Rao--Blackwell variance and MSE reduction; and proves natural parameter convexity and
+  cumulant identities $\nabla A(\eta_0) = \E_{\eta_0}[T]$, $\nabla^2 A(\eta_0) = \Cov_{\eta_0}(T) \succeq 0$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridges Tau Ceti's sufficiency, kernel disintegration, and exponential family modules with
+  Eve's law for Rao--Blackwell and dominated differentiation of the log-partition function.
 \end{proof}
 
 \chapter{Hypothesis Testing}
@@ -814,6 +913,25 @@ Bochner integral junk values ($0$ on non-integrable fibers) from distorting risk
   \leanok
   Disintegrate $\pi \otimes_m P = ((P \circ_m \pi) \otimes_m P^\dagger\pi).\mathrm{swap}$ and
   expand $(\delta(x) - \theta)^2$ around the conditional mean $\delta^*(x)$ fiberwise.
+\end{proof}
+
+\begin{theorem}[Scheff\'e's Theorem, Conjugate Gaussian Posterior Contraction, and Bernstein--von Mises]
+  \label{thm:bvm_ch11}
+  \lean{AllOfStatistics.Ch11.normalPosteriorVar, AllOfStatistics.Ch11.normalPosteriorMean, AllOfStatistics.Ch11.normalPosteriorWeight, AllOfStatistics.Ch11.normalPosteriorVar_ne_zero, AllOfStatistics.Ch11.normalPosteriorVar_pos, AllOfStatistics.Ch11.normalPosterior_eq_gaussianReal, AllOfStatistics.Ch11.isProbabilityMeasure_normalPosterior_gaussianPDFReal, AllOfStatistics.Ch11.normalPosterior_eq_withDensity_gaussianPDF, AllOfStatistics.Ch11.rnDeriv_normalPosterior_gaussianPDFReal, AllOfStatistics.Ch11.normalPosteriorMean_eq_convexCombo, AllOfStatistics.Ch11.normalPosteriorWeight_mem_Ico, AllOfStatistics.Ch11.normalPosteriorWeight_tendsto_one, AllOfStatistics.Ch11.normalPosteriorVar_tendsto_zero, AllOfStatistics.Ch11.mul_normalPosteriorVar_tendsto, AllOfStatistics.Ch11.gaussian_fisherInformation, AllOfStatistics.Ch11.gaussian_fisherInformation_inv, AllOfStatistics.Ch11.normalLikelihood_prod_posterior_eq, AllOfStatistics.Ch11.tvDist_withDensity_ofReal_le_integral_abs, AllOfStatistics.Ch11.scheffe_theorem, AllOfStatistics.Ch11.normalSampleMean, AllOfStatistics.Ch11.rescaledNormalPosterior, AllOfStatistics.Ch11.rescaledNormalPosterior_eq_gaussianReal, AllOfStatistics.Ch11.rescaledNormalPosterior_mean_tendsto_zero, AllOfStatistics.Ch11.posterior_contracts_to_truth_ae, AllOfStatistics.Ch11.posterior_contracts_to_truth_inProb, AllOfStatistics.Ch11.bernstein_von_mises_kl_ae, AllOfStatistics.Ch11.bernstein_von_mises_tvDist_ae, AllOfStatistics.Ch11.bernstein_von_mises_kolmogorov_ae, AllOfStatistics.Ch11.bernstein_von_mises_weak_ae, AllOfStatistics.Ch11.bernstein_von_mises_gaussian, AllOfStatistics.Ch11.laplace_bernstein_von_mises_bridge}
+  \uses{def:posterior_mean, thm:mle_consistency_fisher}
+  \leanok
+  Formalizes Scheff\'e's $L^1$ / total-variation convergence lemma for densities, proves exact
+  Gaussian conjugate posterior formulas matching Tau Ceti's \texttt{normalPosterior}, establishes
+  a.s.\ and in-probability posterior contraction plus Bernstein--von Mises convergence of
+  $\sqrt{n}(\theta - \bar{X}_n) \mid X_{1:n}$ to $\mathcal{N}(0, v) = \mathcal{N}(0, I(\theta_0)^{-1})$
+  in KL, total variation, Kolmogorov distance, and weak convergence, and provides a
+  deterministic Laplace bridge from local quadratic log-likelihood ratios and integrable
+  envelopes to TV and Kolmogorov convergence.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Uses explicit Gaussian conjugate moments and Pinsker / Scheff\'e bounds, plus dominated
+  convergence on rescaled likelihood integrals in \texttt{laplace\_bernstein\_von\_mises\_bridge}.
 \end{proof}
 
 \chapter{Statistical Decision Theory}
@@ -1238,39 +1356,146 @@ vs. graphical models, deviance monotonicity, and Wilks $\chi^2_\nu$ convergence.
   whitening of Ch.~14 Multinomial CLT limits, and cubic Taylor remainders.
 \end{proof}
 
-\setcounter{chapter}{21}
-\chapter{Classification}
-\label{ch:classification}
+\chapter{Nonparametric Curve Estimation}
+\label{ch:nonparametric}
 
-This chapter formalizes binary $0$--$1$ classification risk and optimality of the
-Bayes classifier using Tau Ceti's \texttt{IsRegressionFunction}.
+This chapter formalizes Chapter~20 of \emph{All of Statistics}: ISE/MISE bias--variance
+decomposition, histogram mean/variance/MISE and cross-validation shortcuts, simultaneous
+confidence bands, kernel density estimation (KDE) via Tau Ceti with bias/variance bounds and
+LOOCV unbiasedness, an abstract oracle-ratio step for Stone's theorem, and Nadaraya--Watson
+kernel regression with exact hat-matrix LOOCV shortcuts.
 
-\begin{definition}[$0$--$1$ Classification Risk and Bayes Classifier]
-  \label{def:bayes_classifier}
-  \lean{AllOfStatistics.Ch22.classRisk, AllOfStatistics.Ch22.bayesClassifier, AllOfStatistics.Ch22.measurable_bayesClassifier}
+\begin{definition}[ISE, MISE, Histograms, KDEs, Confidence Bands, and Nadaraya--Watson]
+  \label{def:nonparametric_estimators}
+  \lean{AllOfStatistics.Ch20.ise, AllOfStatistics.Ch20.mise, AllOfStatistics.Ch20.binWidth, AllOfStatistics.Ch20.histBin, AllOfStatistics.Ch20.histCount, AllOfStatistics.Ch20.histBinProbHat, AllOfStatistics.Ch20.histogramEstimator, AllOfStatistics.Ch20.histBinProb, AllOfStatistics.Ch20.histMeanDensity, AllOfStatistics.Ch20.histogramLOO, AllOfStatistics.Ch20.histogramCV, AllOfStatistics.Ch20.IsDensityConfidenceBand, AllOfStatistics.Ch20.HasAsymptoticDensityConfidenceBand, AllOfStatistics.Ch20.histConfidenceHalfWidth, AllOfStatistics.Ch20.histBandLower, AllOfStatistics.Ch20.histBandUpper, AllOfStatistics.Ch20.scaledKernel, AllOfStatistics.Ch20.kernelL2NormSq, AllOfStatistics.Ch20.kernelSecondMoment, AllOfStatistics.Ch20.kdeLOO, AllOfStatistics.Ch20.kdeCV, AllOfStatistics.Ch20.nwWeight, AllOfStatistics.Ch20.linearSmoother, AllOfStatistics.Ch20.nadarayaWatson, AllOfStatistics.Ch20.linearSmootherLOO, AllOfStatistics.Ch20.nadarayaWatsonLOO}
   \leanok
-  For a measure $P$ on $X \times \mathrm{Bool}$, the $0$--$1$ risk of $h : X \to \mathrm{Bool}$
-  is $R(h) = P(\{h(X) \neq Y\})$. For regression function $\eta : X \to \R$, the Bayes
-  classifier is $h^*(x) = \mathbf{1}_{\{\eta(x) \ge 1/2\}}$, which is measurable whenever
-  $\eta$ is measurable.
+  Defines $\operatorname{ISE}$, $\operatorname{MISE}$, regular $m$-bin histograms on $[0, 1]$,
+  LOOCV scores $\hat{J}(h)$, probability-guarded density confidence bands, rescaled KDE
+  characteristics, and Nadaraya--Watson local linear smoothers.
 \end{definition}
 
-\begin{theorem}[Bayes Classifier Optimality]
-  \label{thm:bayes_classifier_opt}
-  \lean{AllOfStatistics.Ch22.classRisk_eq_integral, AllOfStatistics.Ch22.classRisk_bayesClassifier_eq_integral_min, AllOfStatistics.Ch22.classRisk_bayesClassifier_le}
-  \uses{def:bayes_classifier}
+\begin{theorem}[Histogram Theory: Moments, MISE, Optimal Binwidth, CV, and Confidence Bands]
+  \label{thm:histogram_theory}
+  \lean{AllOfStatistics.Ch20.lintegral_ise_swap, AllOfStatistics.Ch20.mise_eq_int_bias_sq_add_int_variance, AllOfStatistics.Ch20.measurableSet_histBin, AllOfStatistics.Ch20.histBin_subset_Icc, AllOfStatistics.Ch20.pairwise_disjoint_histBin, AllOfStatistics.Ch20.iUnion_histBin_eq_Icc, AllOfStatistics.Ch20.volume_histBin, AllOfStatistics.Ch20.volume_real_histBin, AllOfStatistics.Ch20.histogramEstimator_apply_of_mem, AllOfStatistics.Ch20.histogramEstimator_apply_of_notMem, AllOfStatistics.Ch20.histMeanDensity_apply_of_mem, AllOfStatistics.Ch20.histMeanDensity_apply_of_notMem, AllOfStatistics.Ch20.histogramEstimator_nonneg, AllOfStatistics.Ch20.histMeanDensity_nonneg, AllOfStatistics.Ch20.measurable_histogramEstimator_apply, AllOfStatistics.Ch20.measurable_histogramEstimator_uncurry, AllOfStatistics.Ch20.sum_histCount_eq, AllOfStatistics.Ch20.sum_histBinProbHat_eq_one, AllOfStatistics.Ch20.integral_histogramEstimator, AllOfStatistics.Ch20.integral_sq_histogramEstimator, AllOfStatistics.Ch20.histogram_mean_and_variance, AllOfStatistics.Ch20.histogram_mise_decomp, AllOfStatistics.Ch20.integral_sq_sub_mean_le_of_lipschitz, AllOfStatistics.Ch20.histogram_bias_sq_bound_of_lipschitz, AllOfStatistics.Ch20.asympHistMISE, AllOfStatistics.Ch20.histOptimalBinWidth, AllOfStatistics.Ch20.histogram_mise_optimal_binwidth, AllOfStatistics.Ch20.histogram_asymp_bias_of_lipschitz_deriv, AllOfStatistics.Ch20.histogramLOO_apply_of_mem, AllOfStatistics.Ch20.histogramLOO_apply_of_notMem, AllOfStatistics.Ch20.histogram_cv_unbiased, AllOfStatistics.Ch20.histogram_cv_shortcut, AllOfStatistics.Ch20.mem_histBand_iff_abs_sqrt_le, AllOfStatistics.Ch20.histogram_confidence_band, AllOfStatistics.Ch20.histogram_confidence_band_normal, AllOfStatistics.Ch20.histogram_confidence_band_asymptotic}
+  \uses{def:nonparametric_estimators, thm:bias_variance, thm:ch04_concentration, thm:delta_method_real}
   \leanok
-  If $P$ is finite and $\eta$ is a regression function for $P$
-  (\texttt{TauCeti.IsRegressionFunction P $\eta$}), then for any measurable $h : X \to \mathrm{Bool}$,
-  \[
-    R(h) = \int \bigl(\mathbf{1}_{h(x)}(1-\eta(x)) + (1-\mathbf{1}_{h(x)})\eta(x)\bigr)\,dP_X(x),
-  \]
-  and $h^*$ minimizes $R(h)$ with Bayes risk $R(h^*) = \int \min(\eta(x), 1 - \eta(x))\,dP_X(x)$.
+  Establishes Tonelli MISE decomposition, binwise mean $p_j/h$ and variance
+  $p_j(1 - p_j)/(nh^2)$, MISE decomposition and $C^{1,1}$ bias expansion, optimal
+  $h_* = (6/(n R(f')))^{1/3}$ on the asymptotic MISE surrogate, exact histogram CV
+  unbiasedness and algebraic shortcut, and simultaneous confidence bands (Hoeffding, normal,
+  and fixed-$m$ variance-stabilized asymptotic bands via CLT and the Delta method).
 \end{theorem}
 \begin{proof}
   \leanok
-  Decompose $\{h(X) \neq Y\}$ over $h(X) = \mathrm{false}$ and $h(X) = \mathrm{true}$,
-  integrate via \texttt{IsRegressionFunction}, and compare pointwise against $\min(\eta, 1-\eta)$.
+  Tonelli's theorem with joint $L^2$ integrability, bin-partition integration, LOO identity
+  reduction, and Bonferroni union bounds over $m$ bins.
+\end{proof}
+
+\begin{theorem}[KDE Theory, Stone Reduction, and Nadaraya--Watson Regression]
+  \label{thm:kde_nw}
+  \lean{AllOfStatistics.Ch20.kde_integral_eq_one, AllOfStatistics.Ch20.kde_conv_measure_bridge, AllOfStatistics.Ch20.finiteKDE_expectation_eq_conv, AllOfStatistics.Ch20.kde_expectation_eq_conv, AllOfStatistics.Ch20.kde_bias_bound, AllOfStatistics.Ch20.kde_variance_bound, AllOfStatistics.Ch20.kde_integrated_variance_bound, AllOfStatistics.Ch20.asympKDEMISE, AllOfStatistics.Ch20.kdeOptimalBandwidth, AllOfStatistics.Ch20.kde_mise_optimal_bandwidth, AllOfStatistics.Ch20.kdeCV_unbiased, AllOfStatistics.Ch20.stone_oracle_ratio_bound, AllOfStatistics.Ch20.stone_cv_optimality, AllOfStatistics.Ch20.nadarayaWatson_eq_linearSmoother, AllOfStatistics.Ch20.nwWeight_nonneg, AllOfStatistics.Ch20.sum_nwWeight_eq_one, AllOfStatistics.Ch20.mse_linearSmoother, AllOfStatistics.Ch20.nadarayaWatson_mse, AllOfStatistics.Ch20.nadarayaWatson_bias_bound, AllOfStatistics.Ch20.linearSmoother_loocv_shortcut, AllOfStatistics.Ch20.nadarayaWatson_loocv_shortcut}
+  \uses{def:nonparametric_estimators}
+  \leanok
+  Bridges Tau Ceti's KDE definitions to convolution expectations $\E[\hat{f}_h] = K_h * f$,
+  proves sup-norm $O(h^2)$ bias and $R(K)/(nh)$ integrated variance upper bounds, optimal
+  $O(n^{-4/5})$ surrogate bandwidth $h_*$, exact KDE CV unbiasedness, the abstract
+  oracle-ratio reduction for Stone's theorem on finite grids, and Nadaraya--Watson fixed-design
+  MSE, $O(h)$ Lipschitz bias, and exact hat-matrix LOOCV shortcuts.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Fubini convolution identities, second-order Taylor bounds on $f$, Schur/Tonelli bounds for
+  integrated variance, and algebraic hat-matrix cancellation for LOOCV.
+\end{proof}
+
+\chapter{Smoothing Using Orthogonal Functions}
+\label{ch:orthogonal_functions}
+
+This chapter formalizes Chapter~21 of \emph{All of Statistics}: orthonormal series density
+estimation and Stein risk unbiasedness, Tau Ceti Gaussian sequence ellipsoid minimax bounds,
+finitely bounded discrete orthonormal regression, Haar wavelet orthonormality, and universal
+wavelet thresholding zeroing pure Gaussian noise.
+
+\begin{theorem}[Orthogonal Series Density Estimation and Stein Unbiased Risk]
+  \label{thm:series_density}
+  \lean{AllOfStatistics.Ch21.IsOrthonormalSystem, AllOfStatistics.Ch21.seriesDensityTrueCoeff, AllOfStatistics.Ch21.seriesDensityCoeff, AllOfStatistics.Ch21.seriesDensityEstimator, AllOfStatistics.Ch21.seriesDensity_coeff_mean_var, AllOfStatistics.Ch21.seriesDensity_l2_error_identity, AllOfStatistics.Ch21.seriesDensity_risk_formula, AllOfStatistics.Ch21.seriesDensity_risk_formula_tsum, AllOfStatistics.Ch21.seriesDensitySteinRisk, AllOfStatistics.Ch21.seriesDensityRiskHat, AllOfStatistics.Ch21.seriesDensity_stein_risk_unbiased, AllOfStatistics.Ch21.seriesDensity_confidence_band, AllOfStatistics.Ch21.seriesDensity_pointwise_clt_interval}
+  \uses{thm:ch03_moments, thm:ch04_concentration, thm:normal_ci_coverage}
+  \leanok
+  Under $L^2(\mu)$ orthonormality, sample Fourier coefficients $\hat{\beta}_j$ are unbiased with
+  variance $\sigma_j^2/n$, Parseval yields exact $L^2$ risk
+  $R(J) = \sum_{j<J}\sigma_j^2/n + \sum_{j\ge J}\beta_j^2$, Stein's cutoff risk estimate is
+  exact unbiased, and both finite-sample Hoeffding--Bonferroni and pointwise CLT intervals hold.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Parseval orthogonality in $L^2$, Bessel-corrected sample variance unbiasedness, and CLT.
+\end{proof}
+
+\begin{theorem}[Gaussian Sequence Bridge, Discrete Series Regression, Haar Wavelets, and Universal Thresholding]
+  \label{thm:series_reg_wavelets}
+  \lean{AllOfStatistics.Ch21.gaussSeqRisk_truncation, AllOfStatistics.Ch21.gaussSeqMinimax_ellipsoid_le, AllOfStatistics.Ch21.IsDiscreteOrthonormalOn, AllOfStatistics.Ch21.isDiscreteOrthonormalOn_stdBasis, AllOfStatistics.Ch21.seriesRegCoeff, AllOfStatistics.Ch21.seriesRegEstimator, AllOfStatistics.Ch21.seriesReg_coeff_mean_var_cov, AllOfStatistics.Ch21.seriesReg_coeff_gaussian, AllOfStatistics.Ch21.seriesReg_coeff_clt, AllOfStatistics.Ch21.seriesReg_risk_formula, AllOfStatistics.Ch21.seriesReg_confidence_band, AllOfStatistics.Ch21.haarPhi, AllOfStatistics.Ch21.haarLeft, AllOfStatistics.Ch21.haarRight, AllOfStatistics.Ch21.haarMother, AllOfStatistics.Ch21.haarPsi, AllOfStatistics.Ch21.haar_orthonormal, AllOfStatistics.Ch21.universalThreshold, AllOfStatistics.Ch21.gaussianReal_abs_gt_lt, AllOfStatistics.Ch21.universal_threshold_zeroes_noise_bound, AllOfStatistics.Ch21.universal_threshold_zeroes_noise, AllOfStatistics.Ch21.hardThreshold, AllOfStatistics.Ch21.softThreshold, AllOfStatistics.Ch21.universal_threshold_hard_soft_zeroes_noise}
+  \uses{thm:series_density}
+  \leanok
+  Bridges Tau Ceti's Sobolev ellipsoid minimax bounds, proves finite-dimensional discrete
+  orthonormal regression moments/Gaussianity/risk/$1-\alpha$ pointwise CIs, establishes exact
+  $L^2([0,1))$ orthonormality of the Haar scaling and wavelet functions, and proves via Mills'
+  ratio and union bounds that hard and soft universal thresholding at $\sigma\sqrt{2\log n}$
+  zeroes pure Gaussian noise with probability tending to $1$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Witnesses non-vacuity of discrete orthonormality via the scaled canonical basis, integrates
+  dyadic supports for Haar inner products, and pairs Gaussian Mills bounds with union bounds.
+\end{proof}
+
+\chapter{Classification}
+\label{ch:classification}
+
+This chapter formalizes binary and multiclass $0$--$1$ classification risk, Bayes classifier
+optimality, Gaussian QDA/LDA optimality and Fisher's linear discriminant, finite-class PAC
+bounds, VC dimension, Sauer--Shelah, symmetrized VC inequalities, Radon's theorem giving
+$\mathrm{VC}(\text{linear}) = d + 1$, and SVM margin geometry, weak duality, and KKT sufficiency.
+
+\begin{definition}[Binary and Multiclass Classification Risk, Bayes Classifiers, QDA/LDA, VC, and SVM]
+  \label{def:bayes_classifier}
+  \lean{AllOfStatistics.Ch22.classRisk, AllOfStatistics.Ch22.bayesClassifier, AllOfStatistics.Ch22.measurable_bayesClassifier, AllOfStatistics.Ch22.classLoss, AllOfStatistics.Ch22.empiricalClassRisk, AllOfStatistics.Ch22.multiclassRisk, AllOfStatistics.Ch22.IsMulticlassCondProb, AllOfStatistics.Ch22.argMaxFin, AllOfStatistics.Ch22.multiclassBayesClassifier, AllOfStatistics.Ch22.qdaScore, AllOfStatistics.Ch22.ldaScore, AllOfStatistics.Ch22.qdaClassifier, AllOfStatistics.Ch22.ldaClassifier, AllOfStatistics.Ch22.gaussianMixJointMeasure, AllOfStatistics.Ch22.gaussianPosteriorProb, AllOfStatistics.Ch22.fisherRayleighQuotient, AllOfStatistics.Ch22.Shatters, AllOfStatistics.Ch22.traceFamily, AllOfStatistics.Ch22.shatterCoeff, AllOfStatistics.Ch22.vcDim, AllOfStatistics.Ch22.classErrorSets, AllOfStatistics.Ch22.classGraphSets, AllOfStatistics.Ch22.empRiskSample, AllOfStatistics.Ch22.halfspaceSet, AllOfStatistics.Ch22.linearHalfspaces, AllOfStatistics.Ch22.euclideanHalfspaces, AllOfStatistics.Ch22.LinearlySeparable, AllOfStatistics.Ch22.SvmFeasible, AllOfStatistics.Ch22.MarginSeparable, AllOfStatistics.Ch22.svmDualObj}
+  \leanok
+  Defines binary and multiclass classification risk, empirical risk $\hat{L}_n$, Bayes
+  classifiers, QDA/LDA scores, Fisher's Rayleigh quotient, shattering coefficients and VC
+  dimension in $\mathbb{N}_\infty$, linear halfspaces, and primal/dual SVM formulations.
+\end{definition}
+
+\begin{theorem}[Bayes Classifier, QDA/LDA, and Fisher's LDA Optimality]
+  \label{thm:bayes_classifier_opt}
+  \lean{AllOfStatistics.Ch22.classRisk_eq_integral, AllOfStatistics.Ch22.classRisk_bayesClassifier_eq_integral_min, AllOfStatistics.Ch22.classRisk_bayesClassifier_le, AllOfStatistics.Ch22.measurable_classLoss, AllOfStatistics.Ch22.integral_classLoss_eq_classRisk, AllOfStatistics.Ch22.integral_empiricalClassRisk_eq_classRisk, AllOfStatistics.Ch22.integral_empiricalClassRisk_pi, AllOfStatistics.Ch22.le_multiclassBayesClassifier, AllOfStatistics.Ch22.measurable_multiclassBayesClassifier, AllOfStatistics.Ch22.multiclassRisk_eq_integral, AllOfStatistics.Ch22.multiclassBayesRisk_le, AllOfStatistics.Ch22.exp_qdaScore_eq_weightedGaussianPDF, AllOfStatistics.Ch22.qdaScore_le_iff_weightedGaussianPDF_le, AllOfStatistics.Ch22.isProbabilityMeasure_gaussianMixJointMeasure, AllOfStatistics.Ch22.isMulticlassCondProb_gaussianMix, AllOfStatistics.Ch22.qda_optimal_of_gaussian, AllOfStatistics.Ch22.lda_eq_qda_of_shared_cov, AllOfStatistics.Ch22.ldaClassifier_eq_qdaClassifier, AllOfStatistics.Ch22.lda_optimal_of_gaussian, AllOfStatistics.Ch22.binaryLdaLinear, AllOfStatistics.Ch22.fisher_lda_maximizer}
+  \uses{def:bayes_classifier}
+  \leanok
+  Establishes unbiasedness of empirical risk, binary and multiclass Bayes optimality, QDA and
+  shared-covariance LDA Bayes optimality under Gaussian class conditionals, affine linearity of
+  two-class LDA, and global Rayleigh-quotient optimality of Fisher's direction $S_W^{-1}\delta$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Disintegrate over class posteriors via \texttt{IsRegressionFunction} /
+  \texttt{IsMulticlassCondProb} and apply Cauchy--Schwarz under $S_W$ for Fisher's LDA.
+\end{proof}
+
+\begin{theorem}[PAC Bounds, Sauer--Shelah, VC Inequality, Radon VC Dim, and SVM Duality]
+  \label{thm:vc_svm}
+  \lean{AllOfStatistics.Ch22.finite_class_uniform_hoeffding, AllOfStatistics.Ch22.finite_class_pac_bound, AllOfStatistics.Ch22.shatters_iff_traceFamily_eq_powerset, AllOfStatistics.Ch22.card_traceFamily_le_two_pow, AllOfStatistics.Ch22.bddAbove_shatterCoeff_set, AllOfStatistics.Ch22.card_traceFamily_le_shatterCoeff, AllOfStatistics.Ch22.card_le_vcDim_of_shatters, AllOfStatistics.Ch22.card_le_of_shatters_of_vcDim_le, AllOfStatistics.Ch22.sauer_shelah_bound, AllOfStatistics.Ch22.shatterCoeff_classErrorSets_le, AllOfStatistics.Ch22.measurable_empRiskSample, AllOfStatistics.Ch22.vc_inequality_of_measurable, AllOfStatistics.Ch22.vc_inequality_countable, AllOfStatistics.Ch22.vc_generalization_bound, AllOfStatistics.Ch22.vcDim_linearClassifiers, AllOfStatistics.Ch22.vcDim_euclideanHalfspaces, AllOfStatistics.Ch22.linearlySeparable_iff_margin_ge_one, AllOfStatistics.Ch22.svm_geometric_margin_bound, AllOfStatistics.Ch22.maxMargin_unique, AllOfStatistics.Ch22.maxMargin_bias_unique, AllOfStatistics.Ch22.exists_maxMargin_minimizer, AllOfStatistics.Ch22.svmDualObj_eq_gram, AllOfStatistics.Ch22.svm_weak_duality, AllOfStatistics.Ch22.svm_kkt_dual_optimal}
+  \uses{def:bayes_classifier, thm:ch04_concentration}
+  \leanok
+  Proves finite-class Hoeffding/PAC bounds, Sauer--Shelah $s(\mathcal{A}, n) \le n^v + 1$,
+  symmetrization + Rademacher VC inequality $4 s(\cdot, 2n) e^{-n\varepsilon^2/8}$ and
+  countable ERM generalization bounds, exact $\mathrm{vcDim} = d + 1$ for linear classifiers
+  in $\R^d$ via Radon's theorem, and max-margin existence, uniqueness, geometric separation,
+  weak duality, and KKT sufficiency.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Bridges Mathlib's \texttt{Finset.card\_shatterer\_le\_sum\_vcDim} and Radon partition theorem,
+  applies ghost-sample Rademacher symmetrization with Hoeffding, and uses strict convexity and
+  quadratic dual completion for SVM optimality.
 \end{proof}
 
 \chapter{Stochastic Processes}
