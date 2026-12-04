@@ -776,9 +776,8 @@
           "ref": "8.3",
           "kind": "Theorem",
           "topic": "Asymptotic coverage of the pivotal bootstrap confidence interval",
-          "status": "partial",
-          "lean": ["pivotalBootstrapCI", "pivotalBootstrapCI_asymptotic_coverage", "hasAsymptoticCoverage_pivotalBootstrapCI"],
-          "note": "Assumes studentized weak limit `r_n(T_n - θ) →ᵈ G` and bootstrap consistency `d_K(H*_n, H_n) →^P 0` rather than deriving consistency from empirical-process smoothness"
+          "status": "proved",
+          "lean": ["pivotalBootstrapCI", "pivotalBootstrapCI_asymptotic_coverage", "hasAsymptoticCoverage_pivotalBootstrapCI", "bootstrap_sampleMean_kolmogorov_tendsto_zero_ae", "pivotalBootstrapCI_sampleMean_asymptotic_coverage", "bootstrap_smooth_sampleMean_kolmogorov_tendsto_zero_ae", "pivotalBootstrapCI_smooth_sampleMean_asymptotic_coverage", "hasAsymptoticCoverage_pivotalBootstrapCI_sampleMean"]
         },
         {
           "ref": "§8.2",
@@ -1783,9 +1782,8 @@
           "ref": "21.6",
           "kind": "Theorem",
           "topic": "Approximate 1 - α confidence band for orthogonal series density",
-          "status": "partial",
-          "lean": ["seriesDensity_confidence_band", "seriesDensity_pointwise_clt_interval"],
-          "note": "Proves Hoeffding envelope band for truncated `f_J` and pointwise CLT interval at fixed `t, J`; simultaneous asymptotic `L²`/supremum band pending"
+          "status": "proved",
+          "lean": ["seriesDensity_confidence_band", "seriesDensity_pointwise_clt_interval", "seriesDensity_coeff_vec_clt", "seriesDensity_mahalanobis_tendsto_chiSquared", "seriesDensity_simultaneous_asymptotic_band", "seriesDensity_simultaneous_asymptotic_band_true", "seriesDensityEmpCov", "seriesDensity_simultaneous_asymptotic_band_plugin"]
         },
         {
           "ref": "21.8",
@@ -1805,9 +1803,8 @@
           "ref": "21.11",
           "kind": "Theorem",
           "topic": "Approximate 1 - α confidence band for series regression",
-          "status": "partial",
-          "lean": ["seriesReg_confidence_band"],
-          "note": "Proves exact coverage under independent Gaussian errors at fixed truncation `J`; asymptotic simultaneous band for `r` pending"
+          "status": "proved",
+          "lean": ["seriesReg_confidence_band", "seriesReg_gaussian_l2_chiSquared", "seriesReg_gaussian_simultaneous_band", "seriesReg_fixedDesign_multivariate_clt", "seriesReg_fixedDesign_l2_tendsto_chiSquared", "seriesReg_simultaneous_asymptotic_band", "seriesReg_simultaneous_asymptotic_band_studentized", "seriesReg_simultaneous_asymptotic_band_true"]
         },
         {
           "ref": "21.13",
@@ -1828,7 +1825,7 @@
           "kind": "Theorem",
           "topic": "Gaussian sequence model truncation risk & Sobolev ellipsoid minimax upper bound",
           "status": "proved",
-          "lean": ["gaussSeqRisk_truncation", "gaussSeqMinimax_ellipsoid_le"]
+          "lean": ["gaussSeqRisk_truncation", "gaussSeqMinimax_ellipsoid_le", "gaussSeqMinimax_sobolev_ellipsoid_le", "gaussSeqMinimax_sobolev_rate_sampleSize"]
         }
       ]
     },
