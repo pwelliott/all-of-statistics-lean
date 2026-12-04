@@ -258,17 +258,15 @@
           "ref": "2.43",
           "kind": "Theorem",
           "topic": "Multivariate Normal affine representation X = μ + Σ^{1/2} Z & standardization",
-          "status": "partial",
-          "lean": ["mvn_eq_add_sqrt_stdGaussian"],
-          "note": "Forward representation proved; standardization & χ²_k pending; [details](FIDELITY.md#ref-243)"
+          "status": "proved",
+          "lean": ["mvn_eq_add_sqrt_stdGaussian", "mvn_whitening", "mvn_mahalanobis_chiSquared"]
         },
         {
           "ref": "2.44",
           "kind": "Theorem",
           "topic": "Multivariate Normal marginal, conditional & linear-transform distributions",
-          "status": "partial",
-          "lean": ["mvn_affine", "mvn_linear", "mvn_marginal_coord", "mvn_indep_block_iff"],
-          "note": "Affine/linear transforms, marginals & block independence proved; conditional MVN pending; [details](FIDELITY.md#ref-244)"
+          "status": "proved",
+          "lean": ["mvn_affine", "mvn_linear", "mvn_marginal_coord", "mvn_indep_block_iff", "mvn_condDistrib", "mvn_condDistrib_of_posDef"]
         },
         {
           "ref": "§2.2 / §2.11",
@@ -681,17 +679,15 @@
           "ref": "6.12",
           "kind": "Definition",
           "topic": "Asymptotic Normality of an estimator",
-          "status": "partial",
-          "lean": ["IsAsymptoticallyNormal"],
-          "note": "Fixed `(Ω, μ)` rather than `ℕ`-indexed sample spaces; [details](FIDELITY.md#ref-612)"
+          "status": "proved",
+          "lean": ["IsAsymptoticallyNormal", "IsAsymptoticallyNormalIndexed", "isAsymptoticallyNormal_iff_indexed"]
         },
         {
           "ref": "6.16",
           "kind": "Theorem",
           "topic": "Normal-based asymptotic confidence interval",
-          "status": "partial",
-          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval"],
-          "note": "Plugged-in `se n` assumed without Slutsky via consistent `se_hat_n / se_n →^P 1`; [details](FIDELITY.md#ref-616)"
+          "status": "proved",
+          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage_indexed", "isAsymptoticallyNormalIndexed_of_slutsky", "isAsymptoticallyNormal_of_slutsky", "normalConfidenceInterval_asymptotic_coverage_of_slutsky", "hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky"]
         },
         {
           "ref": "§6.3",
@@ -811,9 +807,8 @@
           "ref": "9.6",
           "kind": "Theorem",
           "topic": "Existence, consistency & asymptotic normality of method of moments",
-          "status": "partial",
-          "lean": ["methodOfMoments_weakly_consistent", "methodOfMoments_asymptotically_normal", "methodOfMoments_asymptotically_normal_of_jacobian"],
-          "note": "Proves consistency and `√n`-asymptotic normality given a local left inverse `g` on neighborhood `U`, without deriving implicit-function root existence"
+          "status": "proved",
+          "lean": ["methodOfMoments_weakly_consistent", "methodOfMoments_asymptotically_normal", "methodOfMoments_asymptotically_normal_of_jacobian", "methodOfMoments_exists_consistent_and_asymptotically_normal"]
         },
         {
           "ref": "9.7",
@@ -834,14 +829,14 @@
           "kind": "Theorem",
           "topic": "Consistency of the MLE under KL identifiability & uniform convergence",
           "status": "proved",
-          "lean": ["mle_weakly_consistent_of_logLikelihoodSum", "mle_weakly_consistent", "mle_weakly_consistent_klDiv"]
+          "lean": ["mle_weakly_consistent_of_logLikelihoodSum", "mle_weakly_consistent", "mle_weakly_consistent_klDiv", "uniform_lln_of_compact", "mle_weakly_consistent_of_compact", "mle_weakly_consistent_of_compactSpace"]
         },
         {
           "ref": "9.14",
           "kind": "Theorem",
           "topic": "Equivariance (invariance) of the MLE under reparameterization",
           "status": "proved",
-          "lean": ["isMLE_comp_of_equiv"]
+          "lean": ["isMLE_comp_of_equiv", "profileLikelihood", "isMLE_profileLikelihood_on_range", "isMLE_profileLikelihood_of_surjective", "isMLE_profileLikelihood_of_nonneg"]
         },
         {
           "ref": "9.16",
@@ -862,14 +857,14 @@
           "kind": "Theorem",
           "topic": "Asymptotic Normality of the MLE",
           "status": "proved",
-          "lean": ["score_central_limit_theorem", "mle_asymptotically_normal_of_taylor", "mle_asymptotically_normal"]
+          "lean": ["score_central_limit_theorem", "mle_asymptotically_normal_of_taylor", "mle_asymptotically_normal", "sampleScore_eq_zero_of_isLocalMax", "sampleScore_eq_zero_of_isMLE", "uniform_hessian_tendstoInMeasure_of_lipschitz", "uniform_hessian_tendstoInMeasure_of_third_deriv", "mle_asymptotically_normal_of_third_deriv", "mle_studentized_of_continuousAt_fisherInfo"]
         },
         {
           "ref": "9.19",
           "kind": "Theorem",
           "topic": "Asymptotic MLE confidence interval θ̂_n ± z_{α/2} se",
           "status": "proved",
-          "lean": ["mleStdErr", "mle_studentized_asymptotically_normal", "mle_asymptotic_ci_coverage", "hasAsymptoticCoverage_mle_ci"]
+          "lean": ["mleStdErr", "mle_studentized_asymptotically_normal", "mle_asymptotic_ci_coverage", "hasAsymptoticCoverage_mle_ci", "normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed", "mle_studentized_asymptotically_normal_indexed", "mle_asymptotic_ci_coverage_indexed", "mle_asymptotic_ci_coverage_plugin", "hasAsymptoticCoverage_mle_ci_indexed", "hasAsymptoticCoverage_mle_ci_indexed_plugin"]
         },
         {
           "ref": "9.23",
@@ -877,29 +872,28 @@
           "topic": "Asymptotic efficiency / optimality of the MLE (ARE ≤ 1)",
           "status": "partial",
           "lean": ["asymptoticRelativeEfficiency", "are_le_one_of_le", "are_le_one_of_cramer_rao", "cramer_rao_isMinimumVarianceUnbiasedEstimator"],
-          "note": "Proves `ARE ≤ 1` vs. asymptotically normal estimators satisfying Cramér–Rao regularity and UMVU for CR attainment; Le Cam superefficiency exceptional set pending"
+          "note": "Proves `ARE ≤ 1` vs. eventually finite-sample locally unbiased estimators satisfying Cramér–Rao regularity (`n Var(U_n) → σ²`) and UMVU for CR attainment; general Hájek–Le Cam local asymptotic minimax / Le Cam superefficiency exceptional-set bound pending"
         },
         {
           "ref": "9.24",
           "kind": "Theorem",
           "topic": "Delta Method for MLEs τ̂_n = g(θ̂_n)",
           "status": "proved",
-          "lean": ["mle_delta_method"]
+          "lean": ["mle_delta_method", "mleDeltaStdErr", "mle_delta_method_studentized", "mle_delta_method_ci_coverage", "mle_delta_method_ci_coverage_plugin"]
         },
         {
           "ref": "9.27",
           "kind": "Theorem",
           "topic": "Multiparameter asymptotic Normality of the MLE & marginal SE",
-          "status": "partial",
-          "lean": ["vecScore", "fisherInfoMatrix", "score_vec_central_limit_theorem", "mle_multiparameter_asymptotically_normal", "mle_multiparameter_marginal_asymptotically_normal"],
-          "note": "Assumes observed Hessian `H_n →ᵖ I(θ₀)` and Taylor score remainder `o_p(1)` rather than deriving them from third-order pointwise bounds"
+          "status": "proved",
+          "lean": ["vecScore", "fisherInfoMatrix", "score_vec_central_limit_theorem", "mle_multiparameter_asymptotically_normal", "mle_multiparameter_marginal_asymptotically_normal", "vecHessianEntry", "vecScore_eq_zero_of_isMLE", "mle_multiparameter_asymptotically_normal_of_hessian_lipschitz", "mle_multiparameter_asymptotically_normal_of_isMLE_and_third_deriv", "mleMarginalStdErr", "mle_multiparameter_marginal_studentized", "mle_multiparameter_marginal_ci_coverage"]
         },
         {
           "ref": "9.28",
           "kind": "Theorem",
           "topic": "Multiparameter Delta Method for MLEs",
           "status": "proved",
-          "lean": ["mle_multiparameter_delta_method_real", "mle_multiparameter_delta_method"]
+          "lean": ["mle_multiparameter_delta_method_real", "mle_multiparameter_delta_method", "mleMultiparameterDeltaStdErr", "mle_multiparameter_delta_method_studentized", "mle_multiparameter_delta_method_ci_coverage", "mle_multiparameter_delta_method_fisherInfo_ci_coverage"]
         },
         {
           "ref": "9.31",
@@ -913,24 +907,21 @@
           "kind": "Definition",
           "topic": "Sufficient statistic via likelihood equivalence relation",
           "status": "proved",
-          "lean": ["isSufficientStatistic_iff_condExp", "isSufficientStatistic_exists_kernel"],
-          "note": "Links `TauCeti.IsSufficientStatistic` with conditional-expectation & invariant-kernel characterizations"
+          "lean": ["IsSufficientStatistic", "LikelihoodEquiv", "RefinesLikelihoodPartition", "isSufficientStatistic_iff_condExp", "isSufficientStatistic_exists_kernel", "refinesLikelihoodPartition_of_factorization", "ae_refinesLikelihoodPartition_of_isSufficientStatistic", "isSufficientStatistic_iff_refinesLikelihoodPartition_of_countable"]
         },
         {
           "ref": "9.35",
           "kind": "Definition",
           "topic": "Minimal sufficient statistic",
-          "status": "partial",
-          "lean": ["likelihoodRatio_isMinimalSufficient"],
-          "note": "Proves minimal sufficiency of the likelihood ratio map for `[Countable Θ]` dominated families via `TauCeti.IsMinimalSufficientStatistic`"
+          "status": "proved",
+          "lean": ["IsMinimalSufficientStatistic", "likelihoodRatio_isMinimalSufficient", "isMinimalSufficientStatistic_of_likelihoodEquiv_of_countable"]
         },
         {
           "ref": "9.36",
           "kind": "Theorem",
           "topic": "Minimal sufficiency partition characterization",
-          "status": "partial",
-          "lean": ["minimalSufficient_likelihoodRatio"],
-          "note": "Formalizes measurable likelihood-ratio equivalence characterization under `[Countable Θ]` and `f θ₀ > 0` μ-a.e."
+          "status": "proved",
+          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization"]
         },
         {
           "ref": "9.40",
@@ -943,9 +934,8 @@
           "ref": "9.42",
           "kind": "Theorem",
           "topic": "Rao–Blackwell Theorem",
-          "status": "partial",
-          "lean": ["raoBlackwellMap", "raoBlackwellEstimator", "rao_blackwell_of_condExp", "rao_blackwell"],
-          "note": "Proves full conditional-expectation & `L²` MSE/variance dominance for scalar estimators assuming `[StandardBorelSpace X]`"
+          "status": "proved",
+          "lean": ["raoBlackwellMap", "raoBlackwellEstimator", "rao_blackwell_of_condExp", "rao_blackwell", "rao_blackwell_general"]
         },
         {
           "ref": "9.47",
@@ -968,15 +958,14 @@
       "title": "Hypothesis Testing and p-values",
       "part": 2,
       "module": "AllOfStatistics/Ch10_Testing.lean",
-      "summary": "Test size, Wald test size/power/duality, valid p-values & uniform null, Bonferroni FWER, Benjamini–Hochberg FDR control, Neyman–Pearson.",
+      "summary": "Test size/level characterization, Wald test size (indexed & Slutsky), local power & consistency, duality, nested infimum & tail-supremum p-values, uniform null, Pearson χ² GoF (simple & composite `χ²_{k-1-s}`), LRT & Wilks' Theorem (`χ²_{r-q}`), Bonferroni FWER, Benjamini–Hochberg & Benjamini–Yekutieli FDR control, Neyman–Pearson.",
       "items": [
         {
           "ref": "10.1",
           "kind": "Definition",
           "topic": "Power function β(θ), size α & level α of a hypothesis test",
-          "status": "partial",
-          "lean": ["testSize"],
-          "note": "`⨆` defaults to `0` on empty `H₀`; `HasTestLevel ↔ testSize ≤ α` bridge pending; [details](FIDELITY.md#ref-101)"
+          "status": "proved",
+          "lean": ["IsStatisticalTest", "testPower", "HasTestLevel", "testSize", "hasTestLevel_iff_testSize_le"]
         },
         {
           "ref": "10.3",
@@ -989,17 +978,15 @@
           "ref": "10.4",
           "kind": "Theorem",
           "topic": "Asymptotic size α of the Wald test",
-          "status": "partial",
-          "lean": ["waldTest_asymptotic_size"],
-          "note": "Assumes plugged-in `se n` on fixed `(Ω, μ)` without Slutsky; [details](FIDELITY.md#ref-104)"
+          "status": "proved",
+          "lean": ["waldTest_asymptotic_size", "waldTest_asymptotic_size_indexed", "waldTest_asymptotic_size_of_slutsky", "waldTest_asymptotic_size_indexed_of_slutsky"]
         },
         {
           "ref": "10.6",
           "kind": "Theorem",
           "topic": "Approximate power of the Wald test at θ_* ≠ θ_0",
-          "status": "partial",
-          "lean": ["waldTest_exact_normal_power"],
-          "note": "Exact finite-sample Normal only; asymptotic/consistency pending; [details](FIDELITY.md#ref-106)"
+          "status": "proved",
+          "lean": ["waldTest_exact_normal_power", "waldTest_asymptotic_power_local", "waldTest_consistent"]
         },
         {
           "ref": "10.10",
@@ -1012,25 +999,22 @@
           "ref": "10.11",
           "kind": "Definition",
           "topic": "Definition of p-value as infimum rejection level",
-          "status": "partial",
-          "lean": ["IsValidPValue"],
-          "note": "Defines super-uniform validity rather than infimum rejection level `inf {α : Xⁿ ∈ R_α}`; [details](FIDELITY.md#ref-1011)"
+          "status": "proved",
+          "lean": ["IsValidPValue", "IsNestedRejectionRegions", "pValueFromNested", "isValidPValue_pValueFromNested", "isValidPValue_iff_exists_nested"]
         },
         {
           "ref": "10.12",
           "kind": "Theorem",
           "topic": "p-value formula for nested rejection regions T(Xⁿ) ≥ c_α",
-          "status": "partial",
-          "lean": ["hasTestLevel_of_isValidPValue"],
-          "note": "Valid p-value yields level-`α` test; `sup_θ P_θ(T ≥ t)` formula pending; [details](FIDELITY.md#ref-1012)"
+          "status": "proved",
+          "lean": ["hasTestLevel_of_isValidPValue", "tailSupPValue", "isValidPValue_tailSupPValue", "pValueFromNested_ge_threshold_eq_tailSup"]
         },
         {
           "ref": "10.13",
           "kind": "Theorem",
           "topic": "Two-sided Wald p-value 2 Φ(-|w|)",
-          "status": "partial",
-          "lean": ["waldPValue", "waldPValue_eq_tail_prob", "waldPValue_le_iff"],
-          "note": "Defined directly rather than via Def. 10.11 `sInf`; [details](FIDELITY.md#ref-1013)"
+          "status": "proved",
+          "lean": ["waldPValue", "waldPValue_eq_tail_prob", "waldPValue_le_iff", "waldPValue_eq_pValueFromNested"]
         },
         {
           "ref": "10.14",
@@ -1043,25 +1027,31 @@
           "ref": "10.16",
           "kind": "Definition",
           "topic": "Pearson's χ² goodness-of-fit statistic",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["pearsonGoFStat", "pearsonGoFStat_eq_mul_sum", "pearsonGoFStat_nonneg", "pearsonGoFStat_eq_zero_iff"]
         },
         {
           "ref": "10.17",
           "kind": "Theorem",
           "topic": "Asymptotic χ²_{k-1} null distribution & test for Pearson's χ²",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["pearsonGoF_tendstoInDistribution", "pearsonGoFRejectionRegion", "pearsonGoFTest", "pearsonGoFTest_asymptotic_size"],
+          "note": "i.i.d. one-hot `Multinomial(1, p)` sums; fixed `(Ω, μ)`"
         },
         {
           "ref": "10.21",
           "kind": "Definition",
           "topic": "Likelihood ratio test (LRT) statistic λ",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["lrtRatio", "lrtStat", "logLrtStat", "logLrtStat_nonneg", "one_le_lrtRatio", "lrtStat_nonneg", "logLrtStat_eq_of_isMLE", "lrtStat_likelihoodProd_eq_logLrtStat"]
         },
         {
           "ref": "10.22",
           "kind": "Theorem",
           "topic": "Wilks' Theorem (asymptotic χ²_{r-q} distribution of the LRT)",
-          "status": "todo"
+          "status": "partial",
+          "lean": ["wilks_chiSquared_of_quad_approx", "wilks_theorem_simple_1d", "wilks_theorem_simple_1d_logLrtStat", "wilks_theorem_multiparameter", "wilksRejectionRegion", "wilksTest", "wilks_lrt_test_asymptotic_size", "wilks_simple_1d_test_asymptotic_size"],
+          "note": "1D point-null derived from differentiability & uniform Hessian convergence; multiparameter composite null assumes `o_p(1)` score/LL Taylor remainders directly, like 9.27"
         },
         {
           "ref": "10.24",
@@ -1074,15 +1064,15 @@
           "ref": "10.26",
           "kind": "Theorem",
           "topic": "Benjamini–Hochberg (BH) FDR control theorem",
-          "status": "partial",
-          "lean": ["bhRejected", "bhFDP", "bhFDR", "benjamini_hochberg_card_eq", "benjamini_hochberg_fdr_control"],
-          "note": "Independent case proved; Benjamini–Yekutieli dependent case omitted; [details](FIDELITY.md#ref-1026)"
+          "status": "proved",
+          "lean": ["bhRejected", "bhFDP", "bhFDR", "benjamini_hochberg_card_eq", "benjamini_hochberg_fdr_control", "harmonicSum", "benjamini_yekutieli_fdr_control"]
         },
         {
           "ref": "10.29",
           "kind": "Theorem",
           "topic": "Goodness-of-fit χ² test with s estimated parameters (χ²_{k-1-s})",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["pearsonGoFCompositeRejectionRegion", "pearsonGoFCompositeTest", "pearsonGoF_composite_tendstoInDistribution", "pearsonGoF_composite_test_asymptotic_size"]
         },
         {
           "ref": "10.30",
@@ -1122,15 +1112,14 @@
       "title": "Statistical Decision Theory",
       "part": 2,
       "module": "AllOfStatistics/Ch12_DecisionTheory.lean",
-      "summary": "Minimaxity, admissibility, Blyth's method, finite complete class theorem, James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).",
+      "summary": "Frequentist/Bayes risk, posterior expected risk minimization & Bayes rules (`L²` mean, `L¹` median, `0–1` mode), minimaxity, admissibility, Blyth's method, finite complete class theorem, univariate Gaussian sample-mean admissibility & minimaxity (`L²` & convex even loss), James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).",
       "items": [
         {
           "ref": "12.1",
           "kind": "Definition",
           "topic": "Frequentist risk R(θ, θ̂) = E_θ[L(θ, θ̂)] & MSE decomposition",
-          "status": "partial",
-          "lean": ["maxRisk", "mse_eq_tauceti_risk"],
-          "note": "Links `maxRisk` (Def. 12.4) & MSE bridge rather than a `Ch12` `TauCeti.risk` alias; [details](FIDELITY.md#ref-121)"
+          "status": "proved",
+          "lean": ["frequentistRisk", "frequentistRisk_sq_eq_mse", "frequentistRisk_sq_eq_bias_sq_add_variance", "mse_eq_tauceti_risk"]
         },
         {
           "ref": "12.4",
@@ -1150,17 +1139,15 @@
           "ref": "12.7",
           "kind": "Theorem",
           "topic": "Posterior risk minimization characterization of Bayes rules",
-          "status": "partial",
-          "lean": ["isBayesRule_risk_iff_isBayesEstimator"],
-          "note": "Bridges prior-averaged risk only, without posterior `IsArgminEstimator` characterization; [details](FIDELITY.md#ref-127)"
+          "status": "proved",
+          "lean": ["posteriorExpectedLoss", "IsPosteriorRiskMinimizer", "isBayesRule_risk_iff_isBayesEstimator", "isBayesRule_of_isArgminEstimator", "bayesRisk_eq_integral_posteriorExpectedLoss", "isBayesRule_of_isPosteriorRiskMinimizer", "isBayesRule_of_isPosteriorRiskMinimizer_markov", "ae_isPosteriorRiskMinimizer_of_isBayesRule"]
         },
         {
           "ref": "12.8",
           "kind": "Theorem",
           "topic": "Bayes estimators under squared error (posterior mean), L¹, and 0–1 loss",
-          "status": "partial",
-          "lean": ["integral_risk_posteriorMean_le"],
-          "note": "Squared-error Bayes optimality of posterior mean in `Ch11_Bayes.lean`; `L¹`/`0–1` pending; [details](FIDELITY.md#ref-128)"
+          "status": "proved",
+          "lean": ["posteriorMean_isBayesRule_sqLoss", "IsMedian", "exists_isMedian", "integral_abs_sub_median_le", "posteriorMedian_isBayesRule_absLoss", "zeroOneLoss", "posteriorMode_isBayesRule_zeroOneLoss", "posteriorMode_isBayesRule_zeroOneLoss_of_countable"]
         },
         {
           "ref": "12.10",
@@ -1180,7 +1167,9 @@
           "ref": "12.14",
           "kind": "Theorem",
           "topic": "Minimaxity of the Gaussian sample mean X̄ for well-behaved losses",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["isMinimaxRule_of_limiting_bayes", "gaussianSampleMean_isMinimax_convex_even_loss", "gaussian1D_id_isMinimax_convex_even_loss"],
+          "note": "Proved for all convex, even, nonnegative `L¹` losses, incl. squared error, `L¹`, `Lᵖ`, Huber"
         },
         {
           "ref": "12.17",
@@ -1201,7 +1190,8 @@
           "ref": "12.20",
           "kind": "Theorem",
           "topic": "Admissibility of the univariate Gaussian sample mean under squared error",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["continuous_gaussianSampleRisk_sq", "gaussianSampleMean_isAdmissible_sqError", "gaussian1D_id_isAdmissible_sqError"]
         },
         {
           "ref": "12.21",
@@ -1214,7 +1204,8 @@
           "ref": "12.22",
           "kind": "Theorem",
           "topic": "Minimaxity of the univariate Gaussian sample mean under squared error",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["gaussianSampleMean_isMinimax_sqError", "gaussian1D_id_isMinimax_sqError"]
         },
         {
           "ref": "12.23",
@@ -1337,25 +1328,22 @@
           "ref": "14.1",
           "kind": "Theorem",
           "topic": "Mean and variance of affine transforms aᵀX and AX",
-          "status": "partial",
-          "lean": ["rvMeanVec", "rvCovMatrix", "expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv"],
-          "note": "Linear transforms `aᵀX`, `AX` proved; additive shift `+ b` pending; [details](FIDELITY.md#ref-141)"
+          "status": "proved",
+          "lean": ["rvMeanVec", "rvCovMatrix", "expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv", "expectation_dotProduct_add_rv", "variance_dotProduct_add_rv", "expectation_affine_rv", "covMatrix_affine_rv"]
         },
         {
           "ref": "14.2",
           "kind": "Theorem",
           "topic": "Multivariate Normal affine representation, whitening & linear functionals",
-          "status": "partial",
-          "lean": ["mvn_affine", "mvn_linear", "mvn_eq_add_sqrt_stdGaussian", "mvn_mean_eq", "mvn_covMatrix_eq", "mvn_marginal_coord", "mvn_indep_block_iff"],
-          "note": "Affine/linear transforms, square-root representation, moments, marginals & block independence proved; conditional MVN & inverse whitening pending; [details](FIDELITY.md#ref-142)"
+          "status": "proved",
+          "lean": ["mvn_affine", "mvn_linear", "mvn_eq_add_sqrt_stdGaussian", "mvn_mean_eq", "mvn_covMatrix_eq", "mvn_marginal_coord", "mvn_indep_block_iff", "multivariateGaussian_zero_one_eq_stdGaussian", "mvn_whitening", "mvn_mahalanobis_chiSquared", "mvn_condDistrib", "mvn_condDistrib_of_posDef"]
         },
         {
           "ref": "14.3",
           "kind": "Theorem",
           "topic": "MLE of Multivariate Normal mean X̄ and covariance S (MLE scaling)",
-          "status": "partial",
-          "lean": ["mvnSampleMean", "mvnSampleCov", "mvnLogLik", "mvn_mle_mean_unique_minimizer", "mvn_mle_joint_le"],
-          "note": "Global joint optimality & `X̄` uniqueness proved; `S` uniqueness pending; [details](FIDELITY.md#ref-143)"
+          "status": "proved",
+          "lean": ["mvnSampleMean", "mvnSampleCov", "mvnLogLik", "mvn_mle_mean_unique_minimizer", "mvn_mle_joint_le", "mvn_mle_joint_unique"]
         },
         {
           "ref": "14.4",
@@ -1368,17 +1356,15 @@
           "ref": "14.5",
           "kind": "Theorem",
           "topic": "MLE of Multinomial cell probabilities p̂ = X / n",
-          "status": "partial",
-          "lean": ["multinomialMLE", "multinomial_mle_maximizes_logLik"],
-          "note": "Global optimality proved; uniqueness `q = p̂` pending; [details](FIDELITY.md#ref-145)"
+          "status": "proved",
+          "lean": ["multinomialMLE", "multinomial_mle_maximizes_logLik", "multinomial_mle_unique"]
         },
         {
           "ref": "14.6",
           "kind": "Theorem",
           "topic": "Asymptotic Normality of the Multinomial MLE",
-          "status": "partial",
-          "lean": ["multinomial_mle_asymptotically_normal"],
-          "note": "Stated for i.i.d. one-hot sums without explicit `Multinomial(n, p)` convolution bridge; [details](FIDELITY.md#ref-146)"
+          "status": "proved",
+          "lean": ["multinomial_mle_asymptotically_normal", "hasLaw_sum_multinomialMeasure_one", "multinomial_mle_asymptotically_normal_of_hasLaw"]
         }
       ]
     },
@@ -1474,28 +1460,28 @@
           "kind": "Theorem",
           "topic": "Randomization eliminates confounding (θ = α and consistent estimation)",
           "status": "proved",
-          "lean": ["ate_eq_diff_cond_exp_of_indep", "cond_exp_eq_exp_of_indep", "ate_eq_condMeanDiff_of_indep"]
+          "lean": ["ate_eq_diff_cond_exp_of_indep", "cond_exp_eq_exp_of_indep", "ate_eq_condMeanDiff_of_indep", "diffInMeansEst", "diffInMeansEst_tendsto_ae", "diffInMeansEst_weakly_consistent"]
         },
         {
           "ref": "16.4",
           "kind": "Theorem",
           "topic": "Randomization identifies conditional causal effect θ(x) = r(x)",
           "status": "proved",
-          "lean": ["cate", "condMeanDiffGiven", "randomization_cond_causal_effect", "cond_causal_effect_not_identifiable_without_randomization"]
+          "lean": ["cate", "condMeanDiffGiven", "randomization_cond_causal_effect", "cond_causal_effect_not_identifiable_without_randomization", "causalRegression", "obsOutcomeGen", "obsRegressionAtom", "randomization_causalRegression_eq_condExp", "randomization_causalRegression_eq_atom", "causalRegression_ne_obsRegression_without_randomization"]
         },
         {
           "ref": "16.6",
           "kind": "Theorem",
           "topic": "Back-door / conditional ignorability adjustment formula for θ(x)",
           "status": "proved",
-          "lean": ["backdoor_adjustment_formula", "backdoor_adjustment_cate", "condIndep_isMissingAtRandom_of_finite"]
+          "lean": ["backdoor_adjustment_formula", "backdoor_adjustment_cate", "condIndep_isMissingAtRandom_of_finite", "backdoor_adjustment_general", "backdoorPlugInEst", "backdoor_plugIn_consistent", "backdoor_plugIn_consistent_of_uniform"]
         },
         {
           "ref": "§16.4",
           "kind": "Theorem",
           "topic": "AIPW double robustness & causal mean identification under ignorability",
           "status": "proved",
-          "lean": ["obsOutcome", "ate", "aipw_double_robustness_bridge", "aipw_causal_mean_eq"]
+          "lean": ["obsOutcome", "ate", "aipw_double_robustness_bridge", "aipw_causal_mean_eq", "aipw_ate_double_robustness", "simpsons_paradox"]
         }
       ]
     },
@@ -1981,7 +1967,7 @@
       "title": "Probability Redux: Stochastic Processes",
       "part": 3,
       "module": "AllOfStatistics/Ch23_StochasticProcesses.lean",
-      "summary": "Markov chains (Chapman–Kolmogorov, recurrence, decomposition, detailed balance, ergodic theorem) and Poisson processes.",
+      "summary": "Markov chains (Chapman–Kolmogorov, recurrence, decomposition, detailed balance, ergodic theorem, transition-matrix MLE consistency & martingale-CLT normality) and Poisson processes.",
       "items": [
         {
           "ref": "23.5",
@@ -2120,7 +2106,8 @@
           "ref": "23.31",
           "kind": "Theorem",
           "topic": "Consistency and asymptotic Normality of transition matrix MLE",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["transitionMLE", "markovTransitionLogLik", "transitionMLE_maximizes_logLik", "transitionMLE_tendsto_ae", "transitionMLE_weakly_consistent", "transitionMLE_asymptotically_normal", "transitionMLE_sqrt_departure_asymptotically_normal", "transitionMLE_studentized_asymptotically_normal", "transitionMLE_ergodic_asymptotics"]
         },
         {
           "ref": "23.32",
@@ -2188,9 +2175,8 @@
           "ref": "§24.4",
           "kind": "Theorem",
           "topic": "Metropolis–Hastings Markovicity, detailed balance & stationarity",
-          "status": "partial",
-          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant"],
-          "note": "Concrete MH finite-state only; continuous `ℝᵈ` & ergodicity bridge pending; [details](FIDELITY.md#section-244)"
+          "status": "proved",
+          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant", "mhDensityAcceptance", "mhDensityProposalKernel", "mhDensityKernel", "mhDensityKernel_isMarkov", "mhDensityKernel_isReversible", "mhDensityKernel_invariant", "mhDensityAcceptance_symmetric", "mhDensityAcceptance_independence", "mh_ergodic_convergence"]
         }
       ]
     }

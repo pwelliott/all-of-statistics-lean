@@ -779,7 +779,9 @@ methods, sufficiency, Neyman--Fisher factorization, Rao--Blackwell, and exponent
 \label{ch:testing}
 
 This chapter formalizes valid p-values, Bonferroni FWER control, test--confidence set
-duality, Benjamini--Hochberg FDR rejection counts, and the Neyman--Pearson lemma.
+duality, Benjamini--Hochberg FDR rejection counts, the Neyman--Pearson lemma, Pearson's
+$\chi^2$ goodness-of-fit tests (simple and composite), likelihood ratio tests, and Wilks'
+theorem.
 
 \begin{definition}[Valid p-Value]
   \label{def:valid_pvalue}
@@ -863,6 +865,34 @@ duality, Benjamini--Hochberg FDR rejection counts, and the Neyman--Pearson lemma
   on each conditional stratum $R_i = r$.
 \end{proof}
 
+\begin{definition}[Pearson's $\chi^2$ Statistic, Chi-Squared Quantiles, and Likelihood Ratio Statistic]
+  \label{def:gof_and_lrt}
+  \lean{AllOfStatistics.Ch10.chiSquaredQuantile, AllOfStatistics.Ch10.cdf_chiSquaredQuantile, AllOfStatistics.Ch10.tendsto_prob_gt_chiSquaredQuantile, AllOfStatistics.Ch10.pearsonGoFStat, AllOfStatistics.Ch10.pearsonGoFStat_eq_mul_sum, AllOfStatistics.Ch10.pearsonGoFStat_nonneg, AllOfStatistics.Ch10.pearsonGoFStat_eq_zero_iff, AllOfStatistics.Ch10.lrtRatio, AllOfStatistics.Ch10.lrtStat, AllOfStatistics.Ch10.logLrtStat, AllOfStatistics.Ch10.logLrtStat_nonneg, AllOfStatistics.Ch10.one_le_lrtRatio, AllOfStatistics.Ch10.lrtStat_nonneg, AllOfStatistics.Ch10.logLrtStat_eq_of_isMLE, AllOfStatistics.Ch10.logLrtStat_eq_of_isMLE_on, AllOfStatistics.Ch10.lrtStat_eq_logLrtStat_of_isMLE, AllOfStatistics.Ch10.lrtStat_likelihoodProd_eq_logLrtStat}
+  \uses{def:mle_and_mom, thm:pearson_chi2_table}
+  \leanok
+  Defines the upper/lower $\chi^2_{\mathrm{df}}$ quantile, Pearson's goodness-of-fit statistic
+  $X^2 = \sum_j (X_j - n p_{0,j})^2 / (n p_{0,j})$, and the likelihood ratio test statistic
+  $\lambda = 2\log\bigl(\sup_{\theta\in\Theta} L(\theta) / \sup_{\theta\in\Theta_0} L(\theta)\bigr)$
+  together with its log-likelihood form.
+\end{definition}
+
+\begin{theorem}[Pearson's $\chi^2_{k-1}$ Goodness-of-Fit, Composite $\chi^2_{k-1-s}$ Test, and Wilks' Theorem]
+  \label{thm:wilks_and_gof}
+  \lean{AllOfStatistics.Ch10.pearsonGoF_tendstoInDistribution, AllOfStatistics.Ch10.pearsonGoFRejectionRegion, AllOfStatistics.Ch10.pearsonGoFTest, AllOfStatistics.Ch10.pearsonGoFTest_asymptotic_size, AllOfStatistics.Ch10.wilks_chiSquared_of_quad_approx, AllOfStatistics.Ch10.wilks_theorem_simple_1d, AllOfStatistics.Ch10.wilks_theorem_simple_1d_logLrtStat, AllOfStatistics.Ch10.wilks_theorem_multiparameter, AllOfStatistics.Ch10.wilksRejectionRegion, AllOfStatistics.Ch10.wilksTest, AllOfStatistics.Ch10.wilks_lrt_test_asymptotic_size, AllOfStatistics.Ch10.wilks_simple_1d_test_asymptotic_size, AllOfStatistics.Ch10.pearsonGoFCompositeRejectionRegion, AllOfStatistics.Ch10.pearsonGoFCompositeTest, AllOfStatistics.Ch10.pearsonGoF_composite_tendstoInDistribution, AllOfStatistics.Ch10.pearsonGoF_composite_test_asymptotic_size}
+  \uses{def:gof_and_lrt, thm:mle_asymptotics, thm:chi2_wilks_submodel}
+  \leanok
+  For $k$-cell multinomial counts, Pearson's goodness-of-fit statistic converges in law to
+  $\chi^2_{k-1}$ under a simple null and to $\chi^2_{k-1-s}$ when $s$ parameters are fitted via
+  a full-rank $C^1$ simplex chart; for regular parametric models under a linear null hypothesis of
+  dimension $q$ inside $\R^r$, the likelihood ratio statistic converges in distribution to
+  $\chi^2_{r-q}$, and each upper-$\alpha$ quantile rejection rule attains asymptotic size $\alpha$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Whitened multinomial projections, Building Block~8 orthogonal Gaussian norm projections onto
+  $W_0^\perp$, 1D Lagrange Taylor expansions, and first-order score optimality.
+\end{proof}
+
 \chapter{Bayesian Inference}
 \label{ch:bayes}
 
@@ -938,7 +968,8 @@ Bochner integral junk values ($0$ on non-integrable fibers) from distorting risk
 \label{ch:decision_theory}
 
 This chapter formalizes optimality criteria for decision rules (minimaxity and
-admissibility of unique Bayes rules) and the James--Stein theorem in $\R^p$ ($p \ge 3$).
+admissibility of unique Bayes rules), univariate Gaussian sample-mean admissibility and
+minimaxity, and the James--Stein theorem in $\R^p$ ($p \ge 3$).
 
 \begin{theorem}[Constant-Risk Bayes Rules are Minimax; Unique Bayes Rules are Admissible]
   \label{thm:minimax_admissible}
@@ -1006,6 +1037,23 @@ admissibility of unique Bayes rules) and the James--Stein theorem in $\R^p$ ($p 
   \leanok
   Supporting-hyperplane separation for finite complete classes and risk-integration arguments
   on continuous open-pos priors.
+\end{proof}
+
+\begin{theorem}[Admissibility and Minimaxity of the Univariate Gaussian Sample Mean]
+  \label{thm:gaussian_sample_mean_admissible_minimax}
+  \lean{AllOfStatistics.Ch12.gaussianSampleMean, AllOfStatistics.Ch12.gaussianSampleMeasure, AllOfStatistics.Ch12.gaussianSampleRisk, AllOfStatistics.Ch12.gaussian1DRisk, AllOfStatistics.Ch12.GaussianSampleLossEstimator, AllOfStatistics.Ch12.GaussianSampleL2Estimator, AllOfStatistics.Ch12.Gaussian1DLossEstimator, AllOfStatistics.Ch12.Gaussian1DL2Estimator, AllOfStatistics.Ch12.hasLaw_gaussianSampleMean, AllOfStatistics.Ch12.gaussianSampleRisk_gaussianSampleMean_location, AllOfStatistics.Ch12.gaussianSampleRisk_gaussianSampleMean_sq, AllOfStatistics.Ch12.continuous_gaussianSampleRisk_sq, AllOfStatistics.Ch12.gaussianSampleMean_isAdmissible_sqError, AllOfStatistics.Ch12.gaussian1D_id_isAdmissible_sqError, AllOfStatistics.Ch12.gaussianSampleMean_isMinimax_sqError, AllOfStatistics.Ch12.gaussian1D_id_isMinimax_sqError, AllOfStatistics.Ch12.isMinimaxRule_of_limiting_bayes, AllOfStatistics.Ch12.gaussianSampleMean_isMinimax_convex_even_loss, AllOfStatistics.Ch12.gaussian1D_id_isMinimax_convex_even_loss}
+  \uses{thm:decision_theory_general}
+  \leanok
+  For i.i.d.\ $X_1,\dots,X_n \sim \mathcal{N}(\theta, v)$ ($n \ge 1$), the sample mean $\bar{X}_n$
+  (and $\mathrm{id}$ for $n = 1$) is admissible among measurable $L^2$-risk estimators under
+  squared error, hence minimax under squared error, and minimax for every nonnegative, even,
+  convex location loss $\ell(a - \theta) \in L^1(\mathcal{N}(0, v/n))$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Continuity of squared-error risk via dominated convergence, Blyth's method against rescaled
+  conjugate priors $\sqrt{2\pi c_m}\,\mathcal{N}(0, c_m)$, constant-risk minimaxity, and Jensen's
+  inequality combined with Tonelli along conjugate priors for general convex even losses.
 \end{proof}
 
 \part{Statistical Models and Methods}
@@ -1533,8 +1581,8 @@ $\mathrm{VC}(\text{linear}) = d + 1$, and SVM margin geometry, weak duality, and
 \label{ch:stochastic_processes}
 
 This chapter formalizes discrete-time Markov chains (Markov property, Chapman--Kolmogorov,
-classification, state-space decomposition, detailed balance, and the ergodic convergence theorem)
-and homogeneous/inhomogeneous Poisson processes.
+classification, state-space decomposition, detailed balance, the ergodic convergence theorem,
+and transition-matrix MLE consistency/normality) and homogeneous/inhomogeneous Poisson processes.
 
 \begin{definition}[Transition Probabilities, Communication, Stationarity, and Ergodicity]
   \label{def:markov_chain}
@@ -1587,6 +1635,24 @@ and homogeneous/inhomogeneous Poisson processes.
 \begin{proof}
   \leanok
   Bridged to Tau Ceti's \texttt{IsPoissonRandomMeasure} and exponential renewal modules.
+\end{proof}
+
+\begin{theorem}[Markov Chain Transition-Matrix MLE Consistency and Asymptotic Normality]
+  \label{thm:markov_transition_mle}
+  \lean{AllOfStatistics.Ch23.transitionCount, AllOfStatistics.Ch23.departureCount, AllOfStatistics.Ch23.transitionMLE, AllOfStatistics.Ch23.markovTransitionLogLik, AllOfStatistics.Ch23.transitionMLE_maximizes_logLik, AllOfStatistics.Ch23.transitionDiff, AllOfStatistics.Ch23.transitionDiffArray, AllOfStatistics.Ch23.isMartingaleDiffArray_transitionDiff, AllOfStatistics.Ch23.isMartingaleDiffArray_transitionDiffArray, AllOfStatistics.Ch23.transitionCount_div_tendsto_ae, AllOfStatistics.Ch23.transitionMLE_tendsto_ae, AllOfStatistics.Ch23.transitionMLE_weakly_consistent, AllOfStatistics.Ch23.transitionMLE_asymptotically_normal, AllOfStatistics.Ch23.transitionMLE_sqrt_departure_asymptotically_normal, AllOfStatistics.Ch23.transitionMLE_studentized_asymptotically_normal, AllOfStatistics.Ch23.transitionMLE_isAsymptoticallyNormal, AllOfStatistics.Ch23.transitionMLE_ergodic_asymptotics}
+  \uses{thm:markov_ergodic}
+  \leanok
+  The empirical transition matrix $\hat{p}_{ij} = N_{ij} / N_i$ maximizes the Markov path
+  log-likelihood with uniqueness on visited rows; for an irreducible ergodic chain with unique
+  stationary distribution $\pi$, $\hat{p}_{ij} \to p_{ij}$ almost surely and in probability,
+  $\sqrt{n}(\hat{p}_{ij} - p_{ij}) \xrightarrow{d} \mathcal{N}(0, p_{ij}(1 - p_{ij}) / \pi_i)$,
+  $\sqrt{N_i}(\hat{p}_{ij} - p_{ij}) \xrightarrow{d} \mathcal{N}(0, p_{ij}(1 - p_{ij}))$, and the
+  studentized ratio converges in distribution to $\mathcal{N}(0, 1)$ whenever $0 < p_{ij} < 1$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Row-wise Gibbs inequality, $L^2$ martingale Borel--Cantelli on $k^2$ blocks, McLeish's
+  martingale difference array CLT, and Slutsky's theorem with $N_i(n)/n \to^P \pi_i > 0$.
 \end{proof}
 
 \chapter{Simulation Methods}
