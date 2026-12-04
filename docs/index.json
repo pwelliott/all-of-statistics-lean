@@ -962,7 +962,7 @@
       "title": "Hypothesis Testing and p-values",
       "part": 2,
       "module": "AllOfStatistics/Ch10_Testing.lean",
-      "summary": "Test size, Wald test size/power/duality, valid p-values & uniform null, Bonferroni FWER, Benjamini–Hochberg FDR control, Neyman–Pearson.",
+      "summary": "Test size, Wald test size/power/duality, valid p-values & uniform null, Pearson χ² GoF (simple & composite `χ²_{k-1-s}`), LRT & Wilks' Theorem (`χ²_{r-q}`), Bonferroni FWER, Benjamini–Hochberg FDR control, Neyman–Pearson.",
       "items": [
         {
           "ref": "10.1",
@@ -1037,25 +1037,31 @@
           "ref": "10.16",
           "kind": "Definition",
           "topic": "Pearson's χ² goodness-of-fit statistic",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["pearsonGoFStat", "pearsonGoFStat_eq_mul_sum", "pearsonGoFStat_nonneg", "pearsonGoFStat_eq_zero_iff"]
         },
         {
           "ref": "10.17",
           "kind": "Theorem",
           "topic": "Asymptotic χ²_{k-1} null distribution & test for Pearson's χ²",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["pearsonGoF_tendstoInDistribution", "pearsonGoFRejectionRegion", "pearsonGoFTest", "pearsonGoFTest_asymptotic_size"],
+          "note": "i.i.d. one-hot `Multinomial(1, p)` sums; fixed `(Ω, μ)`"
         },
         {
           "ref": "10.21",
           "kind": "Definition",
           "topic": "Likelihood ratio test (LRT) statistic λ",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["lrtRatio", "lrtStat", "logLrtStat", "logLrtStat_nonneg", "one_le_lrtRatio", "lrtStat_nonneg", "logLrtStat_eq_of_isMLE", "lrtStat_likelihoodProd_eq_logLrtStat"]
         },
         {
           "ref": "10.22",
           "kind": "Theorem",
           "topic": "Wilks' Theorem (asymptotic χ²_{r-q} distribution of the LRT)",
-          "status": "todo"
+          "status": "partial",
+          "lean": ["wilks_chiSquared_of_quad_approx", "wilks_theorem_simple_1d", "wilks_theorem_simple_1d_logLrtStat", "wilks_theorem_multiparameter", "wilksRejectionRegion", "wilksTest", "wilks_lrt_test_asymptotic_size", "wilks_simple_1d_test_asymptotic_size"],
+          "note": "1D point-null derived from differentiability & uniform Hessian convergence; multiparameter composite null assumes `o_p(1)` score/LL Taylor remainders directly, like 9.27"
         },
         {
           "ref": "10.24",
@@ -1076,7 +1082,8 @@
           "ref": "10.29",
           "kind": "Theorem",
           "topic": "Goodness-of-fit χ² test with s estimated parameters (χ²_{k-1-s})",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["pearsonGoFCompositeRejectionRegion", "pearsonGoFCompositeTest", "pearsonGoF_composite_tendstoInDistribution", "pearsonGoF_composite_test_asymptotic_size"]
         },
         {
           "ref": "10.30",
@@ -1116,7 +1123,7 @@
       "title": "Statistical Decision Theory",
       "part": 2,
       "module": "AllOfStatistics/Ch12_DecisionTheory.lean",
-      "summary": "Minimaxity, admissibility, Blyth's method, finite complete class theorem, James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).",
+      "summary": "Minimaxity, admissibility, Blyth's method, finite complete class theorem, univariate Gaussian sample-mean admissibility & minimaxity (`L²` & convex even loss), James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).",
       "items": [
         {
           "ref": "12.1",
@@ -1174,7 +1181,9 @@
           "ref": "12.14",
           "kind": "Theorem",
           "topic": "Minimaxity of the Gaussian sample mean X̄ for well-behaved losses",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["isMinimaxRule_of_limiting_bayes", "gaussianSampleMean_isMinimax_convex_even_loss", "gaussian1D_id_isMinimax_convex_even_loss"],
+          "note": "Proved for all convex, even, nonnegative `L¹` losses, incl. squared error, `L¹`, `Lᵖ`, Huber"
         },
         {
           "ref": "12.17",
@@ -1195,7 +1204,8 @@
           "ref": "12.20",
           "kind": "Theorem",
           "topic": "Admissibility of the univariate Gaussian sample mean under squared error",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["continuous_gaussianSampleRisk_sq", "gaussianSampleMean_isAdmissible_sqError", "gaussian1D_id_isAdmissible_sqError"]
         },
         {
           "ref": "12.21",
@@ -1208,7 +1218,8 @@
           "ref": "12.22",
           "kind": "Theorem",
           "topic": "Minimaxity of the univariate Gaussian sample mean under squared error",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["gaussianSampleMean_isMinimax_sqError", "gaussian1D_id_isMinimax_sqError"]
         },
         {
           "ref": "12.23",
@@ -1975,7 +1986,7 @@
       "title": "Probability Redux: Stochastic Processes",
       "part": 3,
       "module": "AllOfStatistics/Ch23_StochasticProcesses.lean",
-      "summary": "Markov chains (Chapman–Kolmogorov, recurrence, decomposition, detailed balance, ergodic theorem) and Poisson processes.",
+      "summary": "Markov chains (Chapman–Kolmogorov, recurrence, decomposition, detailed balance, ergodic theorem, transition-matrix MLE consistency & martingale-CLT normality) and Poisson processes.",
       "items": [
         {
           "ref": "23.5",
@@ -2114,7 +2125,8 @@
           "ref": "23.31",
           "kind": "Theorem",
           "topic": "Consistency and asymptotic Normality of transition matrix MLE",
-          "status": "todo"
+          "status": "proved",
+          "lean": ["transitionMLE", "markovTransitionLogLik", "transitionMLE_maximizes_logLik", "transitionMLE_tendsto_ae", "transitionMLE_weakly_consistent", "transitionMLE_asymptotically_normal", "transitionMLE_sqrt_departure_asymptotically_normal", "transitionMLE_studentized_asymptotically_normal", "transitionMLE_ergodic_asymptotics"]
         },
         {
           "ref": "23.32",
