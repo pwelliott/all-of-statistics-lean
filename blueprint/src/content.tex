@@ -1439,52 +1439,61 @@ convergence.
 \label{ch:nonparametric}
 
 This chapter formalizes Chapter~20 of \emph{All of Statistics}: ISE/MISE bias--variance
-decomposition, histogram mean/variance/MISE and cross-validation shortcuts, simultaneous
-confidence bands, kernel density estimation (KDE) via Tau Ceti with bias/variance bounds and
-LOOCV unbiasedness, an abstract oracle-ratio step for Stone's theorem, and Nadaraya--Watson
-kernel regression with exact hat-matrix LOOCV shortcuts.
+decomposition, histogram mean/variance/MISE (`C^{1,1}` expansion and achievable $O(n^{-2/3})$
+rate) and cross-validation shortcuts, growing-bin simultaneous confidence bands, kernel density
+estimation (KDE) via Tau Ceti with $C^2$ MISE $O(n^{-4/5})$ rate, LOOCV double-sum shortcut and
+concrete Stone optimality, and Nadaraya--Watson kernel regression with $O(n^{-4/5})$ MISE and
+exact hat-matrix LOOCV shortcuts.
 
 \begin{definition}[ISE, MISE, Histograms, KDEs, Confidence Bands, and Nadaraya--Watson]
   \label{def:nonparametric_estimators}
-  \lean{AllOfStatistics.Ch20.ise, AllOfStatistics.Ch20.mise, AllOfStatistics.Ch20.binWidth, AllOfStatistics.Ch20.histBin, AllOfStatistics.Ch20.histCount, AllOfStatistics.Ch20.histBinProbHat, AllOfStatistics.Ch20.histogramEstimator, AllOfStatistics.Ch20.histBinProb, AllOfStatistics.Ch20.histMeanDensity, AllOfStatistics.Ch20.histogramLOO, AllOfStatistics.Ch20.histogramCV, AllOfStatistics.Ch20.IsDensityConfidenceBand, AllOfStatistics.Ch20.HasAsymptoticDensityConfidenceBand, AllOfStatistics.Ch20.histConfidenceHalfWidth, AllOfStatistics.Ch20.histBandLower, AllOfStatistics.Ch20.histBandUpper, AllOfStatistics.Ch20.scaledKernel, AllOfStatistics.Ch20.kernelL2NormSq, AllOfStatistics.Ch20.kernelSecondMoment, AllOfStatistics.Ch20.kdeLOO, AllOfStatistics.Ch20.kdeCV, AllOfStatistics.Ch20.nwWeight, AllOfStatistics.Ch20.linearSmoother, AllOfStatistics.Ch20.nadarayaWatson, AllOfStatistics.Ch20.linearSmootherLOO, AllOfStatistics.Ch20.nadarayaWatsonLOO}
+  \lean{AllOfStatistics.Ch20.ise, AllOfStatistics.Ch20.mise, AllOfStatistics.Ch20.binWidth, AllOfStatistics.Ch20.histBin, AllOfStatistics.Ch20.histCount, AllOfStatistics.Ch20.histBinProbHat, AllOfStatistics.Ch20.histogramEstimator, AllOfStatistics.Ch20.histBinProb, AllOfStatistics.Ch20.histMeanDensity, AllOfStatistics.Ch20.histogramLOO, AllOfStatistics.Ch20.histogramCV, AllOfStatistics.Ch20.IsDensityConfidenceBand, AllOfStatistics.Ch20.HasAsymptoticDensityConfidenceBand, AllOfStatistics.Ch20.histConfidenceHalfWidth, AllOfStatistics.Ch20.histBandLower, AllOfStatistics.Ch20.histBandUpper, AllOfStatistics.Ch20.histTrueBandLower, AllOfStatistics.Ch20.histTrueBandUpper, AllOfStatistics.Ch20.scaledKernel, AllOfStatistics.Ch20.kernelL2NormSq, AllOfStatistics.Ch20.kernelSecondMoment, AllOfStatistics.Ch20.kernelSelfConv, AllOfStatistics.Ch20.kdeLOO, AllOfStatistics.Ch20.kdeCV, AllOfStatistics.Ch20.stoneGeometricGrid, AllOfStatistics.Ch20.nwWeight, AllOfStatistics.Ch20.linearSmoother, AllOfStatistics.Ch20.nadarayaWatson, AllOfStatistics.Ch20.linearSmootherLOO, AllOfStatistics.Ch20.nadarayaWatsonLOO, AllOfStatistics.Ch20.nwQuantileGrid, AllOfStatistics.Ch20.nwAsympBiasCoeff, AllOfStatistics.Ch20.nwAsympMISE}
   \leanok
   Defines $\operatorname{ISE}$, $\operatorname{MISE}$, regular $m$-bin histograms on $[0, 1]$,
-  LOOCV scores $\hat{J}(h)$, probability-guarded density confidence bands, rescaled KDE
-  characteristics, and Nadaraya--Watson local linear smoothers.
+  LOOCV scores $\hat{J}(h)$, probability-guarded and Lipschitz-padded density confidence bands,
+  rescaled KDE characteristics, self-convolution $K * K$, Stone bandwidth grids, Nadaraya--Watson
+  local linear smoothers, and asymptotic NW bias/MISE functionals.
 \end{definition}
 
 \begin{theorem}[Histogram Theory: Moments, MISE, Optimal Binwidth, CV, and Confidence Bands]
   \label{thm:histogram_theory}
-  \lean{AllOfStatistics.Ch20.lintegral_ise_swap, AllOfStatistics.Ch20.mise_eq_int_bias_sq_add_int_variance, AllOfStatistics.Ch20.measurableSet_histBin, AllOfStatistics.Ch20.histBin_subset_Icc, AllOfStatistics.Ch20.pairwise_disjoint_histBin, AllOfStatistics.Ch20.iUnion_histBin_eq_Icc, AllOfStatistics.Ch20.volume_histBin, AllOfStatistics.Ch20.volume_real_histBin, AllOfStatistics.Ch20.histogramEstimator_apply_of_mem, AllOfStatistics.Ch20.histogramEstimator_apply_of_notMem, AllOfStatistics.Ch20.histMeanDensity_apply_of_mem, AllOfStatistics.Ch20.histMeanDensity_apply_of_notMem, AllOfStatistics.Ch20.histogramEstimator_nonneg, AllOfStatistics.Ch20.histMeanDensity_nonneg, AllOfStatistics.Ch20.measurable_histogramEstimator_apply, AllOfStatistics.Ch20.measurable_histogramEstimator_uncurry, AllOfStatistics.Ch20.sum_histCount_eq, AllOfStatistics.Ch20.sum_histBinProbHat_eq_one, AllOfStatistics.Ch20.integral_histogramEstimator, AllOfStatistics.Ch20.integral_sq_histogramEstimator, AllOfStatistics.Ch20.histogram_mean_and_variance, AllOfStatistics.Ch20.histogram_mise_decomp, AllOfStatistics.Ch20.integral_sq_sub_mean_le_of_lipschitz, AllOfStatistics.Ch20.histogram_bias_sq_bound_of_lipschitz, AllOfStatistics.Ch20.asympHistMISE, AllOfStatistics.Ch20.histOptimalBinWidth, AllOfStatistics.Ch20.histogram_mise_optimal_binwidth, AllOfStatistics.Ch20.histogram_asymp_bias_of_lipschitz_deriv, AllOfStatistics.Ch20.histogramLOO_apply_of_mem, AllOfStatistics.Ch20.histogramLOO_apply_of_notMem, AllOfStatistics.Ch20.histogram_cv_unbiased, AllOfStatistics.Ch20.histogram_cv_shortcut, AllOfStatistics.Ch20.mem_histBand_iff_abs_sqrt_le, AllOfStatistics.Ch20.histogram_confidence_band, AllOfStatistics.Ch20.histogram_confidence_band_normal, AllOfStatistics.Ch20.histogram_confidence_band_asymptotic}
-  \uses{def:nonparametric_estimators, thm:bias_variance, thm:ch04_concentration, thm:delta_method_real}
+  \lean{AllOfStatistics.Ch20.lintegral_ise_swap, AllOfStatistics.Ch20.mise_eq_int_bias_sq_add_int_variance, AllOfStatistics.Ch20.measurableSet_histBin, AllOfStatistics.Ch20.histBin_subset_Icc, AllOfStatistics.Ch20.pairwise_disjoint_histBin, AllOfStatistics.Ch20.iUnion_histBin_eq_Icc, AllOfStatistics.Ch20.volume_histBin, AllOfStatistics.Ch20.volume_real_histBin, AllOfStatistics.Ch20.histogramEstimator_apply_of_mem, AllOfStatistics.Ch20.histogramEstimator_apply_of_notMem, AllOfStatistics.Ch20.histMeanDensity_apply_of_mem, AllOfStatistics.Ch20.histMeanDensity_apply_of_notMem, AllOfStatistics.Ch20.histogramEstimator_nonneg, AllOfStatistics.Ch20.histMeanDensity_nonneg, AllOfStatistics.Ch20.measurable_histogramEstimator_apply, AllOfStatistics.Ch20.measurable_histogramEstimator_uncurry, AllOfStatistics.Ch20.sum_histCount_eq, AllOfStatistics.Ch20.sum_histBinProbHat_eq_one, AllOfStatistics.Ch20.integral_histogramEstimator, AllOfStatistics.Ch20.integral_sq_histogramEstimator, AllOfStatistics.Ch20.histogram_mean_and_variance, AllOfStatistics.Ch20.histogram_mise_decomp, AllOfStatistics.Ch20.histogram_variance_sub_inv_le, AllOfStatistics.Ch20.integral_sq_sub_mean_le_of_lipschitz, AllOfStatistics.Ch20.histogram_bias_sq_bound_of_lipschitz, AllOfStatistics.Ch20.asympHistMISE, AllOfStatistics.Ch20.histOptimalBinWidth, AllOfStatistics.Ch20.histogram_mise_optimal_binwidth, AllOfStatistics.Ch20.histogram_asymp_bias_of_lipschitz_deriv, AllOfStatistics.Ch20.histogram_mise_expansion, AllOfStatistics.Ch20.histogram_mise_asymptotic, AllOfStatistics.Ch20.histogram_mise_optimal_rate, AllOfStatistics.Ch20.histMeanDensity_sub_le_of_lipschitz, AllOfStatistics.Ch20.histogramLOO_apply_of_mem, AllOfStatistics.Ch20.histogramLOO_apply_of_notMem, AllOfStatistics.Ch20.histogram_cv_unbiased, AllOfStatistics.Ch20.histogram_cv_shortcut, AllOfStatistics.Ch20.mem_histBand_iff_abs_sqrt_le, AllOfStatistics.Ch20.histogram_confidence_band, AllOfStatistics.Ch20.histogram_confidence_band_normal, AllOfStatistics.Ch20.histogram_confidence_band_asymptotic, AllOfStatistics.Ch20.histogram_confidence_band_growing_asymptotic, AllOfStatistics.Ch20.histogram_confidence_band_true_density_asymptotic, AllOfStatistics.Ch20.histogram_confidence_band_true_density_finite}
+  \uses{def:nonparametric_estimators, thm:bias_variance, thm:ch04_concentration, thm:berry_esseen_stein, thm:delta_method_real}
   \leanok
   Establishes Tonelli MISE decomposition, binwise mean $p_j/h$ and variance
-  $p_j(1 - p_j)/(nh^2)$, MISE decomposition and $C^{1,1}$ bias expansion, optimal
-  $h_* = (6/(n R(f')))^{1/3}$ on the asymptotic MISE surrogate, exact histogram CV
-  unbiasedness and algebraic shortcut, and simultaneous confidence bands (Hoeffding, normal,
-  and fixed-$m$ variance-stabilized asymptotic bands via CLT and the Delta method).
+  $p_j(1 - p_j)/(nh^2)$, MISE decomposition and $[0,1]$-$C^{1,1}$ asymptotic MISE expansion
+  yielding $\mathrm{MISE} \to 0$ and the achievable $O(n^{-2/3})$ rate at
+  $m_* = \lceil (6/(n R(f')))^{-1/3} \rceil$ (Theorem~20.4), exact histogram CV unbiasedness and
+  algebraic shortcut, and simultaneous confidence bands (Hoeffding, normal, fixed-$m$ CLT/Delta,
+  and growing-bin Berry--Esseen + Bonferroni variance-stabilized square-root bands around
+  $\bar{f}_m$ and Lipschitz true densities $f$, Theorem~20.10).
 \end{theorem}
 \begin{proof}
   \leanok
   Tonelli's theorem with joint $L^2$ integrability, bin-partition integration, LOO identity
-  reduction, and Bonferroni union bounds over $m$ bins.
+  reduction, and Berry--Esseen / Bonferroni union bounds over $m_n$ bins.
 \end{proof}
 
-\begin{theorem}[KDE Theory, Stone Reduction, and Nadaraya--Watson Regression]
+\begin{theorem}[KDE Theory, Concrete Stone Optimality, and Nadaraya--Watson Regression]
   \label{thm:kde_nw}
-  \lean{AllOfStatistics.Ch20.kde_integral_eq_one, AllOfStatistics.Ch20.kde_conv_measure_bridge, AllOfStatistics.Ch20.finiteKDE_expectation_eq_conv, AllOfStatistics.Ch20.kde_expectation_eq_conv, AllOfStatistics.Ch20.kde_bias_bound, AllOfStatistics.Ch20.kde_variance_bound, AllOfStatistics.Ch20.kde_integrated_variance_bound, AllOfStatistics.Ch20.asympKDEMISE, AllOfStatistics.Ch20.kdeOptimalBandwidth, AllOfStatistics.Ch20.kde_mise_optimal_bandwidth, AllOfStatistics.Ch20.kdeCV_unbiased, AllOfStatistics.Ch20.stone_oracle_ratio_bound, AllOfStatistics.Ch20.stone_cv_optimality, AllOfStatistics.Ch20.nadarayaWatson_eq_linearSmoother, AllOfStatistics.Ch20.nwWeight_nonneg, AllOfStatistics.Ch20.sum_nwWeight_eq_one, AllOfStatistics.Ch20.mse_linearSmoother, AllOfStatistics.Ch20.nadarayaWatson_mse, AllOfStatistics.Ch20.nadarayaWatson_bias_bound, AllOfStatistics.Ch20.linearSmoother_loocv_shortcut, AllOfStatistics.Ch20.nadarayaWatson_loocv_shortcut}
+  \lean{AllOfStatistics.Ch20.kde_integral_eq_one, AllOfStatistics.Ch20.kde_conv_measure_bridge, AllOfStatistics.Ch20.finiteKDE_expectation_eq_conv, AllOfStatistics.Ch20.kde_expectation_eq_conv, AllOfStatistics.Ch20.kde_mise_decomp, AllOfStatistics.Ch20.kde_integrated_variance_eq, AllOfStatistics.Ch20.kde_integrated_variance_sub_le, AllOfStatistics.Ch20.tendsto_integral_sq_sub_translate, AllOfStatistics.Ch20.kde_bias_bound, AllOfStatistics.Ch20.kde_variance_bound, AllOfStatistics.Ch20.kde_integrated_variance_bound, AllOfStatistics.Ch20.asympKDEMISE, AllOfStatistics.Ch20.kdeOptimalBandwidth, AllOfStatistics.Ch20.kde_mise_optimal_bandwidth, AllOfStatistics.Ch20.kde_integrated_bias_sq_asymptotic, AllOfStatistics.Ch20.kde_mise_asymptotic, AllOfStatistics.Ch20.kde_mise_optimal_rate, AllOfStatistics.Ch20.kdeCV_unbiased, AllOfStatistics.Ch20.kdeCV_eq_double_sum, AllOfStatistics.Ch20.stone_cv_optimality_shift, AllOfStatistics.Ch20.kde_mise_ge_half_var, AllOfStatistics.Ch20.kde_ise_sub_mise_l2_bound, AllOfStatistics.Ch20.kde_cv_sub_ise_l2_bound, AllOfStatistics.Ch20.stone_oracle_ratio_bound, AllOfStatistics.Ch20.stone_cv_optimality, AllOfStatistics.Ch20.stone_kde_cv_optimality, AllOfStatistics.Ch20.stone_kde_cv_optimality_geometric_grid, AllOfStatistics.Ch20.midpoint_riemann_sum_err, AllOfStatistics.Ch20.nadarayaWatson_eq_linearSmoother, AllOfStatistics.Ch20.nwWeight_nonneg, AllOfStatistics.Ch20.sum_nwWeight_eq_one, AllOfStatistics.Ch20.mse_linearSmoother, AllOfStatistics.Ch20.nadarayaWatson_mse, AllOfStatistics.Ch20.nadarayaWatson_bias_bound, AllOfStatistics.Ch20.nadarayaWatson_asymptotic_mse, AllOfStatistics.Ch20.nadarayaWatson_asymptotic_mise, AllOfStatistics.Ch20.nadarayaWatson_asymptotic_mise_uniform, AllOfStatistics.Ch20.nadarayaWatson_optimal_rate, AllOfStatistics.Ch20.nadarayaWatson_mise_eq_integral_mse, AllOfStatistics.Ch20.linearSmoother_loocv_shortcut, AllOfStatistics.Ch20.nadarayaWatson_loocv_shortcut}
   \uses{def:nonparametric_estimators}
   \leanok
   Bridges Tau Ceti's KDE definitions to convolution expectations $\E[\hat{f}_h] = K_h * f$,
-  proves sup-norm $O(h^2)$ bias and $R(K)/(nh)$ integrated variance upper bounds, optimal
-  $O(n^{-4/5})$ surrogate bandwidth $h_*$, exact KDE CV unbiasedness, the abstract
-  oracle-ratio reduction for Stone's theorem on finite grids, and Nadaraya--Watson fixed-design
-  MSE, $O(h)$ Lipschitz bias, and exact hat-matrix LOOCV shortcuts.
+  proves exact KDE MISE decomposition, $C^2$ asymptotic expansion $\tfrac{1}{4}\mu_2(K)^2 R(f'')h^4 + R(K)/(nh)$
+  and achievable $O(n^{-4/5})$ rate (Theorem~20.14), exact KDE CV unbiasedness and convolution
+  double-sum shortcut (Theorem~20.15), concrete $L^2$ concentration bounds yielding Stone's theorem
+  $\mathrm{ISE}(h_{\mathrm{cv}})/\inf_{h \in H_n}\mathrm{ISE}(h) \to^P 1$ on finite grids
+  (Theorem~20.16), Nadaraya--Watson fixed-quantile-design interior $[a,b] \subset (0,1)$
+  asymptotic MSE/MISE with $O(n^{-4/5})$ optimal rate and Tonelli MISE bridge (Theorem~20.21),
+  and exact hat-matrix LOOCV shortcuts (Theorem~20.22).
 \end{theorem}
 \begin{proof}
   \leanok
-  Fubini convolution identities, second-order Taylor bounds on $f$, Schur/Tonelli bounds for
-  integrated variance, and algebraic hat-matrix cancellation for LOOCV.
+  Fubini convolution identities, second-order Taylor and $L^2$-continuity shift bounds,
+  exact centered/degenerate U-statistic $L^2$ variance bounds for $\mathrm{ISE}-\mathrm{MISE}$ and
+  $\mathrm{CV}-\mathrm{ISE}$, midpoint Riemann-sum asymptotics, and algebraic hat-matrix
+  cancellation for LOOCV.
 \end{proof}
 
 \chapter{Smoothing Using Orthogonal Functions}
