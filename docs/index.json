@@ -1567,28 +1567,28 @@
       "title": "Undirected Graphs",
       "part": 3,
       "module": "AllOfStatistics/Ch18_UndirectedGraphs.lean",
-      "summary": "Pairwise/local/global Markov properties on undirected graphs, positive-law equivalence, and Hammersley–Clifford via Möbius potentials.",
+      "summary": "Pairwise/local/global Markov properties on undirected graphs, positive-law equivalence, and Hammersley–Clifford via Möbius potentials for finite discrete laws and strictly positive measurable densities on general product measure spaces (including ℝ^p Gaussian graphical models and CondIndepFun).",
       "items": [
         {
           "ref": "18.1",
           "kind": "Theorem",
           "topic": "Graph separation implies conditional independence under pairwise Markov",
           "status": "proved",
-          "lean": ["IsSeparated", "IsPairwiseMarkov", "IsGlobalMarkov", "IsPairwiseMarkov.isGlobalMarkov_of_pos", "GibbsFactorizes.isGlobalMarkov"]
+          "lean": ["IsSeparated", "IsPairwiseMarkov", "IsGlobalMarkov", "IsPairwiseMarkov.isGlobalMarkov_of_pos", "GibbsFactorizes.isGlobalMarkov", "DensityIsPairwiseMarkov", "DensityIsGlobalMarkov", "DensityIsPairwiseMarkov.isGlobalMarkov_of_pos", "densityCondIndep_imp_condIndepFun"]
         },
         {
           "ref": "18.3",
           "kind": "Theorem",
           "topic": "Equivalence of pairwise and global Markov properties for positive laws",
           "status": "proved",
-          "lean": ["pairwiseMarkov_iff_globalMarkov_of_pos", "localMarkov_iff_globalMarkov_of_pos"]
+          "lean": ["pairwiseMarkov_iff_globalMarkov_of_pos", "localMarkov_iff_globalMarkov_of_pos", "densityPairwiseMarkov_iff_globalMarkov_of_pos", "densityLocalMarkov_iff_globalMarkov_of_pos"]
         },
         {
           "ref": "§18.3",
           "kind": "Theorem",
           "topic": "Hammersley–Clifford Theorem (Gibbs clique factorization ↔ Markov properties)",
           "status": "proved",
-          "lean": ["IsClique", "GibbsFactorizes", "hammersley_clifford", "gibbsFactorizes_iff_globalMarkov_of_pos", "gibbsFactorizes_iff_localMarkov_of_pos"]
+          "lean": ["IsClique", "GibbsFactorizes", "hammersley_clifford", "gibbsFactorizes_iff_globalMarkov_of_pos", "gibbsFactorizes_iff_localMarkov_of_pos", "MeasurableGibbsFactorizes", "density_hammersley_clifford", "density_gibbsFactorizes_iff_globalMarkov_of_pos", "ggm_gibbsFactorizes_and_globalMarkov"]
         }
       ]
     },
