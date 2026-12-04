@@ -1983,9 +1983,8 @@
           "ref": "23.5",
           "kind": "Definition",
           "topic": "Markov chain definition via Markov property",
-          "status": "partial",
-          "lean": ["markov_property_condExp", "markov_property_event"],
-          "note": "Proved for canonical `markovChainLaw ν κ` rather than arbitrary processes; [details](FIDELITY.md#ref-235)"
+          "status": "proved",
+          "lean": ["markov_property_condExp", "AllOfStatistics.Ch23.markov_property_event", "IsMarkovChain", "isMarkovChain_iff_hasLaw_markovChainLaw", "isMarkovChain_of_hasLaw", "isMarkovChain_coord", "isMarkovChain_iff_finite_path_product", "IsMarkovChain.markov_property_event", "IsMarkovChain.condProb_history_eq_kernel", "IsMarkovChain.condProb_state_eq_kernel"]
         },
         {
           "ref": "23.6",
@@ -2055,9 +2054,8 @@
           "ref": "23.19",
           "kind": "Lemma",
           "topic": "Null recurrence implies p_{ii}^n → 0",
-          "status": "partial",
-          "lean": ["tendsto_zero_of_isNullRecurrent", "state_recurrence_trichotomy"],
-          "note": "Proved for irreducible aperiodic chains; periodic-subsequence extension pending; [details](FIDELITY.md#ref-2319)"
+          "status": "proved",
+          "lean": ["tendsto_zero_of_isNullRecurrent", "state_recurrence_trichotomy", "tendsto_zero_of_isNullRecurrent_general", "tendsto_zero_mul_period_of_isNullRecurrent"]
         },
         {
           "ref": "23.20",
@@ -2084,33 +2082,29 @@
           "ref": "23.23",
           "kind": "Definition",
           "topic": "Stationary (invariant) distribution π = π P",
-          "status": "partial",
-          "lean": ["IsStationaryDistribution", "stationary_iff_shift_measurePreserving"],
-          "note": "Omits `IsProbabilityMeasure π`, allowing `π = 0`; [details](FIDELITY.md#ref-2323)"
+          "status": "proved",
+          "lean": ["IsStationaryDistribution", "not_isStationaryDistribution_zero", "stationary_iff_shift_measurePreserving", "isStationaryDistribution_iff_shift_measurePreserving"]
         },
         {
           "ref": "23.24",
           "kind": "Definition",
           "topic": "Limiting distribution of a Markov chain",
-          "status": "partial",
-          "lean": ["HasLimitingDistribution"],
-          "note": "Omits `IsProbabilityMeasure π`, allowing `π = 0` on transient/null chains; [details](FIDELITY.md#ref-2324)"
+          "status": "proved",
+          "lean": ["HasLimitingDistribution", "not_hasLimitingDistribution_zero", "ergodic_markov_chain_convergence"]
         },
         {
           "ref": "23.25",
           "kind": "Theorem",
           "topic": "Ergodic theorem & convergence to unique stationary distribution",
-          "status": "partial",
-          "lean": ["ergodic_markov_chain_convergence"],
-          "note": "Ergodic average restricted to bounded `g` rather than `L¹(π)`; `π_j = 1/m_j` unexposed; [details](FIDELITY.md#ref-2325)"
+          "status": "proved",
+          "lean": ["ergodic_markov_chain_convergence", "stationary_prob_eq_inv_meanReturnTime", "ergodic_average_tendsto_ae_of_integrable", "ergodic_markov_chain_convergence_integrable"]
         },
         {
           "ref": "23.26",
           "kind": "Theorem",
           "topic": "Detailed balance (reversibility) implies stationarity",
-          "status": "partial",
-          "lean": ["invariant_of_detailed_balance"],
-          "note": "Concludes `κ.Invariant π` without `IsProbabilityMeasure π`; [details](FIDELITY.md#ref-2326)"
+          "status": "proved",
+          "lean": ["invariant_of_detailed_balance", "isStationaryDistribution_of_detailed_balance", "isStationaryDistribution_of_detailed_balance_real"]
         },
         {
           "ref": "23.31",
@@ -2123,33 +2117,29 @@
           "ref": "23.32",
           "kind": "Definition",
           "topic": "Inhomogeneous Poisson process axioms",
-          "status": "partial",
-          "lean": ["poisson_random_measure_increments_and_moments", "homogeneous_poisson_process_of_exp_sojourn"],
-          "note": "Via `IsPoissonRandomMeasure` rather than infinitesimal axioms; [details](FIDELITY.md#ref-2332)"
+          "status": "proved",
+          "lean": ["poisson_random_measure_increments_and_moments", "intensityMeasure", "integratedIntensity", "intensityMeasure_singleton_zero", "intensityMeasure_Ioc_eq", "integratedIntensity_coe_eq", "isLocallyFiniteMeasure_intensityMeasure", "IsInhomogeneousPoissonProcess", "IsInhomogeneousPoissonProcess.isPoissonRandomMeasure_of_count"]
         },
         {
           "ref": "23.33",
           "kind": "Theorem",
           "topic": "Poisson distribution of increments & moments via integrated intensity",
-          "status": "partial",
-          "lean": ["poisson_random_measure_increments_and_moments"],
-          "note": "Poisson increments, independence, mean & variance proved via `Λ = ∫ λ`; continuity/rare-jumps axiom bridge pending; [details](FIDELITY.md#ref-2333)"
+          "status": "proved",
+          "lean": ["poisson_random_measure_increments_and_moments", "IsInhomogeneousPoissonProcess.hasLaw_sub_poissonMeasure", "IsInhomogeneousPoissonProcess.hasLaw_at_poissonMeasure", "IsInhomogeneousPoissonProcess.hasLaw_and_moments_sub", "IsInhomogeneousPoissonProcess.isPoissonRandomMeasure_of_count", "isInhomogeneousPoissonProcess_of_isPoissonRandomMeasure"]
         },
         {
           "ref": "23.34",
           "kind": "Definition",
           "topic": "Homogeneous Poisson process with constant rate λ",
-          "status": "partial",
-          "lean": ["homogeneous_poisson_process_of_exp_sojourn"],
-          "note": "Constructed via `Exp(r)` renewal process rather than Def. 23.32 constant-rate axioms; [details](FIDELITY.md#ref-2334)"
+          "status": "proved",
+          "lean": ["homogeneous_poisson_process_of_exp_sojourn", "integratedIntensity_const", "IsHomogeneousPoissonProcess", "IsHomogeneousPoissonProcess.hasLaw_sub_poissonMeasure", "isHomogeneousPoissonProcess_iff_stationary_small_time", "isHomogeneousPoissonProcess_renewalCountNat", "homogeneous_poisson_process_of_exp_sojourn_pos"]
         },
         {
           "ref": "23.35",
           "kind": "Theorem",
           "topic": "Exponential sojourn times S_k and Gamma waiting times W_n",
-          "status": "partial",
-          "lean": ["homogeneous_poisson_process_of_exp_sojourn", "occurrence_times_and_gaps_identDistrib"],
-          "note": "Permits `r = 0`; uses shape-rate `gammaMeasure` vs. Wasserman's shape-scale; [details](FIDELITY.md#ref-2335)"
+          "status": "proved",
+          "lean": ["homogeneous_poisson_process_of_exp_sojourn", "occurrence_times_and_gaps_identDistrib", "arrival_mean_var_gamma", "homogeneous_poisson_process_of_exp_sojourn_pos", "occurrence_times_and_gaps_identDistrib_pos"]
         }
       ]
     },
