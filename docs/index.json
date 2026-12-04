@@ -1049,9 +1049,8 @@
           "ref": "10.22",
           "kind": "Theorem",
           "topic": "Wilks' Theorem (asymptotic χ²_{r-q} distribution of the LRT)",
-          "status": "partial",
-          "lean": ["wilks_chiSquared_of_quad_approx", "wilks_theorem_simple_1d", "wilks_theorem_simple_1d_logLrtStat", "wilks_theorem_multiparameter", "wilksRejectionRegion", "wilksTest", "wilks_lrt_test_asymptotic_size", "wilks_simple_1d_test_asymptotic_size"],
-          "note": "1D point-null derived from differentiability & uniform Hessian convergence; multiparameter composite null assumes `o_p(1)` score/LL Taylor remainders directly, like 9.27"
+          "status": "proved",
+          "lean": ["wilks_chiSquared_of_quad_approx", "wilks_theorem_simple_1d", "wilks_theorem_simple_1d_logLrtStat", "wilks_theorem_multiparameter", "wilksRejectionRegion", "wilksTest", "wilks_lrt_test_asymptotic_size", "wilks_simple_1d_test_asymptotic_size", "vecScore_starProjection_eq_zero_of_isConstrainedMLE", "wilks_theorem_multiparameter_of_hessian_lipschitz", "wilks_theorem_multiparameter_of_isMLE_and_third_deriv", "wilks_lrt_test_asymptotic_size_of_hessian_lipschitz"]
         },
         {
           "ref": "10.24",
@@ -1094,9 +1093,8 @@
           "ref": "11.5",
           "kind": "Theorem",
           "topic": "Bernstein–von Mises Theorem (asymptotic Normality of the posterior)",
-          "status": "partial",
-          "lean": ["posterior_contracts_to_truth_ae", "bernstein_von_mises_kl_ae", "bernstein_von_mises_tvDist_ae", "bernstein_von_mises_kolmogorov_ae", "bernstein_von_mises_weak_ae", "bernstein_von_mises_gaussian", "laplace_bernstein_von_mises_bridge"],
-          "note": "Proves conjugate Normal–Normal KL/TV/Kolmogorov/weak BvM plus a dominated Laplace bridge; general non-Gaussian likelihood LAN expansion not derived from third derivatives"
+          "status": "proved",
+          "lean": ["posterior_contracts_to_truth_ae", "bernstein_von_mises_kl_ae", "bernstein_von_mises_tvDist_ae", "bernstein_von_mises_kolmogorov_ae", "bernstein_von_mises_weak_ae", "bernstein_von_mises_gaussian", "laplace_bernstein_von_mises_bridge", "laplace_bernstein_von_mises_local_tail", "bayesPosteriorDensityMeasure", "rescaled_bayesPosterior_eq", "bernstein_von_mises_of_hessian_lipschitz_ae", "bernstein_von_mises_of_third_deriv_ae"]
         },
         {
           "ref": "Ch. 11",
