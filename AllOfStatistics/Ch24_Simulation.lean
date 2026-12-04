@@ -8,9 +8,12 @@ module
 public import AllOfStatistics.Ch03_Expectation
 public import AllOfStatistics.Ch04_Inequalities
 public import AllOfStatistics.Ch05_Convergence
+public import AllOfStatistics.Ch23_StochasticProcesses
 public import TauCeti.Probability.Kernel.Invariance
 public import TauCeti.Probability.Kernel.MetropolisHastings
 public import TauCeti.Statistics.Bayes.MetropolisHastings
+
+import Mathlib.MeasureTheory.Integral.Prod
 
 /-!
 # Chapter 24: Simulation Methods
@@ -25,8 +28,11 @@ Formalization of foundational Monte Carlo and MCMC results from Chapter 24 of La
   unbiasedness under support domination, and optimality of the proposal density
   `g*(x) = |h(x)| f(x) / ∫ |h(s)| f(s) dν` minimizing both second moment and variance.
 * **Metropolis–Hastings MCMC** (Wasserman, Section 24.4): general-kernel acceptance and
-  reversibility (`ProbabilityTheory.Kernel.metropolisHastings`) and finite-state acceptance,
-  detailed balance, Markov property, and stationarity (`TauCeti.metropolisHastingsKernel`).
+  reversibility (`ProbabilityTheory.Kernel.metropolisHastings`), continuous-density MH kernels
+  (`mhDensityKernel`, detailed balance & stationarity w.r.t. density `f dν`, symmetric and
+  independence proposal specializations), and finite-state MH acceptance, detailed balance,
+  Markovicity, stationarity (`TauCeti.metropolisHastingsKernel`), and ergodic convergence
+  (`mh_ergodic_convergence`).
 -/
 
 @[expose] public section
@@ -449,6 +455,223 @@ theorem mh_kernel_invariant {ι : Type*} [Fintype ι] [DecidableEq ι]
   have : IsMarkovKernel (TauCeti.metropolisHastingsKernel π q) :=
     TauCeti.isMarkovKernel_metropolisHastingsKernel hπ hq hq₁
   exact (TauCeti.isReversible_metropolisHastingsKernel hq).invariant
+
+/-- **Continuous-Density Metropolis–Hastings Acceptance Probability** (Wasserman, Section 24.4):
+for target density `f` and proposal density `q(x, y)`,
+`α(x, y) = min 1 ((f y * q y x) / (f x * q x y))` (taking `0` when `f x * q x y = 0`). -/
+noncomputable def mhDensityAcceptance {X : Type*} (f : X → ℝ) (q : X → X → ℝ) (x y : X) : ℝ :=
+  min 1 ((f y * q y x) / (f x * q x y))
+
+/-- For nonnegative densities `f` and `q`, `0 ≤ mhDensityAcceptance f q x y ≤ 1`. -/
+theorem mhDensityAcceptance_bounds {X : Type*} {f : X → ℝ} {q : X → X → ℝ} {x y : X}
+    (hfx : 0 ≤ f x) (hfy : 0 ≤ f y) (hqxy : 0 ≤ q x y) (hqyx : 0 ≤ q y x) :
+    0 ≤ mhDensityAcceptance f q x y ∧ mhDensityAcceptance f q x y ≤ 1 :=
+  ⟨le_min zero_le_one (div_nonneg (mul_nonneg hfy hqyx) (mul_nonneg hfx hqxy)), min_le_left _ _⟩
+
+/-- **Detailed-Balance Flux Identity for Continuous Densities** (Wasserman, Section 24.4):
+for nonnegative `f, q`, `f(x) q(x, y) α(x, y) = min (f(x) q(x, y)) (f(y) q(y, x))`. -/
+theorem mhDensity_flux_eq_min {X : Type*} {f : X → ℝ} {q : X → X → ℝ} {x y : X}
+    (hfx : 0 ≤ f x) (hfy : 0 ≤ f y) (hqxy : 0 ≤ q x y) (hqyx : 0 ≤ q y x) :
+    f x * q x y * mhDensityAcceptance f q x y = min (f x * q x y) (f y * q y x) := by
+  by_cases h0 : f x * q x y = 0
+  · simp [mhDensityAcceptance, h0, min_eq_left (mul_nonneg hfy hqyx)]
+  · have hpos : 0 ≤ f x * q x y := mul_nonneg hfx hqxy
+    simp only [mhDensityAcceptance, mul_min_of_nonneg _ _ hpos, mul_one, mul_div_cancel₀ _ h0]
+
+/-- **Symmetry of the Accepted Continuous-Density Flux** (Wasserman, Section 24.4):
+`f(x) q(x, y) α(x, y) = f(y) q(y, x) α(y, x)`. -/
+theorem mhDensity_flux_symm {X : Type*} {f : X → ℝ} {q : X → X → ℝ} {x y : X}
+    (hfx : 0 ≤ f x) (hfy : 0 ≤ f y) (hqxy : 0 ≤ q x y) (hqyx : 0 ≤ q y x) :
+    f x * q x y * mhDensityAcceptance f q x y = f y * q y x * mhDensityAcceptance f q y x := by
+  rw [mhDensity_flux_eq_min hfx hfy hqxy hqyx, mhDensity_flux_eq_min hfy hfx hqyx hqxy, min_comm]
+
+/-- **Proposal Kernel with Transition Density `q(x, ·)` wrt Reference Measure `ν`**
+(Wasserman, Section 24.4). -/
+noncomputable def mhDensityProposalKernel {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SFinite ν] (q : X → X → ℝ) : Kernel X X :=
+  (Kernel.const X ν).withDensity fun x y ↦ ENNReal.ofReal (q x y)
+
+instance isSFiniteKernel_mhDensityProposalKernel {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SFinite ν] (q : X → X → ℝ) :
+    IsSFiniteKernel (mhDensityProposalKernel ν q) :=
+  Kernel.IsSFiniteKernel.withDensity _ fun _ _ ↦ ENNReal.ofReal_ne_top
+
+/-- When `y ↦ ENNReal.ofReal (q x y)` integrates to `1` wrt `ν` for every `x`,
+`mhDensityProposalKernel ν q` is a Markov kernel. -/
+theorem isMarkovKernel_mhDensityProposalKernel {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SFinite ν] {q : X → X → ℝ}
+    (hq_meas : Measurable (Function.uncurry q))
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂ν = 1) :
+    IsMarkovKernel (mhDensityProposalKernel ν q) := by
+  refine ⟨fun x ↦ ⟨?_⟩⟩
+  have hq_enn : Measurable (Function.uncurry fun x y ↦ ENNReal.ofReal (q x y)) :=
+    ENNReal.measurable_ofReal.comp hq_meas
+  rw [mhDensityProposalKernel, Kernel.withDensity_apply' _ hq_enn]
+  simpa using hq_int x
+
+/-- **Continuous-Density Metropolis–Hastings Kernel** (Wasserman, Section 24.4):
+proposal density `q(x, y)` wrt `ν` paired with acceptance probability `mhDensityAcceptance f q`. -/
+noncomputable def mhDensityKernel {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SFinite ν] (f : X → ℝ) (q : X → X → ℝ) : Kernel X X :=
+  (mhDensityProposalKernel ν q).metropolisHastings
+    fun x y ↦ ENNReal.ofReal (mhDensityAcceptance f q x y)
+
+/-- **Markov Property of Continuous-Density Metropolis–Hastings** (Wasserman, Section 24.4):
+whenever `q(x, ·)` is a valid Markov density wrt `ν`, `mhDensityKernel ν f q` is Markov. -/
+theorem mhDensityKernel_isMarkov {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SFinite ν] (f : X → ℝ) {q : X → X → ℝ}
+    (hq_meas : Measurable (Function.uncurry q))
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂ν = 1) :
+    IsMarkovKernel (mhDensityKernel ν f q) := by
+  let : IsMarkovKernel (mhDensityProposalKernel ν q) :=
+    isMarkovKernel_mhDensityProposalKernel ν hq_meas hq_int
+  exact Kernel.isMarkovKernel_metropolisHastings _
+    fun x y ↦ ENNReal.ofReal_le_one.mpr (min_le_left _ _)
+
+/-- **Detailed Balance of Continuous-Density Metropolis–Hastings** (Wasserman, Section 24.4):
+for any reference `σ`-finite measure `ν` (including Lebesgue measure on `ℝᵈ`), nonnegative
+measurable target density `f`, and nonnegative jointly measurable proposal density `q`,
+`mhDensityKernel ν f q` is reversible with respect to `ν.withDensity (ofReal ∘ f)`.
+-/
+theorem mhDensityKernel_isReversible {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f : X → ℝ} {q : X → X → ℝ}
+    (hf_meas : Measurable f) (hf_nn : ∀ x, 0 ≤ f x)
+    (hq_meas : Measurable (Function.uncurry q)) (hq_nn : ∀ x y, 0 ≤ q x y) :
+    (mhDensityKernel ν f q).IsReversible (ν.withDensity fun x ↦ ENNReal.ofReal (f x)) := by
+  classical
+  rw [mhDensityKernel, Kernel.isReversible_metropolisHastings_iff]
+  intro A B hA hB
+  let a : X → X → ℝ≥0∞ := fun x y ↦ ENNReal.ofReal (mhDensityAcceptance f q x y)
+  let q_enn : X → X → ℝ≥0∞ := fun x y ↦ ENNReal.ofReal (q x y)
+  let f_enn : X → ℝ≥0∞ := fun x ↦ ENNReal.ofReal (f x)
+  have hf_enn : Measurable f_enn := ENNReal.measurable_ofReal.comp hf_meas
+  have hq_enn : Measurable (Function.uncurry q_enn) := ENNReal.measurable_ofReal.comp hq_meas
+  have ha_real : Measurable (Function.uncurry (mhDensityAcceptance f q)) := by
+    have hnum : Measurable fun p : X × X ↦ f p.2 * q p.2 p.1 :=
+      (hf_meas.comp measurable_snd).mul (hq_meas.comp measurable_swap)
+    have hden : Measurable fun p : X × X ↦ f p.1 * q p.1 p.2 :=
+      (hf_meas.comp measurable_fst).mul hq_meas
+    exact measurable_const.min (hnum.div hden)
+  have ha_enn : Measurable (Function.uncurry a) := ENNReal.measurable_ofReal.comp ha_real
+  have hflux_meas : Measurable fun p : X × X ↦
+      ENNReal.ofReal (min (f p.1 * q p.1 p.2) (f p.2 * q p.2 p.1)) :=
+    ENNReal.measurable_ofReal.comp
+      (((hf_meas.comp measurable_fst).mul hq_meas).min
+        ((hf_meas.comp measurable_snd).mul (hq_meas.comp measurable_swap)))
+  have hdouble (S T : Set X) (hS : MeasurableSet S) (hT : MeasurableSet T) :
+      ∫⁻ x in S, ((mhDensityProposalKernel ν q).withDensity a) x T ∂(ν.withDensity f_enn) =
+        ∫⁻ x, ∫⁻ y, (S ×ˢ T).indicator
+          (fun p : X × X ↦ ENNReal.ofReal (min (f p.1 * q p.1 p.2) (f p.2 * q p.2 p.1)))
+          (x, y) ∂ν ∂ν := by
+    have hinner_eq (x : X) :
+        ((mhDensityProposalKernel ν q).withDensity a) x T =
+          ∫⁻ y, T.indicator (fun y ↦ q_enn x y * a x y) y ∂ν := by
+      rw [Kernel.withDensity_apply' _ ha_enn, mhDensityProposalKernel,
+        Kernel.withDensity_apply _ hq_enn, Kernel.const_apply,
+        setLIntegral_withDensity_eq_setLIntegral_mul _
+          (Measurable.of_uncurry_left hq_enn) (Measurable.of_uncurry_left ha_enn) hT,
+        ← lintegral_indicator hT]
+      rfl
+    simp_rw [hinner_eq]
+    have hinner_meas : Measurable fun x ↦ ∫⁻ y, T.indicator (fun y ↦ q_enn x y * a x y) y ∂ν := by
+      have hprod : Measurable fun p : X × X ↦
+          if p.2 ∈ T then q_enn p.1 p.2 * a p.1 p.2 else 0 :=
+        Measurable.ite (measurable_snd hT) (hq_enn.mul ha_enn) measurable_const
+      simpa [Set.indicator] using hprod.lintegral_prod_right'
+    rw [setLIntegral_withDensity_eq_setLIntegral_mul _ hf_enn hinner_meas hS,
+      ← lintegral_indicator hS]
+    refine lintegral_congr fun x ↦ ?_
+    by_cases hx : x ∈ S
+    · have hmul_meas : Measurable fun y ↦ q_enn x y * a x y :=
+        (Measurable.of_uncurry_left hq_enn).mul (Measurable.of_uncurry_left ha_enn)
+      rw [Set.indicator_of_mem hx, Pi.mul_apply,
+        ← lintegral_const_mul (f_enn x) (hmul_meas.indicator hT)]
+      refine lintegral_congr fun y ↦ ?_
+      by_cases hy : y ∈ T
+      · have hxy : (x, y) ∈ S ×ˢ T := ⟨hx, hy⟩
+        rw [Set.indicator_of_mem hy, Set.indicator_of_mem hxy]
+        dsimp only [f_enn, q_enn, a]
+        rw [← ENNReal.ofReal_mul (hq_nn x y), ← ENNReal.ofReal_mul (hf_nn x), ← mul_assoc,
+          mhDensity_flux_eq_min (hf_nn x) (hf_nn y) (hq_nn x y) (hq_nn y x)]
+      · simp [hy]
+    · simp [hx]
+  rw [hdouble A B hA hB, hdouble B A hB hA]
+  have hprod_meas : Measurable fun p : X × X ↦
+      (A ×ˢ B).indicator
+        (fun p : X × X ↦ ENNReal.ofReal (min (f p.1 * q p.1 p.2) (f p.2 * q p.2 p.1))) p :=
+    hflux_meas.indicator (hA.prod hB)
+  rw [lintegral_lintegral_swap hprod_meas.aemeasurable]
+  refine lintegral_congr fun x ↦ lintegral_congr fun y ↦ ?_
+  by_cases hx : x ∈ B <;> by_cases hy : y ∈ A <;> simp [hx, hy, min_comm]
+
+/-- **Stationarity of Continuous-Density Metropolis–Hastings** (Wasserman, Section 24.4):
+whenever `q(x, ·)` integrates to `1` wrt `σ`-finite `ν`, the target measure `f dν` is invariant
+under `mhDensityKernel ν f q`. -/
+theorem mhDensityKernel_invariant {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f : X → ℝ} {q : X → X → ℝ}
+    (hf_meas : Measurable f) (hf_nn : ∀ x, 0 ≤ f x)
+    (hq_meas : Measurable (Function.uncurry q)) (hq_nn : ∀ x y, 0 ≤ q x y)
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂ν = 1) :
+    (mhDensityKernel ν f q).Invariant (ν.withDensity fun x ↦ ENNReal.ofReal (f x)) := by
+  let : IsMarkovKernel (mhDensityKernel ν f q) := mhDensityKernel_isMarkov ν f hq_meas hq_int
+  exact (mhDensityKernel_isReversible ν hf_meas hf_nn hq_meas hq_nn).invariant
+
+/-- **Symmetric-Proposal Specialization (Random-Walk Metropolis)** (Wasserman, Section 24.4):
+if `q x y = q y x` and `0 < q x y`, then `α(x, y) = min 1 (f y / f x)`. -/
+theorem mhDensityAcceptance_symmetric {X : Type*} {f : X → ℝ} {q : X → X → ℝ} {x y : X}
+    (hq_sym : q x y = q y x) (hq_pos : 0 < q x y) :
+    mhDensityAcceptance f q x y = min 1 (f y / f x) := by
+  simp only [mhDensityAcceptance, ← hq_sym]
+  rw [mul_div_mul_right _ _ hq_pos.ne']
+
+/-- **Independence-Proposal Specialization** (Wasserman, Section 24.4):
+if `q x y = g y`, then `α(x, y) = min 1 ((f y * g x) / (f x * g y))`. -/
+theorem mhDensityAcceptance_independence {X : Type*} {f g : X → ℝ} (x y : X) :
+    mhDensityAcceptance f (fun _ y' ↦ g y') x y = min 1 ((f y * g x) / (f x * g y)) :=
+  rfl
+
+/-- **MCMC Ergodic Convergence for Finite-State Metropolis–Hastings** (Wasserman, Section 24.4):
+pairing `mh_kernel_invariant` with `Ch23.ergodic_markov_chain_convergence`, an irreducible
+ergodic Metropolis–Hastings chain targeting normalized weights `π` converges to
+`μ_π = ∑ x, ofReal (π x) • δ_x` in total variation from any initial law, and sample averages
+`N⁻¹ ∑ g(X_n)` converge almost surely to `∫ g dμ_π`. -/
+theorem mh_ergodic_convergence {ι : Type*} [Fintype ι] [Nonempty ι] [DecidableEq ι]
+    [MeasurableSpace ι] [MeasurableSingletonClass ι]
+    {π : ι → ℝ} {q : Matrix ι ι ℝ} (hπ : 0 ≤ π) (hπ_sum : ∑ x, π x = 1)
+    (hq : ∀ x y, 0 ≤ q x y) (hq₁ : ∀ x, ∑ y, q x y ≤ 1)
+    (hirr : let : IsMarkovKernel (TauCeti.metropolisHastingsKernel π q) :=
+        mh_kernel_isMarkov hπ hq hq₁
+      Kernel.IsIrreducible Measure.count (TauCeti.metropolisHastingsKernel π q))
+    (herg : let : IsMarkovKernel (TauCeti.metropolisHastingsKernel π q) :=
+        mh_kernel_isMarkov hπ hq hq₁
+      Ch23.IsErgodicChain (TauCeti.metropolisHastingsKernel π q)) :
+    let κ := TauCeti.metropolisHastingsKernel π q
+    let : IsMarkovKernel κ := mh_kernel_isMarkov hπ hq hq₁
+    let μ_π : Measure ι := ∑ x, ENNReal.ofReal (π x) • Measure.dirac x
+    IsProbabilityMeasure μ_π ∧
+      κ.Invariant μ_π ∧
+      Ch23.HasLimitingDistribution κ μ_π ∧
+      (∀ (ν : Measure ι) [IsProbabilityMeasure ν],
+        Tendsto (fun n : ℕ ↦ tvDist ((κ ^ n) ∘ₘ ν) μ_π) atTop (𝓝 0)) ∧
+      (∀ (ν : Measure ι) [IsFiniteMeasure ν] (g : ι → ℝ),
+        ∀ᵐ ω ∂TauCeti.Probability.markovChainLaw ν κ,
+          Tendsto (fun N : ℕ ↦ (∑ n ∈ Finset.range N, g (ω (n + 1))) / (N : ℝ))
+            atTop (𝓝 (∫ x, g x ∂μ_π))) := by
+  intro κ _ μ_π
+  have hprob : IsProbabilityMeasure μ_π := by
+    refine ⟨?_⟩
+    change (∑ x, ENNReal.ofReal (π x) • Measure.dirac x) univ = 1
+    rw [_root_.sum_apply]
+    simp only [smul_apply, smul_eq_mul, measure_univ, mul_one]
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun x _ ↦ hπ x), hπ_sum, ENNReal.ofReal_one]
+  have hinv : κ.Invariant μ_π := mh_kernel_invariant hπ hq hq₁
+  obtain ⟨π', hπ'_prob, hπ'_inv, hπ'_uniq, hlim, htv, herg_avg⟩ :=
+    Ch23.ergodic_markov_chain_convergence κ herg
+  have huniq : μ_π = π' := hπ'_uniq μ_π hprob hinv
+  subst huniq
+  refine ⟨hprob, hinv, hlim, htv, fun ν _ g ↦ ?_⟩
+  let M : ℝ := Finset.univ.sup' Finset.univ_nonempty (fun x ↦ |g x|)
+  exact herg_avg ν g M fun x ↦ Finset.le_sup' (fun y ↦ |g y|) (Finset.mem_univ x)
 
 end MetropolisHastings
 
