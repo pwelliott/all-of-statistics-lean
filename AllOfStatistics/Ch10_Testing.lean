@@ -2469,6 +2469,988 @@ theorem wilks_simple_1d_test_asymptotic_size {Ω α_obs : Type*} [MeasurableSpac
     hlog_diff hdiff hhess hlaw
   exact tendsto_prob_gt_chiSquaredQuantile one_pos hα hwilks hlaw
 
+/-- **Constrained Score Vector First-Order Condition** (Wasserman, Theorem 10.22 ingredient):
+if `θ_hat₀ x ∈ θ₀ + V₀` maximizes the strictly positive differentiable likelihood
+`likelihoodProd f · x` over the affine subspace `θ₀ + V₀`, then the orthogonal projection of the
+score vector onto `V₀` vanishes: `V₀.starProjection (∑ i, Ch09.vecScore f (θ_hat₀ x) (x i)) = 0`.
+-/
+theorem vecScore_starProjection_eq_zero_of_isConstrainedMLE {p : ℕ} {α κ : Type*} [Fintype κ]
+    {f : EuclideanSpace ℝ (Fin p) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    (V₀ : Submodule ℝ (EuclideanSpace ℝ (Fin p)))
+    {θ_hat₀ : (κ → α) → EuclideanSpace ℝ (Fin p)}
+    (hsub₀ : ∀ x, θ_hat₀ x - θ₀ ∈ V₀)
+    (hmax : ∀ x u, u - θ₀ ∈ V₀ →
+      Ch09.likelihoodProd f u x ≤ Ch09.likelihoodProd f (θ_hat₀ x) x)
+    (hpos : ∀ θ a, 0 < f θ a)
+    (hdiff : ∀ x i, DifferentiableAt ℝ (fun u ↦ f u (x i)) (θ_hat₀ x)) (x : κ → α) :
+    V₀.starProjection (∑ i : κ, Ch09.vecScore f (θ_hat₀ x) (x i)) = 0 := by
+  let s : EuclideanSpace ℝ (Fin p) := ∑ i : κ, Ch09.vecScore f (θ_hat₀ x) (x i)
+  rw [Submodule.starProjection_apply_eq_zero_iff, Submodule.mem_orthogonal]
+  intro v hv
+  let φ : ℝ → ℝ := fun t ↦ Ch09.logLikelihoodSum f (θ_hat₀ x + t • v) x
+  have hmax_φ : IsLocalMax φ 0 := by
+    refine Eventually.of_forall fun t ↦ ?_
+    change Ch09.logLikelihoodSum f (θ_hat₀ x + t • v) x ≤
+      Ch09.logLikelihoodSum f (θ_hat₀ x + (0 : ℝ) • v) x
+    rw [zero_smul, add_zero]
+    have hmem : (θ_hat₀ x + t • v) - θ₀ ∈ V₀ := by
+      have heq : (θ_hat₀ x + t • v) - θ₀ = (θ_hat₀ x - θ₀) + t • v := by abel
+      rw [heq]
+      exact V₀.add_mem (hsub₀ x) (V₀.smul_mem t hv)
+    rw [← Ch09.log_likelihoodProd_eq_logLikelihoodSum (fun i ↦ (hpos _ (x i)).ne'),
+      ← Ch09.log_likelihoodProd_eq_logLikelihoodSum (fun i ↦ (hpos _ (x i)).ne')]
+    exact Real.log_le_log (Finset.prod_pos fun i _ ↦ hpos _ (x i)) (hmax x _ hmem)
+  have hγ : HasDerivAt (fun t : ℝ ↦ θ_hat₀ x + t • v) v 0 := by
+    simpa only [id_eq, one_smul] using ((hasDerivAt_id (0 : ℝ)).smul_const v).const_add (θ_hat₀ x)
+  have hv_exp : v = ∑ k : Fin p, v k • EuclideanSpace.single k (1 : ℝ) := by
+    ext m
+    simp [EuclideanSpace.single, Pi.single_apply]
+  have hterm : ∀ i ∈ Finset.univ,
+      HasDerivAt (fun t : ℝ ↦ Real.log (f (θ_hat₀ x + t • v) (x i)))
+        (∑ k : Fin p, (Ch09.vecScore f (θ_hat₀ x) (x i)) k * v k) 0 := by
+    intro i _
+    have hf : HasFDerivAt (fun u ↦ Real.log (f u (x i)))
+        (fderiv ℝ (fun u ↦ Real.log (f u (x i))) (θ_hat₀ x)) (θ_hat₀ x + (0 : ℝ) • v) := by
+      simpa only [zero_smul, add_zero] using
+        ((hdiff x i).log (hpos (θ_hat₀ x) (x i)).ne').hasFDerivAt
+    have hc := hf.comp_hasDerivAt 0 hγ
+    have hlin : fderiv ℝ (fun u ↦ Real.log (f u (x i))) (θ_hat₀ x) v =
+        ∑ k : Fin p, (Ch09.vecScore f (θ_hat₀ x) (x i)) k * v k := by
+      conv_lhs => arg 2; rw [hv_exp]
+      rw [map_sum]
+      refine Finset.sum_congr rfl fun k _ ↦ ?_
+      rw [map_smul, smul_eq_mul, mul_comm]
+      rfl
+    rwa [← hlin]
+  have hφ_deriv : HasDerivAt φ ⟪s, v⟫ 0 := by
+    have hsum := HasDerivAt.fun_sum hterm
+    have hinner : ⟪s, v⟫ = ∑ i : κ, ∑ k : Fin p, (Ch09.vecScore f (θ_hat₀ x) (x i)) k * v k := by
+      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+      simp only [s, WithLp.ofLp_sum, Finset.sum_apply, Finset.mul_sum]
+      rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun k _ ↦ mul_comm _ _
+    rw [hinner]
+    exact hsum
+  have hzero_deriv : ⟪s, v⟫ = 0 := hφ_deriv.deriv.symm.trans hmax_φ.deriv_eq_zero
+  rwa [real_inner_comm]
+
+private lemma euclideanSpace_norm_le_sum_abs {r : ℕ} (v : EuclideanSpace ℝ (Fin r)) :
+    ‖v‖ ≤ ∑ k : Fin r, |v k| := by
+  have hv : v = ∑ k : Fin r, v k • EuclideanSpace.single k (1 : ℝ) := by
+    ext m
+    simp [EuclideanSpace.single, Pi.single_apply]
+  calc ‖v‖ = ‖∑ k : Fin r, v k • EuclideanSpace.single k (1 : ℝ)‖ := congrArg norm hv
+    _ ≤ ∑ k : Fin r, ‖v k • EuclideanSpace.single k (1 : ℝ)‖ := norm_sum_le _ _
+    _ = ∑ k : Fin r, |v k| := by
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        rw [norm_smul, Real.norm_eq_abs, PiLp.norm_single, norm_one, mul_one]
+
+private lemma isLittleOP_of_norm_le_on_ball {Ω E Θ : Type*} [MeasurableSpace Ω]
+    [SeminormedAddCommGroup E] [PseudoMetricSpace Θ]
+    {μ : Measure Ω} {θ : ℕ → Ω → Θ} {θ₀ : Θ} {r_ball : ℝ} (hr : 0 < r_ball)
+    (hcons : Ch06.IsWeaklyConsistent μ θ θ₀)
+    {X : ℕ → Ω → E} {Y : ℕ → Ω → ℝ}
+    (hle : ∀ᶠ n in atTop, ∀ ω, dist (θ n ω) θ₀ < r_ball → ‖X n ω‖ ≤ Y n ω)
+    (hY : IsLittleOP μ Y atTop (fun _ ↦ 1)) :
+    IsLittleOP μ X atTop (fun _ ↦ 1) := by
+  intro δ hδ
+  rw [ENNReal.tendsto_nhds_zero]
+  intro γ hγ
+  by_cases hγ_top : γ = ⊤
+  · exact Eventually.of_forall fun _ ↦ hγ_top ▸ le_top
+  have hγ_pos : 0 < γ.toReal := ENNReal.toReal_pos hγ.ne' hγ_top
+  have hF_cons := ((tendstoInMeasure_iff_dist.mp hcons) r_ball hr).eventually
+    (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (half_pos hγ_pos)))
+  have hF_Y := (hY δ hδ).eventually
+    (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (half_pos hγ_pos)))
+  filter_upwards [hle, hF_cons, hF_Y] with n hle_n hcons_n hY_n
+  have hsub : {ω | δ * |(1 : ℝ)| < ‖X n ω‖} ⊆
+      {ω | r_ball ≤ dist (θ n ω) θ₀} ∪ {ω | δ * |(1 : ℝ)| < ‖Y n ω‖} := by
+    intro ω hω
+    simp only [Set.mem_union, Set.mem_ofPred_eq, abs_one, mul_one] at hω ⊢
+    by_contra! hnot
+    have h1 := hle_n ω hnot.1
+    have h2 : Y n ω ≤ ‖Y n ω‖ := Real.le_norm_self _
+    linarith
+  calc μ {ω | δ * |(1 : ℝ)| < ‖X n ω‖}
+      ≤ μ ({ω | r_ball ≤ dist (θ n ω) θ₀} ∪ {ω | δ * |(1 : ℝ)| < ‖Y n ω‖}) :=
+        measure_mono hsub
+    _ ≤ μ {ω | r_ball ≤ dist (θ n ω) θ₀} + μ {ω | δ * |(1 : ℝ)| < ‖Y n ω‖} :=
+        measure_union_le _ _
+    _ ≤ ENNReal.ofReal (γ.toReal / 2) + ENNReal.ofReal (γ.toReal / 2) :=
+        add_le_add hcons_n.le hY_n.le
+    _ = γ := by
+        rw [← ENNReal.ofReal_add (half_pos hγ_pos).le (half_pos hγ_pos).le, add_halves,
+          ENNReal.ofReal_toReal hγ_top]
+
+private lemma wlln_average_tendstoInMeasure {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {P₀ : Measure α}
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) P₀ μ)
+    {ψ : α → ℝ} (hψ_int : Integrable ψ P₀) :
+    TendstoInMeasure μ (fun (n : ℕ) ω ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, ψ (X i ω))
+      atTop (fun _ ↦ ∫ a, ψ a ∂P₀) := by
+  have hXψ_int : Integrable (fun ω ↦ ψ (X 0 ω)) μ := (hX 0).integrable_comp hψ_int
+  have hmean : μ[fun ω ↦ ψ (X 0 ω)] = ∫ a, ψ a ∂P₀ := by
+    have hm : AEStronglyMeasurable ψ (μ.map (X 0)) := by
+      rw [(hX 0).map_eq]
+      exact hψ_int.aestronglyMeasurable
+    rw [← integral_map (hX 0).aemeasurable hm, (hX 0).map_eq]
+  let ψm : α → ℝ := hψ_int.aemeasurable.mk ψ
+  have hψm_meas : Measurable ψm := hψ_int.aemeasurable.measurable_mk
+  have hψ_ae : ψ =ᵐ[P₀] ψm := hψ_int.aemeasurable.ae_eq_mk
+  have hqmp : ∀ i, QuasiMeasurePreserving (X i) μ P₀ := fun i ↦
+    ⟨(hX i).aemeasurable, (hX i).map_eq ▸ Measure.AbsolutelyContinuous.rfl⟩
+  have hXψ_ae : ∀ i, (fun ω ↦ ψ (X i ω)) =ᵐ[μ] fun ω ↦ ψm (X i ω) := fun i ↦
+    (hqmp i).ae hψ_ae
+  have hXψ_indep : Pairwise fun i₁ i₂ ↦
+      IndepFun (fun ω ↦ ψ (X i₁ ω)) (fun ω ↦ ψ (X i₂ ω)) μ := fun i₁ i₂ hij ↦
+    ((hindep.indepFun hij).comp hψm_meas hψm_meas).congr (hXψ_ae i₁).symm (hXψ_ae i₂).symm
+  have hψm_map : ∀ i, AEMeasurable ψm (μ.map (X i)) := fun i ↦ by
+    rw [(hX i).map_eq]
+    exact hψm_meas.aemeasurable
+  have hXψ_ident : ∀ i, IdentDistrib (fun ω ↦ ψ (X i ω)) (fun ω ↦ ψ (X 0 ω)) μ μ := fun i ↦ by
+    have hae_i : AEMeasurable (fun ω ↦ ψ (X i ω)) μ :=
+      (hψm_meas.comp_aemeasurable (hX i).aemeasurable).congr (hXψ_ae i).symm
+    have hae_0 : AEMeasurable (fun ω ↦ ψ (X 0 ω)) μ :=
+      (hψm_meas.comp_aemeasurable (hX 0).aemeasurable).congr (hXψ_ae 0).symm
+    refine ⟨hae_i, hae_0, ?_⟩
+    rw [Measure.map_congr (hXψ_ae i), Measure.map_congr (hXψ_ae 0)]
+    change Measure.map (ψm ∘ X i) μ = Measure.map (ψm ∘ X 0) μ
+    rw [← AEMeasurable.map_map_of_aemeasurable (hψm_map i) (hX i).aemeasurable,
+      ← AEMeasurable.map_map_of_aemeasurable (hψm_map 0) (hX 0).aemeasurable,
+      (hX i).map_eq, (hX 0).map_eq]
+  have hwlln := Ch05.weak_law_of_large_numbers hXψ_int hXψ_indep hXψ_ident
+  rw [tendstoInMeasure_iff_dist] at hwlln ⊢
+  intro ε hε
+  refine (hwlln ε hε).congr fun n ↦ ?_
+  congr 1
+  ext ω
+  simp only [Set.mem_ofPred_eq, Real.dist_eq, div_eq_mul_inv, mul_comm _ (n : ℝ)⁻¹]
+  rw [hmean]
+
+private lemma pointwise_score_and_ll_taylor_of_hessian_lipschitz {α : Type*} {r : ℕ}
+    {f : EuclideanSpace ℝ (Fin r) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin r)}
+    {r_ball : ℝ}
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin r),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    {M : α → ℝ}
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k j : Fin r),
+      |Ch09.vecHessianEntry f u a k j - Ch09.vecHessianEntry f θ₀ a k j| ≤ M a * dist u θ₀)
+    {n : ℕ} (hn : 1 ≤ n) (x : ℕ → α) (θ_hat : EuclideanSpace ℝ (Fin r))
+    (hd_ball : dist θ_hat θ₀ < r_ball) :
+    let d : EuclideanSpace ℝ (Fin r) := θ_hat - θ₀
+    let δ : EuclideanSpace ℝ (Fin r) := √(n : ℝ) • d
+    let S_n : EuclideanSpace ℝ (Fin r) :=
+      √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (x i))
+    let H_emp : Matrix (Fin r) (Fin r) ℝ := Matrix.of fun k j ↦
+      -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (x i) k j
+    let absM : ℝ := (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |M (x i)|
+    ‖H_emp.toEuclideanLin δ +
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ_hat (x i)) - S_n‖ ≤
+      (r : ℝ) ^ 2 * absM * ‖d‖ * ‖δ‖ ∧
+    |2 * (Ch09.logLikelihoodSum f θ_hat (fun i : Fin n ↦ x i.val) -
+        Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ x i.val)) -
+      (2 * ⟪S_n, δ⟫ - ⟪H_emp.toEuclideanLin δ, δ⟫)| ≤
+      (r : ℝ) ^ 2 * absM * ‖d‖ * ‖δ‖ ^ 2 := by
+  intro d δ S_n H_emp absM
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
+  have hsqn : √(n : ℝ) * √(n : ℝ) = (n : ℝ) := Real.mul_self_sqrt hn_pos.le
+  have hpt_ball : ∀ t ∈ Set.Icc (0 : ℝ) 1, θ₀ + t • d ∈ Metric.ball θ₀ r_ball := fun t ht ↦ by
+    rw [Metric.mem_ball, dist_eq_norm, add_sub_cancel_left, norm_smul, Real.norm_of_nonneg ht.1]
+    calc t * ‖d‖ ≤ 1 * ‖d‖ := mul_le_mul_of_nonneg_right ht.2 (norm_nonneg d)
+      _ = ‖d‖ := one_mul _
+      _ < r_ball := by simpa only [d, ← dist_eq_norm] using hd_ball
+  have hγ : ∀ t : ℝ, HasDerivAt (fun s : ℝ ↦ θ₀ + s • d) d t := fun t ↦ by
+    simpa only [id_eq, one_smul] using ((hasDerivAt_id t).smul_const d).const_add θ₀
+  have hd_exp : d = ∑ l : Fin r, d l • EuclideanSpace.single l (1 : ℝ) := by
+    ext m
+    simp [EuclideanSpace.single, Pi.single_apply]
+  have h_sc_deriv : ∀ a (k : Fin r) t, t ∈ Set.Icc (0 : ℝ) 1 →
+      HasDerivAt (fun s : ℝ ↦ (Ch09.vecScore f (θ₀ + s • d) a) k)
+        (∑ l : Fin r, Ch09.vecHessianEntry f (θ₀ + t • d) a k l * d l) t := fun a k t ht ↦ by
+    have hfd := (hdiff_score (θ₀ + t • d) (hpt_ball t ht) a k).hasFDerivAt
+    have hc := hfd.comp_hasDerivAt t (hγ t)
+    have hlin : fderiv ℝ (fun w ↦ (Ch09.vecScore f w a) k) (θ₀ + t • d) d =
+        ∑ l : Fin r, Ch09.vecHessianEntry f (θ₀ + t • d) a k l * d l := by
+      conv_lhs => arg 2; rw [hd_exp]
+      rw [map_sum]
+      refine Finset.sum_congr rfl fun l _ ↦ ?_
+      rw [map_smul, smul_eq_mul, mul_comm]
+      rfl
+    rwa [← hlin]
+  have hscore_bd :
+      ‖H_emp.toEuclideanLin δ +
+          √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ_hat (x i)) - S_n‖ ≤
+        (r : ℝ) ^ 2 * absM * ‖d‖ * ‖δ‖ := by
+    let u₀ : EuclideanSpace ℝ (Fin r) := (n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (x i)
+    let u₁ : EuclideanSpace ℝ (Fin r) :=
+      (n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ_hat (x i)
+    have hcoord : ∀ k : Fin r, |H_emp.toEuclideanLin d k + u₁ k - u₀ k| ≤
+        (r : ℝ) * absM * ‖d‖ ^ 2 := fun k ↦ by
+      let Φ : ℝ → ℝ := fun t ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+        (Ch09.vecScore f (θ₀ + t • d) (x i)) k
+      have hΦ_deriv : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt Φ ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+          ∑ l : Fin r, Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l * d l) t :=
+        fun t ht ↦ (HasDerivAt.fun_sum fun i _ ↦ h_sc_deriv (x i) k t ht).const_mul (n : ℝ)⁻¹
+      have hΦ_cont : ContinuousOn Φ (Set.Icc 0 1) := fun t ht ↦
+        (hΦ_deriv t ht).continuousAt.continuousWithinAt
+      obtain ⟨t, ht_mem, ht_eq⟩ := exists_hasDerivAt_eq_slope Φ _ zero_lt_one hΦ_cont
+        fun t ht ↦ hΦ_deriv t (Set.Ioo_subset_Icc_self ht)
+      have hΦ1 : Φ 1 = u₁ k := by
+        simp only [Φ, one_smul, u₁, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum,
+          Finset.sum_apply, show θ₀ + d = θ_hat by dsimp only [d]; abel]
+      have hΦ0 : Φ 0 = u₀ k := by
+        simp only [Φ, zero_smul, add_zero, u₀, PiLp.smul_apply, smul_eq_mul,
+          WithLp.ofLp_sum, Finset.sum_apply]
+      have hu_diff : u₁ k - u₀ k = ∑ l : Fin r, ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+          Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l) * d l := by
+        rw [← hΦ1, ← hΦ0]
+        rw [sub_zero, div_one, Finset.sum_comm, Finset.mul_sum] at ht_eq
+        rw [← ht_eq]
+        refine Finset.sum_congr rfl fun l _ ↦ ?_
+        rw [← Finset.sum_mul, mul_assoc]
+      have hH_coord : H_emp.toEuclideanLin d k = ∑ l : Fin r,
+          (-(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (x i) k l) * d l := by
+        rfl
+      have hsum_eq : H_emp.toEuclideanLin d k + (u₁ k - u₀ k) = ∑ l : Fin r,
+          ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+            (Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l -
+              Ch09.vecHessianEntry f θ₀ (x i) k l)) * d l := by
+        rw [hH_coord, hu_diff, ← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun l _ ↦ ?_
+        rw [Finset.sum_sub_distrib]
+        ring
+      have h_t_dist : dist (θ₀ + t • d) θ₀ ≤ ‖d‖ := by
+        rw [dist_eq_norm, add_sub_cancel_left, norm_smul, Real.norm_of_nonneg ht_mem.1.le]
+        calc t * ‖d‖ ≤ 1 * ‖d‖ := mul_le_mul_of_nonneg_right ht_mem.2.le (norm_nonneg d)
+          _ = ‖d‖ := one_mul _
+      rw [show H_emp.toEuclideanLin d k + u₁ k - u₀ k = H_emp.toEuclideanLin d k + (u₁ k - u₀ k)
+        by ring, hsum_eq]
+      refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+      calc ∑ l : Fin r, |((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+            (Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l -
+              Ch09.vecHessianEntry f θ₀ (x i) k l)) * d l|
+          ≤ ∑ l : Fin r, (absM * ‖d‖) * ‖d‖ := by
+            refine Finset.sum_le_sum fun l _ ↦ ?_
+            rw [abs_mul, abs_mul, abs_of_pos (inv_pos.mpr hn_pos)]
+            refine mul_le_mul ?_ (by simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le d l)
+              (abs_nonneg _) (mul_nonneg (mul_nonneg (inv_nonneg.mpr hn_pos.le)
+                (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _)) (norm_nonneg d))
+            calc (n : ℝ)⁻¹ * |∑ i ∈ Finset.range n,
+                  (Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l -
+                    Ch09.vecHessianEntry f θ₀ (x i) k l)|
+                ≤ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |M (x i)| * ‖d‖ := by
+                  refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr hn_pos.le)
+                  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ ↦ ?_)
+                  have hbd := hM_lip (θ₀ + t • d) (hpt_ball t (Set.Ioo_subset_Icc_self ht_mem))
+                    (x i) k l
+                  exact hbd.trans (mul_le_mul (le_abs_self _) h_t_dist dist_nonneg (abs_nonneg _))
+              _ = absM * ‖d‖ := by rw [← Finset.sum_mul, mul_assoc]
+        _ = (r : ℝ) * absM * ‖d‖ ^ 2 := by
+            simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+            ring
+    have hnorm_d : ‖H_emp.toEuclideanLin d + u₁ - u₀‖ ≤ (r : ℝ) ^ 2 * absM * ‖d‖ ^ 2 := by
+      calc ‖H_emp.toEuclideanLin d + u₁ - u₀‖
+          ≤ ∑ k : Fin r, |(H_emp.toEuclideanLin d + u₁ - u₀) k| :=
+            euclideanSpace_norm_le_sum_abs _
+        _ ≤ ∑ _k : Fin r, (r : ℝ) * absM * ‖d‖ ^ 2 := Finset.sum_le_sum fun k _ ↦ hcoord k
+        _ = (r : ℝ) ^ 2 * absM * ‖d‖ ^ 2 := by
+            simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+            ring
+    have hsm : H_emp.toEuclideanLin δ +
+          √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ_hat (x i)) - S_n =
+        √(n : ℝ) • (H_emp.toEuclideanLin d + u₁ - u₀) := by
+      dsimp only [δ, S_n, u₀, u₁]
+      rw [map_smul, smul_sub, smul_add]
+    rw [hsm, norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg n)]
+    calc √(n : ℝ) * ‖H_emp.toEuclideanLin d + u₁ - u₀‖
+        ≤ √(n : ℝ) * ((r : ℝ) ^ 2 * absM * ‖d‖ ^ 2) :=
+          mul_le_mul_of_nonneg_left hnorm_d (Real.sqrt_nonneg n)
+      _ = (r : ℝ) ^ 2 * absM * ‖d‖ * (√(n : ℝ) * ‖d‖) := by ring
+      _ = (r : ℝ) ^ 2 * absM * ‖d‖ * ‖δ‖ := by
+          rw [show ‖δ‖ = √(n : ℝ) * ‖d‖ by rw [norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg n)]]
+  refine ⟨hscore_bd, ?_⟩
+  by_cases hd0 : d = 0
+  · have hθ_eq : θ_hat = θ₀ := sub_eq_zero.mp hd0
+    simp only [δ, hd0, hθ_eq, smul_zero, sub_self, mul_zero, map_zero, inner_zero_right,
+      abs_zero]
+    positivity
+  · let Ψ : ℝ → ℝ := fun t ↦ ∑ i ∈ Finset.range n, Real.log (f (θ₀ + t • d) (x i))
+    let Ψ' : ℝ → ℝ := fun t ↦ ∑ i ∈ Finset.range n, ∑ k : Fin r,
+      (Ch09.vecScore f (θ₀ + t • d) (x i)) k * d k
+    let Ψ'' : ℝ → ℝ := fun t ↦ ∑ i ∈ Finset.range n, ∑ k : Fin r, ∑ l : Fin r,
+      Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l * d l * d k
+    have hΨ_deriv : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt Ψ (Ψ' t) t := fun t ht ↦ by
+      refine HasDerivAt.fun_sum fun i _ ↦ ?_
+      have hfd := (hdiff_log (θ₀ + t • d) (hpt_ball t ht) (x i)).hasFDerivAt
+      have hc := hfd.comp_hasDerivAt t (hγ t)
+      have hlin : fderiv ℝ (fun w ↦ Real.log (f w (x i))) (θ₀ + t • d) d =
+          ∑ k : Fin r, (Ch09.vecScore f (θ₀ + t • d) (x i)) k * d k := by
+        conv_lhs => arg 2; rw [hd_exp]
+        rw [map_sum]
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        rw [map_smul, smul_eq_mul, mul_comm]
+        rfl
+      rwa [← hlin]
+    have hΨ'_deriv : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt Ψ' (Ψ'' t) t := fun t ht ↦ by
+      refine HasDerivAt.fun_sum fun i _ ↦ HasDerivAt.fun_sum fun k _ ↦ ?_
+      have hhd := (h_sc_deriv (x i) k t ht).mul_const (d k)
+      simpa only [Finset.sum_mul] using hhd
+    obtain ⟨ξ, hξ_mem, hξ_eq⟩ := taylor_second_order_lagrange zero_ne_one
+      (fun t ht ↦ hΨ_deriv t (Set.uIcc_of_le (by norm_num : (0 : ℝ) ≤ 1) ▸ ht))
+      (fun t ht ↦ hΨ'_deriv t (Set.uIcc_of_le (by norm_num : (0 : ℝ) ≤ 1) ▸ ht))
+    have hξ_Ioo : ξ ∈ Set.Ioo (0 : ℝ) 1 := by
+      rwa [Set.uIoo_of_lt (by norm_num : (0 : ℝ) < 1)] at hξ_mem
+    have hΨ_ll : ∀ u : EuclideanSpace ℝ (Fin r),
+        Ch09.logLikelihoodSum f u (fun i : Fin n ↦ x i.val) =
+          ∑ i ∈ Finset.range n, Real.log (f u (x i)) := fun u ↦ by
+      simp only [Ch09.logLikelihoodSum]
+      exact Fin.sum_univ_eq_sum_range (fun i ↦ Real.log (f u (x i))) n
+    have hΨ1 : Ψ 1 = Ch09.logLikelihoodSum f θ_hat (fun i : Fin n ↦ x i.val) := by
+      simp only [Ψ, one_smul, d, add_sub_cancel, hΨ_ll θ_hat]
+    have hΨ0 : Ψ 0 = Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ x i.val) := by
+      simp only [Ψ, zero_smul, add_zero, hΨ_ll θ₀]
+    have hΨ'0 : Ψ' 0 = ⟪S_n, δ⟫ := by
+      simp only [Ψ', zero_smul, add_zero]
+      have hdot : ⟪∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (x i), d⟫ =
+          ∑ i ∈ Finset.range n, ∑ k : Fin r, (Ch09.vecScore f θ₀ (x i)) k * d k := by
+        rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+        simp only [WithLp.ofLp_sum, Finset.sum_apply, Finset.mul_sum]
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun k _ ↦ mul_comm _ _
+      have hsc : √(n : ℝ) * (√(n : ℝ) * (n : ℝ)⁻¹) = 1 := by
+        calc √(n : ℝ) * (√(n : ℝ) * (n : ℝ)⁻¹) = (√(n : ℝ) * √(n : ℝ)) * (n : ℝ)⁻¹ := by ring
+          _ = (n : ℝ) * (n : ℝ)⁻¹ := by rw [hsqn]
+          _ = 1 := mul_inv_cancel₀ hn_pos.ne'
+      simp only [S_n, δ, real_inner_smul_left, real_inner_smul_right, hdot]
+      calc ∑ i ∈ Finset.range n, ∑ k : Fin r, (Ch09.vecScore f θ₀ (x i)) k * d k
+          = 1 * ∑ i ∈ Finset.range n, ∑ k : Fin r, (Ch09.vecScore f θ₀ (x i)) k * d k := by ring
+        _ = √(n : ℝ) * (√(n : ℝ) * (n : ℝ)⁻¹) *
+              ∑ i ∈ Finset.range n, ∑ k : Fin r, (Ch09.vecScore f θ₀ (x i)) k * d k := by rw [hsc]
+        _ = √(n : ℝ) * (√(n : ℝ) * ((n : ℝ)⁻¹ *
+              ∑ i ∈ Finset.range n, ∑ k : Fin r, (Ch09.vecScore f θ₀ (x i)) k * d k)) := by ring
+    have hH_δ : ⟪H_emp.toEuclideanLin δ, δ⟫ = -Ψ'' 0 := by
+      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+      have hterm_k : ∀ k : Fin r, δ k * H_emp.toEuclideanLin δ k =
+          -∑ l : Fin r, ∑ i ∈ Finset.range n,
+            Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k := fun k ↦ by
+        change (√(n : ℝ) * d k) * (∑ l : Fin r, H_emp k l * (√(n : ℝ) * d l)) = _
+        rw [Finset.mul_sum]
+        have h_add : ∑ l : Fin r, (√(n : ℝ) * d k) * (H_emp k l * (√(n : ℝ) * d l)) =
+            ∑ l : Fin r, -∑ i ∈ Finset.range n,
+              Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k := by
+          refine Finset.sum_congr rfl fun l _ ↦ ?_
+          dsimp only [H_emp]
+          rw [Matrix.of_apply]
+          have hmul : (√(n : ℝ) * d k) *
+              ((-(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (x i) k l) *
+                (√(n : ℝ) * d l)) =
+              -((n : ℝ)⁻¹ * (√(n : ℝ) * √(n : ℝ))) *
+                ((∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (x i) k l) * d l * d k) := by
+            ring
+          rw [hmul, hsqn, inv_mul_cancel₀ hn_pos.ne', neg_one_mul, ← Finset.sum_mul,
+            ← Finset.sum_mul]
+        rw [h_add, Finset.sum_neg_distrib]
+      have hsum_neg : ∑ k : Fin r, δ k * H_emp.toEuclideanLin δ k =
+          -∑ i ∈ Finset.range n, ∑ k : Fin r, ∑ l : Fin r,
+            Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k := by
+        calc ∑ k : Fin r, δ k * H_emp.toEuclideanLin δ k
+            = ∑ k : Fin r, -∑ l : Fin r, ∑ i ∈ Finset.range n,
+                Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k :=
+              Finset.sum_congr rfl fun k _ ↦ hterm_k k
+          _ = -∑ k : Fin r, ∑ l : Fin r, ∑ i ∈ Finset.range n,
+                Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k := by rw [Finset.sum_neg_distrib]
+          _ = -∑ i ∈ Finset.range n, ∑ k : Fin r, ∑ l : Fin r,
+                Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k := by
+              congr 1
+              calc ∑ k : Fin r, ∑ l : Fin r, ∑ i ∈ Finset.range n,
+                    Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k
+                  = ∑ k : Fin r, ∑ i ∈ Finset.range n, ∑ l : Fin r,
+                      Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k :=
+                    Finset.sum_congr rfl fun _ _ ↦ Finset.sum_comm
+                _ = ∑ i ∈ Finset.range n, ∑ k : Fin r, ∑ l : Fin r,
+                      Ch09.vecHessianEntry f θ₀ (x i) k l * d l * d k := Finset.sum_comm
+      simpa only [Ψ'', zero_smul, add_zero] using hsum_neg
+    have hrem_eq : 2 * (Ch09.logLikelihoodSum f θ_hat (fun i : Fin n ↦ x i.val) -
+          Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ x i.val)) -
+        (2 * ⟪S_n, δ⟫ - ⟪H_emp.toEuclideanLin δ, δ⟫) = Ψ'' ξ - Ψ'' 0 := by
+      rw [← hΨ1, ← hΨ0, ← hΨ'0, hH_δ]
+      linarith [hξ_eq]
+    have h_ξ_dist : dist (θ₀ + ξ • d) θ₀ ≤ ‖d‖ := by
+      rw [dist_eq_norm, add_sub_cancel_left, norm_smul, Real.norm_of_nonneg hξ_Ioo.1.le]
+      calc ξ * ‖d‖ ≤ 1 * ‖d‖ := mul_le_mul_of_nonneg_right hξ_Ioo.2.le (norm_nonneg d)
+        _ = ‖d‖ := one_mul _
+    rw [hrem_eq]
+    have hΨ_sub : Ψ'' ξ - Ψ'' 0 = ∑ i ∈ Finset.range n, ∑ k : Fin r, ∑ l : Fin r,
+        (Ch09.vecHessianEntry f (θ₀ + ξ • d) (x i) k l -
+          Ch09.vecHessianEntry f θ₀ (x i) k l) * d l * d k := by
+      dsimp only [Ψ'']
+      simp only [zero_smul, add_zero, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun k _ ↦
+        Finset.sum_congr rfl fun l _ ↦ by ring
+    rw [hΨ_sub]
+    calc |∑ i ∈ Finset.range n, ∑ k : Fin r, ∑ l : Fin r,
+          (Ch09.vecHessianEntry f (θ₀ + ξ • d) (x i) k l -
+            Ch09.vecHessianEntry f θ₀ (x i) k l) * d l * d k|
+        ≤ ∑ i ∈ Finset.range n, ∑ k : Fin r, ∑ l : Fin r,
+          |(Ch09.vecHessianEntry f (θ₀ + ξ • d) (x i) k l -
+            Ch09.vecHessianEntry f θ₀ (x i) k l) * d l * d k| := by
+          refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ ↦ ?_)
+          refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ ↦ ?_)
+          exact Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ i ∈ Finset.range n, ∑ _k : Fin r, ∑ _l : Fin r,
+          |M (x i)| * ‖d‖ ^ 3 := by
+          refine Finset.sum_le_sum fun i _ ↦ Finset.sum_le_sum fun k _ ↦
+            Finset.sum_le_sum fun l _ ↦ ?_
+          rw [abs_mul, abs_mul]
+          have hξ_mem' := hpt_ball ξ (Set.Ioo_subset_Icc_self hξ_Ioo)
+          have hM_i := (hM_lip (θ₀ + ξ • d) hξ_mem' (x i) k l).trans
+            (mul_le_mul (le_abs_self _) h_ξ_dist dist_nonneg (abs_nonneg _))
+          have hdl : |d l| ≤ ‖d‖ := by
+            simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le d l
+          have hdk : |d k| ≤ ‖d‖ := by
+            simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le d k
+          calc |Ch09.vecHessianEntry f (θ₀ + ξ • d) (x i) k l -
+                  Ch09.vecHessianEntry f θ₀ (x i) k l| * |d l| * |d k|
+              ≤ (|M (x i)| * ‖d‖) * ‖d‖ * ‖d‖ := by gcongr
+            _ = |M (x i)| * ‖d‖ ^ 3 := by ring
+      _ = (r : ℝ) ^ 2 * absM * ‖d‖ * ‖δ‖ ^ 2 := by
+          have hsum_M : ∑ i ∈ Finset.range n, |M (x i)| = (n : ℝ) * absM := by
+            dsimp only [absM]
+            rw [← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul]
+          have hδ_sq : ‖δ‖ ^ 2 = (n : ℝ) * ‖d‖ ^ 2 := by
+            rw [norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg n), mul_pow,
+              Real.sq_sqrt hn_pos.le]
+          simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, ← Finset.mul_sum,
+            ← Finset.sum_mul, hsum_M, hδ_sq]
+          ring
+
+private lemma multiparameter_score_and_ll_taylor_of_hessian_lipschitz {Ω Ω' α : Type*} {r : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace Ω'] [MeasurableSpace α]
+    {μ : Measure Ω} {μ' : Measure Ω'} [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    {P : EuclideanSpace ℝ (Fin r) → Measure α}
+    {f : EuclideanSpace ℝ (Fin r) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin r)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    {S_ref : Ω' → EuclideanSpace ℝ (Fin r)}
+    (hS_clt : TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (X i ω)))
+      atTop S_ref (fun _ ↦ μ) μ')
+    (V : Submodule ℝ (EuclideanSpace ℝ (Fin r)))
+    {θ_n : ℕ → Ω → EuclideanSpace ℝ (Fin r)}
+    (hsub : ∀ n ω, θ_n n ω - θ₀ ∈ V)
+    (hcons : Ch06.IsWeaklyConsistent μ θ_n θ₀)
+    (hfoc : Tendsto (fun n ↦
+      μ {ω | V.starProjection
+        (∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) ≠ 0})
+      atTop (𝓝 0))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin r),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hhess_int : ∀ k j : Fin r, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k j) (P θ₀))
+    (hhess_mean : ∀ k j : Fin r,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k j ∂P θ₀ = -Ch09.fisherInfoMatrix P f θ₀ k j)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k j : Fin r),
+      |Ch09.vecHessianEntry f u a k j - Ch09.vecHessianEntry f θ₀ a k j| ≤ M a * dist u θ₀) :
+    let H_emp : ℕ → Ω → Matrix (Fin r) (Fin r) ℝ := fun n ω ↦ Matrix.of fun k j ↦
+      -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k j
+    let S_n : ℕ → Ω → EuclideanSpace ℝ (Fin r) := fun n ω ↦
+      √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (X i ω))
+    let δ_n : ℕ → Ω → EuclideanSpace ℝ (Fin r) := fun n ω ↦ √(n : ℝ) • (θ_n n ω - θ₀)
+    (∀ i j, TendstoInMeasure μ (fun n ω ↦ H_emp n ω i j) atTop
+      (fun _ ↦ Ch09.fisherInfoMatrix P f θ₀ i j)) ∧
+    IsLittleOP μ (fun n ω ↦
+      (H_emp n ω).toEuclideanLin (δ_n n ω) +
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+        S_n n ω) atTop (fun _ ↦ 1) ∧
+    IsLittleOP μ (fun n ω ↦
+      2 * (Ch09.logLikelihoodSum f (θ_n n ω) (fun i : Fin n ↦ X i.val ω) -
+        Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω)) -
+      (2 * ⟪S_n n ω, δ_n n ω⟫ - ⟪(H_emp n ω).toEuclideanLin (δ_n n ω), δ_n n ω⟫))
+      atTop (fun _ ↦ 1) := by
+  intro H_emp S_n δ_n
+  let I₀ : Matrix (Fin r) (Fin r) ℝ := Ch09.fisherInfoMatrix P f θ₀
+  have hH_prob : ∀ k j, TendstoInMeasure μ (fun n ω ↦ H_emp n ω k j) atTop (fun _ ↦ I₀ k j) := by
+    intro k j
+    have hw := wlln_average_tendstoInMeasure hindep hX (hhess_int k j)
+    rw [tendstoInMeasure_iff_dist] at hw ⊢
+    intro ε hε
+    refine (hw ε hε).congr fun n ↦ ?_
+    congr 1
+    ext ω
+    simp only [Set.mem_ofPred_eq, H_emp, Matrix.of_apply, Real.dist_eq, hhess_mean k j]
+    rw [show -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k j - I₀ k j =
+      -((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k j - (-I₀ k j))
+      by ring, abs_neg]
+  let absM : ℕ → Ω → ℝ := fun n ω ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |M (X i ω)|
+  let C_M : ℝ := (∫ a, |M a| ∂P θ₀) + 1
+  have hC_M_pos : 0 < C_M := by
+    have : 0 ≤ ∫ a, |M a| ∂P θ₀ := integral_nonneg fun _ ↦ abs_nonneg _
+    linarith
+  have hM_lim := wlln_average_tendstoInMeasure hindep hX hM_int.abs
+  have hM_prob_1 : Tendsto (fun n ↦ μ {ω | C_M ≤ absM n ω}) atTop (𝓝 0) := by
+    have h1 := (tendstoInMeasure_iff_dist.mp hM_lim) 1 zero_lt_one
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds h1
+      (fun _ ↦ bot_le) fun n ↦ measure_mono fun ω hω ↦ ?_
+    simp only [Set.mem_ofPred_eq, Real.dist_eq] at hω ⊢
+    have : (1 : ℝ) ≤ absM n ω - ∫ a, |M a| ∂P θ₀ := by
+      dsimp only [C_M] at hω
+      linarith
+    exact this.trans (le_abs_self _)
+  have hM_BigO : IsBigOP μ absM atTop (fun _ ↦ 1) := by
+    intro ε hε
+    refine ⟨C_M, hC_M_pos, ?_⟩
+    have hF := hM_prob_1.eventually (Iio_mem_nhds (ENNReal.ofReal_pos.mpr hε))
+    filter_upwards [hF] with n hn
+    refine le_trans (measure_mono fun ω hω ↦ ?_) hn.le
+    simp only [Set.mem_ofPred_eq, abs_one, mul_one, Real.norm_eq_abs] at hω ⊢
+    rw [abs_of_nonneg (mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg n))
+      (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _))] at hω
+    exact hω.le
+  obtain ⟨c₀, hc₀_pos, hc₀⟩ := posDef_coercivity hI₀
+  have hS_BigO : IsBigOP μ S_n atTop (fun _ ↦ 1) := IsBigOP.of_tendstoInDistribution hS_clt
+  let η_H : ℝ := c₀ / (4 * ((r : ℝ) ^ 2 + 1))
+  have hη_H_pos : 0 < η_H := by positivity
+  let δ_cut : ℝ := min r_ball (c₀ / (4 * ((r : ℝ) ^ 2 * C_M + 1)))
+  have hδ_cut_pos : 0 < δ_cut := lt_min hr_ball (by positivity)
+  have hDH_o1 : IsLittleOP μ
+      (fun n ω ↦ (H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap) atTop (fun _ ↦ 1) :=
+    isLittleOP_matrix_sub_of_tendstoInMeasure hH_prob
+  have hδ_BigO : IsBigOP μ δ_n atTop (fun _ ↦ 1) := by
+    intro ε hε
+    obtain ⟨M_S, hM_S_pos, hFS⟩ := hS_BigO (ε / 5) (by positivity)
+    refine ⟨2 * M_S / c₀, by positivity, ?_⟩
+    have hF_S' := hFS
+    have hF_cons := ((tendstoInMeasure_iff_dist.mp hcons) δ_cut hδ_cut_pos).eventually
+      (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (by positivity : 0 < ε / 5)))
+    have hF_foc := hfoc.eventually
+      (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (by positivity : 0 < ε / 5)))
+    have hF_DH := (hDH_o1 (c₀ / 4) (by positivity)).eventually
+      (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (by positivity : 0 < ε / 5)))
+    have hF_M := hM_prob_1.eventually
+      (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (by positivity : 0 < ε / 5)))
+    filter_upwards [eventually_ge_atTop 1, hF_S', hF_cons, hF_foc, hF_DH, hF_M] with
+      n hn1 hS_n hcons_n hfoc_n hDH_n hM_n
+    have hsub_ev : {ω | (2 * M_S / c₀) * |(1 : ℝ)| < ‖δ_n n ω‖} ⊆
+        {ω | M_S * |(1 : ℝ)| < ‖S_n n ω‖} ∪
+        {ω | δ_cut ≤ dist (θ_n n ω) θ₀} ∪
+        {ω | V.starProjection (∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) ≠ 0} ∪
+        {ω | (c₀ / 4) * |(1 : ℝ)| < ‖(H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap‖} ∪
+        {ω | C_M ≤ absM n ω} := by
+      intro ω hω
+      simp only [Set.mem_union, Set.mem_ofPred_eq, abs_one, mul_one] at hω ⊢
+      by_contra! hnot
+      obtain ⟨⟨⟨⟨hS_le, hdist_lt⟩, hfoc0⟩, hDH_le⟩, hM_lt⟩ := hnot
+      have hproj_u : V.starProjection (√(n : ℝ) • ((n : ℝ)⁻¹ •
+          ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω))) = 0 := by
+        rw [map_smul, map_smul, hfoc0, smul_zero, smul_zero]
+      have hproj_δ : V.starProjection (δ_n n ω) = δ_n n ω :=
+        Submodule.starProjection_eq_self_iff.mpr (V.smul_mem _ (hsub n ω))
+      have hproj_norm : ∀ x : EuclideanSpace ℝ (Fin r), ‖V.starProjection x‖ ≤ ‖x‖ := fun x ↦ by
+        have hp := Submodule.norm_sq_eq_add_norm_sq_starProjection x V
+        have hle : ‖V.starProjection x‖ ^ 2 ≤ ‖x‖ ^ 2 := by
+          linarith [sq_nonneg ‖Vᗮ.starProjection x‖]
+        exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp hle
+      have hpt := pointwise_score_and_ll_taylor_of_hessian_lipschitz hdiff_log hdiff_score
+        hM_lip hn1 (fun i ↦ X i ω) (θ_n n ω) (hdist_lt.trans_le (min_le_left _ _))
+      have hsc_bd : ‖(H_emp n ω).toEuclideanLin (δ_n n ω) +
+          √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+          S_n n ω‖ ≤ (c₀ / 4) * ‖δ_n n ω‖ := by
+        refine hpt.1.trans ?_
+        have habsM_nn : 0 ≤ absM n ω := mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg n))
+          (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _)
+        have h1 : (r : ℝ) ^ 2 * absM n ω * ‖θ_n n ω - θ₀‖ ≤ (r : ℝ) ^ 2 * C_M * δ_cut :=
+          mul_le_mul (mul_le_mul_of_nonneg_left hM_lt.le (sq_nonneg _))
+            (by simpa only [← dist_eq_norm] using hdist_lt.le) (norm_nonneg _) (by positivity)
+        have h2 : (r : ℝ) ^ 2 * C_M * δ_cut ≤ c₀ / 4 := by
+          calc (r : ℝ) ^ 2 * C_M * δ_cut
+              ≤ (r : ℝ) ^ 2 * C_M * (c₀ / (4 * ((r : ℝ) ^ 2 * C_M + 1))) :=
+                mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)
+            _ ≤ ((r : ℝ) ^ 2 * C_M + 1) * (c₀ / (4 * ((r : ℝ) ^ 2 * C_M + 1))) := by
+                gcongr
+                linarith
+            _ = c₀ / 4 := by field_simp
+        exact mul_le_mul_of_nonneg_right (h1.trans h2) (norm_nonneg _)
+      have hsplit : I₀.toEuclideanLin (δ_n n ω) =
+          -((H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω)) +
+          ((H_emp n ω).toEuclideanLin (δ_n n ω) +
+            √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+            S_n n ω) -
+          √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) +
+          S_n n ω := by
+        have hsub_lin : (H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω) =
+            (H_emp n ω).toEuclideanLin (δ_n n ω) - I₀.toEuclideanLin (δ_n n ω) := by
+          ext k
+          change (∑ j, (H_emp n ω k j - I₀ k j) * δ_n n ω j) =
+            (∑ j, H_emp n ω k j * δ_n n ω j) - (∑ j, I₀ k j * δ_n n ω j)
+          simp only [sub_mul, Finset.sum_sub_distrib]
+        rw [hsub_lin]
+        abel
+      have hcoer : c₀ * ‖δ_n n ω‖ ^ 2 ≤ ⟪δ_n n ω, I₀.toEuclideanLin (δ_n n ω)⟫ := hc₀ _
+      have hproj_in : ⟪δ_n n ω, I₀.toEuclideanLin (δ_n n ω)⟫ =
+          ⟪δ_n n ω, V.starProjection (I₀.toEuclideanLin (δ_n n ω))⟫ := by
+        calc ⟪δ_n n ω, I₀.toEuclideanLin (δ_n n ω)⟫
+            = ⟪V.starProjection (δ_n n ω), I₀.toEuclideanLin (δ_n n ω)⟫ := by rw [hproj_δ]
+          _ = ⟪δ_n n ω, V.starProjection (I₀.toEuclideanLin (δ_n n ω))⟫ := by
+              rw [Submodule.inner_starProjection_left_eq_right]
+      have hbd_proj : ‖V.starProjection (I₀.toEuclideanLin (δ_n n ω))‖ ≤
+          (c₀ / 2) * ‖δ_n n ω‖ + M_S := by
+        have hproj_eq : V.starProjection (I₀.toEuclideanLin (δ_n n ω)) =
+            V.starProjection (
+              -((H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω)) +
+              ((H_emp n ω).toEuclideanLin (δ_n n ω) +
+                √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+                S_n n ω) + S_n n ω) := by
+          rw [hsplit, map_add, map_sub, hproj_u, sub_zero, ← map_add]
+        have hDH_bd : ‖(H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω)‖ ≤
+            (c₀ / 4) * ‖δ_n n ω‖ :=
+          ((H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap.le_opNorm _).trans
+            (mul_le_mul_of_nonneg_right hDH_le (norm_nonneg _))
+        calc ‖V.starProjection (I₀.toEuclideanLin (δ_n n ω))‖
+            ≤ ‖-((H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω)) +
+                ((H_emp n ω).toEuclideanLin (δ_n n ω) +
+                  √(n : ℝ) • ((n : ℝ)⁻¹ •
+                    ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+                  S_n n ω) + S_n n ω‖ := by
+              rw [hproj_eq]
+              exact hproj_norm _
+          _ ≤ ‖-((H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω))‖ +
+                ‖(H_emp n ω).toEuclideanLin (δ_n n ω) +
+                  √(n : ℝ) • ((n : ℝ)⁻¹ •
+                    ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+                  S_n n ω‖ + ‖S_n n ω‖ := by
+              calc _ ≤ ‖-((H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω)) +
+                      ((H_emp n ω).toEuclideanLin (δ_n n ω) +
+                        √(n : ℝ) • ((n : ℝ)⁻¹ •
+                          ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+                        S_n n ω)‖ + ‖S_n n ω‖ := norm_add_le _ _
+                _ ≤ _ := add_le_add (norm_add_le _ _) le_rfl
+          _ ≤ (c₀ / 4) * ‖δ_n n ω‖ + (c₀ / 4) * ‖δ_n n ω‖ + M_S := by
+              rw [norm_neg]
+              exact add_le_add (add_le_add hDH_bd hsc_bd) hS_le
+          _ = (c₀ / 2) * ‖δ_n n ω‖ + M_S := by ring
+      have hquad : c₀ * ‖δ_n n ω‖ ^ 2 ≤ ‖δ_n n ω‖ * ((c₀ / 2) * ‖δ_n n ω‖ + M_S) := by
+        calc c₀ * ‖δ_n n ω‖ ^ 2 ≤ ⟪δ_n n ω, V.starProjection (I₀.toEuclideanLin (δ_n n ω))⟫ :=
+              hproj_in ▸ hcoer
+          _ ≤ ‖δ_n n ω‖ * ‖V.starProjection (I₀.toEuclideanLin (δ_n n ω))‖ :=
+              (le_abs_self _).trans (abs_real_inner_le_norm _ _)
+          _ ≤ ‖δ_n n ω‖ * ((c₀ / 2) * ‖δ_n n ω‖ + M_S) :=
+              mul_le_mul_of_nonneg_left hbd_proj (norm_nonneg _)
+      have hδ_pos : 0 < ‖δ_n n ω‖ := lt_of_le_of_lt (by positivity) hω
+      have hlin : c₀ * ‖δ_n n ω‖ ≤ (c₀ / 2) * ‖δ_n n ω‖ + M_S := by
+        have hquad' : ‖δ_n n ω‖ * (c₀ * ‖δ_n n ω‖) ≤ ‖δ_n n ω‖ * ((c₀ / 2) * ‖δ_n n ω‖ + M_S) := by
+          linarith [show ‖δ_n n ω‖ * (c₀ * ‖δ_n n ω‖) = c₀ * ‖δ_n n ω‖ ^ 2 by ring]
+        exact le_of_mul_le_mul_left hquad' hδ_pos
+      have hδ_le : ‖δ_n n ω‖ ≤ 2 * M_S / c₀ := by
+        have : (c₀ / 2) * ‖δ_n n ω‖ ≤ M_S := by linarith
+        calc ‖δ_n n ω‖ = (2 / c₀) * ((c₀ / 2) * ‖δ_n n ω‖) := by field_simp [hc₀_pos.ne']
+          _ ≤ (2 / c₀) * M_S := mul_le_mul_of_nonneg_left this (by positivity)
+          _ = 2 * M_S / c₀ := by ring
+      linarith
+    have h5_le : ∀ A B C D E : Set Ω, μ (A ∪ B ∪ C ∪ D ∪ E) ≤
+        μ A + μ B + μ C + μ D + μ E := fun A B C D E ↦ by
+      calc μ (A ∪ B ∪ C ∪ D ∪ E) ≤ μ (A ∪ B ∪ C ∪ D) + μ E := measure_union_le _ _
+        _ ≤ μ (A ∪ B ∪ C) + μ D + μ E := by gcongr; exact measure_union_le _ _
+        _ ≤ μ (A ∪ B) + μ C + μ D + μ E := by gcongr; exact measure_union_le _ _
+        _ ≤ μ A + μ B + μ C + μ D + μ E := by gcongr; exact measure_union_le _ _
+    calc μ {ω | (2 * M_S / c₀) * |(1 : ℝ)| < ‖δ_n n ω‖}
+        ≤ _ := (measure_mono hsub_ev).trans (h5_le _ _ _ _ _)
+      _ ≤ ENNReal.ofReal (ε / 5) + ENNReal.ofReal (ε / 5) + ENNReal.ofReal (ε / 5) +
+            ENNReal.ofReal (ε / 5) + ENNReal.ofReal (ε / 5) :=
+          add_le_add (add_le_add (add_le_add (add_le_add hS_n hcons_n.le) hfoc_n.le) hDH_n.le)
+            hM_n.le
+      _ = ENNReal.ofReal ε := by
+          have hq : 0 ≤ ε / 5 := by positivity
+          rw [← ENNReal.ofReal_add hq hq, ← ENNReal.ofReal_add (by positivity) hq,
+            ← ENNReal.ofReal_add (by positivity) hq, ← ENNReal.ofReal_add (by positivity) hq]
+          ring_nf
+  have hd_o1 : IsLittleOP μ (fun n ω ↦ ‖θ_n n ω - θ₀‖) atTop (fun _ ↦ 1) := by
+    rw [isLittleOP_one_iff_tendstoInMeasure, tendstoInMeasure_iff_norm]
+    intro ε hε
+    have hc := (tendstoInMeasure_iff_dist.mp hcons) ε hε
+    refine hc.congr fun n ↦ ?_
+    congr 1
+    ext ω
+    simp only [Set.mem_ofPred_eq, Pi.zero_apply, sub_zero, Real.norm_eq_abs, abs_norm, dist_eq_norm]
+  have hδ_norm_BigO : IsBigOP μ (fun n ω ↦ ‖δ_n n ω‖) atTop (fun _ ↦ 1) := isBigOP_norm hδ_BigO
+  have hconst_r2 : IsBigOP μ (fun (_ : ℕ) _ ↦ (r : ℝ) ^ 2) atTop (fun (_ : ℕ) ↦ (1 : ℝ)) := by
+    intro ε _
+    refine ⟨(r : ℝ) ^ 2 + 1, by positivity, .of_forall fun _ ↦ ?_⟩
+    have hempty : {ω : Ω | ((r : ℝ) ^ 2 + 1) * |(1 : ℝ)| < ‖(r : ℝ) ^ 2‖} = ∅ := by
+      ext ω
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_lt, abs_one,
+        mul_one, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg (r : ℝ))]
+      linarith
+    rw [hempty, measure_empty]
+    exact bot_le
+  have hC_M_BigO : IsBigOP μ (fun n ω ↦ (r : ℝ) ^ 2 * absM n ω) atTop (fun _ ↦ 1) := by
+    simpa only [one_mul] using hconst_r2.mul_isBigOP hM_BigO
+  have hMδ_BigO : IsBigOP μ (fun n ω ↦ ((r : ℝ) ^ 2 * absM n ω) * ‖δ_n n ω‖)
+      atTop (fun _ ↦ 1) := by
+    simpa only [one_mul] using hC_M_BigO.mul_isBigOP hδ_norm_BigO
+  have hY1_o1 : IsLittleOP μ (fun n ω ↦ (r : ℝ) ^ 2 * absM n ω * ‖θ_n n ω - θ₀‖ * ‖δ_n n ω‖)
+      atTop (fun _ ↦ 1) := by
+    have hm := hMδ_BigO.mul_isLittleOP hd_o1
+    refine isLittleOP_congr_fun (fun n ω ↦ ?_) (by simpa only [one_mul] using hm)
+    ring
+  have hY2_o1 :
+      IsLittleOP μ (fun n ω ↦ (r : ℝ) ^ 2 * absM n ω * ‖θ_n n ω - θ₀‖ * ‖δ_n n ω‖ ^ 2)
+        atTop (fun _ ↦ 1) := by
+    have hMδ2_BigO : IsBigOP μ (fun n ω ↦ ((r : ℝ) ^ 2 * absM n ω) * (‖δ_n n ω‖ * ‖δ_n n ω‖))
+        atTop (fun _ ↦ 1) := by
+      have hδ2 : IsBigOP μ (fun n ω ↦ ‖δ_n n ω‖ * ‖δ_n n ω‖) atTop (fun _ ↦ 1) := by
+        simpa only [one_mul] using hδ_norm_BigO.mul_isBigOP hδ_norm_BigO
+      simpa only [one_mul] using hC_M_BigO.mul_isBigOP hδ2
+    have hm := hMδ2_BigO.mul_isLittleOP hd_o1
+    refine isLittleOP_congr_fun (fun n ω ↦ ?_) (by simpa only [one_mul] using hm)
+    ring
+  have hscore_o1 : IsLittleOP μ (fun n ω ↦
+      (H_emp n ω).toEuclideanLin (δ_n n ω) +
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_n n ω) (X i ω)) -
+        S_n n ω) atTop (fun _ ↦ 1) := by
+    refine isLittleOP_of_norm_le_on_ball hr_ball hcons ?_ hY1_o1
+    filter_upwards [eventually_ge_atTop 1] with n hn1 ω hdist
+    exact (pointwise_score_and_ll_taylor_of_hessian_lipschitz hdiff_log hdiff_score
+      hM_lip hn1 (fun i ↦ X i ω) (θ_n n ω) hdist).1
+  have hll_o1 : IsLittleOP μ (fun n ω ↦
+      2 * (Ch09.logLikelihoodSum f (θ_n n ω) (fun i : Fin n ↦ X i.val ω) -
+        Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω)) -
+      (2 * ⟪S_n n ω, δ_n n ω⟫ - ⟪(H_emp n ω).toEuclideanLin (δ_n n ω), δ_n n ω⟫))
+      atTop (fun _ ↦ 1) := by
+    refine isLittleOP_of_norm_le_on_ball hr_ball hcons ?_ hY2_o1
+    filter_upwards [eventually_ge_atTop 1] with n hn1 ω hdist
+    exact (pointwise_score_and_ll_taylor_of_hessian_lipschitz hdiff_log hdiff_score
+      hM_lip hn1 (fun i ↦ X i ω) (θ_n n ω) hdist).2
+  exact ⟨hH_prob, hscore_o1, hll_o1⟩
+
+/-- **Wilks' Theorem (Multiparameter Affine-Null LRT from Differentiability & Hessian-Lipschitz)**
+(Wasserman, Theorem 10.22): derives both unrestricted and constrained `o_p(1)` score and
+second-order log-likelihood Taylor remainders directly from local differentiability, Hessian
+integrability/mean `-I(θ₀)`, and integrable Hessian-Lipschitz dominance around `θ₀`. -/
+theorem wilks_theorem_multiparameter_of_hessian_lipschitz {Ω Ω' α : Type*} {r : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace Ω'] [MeasurableSpace α]
+    {μ : Measure Ω} {μ' : Measure Ω'} [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    {P : EuclideanSpace ℝ (Fin r) → Measure α}
+    {f : EuclideanSpace ℝ (Fin r) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin r)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ x, Ch09.vecScore f θ₀ x ∂P θ₀ = 0)
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    (V₀ : Submodule ℝ (EuclideanSpace ℝ (Fin r)))
+    {θ_hat θ_hat₀ : ℕ → Ω → EuclideanSpace ℝ (Fin r)}
+    (hsub₀ : ∀ n ω, θ_hat₀ n ω - θ₀ ∈ V₀)
+    (hlog_meas : ∀ n, AEMeasurable (fun ω ↦
+      Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+      Ch09.logLikelihoodSum f (θ_hat₀ n ω) (fun i : Fin n ↦ X i.val ω)) μ)
+    (hcons : Ch06.IsWeaklyConsistent μ θ_hat θ₀)
+    (hcons₀ : Ch06.IsWeaklyConsistent μ θ_hat₀ θ₀)
+    (hfoc : Tendsto (fun n ↦
+      μ {ω | ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω) ≠ 0}) atTop (𝓝 0))
+    (hfoc₀ : Tendsto (fun n ↦
+      μ {ω | V₀.starProjection
+        (∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat₀ n ω) (X i ω)) ≠ 0})
+      atTop (𝓝 0))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin r),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hhess_int : ∀ k j : Fin r, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k j) (P θ₀))
+    (hhess_mean : ∀ k j : Fin r,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k j ∂P θ₀ = -Ch09.fisherInfoMatrix P f θ₀ k j)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k j : Fin r),
+      |Ch09.vecHessianEntry f u a k j - Ch09.vecHessianEntry f θ₀ a k j| ≤ M a * dist u θ₀)
+    {W : Ω' → ℝ}
+    (hW : HasLaw W
+      (TauCeti.Probability.chiSquaredMeasure ((r - Module.finrank ℝ V₀ : ℕ) : ℝ)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ 2 * (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        Ch09.logLikelihoodSum f (θ_hat₀ n ω) (fun i : Fin n ↦ X i.val ω)))
+      atTop W (fun _ ↦ μ) μ' := by
+  let μZ : Measure (EuclideanSpace ℝ (Fin r)) :=
+    multivariateGaussian 0 (Ch09.fisherInfoMatrix P f θ₀)
+  have hZ_law : HasLaw (id : EuclideanSpace ℝ (Fin r) → EuclideanSpace ℝ (Fin r)) μZ μZ :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  have hS_clt := Ch09.score_vec_central_limit_theorem hmem hzero hindep hX hZ_law
+  have hfoc_top : Tendsto (fun n ↦
+      μ {ω | (⊤ : Submodule ℝ (EuclideanSpace ℝ (Fin r))).starProjection
+        (∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω)) ≠ 0}) atTop (𝓝 0) := by
+    simpa only [Submodule.starProjection_top, ContinuousLinearMap.id_apply] using hfoc
+  obtain ⟨hH_prob, h_score_taylor, h_ll_taylor⟩ :=
+    multiparameter_score_and_ll_taylor_of_hessian_lipschitz hI₀ hindep hX hS_clt ⊤
+      (fun _ _ ↦ trivial) hcons hfoc_top hr_ball hdiff_log hdiff_score hhess_int hhess_mean
+      hM_int hM_lip
+  obtain ⟨_, h_score_taylor₀_unproj, h_ll_taylor₀⟩ :=
+    multiparameter_score_and_ll_taylor_of_hessian_lipschitz hI₀ hindep hX hS_clt V₀
+      hsub₀ hcons₀ hfoc₀ hr_ball hdiff_log hdiff_score hhess_int hhess_mean hM_int hM_lip
+  have h_score_taylor₀ : IsLittleOP μ (fun (n : ℕ) ω ↦ V₀.starProjection (
+      (Matrix.of fun k j ↦ -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+        Ch09.vecHessianEntry f θ₀ (X i ω) k j).toEuclideanLin (√(n : ℝ) • (θ_hat₀ n ω - θ₀)) +
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat₀ n ω) (X i ω)) -
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (X i ω))))
+      atTop (fun _ ↦ 1) := by
+    refine isLittleOP_of_norm_le (.of_forall fun (n : ℕ) ω ↦ ?_)
+      (isLittleOP_norm h_score_taylor₀_unproj)
+    let v : EuclideanSpace ℝ (Fin r) :=
+      (Matrix.of fun k j ↦ -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+        Ch09.vecHessianEntry f θ₀ (X i ω) k j).toEuclideanLin (√(n : ℝ) • (θ_hat₀ n ω - θ₀)) +
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat₀ n ω) (X i ω)) -
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (X i ω))
+    have hp := Submodule.norm_sq_eq_add_norm_sq_starProjection v V₀
+    have hle : ‖V₀.starProjection v‖ ^ 2 ≤ ‖v‖ ^ 2 := by
+      linarith [sq_nonneg ‖V₀ᗮ.starProjection v‖]
+    exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp hle
+  exact wilks_theorem_multiparameter hI₀ hmem hzero hindep hX V₀ hsub₀ hlog_meas hH_prob hH_prob
+    h_score_taylor hfoc h_score_taylor₀ hfoc₀ h_ll_taylor h_ll_taylor₀ hW
+
+/-- **Wilks' Theorem (Multiparameter Affine-Null LRT from `IsMLE` & Third-Derivative Bounds)**
+(Wasserman, Theorem 10.22): derives the first-order conditions, Hessian-Lipschitz dominance,
+and `χ²_{r - dim V₀}` deviance convergence from unrestricted/constrained MLE optimality and uniform
+third-derivative bounds on a ball around `θ₀`. -/
+theorem wilks_theorem_multiparameter_of_isMLE_and_third_deriv {Ω Ω' α : Type*} {r : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace Ω'] [MeasurableSpace α]
+    {μ : Measure Ω} {μ' : Measure Ω'} [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    {P : EuclideanSpace ℝ (Fin r) → Measure α}
+    {f : EuclideanSpace ℝ (Fin r) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin r)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ x, Ch09.vecScore f θ₀ x ∂P θ₀ = 0)
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    (hpos : ∀ θ a, 0 < f θ a)
+    (V₀ : Submodule ℝ (EuclideanSpace ℝ (Fin r)))
+    {θ_hat θ_hat₀ : ∀ n, (Fin n → α) → EuclideanSpace ℝ (Fin r)}
+    (hmle : ∀ᶠ n in atTop, Ch09.IsMLE (Ch09.likelihoodProd f) (θ_hat n))
+    (hsub₀ : ∀ n x, θ_hat₀ n x - θ₀ ∈ V₀)
+    (hmax₀ : ∀ᶠ n in atTop, ∀ (x : Fin n → α) u,
+      u - θ₀ ∈ V₀ → Ch09.likelihoodProd f u x ≤ Ch09.likelihoodProd f (θ_hat₀ n x) x)
+    (hlog_meas : ∀ n, AEMeasurable (fun ω ↦
+      Ch09.logLikelihoodSum f (θ_hat n (fun i : Fin n ↦ X i.val ω)) (fun i : Fin n ↦ X i.val ω) -
+      Ch09.logLikelihoodSum f (θ_hat₀ n (fun i : Fin n ↦ X i.val ω)) (fun i : Fin n ↦ X i.val ω)) μ)
+    (hcons : Ch06.IsWeaklyConsistent μ (fun n ω ↦ θ_hat n (fun i : Fin n ↦ X i.val ω)) θ₀)
+    (hcons₀ : Ch06.IsWeaklyConsistent μ (fun n ω ↦ θ_hat₀ n (fun i : Fin n ↦ X i.val ω)) θ₀)
+    (hdiff_f : ∀ n (x : Fin n → α) i, DifferentiableAt ℝ (fun u ↦ f u (x i)) (θ_hat n x))
+    (hdiff_f₀ : ∀ n (x : Fin n → α) i, DifferentiableAt ℝ (fun u ↦ f u (x i)) (θ_hat₀ n x))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin r),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hhess_int : ∀ k j : Fin r, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k j) (P θ₀))
+    (hhess_mean : ∀ k j : Fin r,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k j ∂P θ₀ = -Ch09.fisherInfoMatrix P f θ₀ k j)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hd3 : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k j : Fin r),
+      ‖fderiv ℝ (fun w ↦ Ch09.vecHessianEntry f w a k j) u‖ ≤ M a)
+    (hdiff2 : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k j : Fin r),
+      DifferentiableAt ℝ (fun w ↦ Ch09.vecHessianEntry f w a k j) u)
+    {W : Ω' → ℝ}
+    (hW : HasLaw W
+      (TauCeti.Probability.chiSquaredMeasure ((r - Module.finrank ℝ V₀ : ℕ) : ℝ)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ 2 * (Ch09.logLikelihoodSum f
+          (θ_hat n (fun i : Fin n ↦ X i.val ω)) (fun i : Fin n ↦ X i.val ω) -
+        Ch09.logLikelihoodSum f
+          (θ_hat₀ n (fun i : Fin n ↦ X i.val ω)) (fun i : Fin n ↦ X i.val ω)))
+      atTop W (fun _ ↦ μ) μ' := by
+  have hfoc : Tendsto (fun n ↦ μ {ω | ∑ i ∈ Finset.range n,
+      Ch09.vecScore f (θ_hat n (fun i : Fin n ↦ X i.val ω)) (X i ω) ≠ 0}) atTop (𝓝 0) := by
+    refine tendsto_const_nhds.congr' ?_
+    filter_upwards [hmle] with n hn_mle
+    have hempty : {ω | ∑ i ∈ Finset.range n,
+        Ch09.vecScore f (θ_hat n (fun i : Fin n ↦ X i.val ω)) (X i ω) ≠ 0} = ∅ := by
+      ext ω
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_not]
+      let x : Fin n → α := fun i ↦ X i.val ω
+      rw [← Fin.sum_univ_eq_sum_range fun i ↦ Ch09.vecScore f (θ_hat n x) (X i ω)]
+      exact Ch09.vecScore_eq_zero_of_isMLE hn_mle hpos (hdiff_f n) x
+    rw [hempty, measure_empty]
+  have hfoc₀ : Tendsto (fun n ↦ μ {ω | V₀.starProjection (∑ i ∈ Finset.range n,
+      Ch09.vecScore f (θ_hat₀ n (fun i : Fin n ↦ X i.val ω)) (X i ω)) ≠ 0}) atTop (𝓝 0) := by
+    refine tendsto_const_nhds.congr' ?_
+    filter_upwards [hmax₀] with n hn_max
+    have hempty : {ω | V₀.starProjection (∑ i ∈ Finset.range n,
+        Ch09.vecScore f (θ_hat₀ n (fun i : Fin n ↦ X i.val ω)) (X i ω)) ≠ 0} = ∅ := by
+      ext ω
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_not]
+      let x : Fin n → α := fun i ↦ X i.val ω
+      rw [← Fin.sum_univ_eq_sum_range fun i ↦ Ch09.vecScore f (θ_hat₀ n x) (X i ω)]
+      exact vecScore_starProjection_eq_zero_of_isConstrainedMLE V₀ (hsub₀ n) hn_max hpos
+        (hdiff_f₀ n) x
+    rw [hempty, measure_empty]
+  have hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k j : Fin r),
+      |Ch09.vecHessianEntry f u a k j - Ch09.vecHessianEntry f θ₀ a k j| ≤ M a * dist u θ₀ := by
+    intro u hu a k j
+    have hmvt := (convex_ball θ₀ r_ball).norm_image_sub_le_of_norm_hasFDerivWithin_le
+      (f := fun w ↦ Ch09.vecHessianEntry f w a k j)
+      (fun w hw ↦ (hdiff2 w hw a k j).hasFDerivAt.hasFDerivWithinAt)
+      (fun w hw ↦ hd3 w hw a k j) (Metric.mem_ball_self hr_ball) hu
+    rwa [Real.norm_eq_abs, ← dist_eq_norm] at hmvt
+  exact wilks_theorem_multiparameter_of_hessian_lipschitz hI₀ hmem hzero hindep hX V₀
+    (fun n ω ↦ hsub₀ n (fun i : Fin n ↦ X i.val ω)) hlog_meas hcons hcons₀ hfoc hfoc₀
+    hr_ball hdiff_log hdiff_score hhess_int hhess_mean hM_int hM_lip hW
+
+/-- **Asymptotic Size `α` of the Multiparameter LRT under Hessian-Lipschitz**
+(Wasserman, Theorem 10.22): under the hypotheses of
+`wilks_theorem_multiparameter_of_hessian_lipschitz` with `Module.finrank ℝ V₀ < r` and
+`α ∈ (0, 1)`, rejecting when `2 (ℓ_n(θ_hat) - ℓ_n(θ_hat₀)) > χ²_{r - dim V₀, 1 - α}` has
+asymptotic rejection probability `α`. -/
+theorem wilks_lrt_test_asymptotic_size_of_hessian_lipschitz {Ω α_obs : Type*} {r : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace α_obs] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : EuclideanSpace ℝ (Fin r) → Measure α_obs}
+    {f : EuclideanSpace ℝ (Fin r) → α_obs → ℝ} {θ₀ : EuclideanSpace ℝ (Fin r)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ x, Ch09.vecScore f θ₀ x ∂P θ₀ = 0)
+    {X : ℕ → Ω → α_obs} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    (V₀ : Submodule ℝ (EuclideanSpace ℝ (Fin r))) (hdim : Module.finrank ℝ V₀ < r)
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    {θ_hat θ_hat₀ : ℕ → Ω → EuclideanSpace ℝ (Fin r)}
+    (hsub₀ : ∀ n ω, θ_hat₀ n ω - θ₀ ∈ V₀)
+    (hlog_meas : ∀ n, AEMeasurable (fun ω ↦
+      Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+      Ch09.logLikelihoodSum f (θ_hat₀ n ω) (fun i : Fin n ↦ X i.val ω)) μ)
+    (hcons : Ch06.IsWeaklyConsistent μ θ_hat θ₀)
+    (hcons₀ : Ch06.IsWeaklyConsistent μ θ_hat₀ θ₀)
+    (hfoc : Tendsto (fun n ↦
+      μ {ω | ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω) ≠ 0}) atTop (𝓝 0))
+    (hfoc₀ : Tendsto (fun n ↦
+      μ {ω | V₀.starProjection
+        (∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat₀ n ω) (X i ω)) ≠ 0})
+      atTop (𝓝 0))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin r),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hhess_int : ∀ k j : Fin r, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k j) (P θ₀))
+    (hhess_mean : ∀ k j : Fin r,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k j ∂P θ₀ = -Ch09.fisherInfoMatrix P f θ₀ k j)
+    {M : α_obs → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k j : Fin r),
+      |Ch09.vecHessianEntry f u a k j - Ch09.vecHessianEntry f θ₀ a k j| ≤ M a * dist u θ₀) :
+    Tendsto (fun n ↦ μ.real (wilksRejectionRegion
+      (fun ω ↦ 2 * (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        Ch09.logLikelihoodSum f (θ_hat₀ n ω) (fun i : Fin n ↦ X i.val ω)))
+      ((r - Module.finrank ℝ V₀ : ℕ) : ℝ) α)) atTop (𝓝 α) := by
+  have hdf : (0 : ℝ) < ((r - Module.finrank ℝ V₀ : ℕ) : ℝ) :=
+    Nat.cast_pos.mpr (Nat.sub_pos_of_lt hdim)
+  have : IsProbabilityMeasure
+      (TauCeti.Probability.chiSquaredMeasure ((r - Module.finrank ℝ V₀ : ℕ) : ℝ)) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure hdf.le
+  have hlaw : HasLaw (id : ℝ → ℝ)
+      (TauCeti.Probability.chiSquaredMeasure ((r - Module.finrank ℝ V₀ : ℕ) : ℝ))
+      (TauCeti.Probability.chiSquaredMeasure ((r - Module.finrank ℝ V₀ : ℕ) : ℝ)) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  have hwilks := wilks_theorem_multiparameter_of_hessian_lipschitz hI₀ hmem hzero hindep hX V₀
+    hsub₀ hlog_meas hcons hcons₀ hfoc hfoc₀ hr_ball hdiff_log hdiff_score hhess_int hhess_mean
+    hM_int hM_lip hlaw
+  exact tendsto_prob_gt_chiSquaredQuantile hdf hα hwilks hlaw
+
 end WilksTheorem
 
 section CompositePearsonGoodnessOfFit
