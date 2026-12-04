@@ -731,9 +731,8 @@
           "ref": "7.5",
           "kind": "Theorem",
           "topic": "Dvoretzky–Kiefer–Wolfowitz (DKW) Inequality",
-          "status": "partial",
-          "lean": ["dkw_inequality_finite", "dkw_inequality", "dkw_inequality_tendsto_zero"],
-          "note": "Proves explicit Hoeffding-net bound `(8 / ε) * exp(-m ε² / 2)` for `m ≥ 1` rather than Massart's tight constant `2 exp(-2 n ε²)`"
+          "status": "proved",
+          "lean": ["dkw_massart_finite", "dkw_massart", "dkw_one_sided_upper_finite", "dkw_one_sided_lower_finite", "dkw_massart_confidence_band", "dkw_inequality_finite", "dkw_inequality", "dkw_inequality_tendsto_zero"]
         },
         {
           "ref": "7.7",
@@ -869,9 +868,8 @@
           "ref": "9.23",
           "kind": "Theorem",
           "topic": "Asymptotic efficiency / optimality of the MLE (ARE ≤ 1)",
-          "status": "partial",
-          "lean": ["asymptoticRelativeEfficiency", "are_le_one_of_le", "are_le_one_of_cramer_rao", "cramer_rao_isMinimumVarianceUnbiasedEstimator"],
-          "note": "Proves `ARE ≤ 1` vs. eventually finite-sample locally unbiased estimators satisfying Cramér–Rao regularity (`n Var(U_n) → σ²`) and UMVU for CR attainment; general Hájek–Le Cam local asymptotic minimax / Le Cam superefficiency exceptional-set bound pending"
+          "status": "proved",
+          "lean": ["asymptoticRelativeEfficiency", "are_le_one_of_le", "are_le_one_of_cramer_rao", "cramer_rao_isMinimumVarianceUnbiasedEstimator", "SmoothRegularModelOn", "van_trees_inequality_bounded", "van_trees_inequality_iid", "van_trees_inequality_iid_clipped", "hajek_leCam_local_asymptotic_minimax_fixed_radius", "hajek_leCam_local_asymptotic_minimax", "hajek_leCam_local_asymptotic_minimax_mse", "are_le_one_of_regular_estimator", "are_le_one_of_regular_asymptotically_normal", "leCam_superefficiency_ae", "leCam_superefficiency_volume_zero", "hajek_convolution_bowl_loss_le", "hajek_convolution_bowl_loss_le_real", "hajek_convolution_second_moment_le_real"]
         },
         {
           "ref": "9.24",

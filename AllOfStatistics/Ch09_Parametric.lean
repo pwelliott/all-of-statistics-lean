@@ -13,6 +13,9 @@ public import TauCeti.Statistics.ExponentialFamily.Basic
 public import TauCeti.Statistics.ExponentialFamily.Moments
 public import TauCeti.Statistics.Sufficiency.Basic
 public import TauCeti.Statistics.Sufficiency.Factorization
+public import TauCeti.Statistics.Asymptotic.LimitsOfExperiments.Anderson
+public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
+public import Mathlib.Topology.ContinuousMap.Bounded.Basic
 import AllOfStatistics.Ch03_Expectation
 import Mathlib.Analysis.Calculus.Deriv.Basic
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
@@ -24,6 +27,9 @@ import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import TauCeti.Probability.Distributions.Gaussian.Affine
 import TauCeti.Probability.Distributions.Gaussian.Multivariate
 import TauCeti.Probability.Kernel.Disintegration.Map
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.LebesgueDifferentiationThm
+import Mathlib.Topology.MetricSpace.Thickening
 
 /-!
 # Chapter 9: Parametric Inference
@@ -6007,5 +6013,2477 @@ theorem rao_blackwell_general {Θ X S : Type*} [MeasurableSpace X] [StandardBore
   exact ⟨φ, hφ, hae, hmem_rb, hmean_rb, hvar_rb, hmse_rb⟩
 
 end SufficiencyPartitionAndGeneralRaoBlackwell
+
+section AsymptoticEfficiency
+
+/-- Square root of the raised-cosine prior density on `[a, b]`,
+`ψ(t) = √(2 / (b - a)) * cos(π * (t - (a + b) / 2) / (b - a))`. -/
+noncomputable def raisedCosineSqrt (a b t : ℝ) : ℝ :=
+  Real.sqrt (2 / (b - a)) * Real.cos (Real.pi * (t - (a + b) / 2) / (b - a))
+
+/-- Raised-cosine prior density on `[a, b]`:
+`λ(t) = (2 / (b - a)) * cos²(π * (t - (a + b) / 2) / (b - a))` on `[a, b]` and `0` outside. -/
+noncomputable def raisedCosinePrior (a b t : ℝ) : ℝ :=
+  if t ∈ Set.Icc a b then (raisedCosineSqrt a b t) ^ 2 else 0
+
+lemma raisedCosinePrior_nonneg (a b t : ℝ) : 0 ≤ raisedCosinePrior a b t := by
+  unfold raisedCosinePrior
+  split_ifs
+  · exact sq_nonneg _
+  · exact le_rfl
+
+lemma raisedCosineSqrt_left {a b : ℝ} (hab : a < b) : raisedCosineSqrt a b a = 0 := by
+  unfold raisedCosineSqrt
+  have hne : b - a ≠ 0 := sub_ne_zero.mpr hab.ne'
+  have harg : Real.pi * (a - (a + b) / 2) / (b - a) = -(Real.pi / 2) := by
+    field_simp
+    ring
+  rw [harg, Real.cos_neg, Real.cos_pi_div_two, mul_zero]
+
+lemma raisedCosineSqrt_right {a b : ℝ} (hab : a < b) : raisedCosineSqrt a b b = 0 := by
+  unfold raisedCosineSqrt
+  have hne : b - a ≠ 0 := sub_ne_zero.mpr hab.ne'
+  have harg : Real.pi * (b - (a + b) / 2) / (b - a) = Real.pi / 2 := by
+    field_simp
+    ring
+  rw [harg, Real.cos_pi_div_two, mul_zero]
+
+lemma hasDerivAt_raisedCosineSqrt (a b t : ℝ) :
+    HasDerivAt (raisedCosineSqrt a b)
+      (-Real.sqrt (2 / (b - a)) * (Real.pi / (b - a)) *
+        Real.sin (Real.pi * (t - (a + b) / 2) / (b - a))) t := by
+  have hlin : HasDerivAt (fun s : ℝ ↦ Real.pi * (s - (a + b) / 2) / (b - a))
+      (Real.pi / (b - a)) t := by
+    have h1 : HasDerivAt (fun s : ℝ ↦ s - (a + b) / 2) 1 t := (hasDerivAt_id t).sub_const _
+    simpa using (h1.const_mul Real.pi).div_const (b - a)
+  have hcos : HasDerivAt (fun s : ℝ ↦ Real.cos (Real.pi * (s - (a + b) / 2) / (b - a)))
+      (-Real.sin (Real.pi * (t - (a + b) / 2) / (b - a)) * (Real.pi / (b - a))) t :=
+    hlin.cos
+  change HasDerivAt (fun s ↦ Real.sqrt (2 / (b - a)) *
+    Real.cos (Real.pi * (s - (a + b) / 2) / (b - a))) _ t
+  refine (hcos.const_mul (Real.sqrt (2 / (b - a)))).congr_deriv ?_
+  ring
+
+lemma deriv_raisedCosineSqrt (a b t : ℝ) :
+    deriv (raisedCosineSqrt a b) t =
+      -Real.sqrt (2 / (b - a)) * (Real.pi / (b - a)) *
+        Real.sin (Real.pi * (t - (a + b) / 2) / (b - a)) :=
+  (hasDerivAt_raisedCosineSqrt a b t).deriv
+
+lemma continuous_raisedCosineSqrt (a b : ℝ) : Continuous (raisedCosineSqrt a b) := by
+  unfold raisedCosineSqrt
+  fun_prop
+
+lemma continuous_deriv_raisedCosineSqrt (a b : ℝ) :
+    Continuous (fun t ↦ deriv (raisedCosineSqrt a b) t) := by
+  simp_rw [deriv_raisedCosineSqrt]
+  fun_prop
+
+lemma integral_raisedCosineSqrt_sq {a b : ℝ} (hab : a < b) :
+    ∫ t in a..b, (raisedCosineSqrt a b t) ^ 2 = 1 := by
+  have hne : b - a ≠ 0 := sub_ne_zero.mpr hab.ne'
+  have hpos : 0 ≤ 2 / (b - a) := div_nonneg zero_le_two (sub_pos.mpr hab).le
+  let F : ℝ → ℝ := fun t ↦
+    (1 / (b - a)) * (t + ((b - a) / (2 * Real.pi)) *
+      Real.sin (2 * (Real.pi * (t - (a + b) / 2) / (b - a))))
+  have hF : ∀ t ∈ Set.uIcc a b, HasDerivAt F ((raisedCosineSqrt a b t) ^ 2) t := by
+    intro t _
+    have harg : HasDerivAt (fun s : ℝ ↦ 2 * (Real.pi * (s - (a + b) / 2) / (b - a)))
+        (2 * Real.pi / (b - a)) t := by
+      have h1 : HasDerivAt (fun s : ℝ ↦ s - (a + b) / 2) 1 t := (hasDerivAt_id t).sub_const _
+      simpa [mul_div_assoc] using ((h1.const_mul Real.pi).div_const (b - a)).const_mul 2
+    have hsin : HasDerivAt
+        (fun s : ℝ ↦ Real.sin (2 * (Real.pi * (s - (a + b) / 2) / (b - a))))
+        (Real.cos (2 * (Real.pi * (t - (a + b) / 2) / (b - a))) *
+          (2 * Real.pi / (b - a))) t :=
+      harg.sin
+    have hcomb := ((hasDerivAt_id' t).fun_add
+      (hsin.const_mul ((b - a) / (2 * Real.pi)))).const_mul (1 / (b - a))
+    refine hcomb.congr_deriv ?_
+    unfold raisedCosineSqrt
+    rw [mul_pow, Real.sq_sqrt hpos, Real.cos_two_mul]
+    have hpi : Real.pi ≠ 0 := Real.pi_ne_zero
+    field_simp
+    ring
+  have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt hF
+    (((continuous_raisedCosineSqrt a b).pow 2).intervalIntegrable a b)
+  rw [hftc]
+  dsimp only [F]
+  have ha_arg : 2 * (Real.pi * (a - (a + b) / 2) / (b - a)) = -Real.pi := by
+    field_simp; ring
+  have hb_arg : 2 * (Real.pi * (b - (a + b) / 2) / (b - a)) = Real.pi := by
+    field_simp; ring
+  rw [ha_arg, hb_arg, Real.sin_neg, Real.sin_pi]
+  field_simp
+  ring
+
+lemma integral_raisedCosinePrior {a b : ℝ} (hab : a < b) :
+    ∫ t in a..b, raisedCosinePrior a b t = 1 := by
+  have hcongr :
+      ∫ t in a..b, raisedCosinePrior a b t = ∫ t in a..b, (raisedCosineSqrt a b t) ^ 2 := by
+    refine intervalIntegral.integral_congr fun t ht ↦ ?_
+    rw [Set.uIcc_of_le hab.le] at ht
+    simp [raisedCosinePrior, ht]
+  rw [hcongr, integral_raisedCosineSqrt_sq hab]
+
+lemma integral_raisedCosineSqrt_deriv_sq {a b : ℝ} (hab : a < b) :
+    ∫ t in a..b, 4 * (deriv (raisedCosineSqrt a b) t) ^ 2 = 4 * Real.pi ^ 2 / (b - a) ^ 2 := by
+  have hne : b - a ≠ 0 := sub_ne_zero.mpr hab.ne'
+  have hpos : 0 ≤ 2 / (b - a) := div_nonneg zero_le_two (sub_pos.mpr hab).le
+  let G : ℝ → ℝ := fun t ↦
+    (4 * Real.pi ^ 2 / (b - a) ^ 3) * (t - ((b - a) / (2 * Real.pi)) *
+      Real.sin (2 * (Real.pi * (t - (a + b) / 2) / (b - a))))
+  have hG : ∀ t ∈ Set.uIcc a b, HasDerivAt G (4 * (deriv (raisedCosineSqrt a b) t) ^ 2) t := by
+    intro t _
+    have harg : HasDerivAt (fun s : ℝ ↦ 2 * (Real.pi * (s - (a + b) / 2) / (b - a)))
+        (2 * Real.pi / (b - a)) t := by
+      have h1 : HasDerivAt (fun s : ℝ ↦ s - (a + b) / 2) 1 t := (hasDerivAt_id t).sub_const _
+      simpa [mul_div_assoc] using ((h1.const_mul Real.pi).div_const (b - a)).const_mul 2
+    have hsin := harg.sin
+    have hcomb := ((hasDerivAt_id' t).fun_sub
+      (hsin.const_mul ((b - a) / (2 * Real.pi)))).const_mul (4 * Real.pi ^ 2 / (b - a) ^ 3)
+    refine hcomb.congr_deriv ?_
+    rw [deriv_raisedCosineSqrt]
+    have hsc : Real.sin (Real.pi * (t - (a + b) / 2) / (b - a)) ^ 2 =
+        (1 - Real.cos (2 * (Real.pi * (t - (a + b) / 2) / (b - a)))) / 2 := by
+      have hc := Real.cos_two_mul (Real.pi * (t - (a + b) / 2) / (b - a))
+      have h1 := Real.sin_sq_add_cos_sq (Real.pi * (t - (a + b) / 2) / (b - a))
+      linarith
+    have hsq : (-Real.sqrt (2 / (b - a)) * (Real.pi / (b - a)) *
+          Real.sin (Real.pi * (t - (a + b) / 2) / (b - a))) ^ 2 =
+        (2 / (b - a)) * (Real.pi / (b - a)) ^ 2 *
+          Real.sin (Real.pi * (t - (a + b) / 2) / (b - a)) ^ 2 := by
+      calc (-Real.sqrt (2 / (b - a)) * (Real.pi / (b - a)) *
+            Real.sin (Real.pi * (t - (a + b) / 2) / (b - a))) ^ 2
+          = (Real.sqrt (2 / (b - a))) ^ 2 * (Real.pi / (b - a)) ^ 2 *
+              Real.sin (Real.pi * (t - (a + b) / 2) / (b - a)) ^ 2 := by ring
+        _ = (2 / (b - a)) * (Real.pi / (b - a)) ^ 2 *
+              Real.sin (Real.pi * (t - (a + b) / 2) / (b - a)) ^ 2 := by
+            rw [Real.sq_sqrt hpos]
+    rw [hsq, hsc]
+    have hpi : Real.pi ≠ 0 := Real.pi_ne_zero
+    field_simp
+  have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt hG
+    ((continuous_const.mul ((continuous_deriv_raisedCosineSqrt a b).pow 2)).intervalIntegrable
+      a b)
+  rw [hftc]
+  dsimp only [G]
+  have ha_arg : 2 * (Real.pi * (a - (a + b) / 2) / (b - a)) = -Real.pi := by
+    field_simp; ring
+  have hb_arg : 2 * (Real.pi * (b - (a + b) / 2) / (b - a)) = Real.pi := by
+    field_simp; ring
+  rw [ha_arg, hb_arg, Real.sin_neg, Real.sin_pi]
+  field_simp
+  ring
+
+lemma raisedCosinePrior_affine (θ₀ : ℝ) {h c : ℝ} (hh : 0 < h) (hc : 0 < c) (u : ℝ) :
+    raisedCosinePrior (θ₀ - h / c) (θ₀ + h / c) (θ₀ + u / c) =
+      c * raisedCosinePrior (-h) h u := by
+  have hmem : θ₀ + u / c ∈ Set.Icc (θ₀ - h / c) (θ₀ + h / c) ↔ u ∈ Set.Icc (-h) h := by
+    simp only [Set.mem_Icc]
+    rw [sub_eq_add_neg, add_le_add_iff_left, add_le_add_iff_left, ← neg_div,
+      div_le_div_iff_of_pos_right hc, div_le_div_iff_of_pos_right hc]
+  unfold raisedCosinePrior
+  by_cases hu : u ∈ Set.Icc (-h) h
+  · have ht : θ₀ + u / c ∈ Set.Icc (θ₀ - h / c) (θ₀ + h / c) := hmem.mpr hu
+    rw [ite_eq_left ht, ite_eq_left hu]
+    unfold raisedCosineSqrt
+    have hwidth : (θ₀ + h / c) - (θ₀ - h / c) = 2 * h / c := by ring
+    have hmid : (θ₀ - h / c + (θ₀ + h / c)) / 2 = θ₀ := by ring
+    have hwidth2 : h - (-h) = 2 * h := by ring
+    have hmid2 : (-h + h) / 2 = 0 := by ring
+    rw [hwidth, hmid, hwidth2, hmid2, sub_zero]
+    have hratio : 2 / (2 * h / c) = c * (2 / (2 * h)) := by
+      have hh' : h ≠ 0 := hh.ne'
+      have hc' : c ≠ 0 := hc.ne'
+      field_simp
+    have harg : Real.pi * (θ₀ + u / c - θ₀) / (2 * h / c) = Real.pi * u / (2 * h) := by
+      have hh' : h ≠ 0 := hh.ne'
+      have hc' : c ≠ 0 := hc.ne'
+      field_simp
+      ring
+    rw [hratio, harg, mul_pow, Real.sq_sqrt (by positivity), mul_pow,
+      Real.sq_sqrt (by positivity)]
+    ring
+  · have ht : ¬(θ₀ + u / c ∈ Set.Icc (θ₀ - h / c) (θ₀ + h / c)) := mt hmem.mp hu
+    rw [ite_eq_right (fun hbad ↦ absurd hbad ht), ite_eq_right (fun hbad ↦ absurd hbad hu),
+      mul_zero]
+
+/-- Smooth one-parameter regular statistical model on `U : Set ℝ`: every `t ∈ U` defines a
+`RegularDensityModel P ν f t` with jointly measurable density `(t, x) ↦ f t x`, jointly
+`AEStronglyMeasurable` parameter derivative on every compact subinterval `[a, b] ⊆ U`,
+`ν`-almost-everywhere differentiability and nonnegativity simultaneously on `U`, and continuous
+Fisher information `t ↦ I(t)` on `U`. -/
+structure SmoothRegularModelOn {X : Type*} [MeasurableSpace X]
+    (P : ℝ → Measure X) (ν : Measure X) (f : ℝ → X → ℝ) (U : Set ℝ) : Prop where
+  /-- The dominating measure `ν` is `σ`-finite. -/
+  sigmaFinite : SigmaFinite ν
+  /-- Local regularity holds at every parameter value `t ∈ U`. -/
+  reg : ∀ t ∈ U, RegularDensityModel P ν f t
+  /-- Joint measurability of the density `(t, x) ↦ f t x`. -/
+  measurable_f : Measurable (fun p : ℝ × X ↦ f p.1 p.2)
+  /-- Joint measurability of `deriv (f · x) t` on every compact `[a, b] ⊆ U`. -/
+  aestronglyMeasurable_deriv : ∀ a b : ℝ, Set.Icc a b ⊆ U →
+    AEStronglyMeasurable (fun p : ℝ × X ↦ deriv (fun s ↦ f s p.2) p.1)
+      ((volume.restrict (Set.Icc a b)).prod ν)
+  /-- Almost everywhere in `x`, `t ↦ f t x` is differentiable at every `t ∈ U`. -/
+  ae_diffOn : ∀ᵐ x ∂ν, ∀ t ∈ U, DifferentiableAt ℝ (fun s ↦ f s x) t
+  /-- Almost everywhere in `x`, `0 ≤ f t x` for all `t ∈ U`. -/
+  ae_nonnegOn : ∀ᵐ x ∂ν, ∀ t ∈ U, 0 ≤ f t x
+  /-- Continuity of the Fisher information `t ↦ I(t)` on `U`. -/
+  continuousOn_fisherInfo : ContinuousOn (fun t ↦ TauCeti.fisherInformation P f t) U
+
+/-- An `n`-fold i.i.d. product of a `SmoothRegularModelOn P ν f U` is a
+`SmoothRegularModelOn` with product measure and Fisher information `n * I(t)`. -/
+theorem SmoothRegularModelOn.pi {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {n : ℕ} (hn : 1 ≤ n) :
+    SmoothRegularModelOn (fun t ↦ Measure.pi fun _ : Fin n ↦ P t)
+      (Measure.pi fun _ : Fin n ↦ ν) (likelihoodProd f) U := by
+  classical
+  have : SigmaFinite ν := hmod.sigmaFinite
+  have hpi_sf : SigmaFinite (Measure.pi fun _ : Fin n ↦ ν) := inferInstance
+  have hdiff_pi :
+      ∀ᵐ x : Fin n → X ∂(Measure.pi fun _ : Fin n ↦ ν),
+        ∀ t ∈ U, DifferentiableAt ℝ (fun s ↦ likelihoodProd f s x) t := by
+    have hcoord :
+        ∀ᵐ x : Fin n → X ∂(Measure.pi fun _ : Fin n ↦ ν),
+          ∀ i : Fin n, ∀ t ∈ U, DifferentiableAt ℝ (fun s ↦ f s (x i)) t :=
+      ae_all_iff.mpr fun i ↦
+        (Measure.quasiMeasurePreserving_eval (μ := fun _ : Fin n ↦ ν) i).ae hmod.ae_diffOn
+    filter_upwards [hcoord] with x hx t ht
+    change DifferentiableAt ℝ (fun s ↦ ∏ i : Fin n, f s (x i)) t
+    exact (HasDerivAt.fun_finsetProd fun i _ ↦ (hx i t ht).hasDerivAt).differentiableAt
+  have hnn_pi :
+      ∀ᵐ x : Fin n → X ∂(Measure.pi fun _ : Fin n ↦ ν),
+        ∀ t ∈ U, 0 ≤ likelihoodProd f t x := by
+    have hcoord :
+        ∀ᵐ x : Fin n → X ∂(Measure.pi fun _ : Fin n ↦ ν),
+          ∀ i : Fin n, ∀ t ∈ U, 0 ≤ f t (x i) :=
+      ae_all_iff.mpr fun i ↦
+        (Measure.quasiMeasurePreserving_eval (μ := fun _ : Fin n ↦ ν) i).ae hmod.ae_nonnegOn
+    filter_upwards [hcoord] with x hx t ht
+    exact Finset.prod_nonneg fun i _ ↦ hx i t ht
+  refine
+    { sigmaFinite := hpi_sf
+      reg := fun t ht ↦ regularDensityModel_pi (hmod.reg t ht) hn
+      measurable_f := by
+        change Measurable (fun p : ℝ × (Fin n → X) ↦ ∏ i : Fin n, f p.1 (p.2 i))
+        exact Finset.measurable_prod _ fun i _ ↦
+          hmod.measurable_f.comp
+            (measurable_fst.prodMk ((measurable_pi_apply i).comp measurable_snd))
+      aestronglyMeasurable_deriv := fun a b hsub ↦ ?_
+      ae_diffOn := hdiff_pi
+      ae_nonnegOn := hnn_pi
+      continuousOn_fisherInfo := by
+        have heq : Set.EqOn
+            (fun t ↦ TauCeti.fisherInformation (fun s ↦ Measure.pi fun _ : Fin n ↦ P s)
+              (likelihoodProd f) t)
+            (fun t ↦ (n : ℝ) * TauCeti.fisherInformation P f t) U := fun t ht ↦ by
+          change sampleFisherInfo (Fin n) P f t = _
+          exact fisherInfo_iIndep_add_fin n (hmod.reg t ht)
+        exact (continuousOn_const.mul hmod.continuousOn_fisherInfo).congr heq }
+  let μn := Measure.pi fun _ : Fin n ↦ ν
+  let μp := (volume.restrict (Set.Icc a b)).prod μn
+  let prodSum : ℝ × (Fin n → X) → ℝ := fun p ↦
+    ∑ i : Fin n,
+      (∏ j ∈ (Finset.univ : Finset (Fin n)).erase i, f p.1 (p.2 j)) *
+        deriv (fun s ↦ f s (p.2 i)) p.1
+  have hsum_meas : AEStronglyMeasurable prodSum μp := by
+    refine Finset.aestronglyMeasurable_fun_sum _ fun i _ ↦ ?_
+    have hprod_meas : Measurable (fun p : ℝ × (Fin n → X) ↦
+        ∏ j ∈ (Finset.univ : Finset (Fin n)).erase i, f p.1 (p.2 j)) :=
+      Finset.measurable_prod _ fun j _ ↦
+        hmod.measurable_f.comp (measurable_fst.prodMk ((measurable_pi_apply j).comp measurable_snd))
+    have hqmp :
+        QuasiMeasurePreserving (Prod.map id (Function.eval i)) μp
+          ((volume.restrict (Set.Icc a b)).prod ν) := by
+      refine ⟨(measurable_fst.prodMk
+          ((measurable_pi_apply i).comp measurable_snd)).aemeasurable, ?_⟩
+      refine Measure.AbsolutelyContinuous.mk fun S hS hS0 ↦ ?_
+      rw [Measure.map_apply (by fun_prop) hS, Measure.prod_apply (hS.preimage (by fun_prop))]
+      rw [Measure.prod_apply hS] at hS0
+      have hae0 : ∀ᵐ t ∂(volume.restrict (Set.Icc a b)), ν (Prod.mk t ⁻¹' S) = 0 :=
+        (lintegral_eq_zero_iff (measurable_measure_prodMk_left hS)).mp hS0
+      refine lintegral_eq_zero_of_ae_eq_zero ?_
+      filter_upwards [hae0] with t ht0
+      have hpre : Prod.mk t ⁻¹' (Prod.map id (Function.eval i) ⁻¹' S) =
+          ((Function.eval i : (Fin n → X) → X) ⁻¹' (Prod.mk t ⁻¹' S)) := by
+        ext x; rfl
+      rw [hpre]
+      exact (Measure.quasiMeasurePreserving_eval (μ := fun _ : Fin n ↦ ν) i).preimage_null ht0
+    have hd_meas :
+        AEStronglyMeasurable (fun p : ℝ × (Fin n → X) ↦ deriv (fun s ↦ f s (p.2 i)) p.1) μp :=
+      (hmod.aestronglyMeasurable_deriv a b hsub).comp_quasiMeasurePreserving hqmp
+    exact hprod_meas.aestronglyMeasurable.mul hd_meas
+  have hdiff_coord :
+      ∀ᵐ x : Fin n → X ∂μn, ∀ i : Fin n, ∀ t ∈ U, DifferentiableAt ℝ (fun s ↦ f s (x i)) t :=
+    ae_all_iff.mpr fun i ↦
+      (Measure.quasiMeasurePreserving_eval (μ := fun _ : Fin n ↦ ν) i).ae hmod.ae_diffOn
+  have hae_eq :
+      (fun p : ℝ × (Fin n → X) ↦ deriv (fun s ↦ likelihoodProd f s p.2) p.1) =ᵐ[μp] prodSum := by
+    obtain ⟨N, hGcN, hNm, hN0⟩ := exists_measurable_superset_of_null (ae_iff.mp hdiff_coord)
+    have hN_prod : μp (Set.univ ×ˢ N) = 0 := by
+      rw [Measure.prod_prod, hN0, mul_zero]
+    have hIcc_prod : μp ((Set.Icc a b)ᶜ ×ˢ Set.univ) = 0 := by
+      rw [Measure.prod_prod]
+      have : (volume.restrict (Set.Icc a b)) (Set.Icc a b)ᶜ = 0 :=
+        ae_iff.mp (ae_restrict_mem measurableSet_Icc)
+      rw [this, zero_mul]
+    rw [EventuallyEq, ae_iff]
+    refine measure_mono_null ?_ (measure_union_null hIcc_prod hN_prod)
+    rintro ⟨t, x⟩ hne
+    by_cases ht_cc : t ∈ Set.Icc a b
+    · by_cases hxN : x ∈ N
+      · exact Or.inr ⟨Set.mem_univ t, hxN⟩
+      · exfalso
+        have hx_diff : ∀ i : Fin n, ∀ s ∈ U, DifferentiableAt ℝ (fun r ↦ f r (x i)) s :=
+          by_contra fun hbad ↦ hxN (hGcN hbad)
+        have hhd := HasDerivAt.fun_finsetProd (u := (Finset.univ : Finset (Fin n)))
+          fun i _ ↦ (hx_diff i t (hsub ht_cc)).hasDerivAt
+        exact hne (by simpa [likelihoodProd, prodSum] using hhd.deriv)
+    · exact Or.inl ⟨ht_cc, Set.mem_univ x⟩
+  exact hsum_meas.congr hae_eq.symm
+
+/-- **Van Trees Inequality (Bayesian Cramér–Rao Lower Bound on Bounded Domain)**
+(Wasserman, §9.10–§9.12; Gill–Levit 1995):
+for any `SmoothRegularModelOn P ν f (Set.Icc a b)` (`a < b`) and any bounded measurable estimator
+`T : X → ℝ`, integrating the MSE against the raised-cosine prior `λ_{a,b}` yields
+`(∫_a^b λ_{a,b}(t) I(t) dt + 4 π² / (b - a)²)⁻¹ ≤ ∫_a^b λ_{a,b}(t) ∫ (T x - t)² dP_t dt`. -/
+theorem van_trees_inequality_bounded {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {a b : ℝ}
+    (hmod : SmoothRegularModelOn P ν f (Set.Icc a b)) (hab : a < b)
+    {T : X → ℝ} (hT : Measurable T) (hbd : ∃ C : ℝ, ∀ x, |T x| ≤ C) :
+    ((∫ t in a..b, raisedCosinePrior a b t * TauCeti.fisherInformation P f t) +
+        4 * Real.pi ^ 2 / (b - a) ^ 2)⁻¹ ≤
+      ∫ t in a..b, raisedCosinePrior a b t * ∫ x, (T x - t) ^ 2 ∂P t := by
+  obtain ⟨C, hC⟩ := hbd
+  have : SigmaFinite ν := hmod.sigmaFinite
+  let μt : Measure ℝ := volume.restrict (Set.Icc a b)
+  let μ : Measure (ℝ × X) := μt.prod ν
+  let ψ : ℝ → ℝ := raisedCosineSqrt a b
+  let ψ' : ℝ → ℝ := deriv ψ
+  let lam : ℝ → ℝ := raisedCosinePrior a b
+  let A : ℝ × X → ℝ := fun p ↦ (T p.2 - p.1) * ψ p.1 * Real.sqrt (f p.1 p.2)
+  let B : ℝ × X → ℝ := fun p ↦
+    (ψ p.1 * (deriv (fun s ↦ f s p.2) p.1 / f p.1 p.2) + 2 * ψ' p.1) *
+      Real.sqrt (f p.1 p.2)
+  have hψ_cont : Continuous ψ := continuous_raisedCosineSqrt a b
+  have hψ'_cont : Continuous ψ' := continuous_deriv_raisedCosineSqrt a b
+  have hA_meas : AEStronglyMeasurable A μ :=
+    (((hT.comp measurable_snd).sub measurable_fst).mul
+      (hψ_cont.measurable.comp measurable_fst)).aestronglyMeasurable.mul
+        ((hmod.measurable_f.sqrt).aestronglyMeasurable)
+  have hB_meas : AEStronglyMeasurable B μ := by
+    have hd := hmod.aestronglyMeasurable_deriv a b Set.Subset.rfl
+    have hdiv : AEStronglyMeasurable
+        (fun p : ℝ × X ↦ deriv (fun s ↦ f s p.2) p.1 / f p.1 p.2) μ :=
+      (hd.aemeasurable.div hmod.measurable_f.aemeasurable).aestronglyMeasurable
+    have hq : AEStronglyMeasurable
+        (fun p : ℝ × X ↦ ψ p.1 * (deriv (fun s ↦ f s p.2) p.1 / f p.1 p.2) + 2 * ψ' p.1) μ :=
+      ((hψ_cont.measurable.comp measurable_fst).aestronglyMeasurable.mul hdiv).add
+        ((continuous_const.mul hψ'_cont).measurable.comp measurable_fst).aestronglyMeasurable
+    exact hq.mul hmod.measurable_f.sqrt.aestronglyMeasurable
+  let GoodX : Set X := {x | (∀ t ∈ Set.Icc a b, DifferentiableAt ℝ (fun s ↦ f s x) t) ∧
+    (∀ t ∈ Set.Icc a b, 0 ≤ f t x)}
+  have hGoodX : ∀ᵐ x ∂ν, x ∈ GoodX := hmod.ae_diffOn.and hmod.ae_nonnegOn
+  have ht_ioo : ∀ᵐ t ∂μt, t ∈ Set.Ioo a b := by
+    have ht_icc : ∀ᵐ t ∂μt, t ∈ Set.Icc a b := ae_restrict_mem measurableSet_Icc
+    have ht_a : ∀ᵐ t ∂μt, t ≠ a := ae_restrict_of_ae (ae_iff.mpr (by simp))
+    have ht_b : ∀ᵐ t ∂μt, t ≠ b := ae_restrict_of_ae (ae_iff.mpr (by simp))
+    filter_upwards [ht_icc, ht_a, ht_b] with t ht hna hnb
+    exact ⟨lt_of_le_of_ne ht.1 hna.symm, lt_of_le_of_ne ht.2 hnb⟩
+  have hGood_prod : ∀ᵐ p ∂μ, p.1 ∈ Set.Ioo a b ∧ p.2 ∈ GoodX := by
+    obtain ⟨N, hGcN, hNm, hN0⟩ := exists_measurable_superset_of_null (ae_iff.mp hGoodX)
+    have h1 : μ ((Set.Ioo a b)ᶜ ×ˢ Set.univ) = 0 := by
+      rw [Measure.prod_prod, show μt (Set.Ioo a b)ᶜ = 0 from ae_iff.mp ht_ioo, zero_mul]
+    have h2 : μ (Set.univ ×ˢ N) = 0 := by
+      rw [Measure.prod_prod, hN0, mul_zero]
+    rw [ae_iff]
+    refine measure_mono_null ?_ (measure_union_null h1 h2)
+    rintro ⟨t, x⟩ hbad
+    simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_and_or, Set.mem_union,
+      Set.mem_prod, Set.mem_univ, and_true, true_and] at hbad ⊢
+    exact hbad.imp_right fun hx ↦ hGcN hx
+  have hf'_zero {t : ℝ} {x : X} (ht : t ∈ Set.Ioo a b) (hx : x ∈ GoodX)
+      (hf0 : f t x = 0) : deriv (fun s ↦ f s x) t = 0 := by
+    have hmin : IsLocalMin (fun s ↦ f s x) t := by
+      refine Filter.mem_of_superset (isOpen_Ioo.mem_nhds ht) fun s hs ↦ ?_
+      change f t x ≤ f s x
+      rw [hf0]
+      exact hx.2 s (Set.Ioo_subset_Icc_self hs)
+    exact hmin.deriv_eq_zero
+  have hf_score {t : ℝ} {x : X} (ht : t ∈ Set.Icc a b) (hx : x ∈ GoodX)
+      (hpos : 0 < f t x) :
+      TauCeti.likelihoodScore f t x = deriv (fun s ↦ f s x) t / f t x := by
+    rw [TauCeti.likelihoodScore_def]
+    simpa [Function.comp_def, div_eq_mul_inv, mul_comm] using
+      ((Real.hasDerivAt_log hpos.ne').comp t (hx.1 t ht).hasDerivAt).deriv
+  have hBsq_fib_ae (t : ℝ) (ht : t ∈ Set.Icc a b) :
+      (fun x ↦ B (t, x) ^ 2) =ᵐ[ν]
+        fun x ↦ (ψ t * TauCeti.likelihoodScore f t x + 2 * ψ' t) ^ 2 * f t x := by
+    filter_upwards [hGoodX] with x hx
+    by_cases hf0 : f t x = 0
+    · simp [B, hf0]
+    · have hpos : 0 < f t x := lt_of_le_of_ne (hx.2 t ht) (Ne.symm hf0)
+      dsimp only [B]
+      rw [hf_score ht hx hpos, mul_pow, Real.sq_sqrt hpos.le]
+  have hBsq_eq :
+      (fun p ↦ B p ^ 2) =ᵐ[μ]
+        fun p ↦ (ψ p.1 * TauCeti.likelihoodScore f p.1 p.2 + 2 * ψ' p.1) ^ 2 *
+          f p.1 p.2 := by
+    filter_upwards [hGood_prod] with p hp
+    rcases p with ⟨t, x⟩
+    obtain ⟨ht_oo, hx⟩ := hp
+    have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+    by_cases hf0 : f t x = 0
+    · simp [B, hf0]
+    · have hpos : 0 < f t x := lt_of_le_of_ne (hx.2 t ht_cc) (Ne.symm hf0)
+      dsimp only [B]
+      rw [hf_score ht_cc hx hpos, mul_pow, Real.sq_sqrt hpos.le]
+  have hAsq_eq :
+      (fun p ↦ A p ^ 2) =ᵐ[μ] fun p ↦ (T p.2 - p.1) ^ 2 * ψ p.1 ^ 2 * f p.1 p.2 := by
+    filter_upwards [hGood_prod] with p hp
+    rcases p with ⟨t, x⟩
+    obtain ⟨ht_oo, hx⟩ := hp
+    have hnn : 0 ≤ f t x := hx.2 t (Set.Ioo_subset_Icc_self ht_oo)
+    dsimp only [A]
+    rw [mul_pow, Real.sq_sqrt hnn, mul_pow]
+  let hD_fx : ℝ × X → ℝ := fun p ↦ deriv (fun s ↦ ψ s ^ 2 * f s p.2) p.1
+  have hprod_deriv {t : ℝ} {x : X} (ht : t ∈ Set.Icc a b) (hx : x ∈ GoodX) :
+      HasDerivAt (fun s ↦ ψ s ^ 2 * f s x)
+        (2 * ψ t * ψ' t * f t x + ψ t ^ 2 * deriv (fun s ↦ f s x) t) t := by
+    have hψ_at : HasDerivAt ψ (ψ' t) t :=
+      (hasDerivAt_raisedCosineSqrt a b t).differentiableAt.hasDerivAt
+    have hψ2 : HasDerivAt (fun s ↦ ψ s ^ 2) (2 * ψ t * ψ' t) t :=
+      (hψ_at.fun_pow 2).congr_deriv (by simp)
+    exact (hψ2.fun_mul (hx.1 t ht).hasDerivAt).congr_deriv (by ring)
+  have hAB_eq :
+      (fun p ↦ A p * B p) =ᵐ[μ] fun p ↦ (T p.2 - p.1) * hD_fx p := by
+    filter_upwards [hGood_prod] with ⟨t, x⟩ ⟨ht_oo, hx⟩
+    have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+    have hd_eq : hD_fx (t, x) =
+        2 * ψ t * ψ' t * f t x + ψ t ^ 2 * deriv (fun s ↦ f s x) t :=
+      (hprod_deriv ht_cc hx).deriv
+    by_cases hf0 : f t x = 0
+    · have hdf0 := hf'_zero ht_oo hx hf0
+      simp [A, B, hd_eq, hf0, hdf0]
+    · have hpos : 0 < f t x := lt_of_le_of_ne (hx.2 t ht_cc) (Ne.symm hf0)
+      dsimp only [A, B]
+      rw [hd_eq]
+      have hsq : Real.sqrt (f t x) * Real.sqrt (f t x) = f t x :=
+        Real.mul_self_sqrt hpos.le
+      calc (T x - t) * ψ t * Real.sqrt (f t x) *
+            ((ψ t * (deriv (fun s ↦ f s x) t / f t x) + 2 * ψ' t) * Real.sqrt (f t x))
+          = (T x - t) *
+              (ψ t * (ψ t * (deriv (fun s ↦ f s x) t / f t x) + 2 * ψ' t) *
+                (Real.sqrt (f t x) * Real.sqrt (f t x))) := by ring
+        _ = (T x - t) *
+              (2 * ψ t * ψ' t * f t x + ψ t ^ 2 * deriv (fun s ↦ f s x) t) := by
+            rw [hsq]; field_simp; ring
+  have hB_psi_eq :
+      (fun p ↦ B p * (ψ p.1 * Real.sqrt (f p.1 p.2))) =ᵐ[μ] hD_fx := by
+    filter_upwards [hGood_prod] with ⟨t, x⟩ ⟨ht_oo, hx⟩
+    have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+    have hd_eq : hD_fx (t, x) =
+        2 * ψ t * ψ' t * f t x + ψ t ^ 2 * deriv (fun s ↦ f s x) t :=
+      (hprod_deriv ht_cc hx).deriv
+    by_cases hf0 : f t x = 0
+    · have hdf0 := hf'_zero ht_oo hx hf0
+      simp [B, hd_eq, hf0, hdf0]
+    · have hpos : 0 < f t x := lt_of_le_of_ne (hx.2 t ht_cc) (Ne.symm hf0)
+      dsimp only [B]
+      rw [hd_eq]
+      have hsq : Real.sqrt (f t x) * Real.sqrt (f t x) = f t x :=
+        Real.mul_self_sqrt hpos.le
+      calc (ψ t * (deriv (fun s ↦ f s x) t / f t x) + 2 * ψ' t) * Real.sqrt (f t x) *
+            (ψ t * Real.sqrt (f t x))
+          = ψ t * (ψ t * (deriv (fun s ↦ f s x) t / f t x) + 2 * ψ' t) *
+              (Real.sqrt (f t x) * Real.sqrt (f t x)) := by ring
+        _ = 2 * ψ t * ψ' t * f t x + ψ t ^ 2 * deriv (fun s ↦ f s x) t := by
+            rw [hsq]; field_simp; ring
+  have hBsq_fib (t : ℝ) (ht : t ∈ Set.Icc a b) :
+      Integrable (fun x ↦ (ψ t * TauCeti.likelihoodScore f t x + 2 * ψ' t) ^ 2 * f t x) ν ∧
+        ∫ x, (ψ t * TauCeti.likelihoodScore f t x + 2 * ψ' t) ^ 2 * f t x ∂ν =
+          ψ t ^ 2 * TauCeti.fisherInformation P f t + 4 * ψ' t ^ 2 := by
+    have hreg_t := hmod.reg t ht
+    have hprob : IsProbabilityMeasure (P t) := hreg_t.prob.self_of_nhds
+    have hdens : TauCeti.HasDensity (P t) ν (f t) := hreg_t.hasDensity.self_of_nhds
+    have hs := memLp_scoreFunction hreg_t
+    have hs_int : Integrable (TauCeti.likelihoodScore f t) (P t) := hs.integrable one_le_two
+    have hs2_int : Integrable (fun x ↦ TauCeti.likelihoodScore f t x ^ 2) (P t) := hs.integrable_sq
+    have hs0 : ∫ x, TauCeti.likelihoodScore f t x ∂P t = 0 := expectation_score_eq_zero hreg_t
+    have hexp_fn : (fun x ↦ (ψ t * TauCeti.likelihoodScore f t x + 2 * ψ' t) ^ 2) =
+        fun x ↦
+          ψ t ^ 2 * TauCeti.likelihoodScore f t x ^ 2 +
+            4 * ψ t * ψ' t * TauCeti.likelihoodScore f t x + 4 * ψ' t ^ 2 := by
+      ext x; ring
+    have hint1 : Integrable (fun x ↦ ψ t ^ 2 * TauCeti.likelihoodScore f t x ^ 2) (P t) :=
+      hs2_int.const_mul _
+    have hint2 : Integrable (fun x ↦ 4 * ψ t * ψ' t * TauCeti.likelihoodScore f t x) (P t) :=
+      hs_int.const_mul _
+    have hint3 : Integrable (fun _ : X ↦ 4 * ψ' t ^ 2) (P t) := integrable_const _
+    have hint12 : Integrable
+        (fun x ↦ ψ t ^ 2 * TauCeti.likelihoodScore f t x ^ 2 +
+          4 * ψ t * ψ' t * TauCeti.likelihoodScore f t x) (P t) :=
+      hint1.add hint2
+    have hint_P : Integrable
+        (fun x ↦ (ψ t * TauCeti.likelihoodScore f t x + 2 * ψ' t) ^ 2) (P t) := by
+      rw [hexp_fn]
+      exact hint12.add hint3
+    have hint_val_P :
+        ∫ x, (ψ t * TauCeti.likelihoodScore f t x + 2 * ψ' t) ^ 2 ∂P t =
+          ψ t ^ 2 * TauCeti.fisherInformation P f t + 4 * ψ' t ^ 2 := by
+      rw [hexp_fn, integral_add hint12 hint3, integral_add hint1 hint2,
+        integral_const_mul, integral_const_mul, hs0, mul_zero, add_zero, integral_const,
+        smul_eq_mul, probReal_univ, one_mul, TauCeti.fisherInformation_def]
+    refine ⟨?_, ?_⟩
+    · have h1 := hdens.integrable_iff.mp hint_P
+      exact h1.congr (Eventually.of_forall fun x ↦ by simp [smul_eq_mul, mul_comm])
+    · rw [← hdens.integral_mul_eq]
+      exact hint_val_P
+  have hBsq_int : Integrable (fun p ↦ B p ^ 2) μ := by
+    have hcont_rhs : ContinuousOn
+        (fun t ↦ ψ t ^ 2 * TauCeti.fisherInformation P f t + 4 * ψ' t ^ 2) (Set.Icc a b) :=
+      ((hψ_cont.continuousOn.pow 2).mul hmod.continuousOn_fisherInfo).add
+        (continuousOn_const.mul (hψ'_cont.continuousOn.pow 2))
+    have hint_t : IntegrableOn
+        (fun t ↦ ψ t ^ 2 * TauCeti.fisherInformation P f t + 4 * ψ' t ^ 2) (Set.Icc a b) volume :=
+      hcont_rhs.integrableOn_Icc
+    dsimp only [μ]
+    rw [integrable_prod_iff
+      (show AEStronglyMeasurable (fun p ↦ B p ^ 2) (μt.prod ν) from hB_meas.pow 2)]
+    refine ⟨?_, ?_⟩
+    · filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      exact (hBsq_fib t ht_cc).1.congr (hBsq_fib_ae t ht_cc).symm
+    · refine hint_t.congr ?_
+      filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      simp_rw [Real.norm_of_nonneg (sq_nonneg _)]
+      rw [integral_congr_ae (hBsq_fib_ae t ht_cc)]
+      exact ((hBsq_fib t ht_cc).2).symm
+  have hBsq_val : ∫ p, B p ^ 2 ∂μ =
+      (∫ t in a..b, lam t * TauCeti.fisherInformation P f t) +
+        4 * Real.pi ^ 2 / (b - a) ^ 2 := by
+    rw [integral_prod _ hBsq_int]
+    have hcongr_t : (fun t ↦ ∫ x, B (t, x) ^ 2 ∂ν) =ᵐ[μt]
+        fun t ↦ ψ t ^ 2 * TauCeti.fisherInformation P f t + 4 * ψ' t ^ 2 := by
+      filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      rw [integral_congr_ae (hBsq_fib_ae t ht_cc)]
+      exact (hBsq_fib t ht_cc).2
+    rw [integral_congr_ae hcongr_t, integral_Icc_eq_integral_Ioc,
+      ← intervalIntegral.integral_of_le hab.le]
+    have h1 : IntervalIntegrable (fun t ↦ ψ t ^ 2 * TauCeti.fisherInformation P f t) volume a b :=
+      (((hψ_cont.continuousOn.pow 2).mul hmod.continuousOn_fisherInfo).mono
+        (by rw [Set.uIcc_of_le hab.le])).intervalIntegrable
+    have h2 : IntervalIntegrable (fun t ↦ 4 * ψ' t ^ 2) volume a b :=
+      (continuous_const.mul (hψ'_cont.pow 2)).intervalIntegrable a b
+    rw [intervalIntegral.integral_add h1 h2, integral_raisedCosineSqrt_deriv_sq hab]
+    congr 1
+    refine intervalIntegral.integral_congr fun t ht ↦ ?_
+    rw [Set.uIcc_of_le hab.le] at ht
+    simp [lam, raisedCosinePrior, ht, ψ]
+  have hAsq_fib (t : ℝ) (ht : t ∈ Set.Icc a b) :
+      Integrable (fun x ↦ (T x - t) ^ 2 * ψ t ^ 2 * f t x) ν ∧
+        ∫ x, (T x - t) ^ 2 * ψ t ^ 2 * f t x ∂ν = lam t * ∫ x, (T x - t) ^ 2 ∂P t := by
+    have hreg_t := hmod.reg t ht
+    have hprob : IsProbabilityMeasure (P t) := hreg_t.prob.self_of_nhds
+    have hdens : TauCeti.HasDensity (P t) ν (f t) := hreg_t.hasDensity.self_of_nhds
+    have hbd_fn : ∀ x, ‖(T x - t) ^ 2‖ ≤ (C + max |a| |b|) ^ 2 := fun x ↦ by
+      have ht_abs : |t| ≤ max |a| |b| :=
+        abs_le.mpr ⟨by linarith [ht.1, neg_abs_le a, le_max_left |a| |b|],
+          by linarith [ht.2, le_abs_self b, le_max_right |a| |b|]⟩
+      have hnorm : |T x - t| ≤ C + max |a| |b| :=
+        (abs_sub _ _).trans (add_le_add (hC x) ht_abs)
+      rw [Real.norm_of_nonneg (sq_nonneg _), ← sq_abs (T x - t)]
+      nlinarith [abs_nonneg (T x - t)]
+    have hint_P : Integrable (fun x ↦ (T x - t) ^ 2) (P t) :=
+      .of_bound ((hT.sub_const t).pow_const 2).aestronglyMeasurable _ (Eventually.of_forall hbd_fn)
+    have hint_ν : Integrable (fun x ↦ (T x - t) ^ 2 * ψ t ^ 2 * f t x) ν := by
+      have h1 := hdens.integrable_iff.mp (hint_P.const_mul (ψ t ^ 2))
+      exact h1.congr (Eventually.of_forall fun x ↦ by simp [smul_eq_mul]; ring)
+    have hval : ∫ x, (T x - t) ^ 2 * ψ t ^ 2 * f t x ∂ν =
+        lam t * ∫ x, (T x - t) ^ 2 ∂P t := by
+      have heq : (fun x ↦ (T x - t) ^ 2 * ψ t ^ 2 * f t x) =
+          fun x ↦ (ψ t ^ 2 * (T x - t) ^ 2) * f t x := by
+        ext x; ring
+      rw [heq, ← hdens.integral_mul_eq, integral_const_mul]
+      simp [lam, raisedCosinePrior, ht, ψ]
+    exact ⟨hint_ν, hval⟩
+  have hAsq_fib_ae (t : ℝ) (ht : t ∈ Set.Icc a b) :
+      (fun x ↦ A (t, x) ^ 2) =ᵐ[ν] fun x ↦ (T x - t) ^ 2 * ψ t ^ 2 * f t x := by
+    filter_upwards [hGoodX] with x hx
+    dsimp only [A]
+    rw [mul_pow, Real.sq_sqrt (hx.2 t ht), mul_pow]
+  have hAsq_int : Integrable (fun p ↦ A p ^ 2) μ := by
+    have hcont_bd : ContinuousOn
+        (fun t ↦ (C + max |a| |b|) ^ 2 * ψ t ^ 2) (Set.Icc a b) :=
+      continuousOn_const.mul (hψ_cont.continuousOn.pow 2)
+    have hmaj_int : Integrable (fun t ↦ (C + max |a| |b|) ^ 2 * ψ t ^ 2) μt :=
+      hcont_bd.integrableOn_Icc
+    dsimp only [μ]
+    rw [integrable_prod_iff
+      (show AEStronglyMeasurable (fun p ↦ A p ^ 2) (μt.prod ν) from hA_meas.pow 2)]
+    refine ⟨?_, ?_⟩
+    · filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      exact (hAsq_fib t ht_cc).1.congr (hAsq_fib_ae t ht_cc).symm
+    · have hmeas_norm : AEStronglyMeasurable (fun t ↦ ∫ x, ‖A (t, x) ^ 2‖ ∂ν) μt :=
+        (hA_meas.pow 2).norm.integral_prod_right'
+      refine hmaj_int.mono' hmeas_norm ?_
+      filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      have hprob : IsProbabilityMeasure (P t) := (hmod.reg t ht_cc).prob.self_of_nhds
+      simp_rw [Real.norm_of_nonneg (sq_nonneg _)]
+      rw [integral_congr_ae (hAsq_fib_ae t ht_cc), (hAsq_fib t ht_cc).2]
+      have hint_nonneg : 0 ≤ ∫ x, (T x - t) ^ 2 ∂P t :=
+        integral_nonneg fun _ ↦ sq_nonneg _
+      have hint_le : ∫ x, (T x - t) ^ 2 ∂P t ≤ (C + max |a| |b|) ^ 2 := by
+        calc ∫ x, (T x - t) ^ 2 ∂P t
+            ≤ ∫ x, (C + max |a| |b|) ^ 2 ∂P t := by
+              refine integral_mono ?_ (integrable_const _) fun x ↦ ?_
+              · exact .of_bound ((hT.sub_const t).pow_const 2).aestronglyMeasurable
+                  ((C + max |a| |b|) ^ 2)
+                  (Eventually.of_forall fun x ↦ by
+                    have ht_abs : |t| ≤ max |a| |b| :=
+                      abs_le.mpr ⟨by linarith [ht_cc.1, neg_abs_le a, le_max_left |a| |b|],
+                        by linarith [ht_cc.2, le_abs_self b, le_max_right |a| |b|]⟩
+                    have hnorm := (abs_sub (T x) t).trans (add_le_add (hC x) ht_abs)
+                    rw [Real.norm_of_nonneg (sq_nonneg _), ← sq_abs (T x - t)]
+                    nlinarith [abs_nonneg (T x - t)])
+              · have ht_abs : |t| ≤ max |a| |b| :=
+                  abs_le.mpr ⟨by linarith [ht_cc.1, neg_abs_le a, le_max_left |a| |b|],
+                    by linarith [ht_cc.2, le_abs_self b, le_max_right |a| |b|]⟩
+                have hnorm := (abs_sub (T x) t).trans (add_le_add (hC x) ht_abs)
+                rw [← sq_abs (T x - t)]
+                nlinarith [abs_nonneg (T x - t)]
+          _ = (C + max |a| |b|) ^ 2 := by simp [probReal_univ]
+      have hlam_eq : lam t = ψ t ^ 2 := by simp [lam, raisedCosinePrior, ht_cc, ψ]
+      rw [hlam_eq, Real.norm_of_nonneg (mul_nonneg (sq_nonneg _) hint_nonneg)]
+      calc ψ t ^ 2 * ∫ x, (T x - t) ^ 2 ∂P t
+          ≤ ψ t ^ 2 * (C + max |a| |b|) ^ 2 :=
+            mul_le_mul_of_nonneg_left hint_le (sq_nonneg _)
+        _ = (C + max |a| |b|) ^ 2 * ψ t ^ 2 := mul_comm _ _
+  have hAsq_val :
+      ∫ p, A p ^ 2 ∂μ = ∫ t in a..b, lam t * ∫ x, (T x - t) ^ 2 ∂P t := by
+    rw [integral_prod _ hAsq_int]
+    have hcongr_t : (fun t ↦ ∫ x, A (t, x) ^ 2 ∂ν) =ᵐ[μt]
+        fun t ↦ lam t * ∫ x, (T x - t) ^ 2 ∂P t := by
+      filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      rw [integral_congr_ae (hAsq_fib_ae t ht_cc)]
+      exact (hAsq_fib t ht_cc).2
+    rw [integral_congr_ae hcongr_t, integral_Icc_eq_integral_Ioc,
+      ← intervalIntegral.integral_of_le hab.le]
+  have hAB_int : Integrable (fun p ↦ A p * B p) μ := by
+    have hdom : Integrable (fun p ↦ (A p ^ 2 + B p ^ 2) / 2) μ :=
+      (hAsq_int.add hBsq_int).div_const 2
+    refine hdom.mono' (hA_meas.mul hB_meas) (Eventually.of_forall fun p ↦ ?_)
+    rw [Real.norm_eq_abs, abs_le]
+    constructor <;> nlinarith [sq_nonneg (A p + B p), sq_nonneg (A p - B p)]
+  have hpsi_f_meas : AEStronglyMeasurable (fun p : ℝ × X ↦ ψ p.1 * Real.sqrt (f p.1 p.2)) μ :=
+    (hψ_cont.measurable.comp measurable_fst).aestronglyMeasurable.mul
+      hmod.measurable_f.sqrt.aestronglyMeasurable
+  have hpsi_f_sq_int : Integrable (fun p : ℝ × X ↦ (ψ p.1 * Real.sqrt (f p.1 p.2)) ^ 2) μ := by
+    have hcont_ψ2 : ContinuousOn (fun t ↦ ψ t ^ 2) (Set.Icc a b) :=
+      hψ_cont.continuousOn.pow 2
+    dsimp only [μ]
+    rw [integrable_prod_iff
+      (show AEStronglyMeasurable (fun p : ℝ × X ↦ (ψ p.1 * Real.sqrt (f p.1 p.2)) ^ 2)
+        (μt.prod ν) from hpsi_f_meas.pow 2)]
+    refine ⟨?_, ?_⟩
+    · filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      have hprob : IsProbabilityMeasure (P t) := (hmod.reg t ht_cc).prob.self_of_nhds
+      have hdens : TauCeti.HasDensity (P t) ν (f t) := (hmod.reg t ht_cc).hasDensity.self_of_nhds
+      have hfib_ae : (fun x ↦ (ψ t * Real.sqrt (f t x)) ^ 2) =ᵐ[ν]
+          fun x ↦ ψ t ^ 2 * f t x := by
+        filter_upwards [hGoodX] with x hx
+        rw [mul_pow, Real.sq_sqrt (hx.2 t ht_cc)]
+      exact (hdens.integrable.const_mul (ψ t ^ 2)).congr hfib_ae.symm
+    · have hcongr_1 : (fun t ↦ ∫ x, ‖(ψ t * Real.sqrt (f t x)) ^ 2‖ ∂ν) =ᵐ[μt]
+          fun t ↦ ψ t ^ 2 := by
+        filter_upwards [ht_ioo] with t ht_oo
+        have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+        have hprob : IsProbabilityMeasure (P t) := (hmod.reg t ht_cc).prob.self_of_nhds
+        have hdens : TauCeti.HasDensity (P t) ν (f t) := (hmod.reg t ht_cc).hasDensity.self_of_nhds
+        have hfib_ae : (fun x ↦ (ψ t * Real.sqrt (f t x)) ^ 2) =ᵐ[ν]
+            fun x ↦ ψ t ^ 2 * f t x := by
+          filter_upwards [hGoodX] with x hx
+          rw [mul_pow, Real.sq_sqrt (hx.2 t ht_cc)]
+        simp_rw [Real.norm_of_nonneg (sq_nonneg _)]
+        rw [integral_congr_ae hfib_ae, integral_const_mul]
+        have heq1 : ∫ x, (1 : ℝ) ∂P t = ∫ x, 1 * f t x ∂ν := hdens.integral_mul_eq _
+        have heq2 : ∫ x, f t x ∂ν = 1 := by
+          simpa [one_mul, probReal_univ] using heq1.symm
+        rw [heq2, mul_one]
+      exact hcont_ψ2.integrableOn_Icc.congr hcongr_1.symm
+  have hD_int : Integrable hD_fx μ := by
+    have hmul_int : Integrable (fun p : ℝ × X ↦ B p * (ψ p.1 * Real.sqrt (f p.1 p.2))) μ := by
+      have hdom : Integrable (fun p : ℝ × X ↦
+          (B p ^ 2 + (ψ p.1 * Real.sqrt (f p.1 p.2)) ^ 2) / 2) μ :=
+        (hBsq_int.add hpsi_f_sq_int).div_const 2
+      refine hdom.mono' (hB_meas.mul hpsi_f_meas) (Eventually.of_forall fun p ↦ ?_)
+      rw [Real.norm_eq_abs, abs_le]
+      constructor <;> nlinarith [sq_nonneg (B p + ψ p.1 * Real.sqrt (f p.1 p.2)),
+        sq_nonneg (B p - ψ p.1 * Real.sqrt (f p.1 p.2))]
+    exact hmul_int.congr hB_psi_eq
+  have hlam_f_int : Integrable (fun p : ℝ × X ↦ ψ p.1 ^ 2 * f p.1 p.2) μ := by
+    refine hpsi_f_sq_int.congr ?_
+    filter_upwards [hGood_prod] with p hp
+    rcases p with ⟨t, x⟩
+    rw [mul_pow, Real.sq_sqrt (hp.2.2 t (Set.Ioo_subset_Icc_self hp.1))]
+  have hAB_val : ∫ p, A p * B p ∂μ = 1 := by
+    have hH_int : Integrable (fun p : ℝ × X ↦ (T p.2 - p.1) * hD_fx p) μ :=
+      hAB_int.congr hAB_eq
+    rw [integral_congr_ae hAB_eq, integral_prod_symm _ hH_int]
+    have hD_fib : ∀ᵐ x ∂ν, Integrable (fun t ↦ hD_fx (t, x)) μt :=
+      (integrable_prod_iff' hD_int.aestronglyMeasurable).mp hD_int |>.1
+    have hfx_eq : (fun x ↦ ∫ t, (T x - t) * hD_fx (t, x) ∂μt) =ᵐ[ν]
+        fun x ↦ ∫ t, ψ t ^ 2 * f t x ∂μt := by
+      filter_upwards [hGoodX, hD_fib] with x hx hDx
+      rw [integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le hab.le]
+      have hu : ∀ t ∈ Set.uIcc a b, HasDerivAt (fun s ↦ T x - s) (-1) t := fun t _ ↦ by
+        simpa using (hasDerivAt_const t (T x)).fun_sub (hasDerivAt_id' t)
+      have hv : ∀ t ∈ Set.uIcc a b,
+          HasDerivAt (fun s ↦ ψ s ^ 2 * f s x) (hD_fx (t, x)) t := fun t ht ↦ by
+        rw [Set.uIcc_of_le hab.le] at ht
+        have hd := hprod_deriv ht hx
+        exact hd.congr_deriv hd.deriv.symm
+      have hu' : IntervalIntegrable (fun _ : ℝ ↦ (-1 : ℝ)) volume a b := intervalIntegrable_const
+      have hv' : IntervalIntegrable (fun t ↦ hD_fx (t, x)) volume a b :=
+        (intervalIntegrable_iff_integrableOn_Icc_of_le hab.le).mpr hDx
+      rw [intervalIntegral.integral_mul_deriv_eq_deriv_mul hu hv hu' hv']
+      dsimp only [ψ, μt]
+      rw [raisedCosineSqrt_left hab, raisedCosineSqrt_right hab]
+      simp [intervalIntegral.integral_of_le hab.le, integral_Icc_eq_integral_Ioc,
+        MeasureTheory.integral_neg]
+    rw [integral_congr_ae hfx_eq, ← integral_prod_symm _ hlam_f_int, integral_prod _ hlam_f_int]
+    have hinner : (fun t ↦ ∫ x, ψ t ^ 2 * f t x ∂ν) =ᵐ[μt] fun t ↦ ψ t ^ 2 := by
+      filter_upwards [ht_ioo] with t ht_oo
+      have ht_cc := Set.Ioo_subset_Icc_self ht_oo
+      have hprob : IsProbabilityMeasure (P t) := (hmod.reg t ht_cc).prob.self_of_nhds
+      have hdens : TauCeti.HasDensity (P t) ν (f t) := (hmod.reg t ht_cc).hasDensity.self_of_nhds
+      rw [integral_const_mul]
+      have heq1 : ∫ x, (1 : ℝ) ∂P t = ∫ x, 1 * f t x ∂ν := hdens.integral_mul_eq _
+      have heq2 : ∫ x, f t x ∂ν = 1 := by
+        simpa [one_mul, probReal_univ] using heq1.symm
+      rw [heq2, mul_one]
+    rw [integral_congr_ae hinner, integral_Icc_eq_integral_Ioc,
+      ← intervalIntegral.integral_of_le hab.le, integral_raisedCosineSqrt_sq hab]
+  have hJ_pos : 0 < ∫ p, B p ^ 2 ∂μ := by
+    rw [hBsq_val]
+    have h1 : 0 ≤ ∫ t in a..b, lam t * TauCeti.fisherInformation P f t :=
+      intervalIntegral.integral_nonneg hab.le fun t _ ↦
+        mul_nonneg (raisedCosinePrior_nonneg a b t) (TauCeti.fisherInformation_nonneg P f t)
+    have h2 : 0 < 4 * Real.pi ^ 2 / (b - a) ^ 2 := by
+      have : 0 < Real.pi := Real.pi_pos
+      have : 0 < b - a := sub_pos.mpr hab
+      positivity
+    linarith
+  set J : ℝ := ∫ p, B p ^ 2 ∂μ
+  set V : ℝ := ∫ p, A p ^ 2 ∂μ
+  have hquad_nonneg : 0 ≤ ∫ p, (A p - J⁻¹ * B p) ^ 2 ∂μ :=
+    integral_nonneg fun _ ↦ sq_nonneg _
+  have hquad_exp :
+      ∫ p, (A p - J⁻¹ * B p) ^ 2 ∂μ = V - 2 * J⁻¹ * (∫ p, A p * B p ∂μ) + J⁻¹ ^ 2 * J := by
+    have hfn : (fun p ↦ (A p - J⁻¹ * B p) ^ 2) =
+        fun p ↦ A p ^ 2 - 2 * J⁻¹ * (A p * B p) + J⁻¹ ^ 2 * B p ^ 2 := by
+      ext p; ring
+    have h1 : Integrable (fun p ↦ A p ^ 2) μ := hAsq_int
+    have h2 : Integrable (fun p ↦ 2 * J⁻¹ * (A p * B p)) μ := hAB_int.const_mul _
+    have h12 : Integrable (fun p ↦ A p ^ 2 - 2 * J⁻¹ * (A p * B p)) μ := h1.sub h2
+    have h3 : Integrable (fun p ↦ J⁻¹ ^ 2 * B p ^ 2) μ := hBsq_int.const_mul _
+    rw [hfn, integral_add h12 h3, integral_sub h1 h2,
+      integral_const_mul, integral_const_mul]
+  rw [hAB_val] at hquad_exp
+  have hJ_ne : J ≠ 0 := hJ_pos.ne'
+  have hV_ge : J⁻¹ ≤ V := by
+    have : V - 2 * J⁻¹ * 1 + J⁻¹ ^ 2 * J = V - J⁻¹ := by
+      field_simp
+      ring
+    linarith
+  simpa only [J, V, hBsq_val, hAsq_val] using hV_ge
+
+/-- **Van Trees Inequality for i.i.d. Samples** (Wasserman, §9.10–§9.12):
+for `n ≥ 1` i.i.d. observations from `SmoothRegularModelOn P ν f (Set.Icc a b)` (`a < b`) and any
+bounded measurable estimator `T : (Fin n → X) → ℝ`,
+`(n ∫_a^b λ_{a,b}(t) I(t) dt + 4 π² / (b - a)²)⁻¹ ≤ ∫_a^b λ_{a,b}(t) ∫ (T x - t)² dP_t^n dt`. -/
+theorem van_trees_inequality_iid {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {a b : ℝ}
+    (hmod : SmoothRegularModelOn P ν f (Set.Icc a b)) (hab : a < b)
+    {n : ℕ} (hn : 1 ≤ n) {T : (Fin n → X) → ℝ} (hT : Measurable T)
+    (hbd : ∃ C : ℝ, ∀ x, |T x| ≤ C) :
+    ((n : ℝ) * (∫ t in a..b, raisedCosinePrior a b t * TauCeti.fisherInformation P f t) +
+        4 * Real.pi ^ 2 / (b - a) ^ 2)⁻¹ ≤
+      ∫ t in a..b, raisedCosinePrior a b t *
+        ∫ x, (T x - t) ^ 2 ∂(Measure.pi fun _ : Fin n ↦ P t) := by
+  have hvt := van_trees_inequality_bounded (hmod.pi hn) hab hT hbd
+  have hcongr :
+      ∫ t in a..b, raisedCosinePrior a b t *
+          TauCeti.fisherInformation (fun s ↦ Measure.pi fun _ : Fin n ↦ P s)
+            (likelihoodProd f) t =
+        (n : ℝ) * ∫ t in a..b, raisedCosinePrior a b t * TauCeti.fisherInformation P f t := by
+    rw [← intervalIntegral.integral_const_mul]
+    refine intervalIntegral.integral_congr fun t ht ↦ ?_
+    rw [Set.uIcc_of_le hab.le] at ht
+    change raisedCosinePrior a b t * sampleFisherInfo (Fin n) P f t = _
+    rw [fisherInfo_iIndep_add_fin n (hmod.reg t ht)]
+    ring
+  rwa [hcongr] at hvt
+
+private lemma aestronglyMeasurable_integral_pi_mul {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {n : ℕ} (hn : 1 ≤ n)
+    {Φ : ℝ → (Fin n → X) → ℝ} (hΦ_meas : Measurable (Function.uncurry Φ))
+    {a b : ℝ} (hsub : Set.Icc a b ⊆ U) :
+    AEStronglyMeasurable
+      (fun t ↦ ∫ x, Φ t x ∂(Measure.pi fun _ : Fin n ↦ P t))
+      (volume.restrict (Set.Icc a b)) := by
+  have hpi := hmod.pi hn
+  have : SigmaFinite (Measure.pi fun _ : Fin n ↦ ν) := hpi.sigmaFinite
+  let Ψ : ℝ × (Fin n → X) → ℝ := fun p ↦ Φ p.1 p.2 * likelihoodProd f p.1 p.2
+  have hΨ_meas : StronglyMeasurable Ψ :=
+    (hΦ_meas.mul hpi.measurable_f).stronglyMeasurable
+  have hsm : StronglyMeasurable
+      (fun t ↦ ∫ x, Ψ (t, x) ∂(Measure.pi fun _ : Fin n ↦ ν)) :=
+    hΨ_meas.integral_prod_right'
+  refine hsm.aestronglyMeasurable.congr ?_
+  refine (ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t ht ↦ ?_)
+  exact ((hpi.reg t (hsub ht)).hasDensity.self_of_nhds.integral_mul_eq (Φ t)).symm
+
+private lemma integrableOn_integral_pi_of_bound {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {n : ℕ} (hn : 1 ≤ n)
+    {Φ : ℝ → (Fin n → X) → ℝ} (hΦ_meas : Measurable (Function.uncurry Φ))
+    {K a b : ℝ} (hsub : Set.Icc a b ⊆ U)
+    (hΦ_bd : ∀ t ∈ Set.Icc a b, ∀ x, |Φ t x| ≤ K) :
+    IntegrableOn (fun t ↦ ∫ x, Φ t x ∂(Measure.pi fun _ : Fin n ↦ P t))
+      (Set.Icc a b) volume := by
+  have hpi := hmod.pi hn
+  have hdom : IntegrableOn (fun _ : ℝ ↦ K) (Set.Icc a b) volume :=
+    integrableOn_const (by rw [Real.volume_Icc]; exact ENNReal.ofReal_ne_top)
+  refine hdom.mono' (aestronglyMeasurable_integral_pi_mul hmod hn hΦ_meas hsub) ?_
+  refine (ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t ht ↦ ?_)
+  have hprob : IsProbabilityMeasure (Measure.pi fun _ : Fin n ↦ P t) :=
+    (hpi.reg t (hsub ht)).prob.self_of_nhds
+  have hle : ‖∫ x, Φ t x ∂(Measure.pi fun _ : Fin n ↦ P t)‖ ≤
+      K * (Measure.pi fun _ : Fin n ↦ P t).real Set.univ :=
+    norm_integral_le_of_norm_le_const
+      (Eventually.of_forall fun x ↦ by simpa [Real.norm_eq_abs] using hΦ_bd t ht x)
+  simpa [probReal_univ] using hle
+
+/-- **Locally Clipped Van Trees Lower Bound at `1 / √n` Scale** (Gill–Levit 1995):
+for any measurable estimator `T : (Fin n → X) → ℝ` (`n ≥ 1`), any `h > 0`, `M ≥ h`, and
+`Set.Icc (θ₀ - h / √n) (θ₀ + h / √n) ⊆ U`,
+`((∫_{-h}^h λ_{-h,h}(u) I(θ₀ + u / √n) du) + π² / h²)⁻¹ ≤
+  ∫_{-h}^h λ_{-h,h}(u) ∫ min(n (T x - (θ₀ + u / √n))², (M + h)²) dP^n(θ₀ + u / √n) du`. -/
+theorem van_trees_inequality_iid_clipped {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {n : ℕ} (hn : 1 ≤ n)
+    {θ₀ h M : ℝ} (hh : 0 < h) (hM : h ≤ M)
+    (hsub : Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)) ⊆ U)
+    {T : (Fin n → X) → ℝ} (hT : Measurable T) :
+    ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          TauCeti.fisherInformation P f (θ₀ + u / Real.sqrt (n : ℝ))) +
+        Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+      ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+        ∫ x, min ((n : ℝ) * (T x - (θ₀ + u / Real.sqrt (n : ℝ))) ^ 2) ((M + h) ^ 2)
+          ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ))) := by
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  set c : ℝ := Real.sqrt (n : ℝ)
+  have hc_pos : 0 < c := Real.sqrt_pos.mpr hn_pos
+  have hc_sq : c ^ 2 = (n : ℝ) := Real.sq_sqrt hn_pos.le
+  set θ_lo : ℝ := θ₀ - h / c
+  set θ_hi : ℝ := θ₀ + h / c
+  have hθ : θ_lo < θ_hi := by
+    have : 0 < h / c := div_pos hh hc_pos
+    linarith
+  let T_clip : (Fin n → X) → ℝ := fun x ↦ θ₀ + c⁻¹ * max (-M) (min M (c * (T x - θ₀)))
+  have hT_clip : Measurable T_clip := by
+    have h1 : Measurable fun x ↦ c * (T x - θ₀) := (hT.sub_const θ₀).const_mul c
+    have h2 : Measurable fun x ↦ max (-M) (min M (c * (T x - θ₀))) :=
+      measurable_const.max (measurable_const.min h1)
+    exact measurable_const.add (h2.const_mul c⁻¹)
+  have hM_nonneg : 0 ≤ M := hh.le.trans hM
+  have hclip_bd : ∃ C : ℝ, ∀ x, |T_clip x| ≤ C := by
+    refine ⟨|θ₀| + c⁻¹ * M, fun x ↦ ?_⟩
+    have hmax : |max (-M) (min M (c * (T x - θ₀)))| ≤ M := by
+      rw [abs_le]
+      exact ⟨le_max_left _ _, max_le (by linarith) (min_le_left _ _)⟩
+    calc |T_clip x|
+        = |θ₀ + c⁻¹ * max (-M) (min M (c * (T x - θ₀)))| := rfl
+      _ ≤ |θ₀| + |c⁻¹ * max (-M) (min M (c * (T x - θ₀)))| := abs_add_le _ _
+      _ = |θ₀| + c⁻¹ * |max (-M) (min M (c * (T x - θ₀)))| := by
+          rw [abs_mul, abs_of_nonneg (inv_nonneg.mpr hc_pos.le)]
+      _ ≤ |θ₀| + c⁻¹ * M := by gcongr
+  have hmod_cc : SmoothRegularModelOn P ν f (Set.Icc θ_lo θ_hi) :=
+    { sigmaFinite := hmod.sigmaFinite
+      reg := fun t ht ↦ hmod.reg t (hsub ht)
+      measurable_f := hmod.measurable_f
+      aestronglyMeasurable_deriv := fun a' b' hab' ↦
+        hmod.aestronglyMeasurable_deriv a' b' (hab'.trans hsub)
+      ae_diffOn := hmod.ae_diffOn.mono fun x hx t ht ↦ hx t (hsub ht)
+      ae_nonnegOn := hmod.ae_nonnegOn.mono fun x hx t ht ↦ hx t (hsub ht)
+      continuousOn_fisherInfo := hmod.continuousOn_fisherInfo.mono hsub }
+  have hvt := van_trees_inequality_iid hmod_cc hθ hn hT_clip hclip_bd
+  have hc_inv_ne : c⁻¹ ≠ 0 := inv_ne_zero hc_pos.ne'
+  have hlo_eq : c⁻¹ * (-h) + θ₀ = θ_lo := by dsimp only [θ_lo]; ring
+  have hhi_eq : c⁻¹ * h + θ₀ = θ_hi := by dsimp only [θ_hi]; ring
+  have hLHS_cov :
+      (n : ℝ) * (∫ t in θ_lo..θ_hi, raisedCosinePrior θ_lo θ_hi t *
+          TauCeti.fisherInformation P f t) +
+        4 * Real.pi ^ 2 / (θ_hi - θ_lo) ^ 2 =
+      (n : ℝ) * ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          TauCeti.fisherInformation P f (θ₀ + u / c)) +
+        Real.pi ^ 2 / h ^ 2) := by
+    have hcov := intervalIntegral.integral_comp_mul_add (a := -h) (b := h)
+      (f := fun t ↦ raisedCosinePrior θ_lo θ_hi t * TauCeti.fisherInformation P f t)
+      hc_inv_ne θ₀
+    rw [hlo_eq, hhi_eq, inv_inv] at hcov
+    have hI_cov :
+        ∫ t in θ_lo..θ_hi, raisedCosinePrior θ_lo θ_hi t * TauCeti.fisherInformation P f t =
+          ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+            TauCeti.fisherInformation P f (θ₀ + u / c) := by
+      have harg_eq :
+          ∫ u in (-h)..h, raisedCosinePrior θ_lo θ_hi (c⁻¹ * u + θ₀) *
+              TauCeti.fisherInformation P f (c⁻¹ * u + θ₀) =
+            c * ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+              TauCeti.fisherInformation P f (θ₀ + u / c) := by
+        rw [← intervalIntegral.integral_const_mul]
+        refine intervalIntegral.integral_congr fun u _ ↦ ?_
+        have hadd : c⁻¹ * u + θ₀ = θ₀ + u / c := by ring
+        rw [hadd, raisedCosinePrior_affine θ₀ hh hc_pos u]
+        ring
+      have hcov' := congrArg (c⁻¹ * ·) hcov
+      simp only [smul_eq_mul] at hcov'
+      rw [← mul_assoc, inv_mul_cancel₀ hc_pos.ne', one_mul] at hcov'
+      rw [← hcov', harg_eq]
+      rw [← mul_assoc, inv_mul_cancel₀ hc_pos.ne', one_mul]
+    have hwidth : 4 * Real.pi ^ 2 / (θ_hi - θ_lo) ^ 2 = (n : ℝ) * (Real.pi ^ 2 / h ^ 2) := by
+      have hw : θ_hi - θ_lo = 2 * h / c := by dsimp only [θ_lo, θ_hi]; ring
+      rw [hw]
+      have hdiv : (2 * h / c) ^ 2 = 4 * h ^ 2 / (n : ℝ) := by
+        rw [div_pow, mul_pow, hc_sq]; ring
+      rw [hdiv]
+      field_simp
+    rw [hI_cov, hwidth]
+    ring
+  have hRHS_cov :
+      ∫ t in θ_lo..θ_hi, raisedCosinePrior θ_lo θ_hi t *
+          ∫ x, (T_clip x - t) ^ 2 ∂(Measure.pi fun _ : Fin n ↦ P t) =
+        (n : ℝ)⁻¹ * ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          ∫ x, (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c)) := by
+    have hcov := intervalIntegral.integral_comp_mul_add (a := -h) (b := h)
+      (f := fun t ↦ raisedCosinePrior θ_lo θ_hi t *
+        ∫ x, (T_clip x - t) ^ 2 ∂(Measure.pi fun _ : Fin n ↦ P t))
+      hc_inv_ne θ₀
+    rw [hlo_eq, hhi_eq, inv_inv] at hcov
+    have hcov' := congrArg (c⁻¹ * ·) hcov
+    simp only [smul_eq_mul] at hcov'
+    rw [← mul_assoc, inv_mul_cancel₀ hc_pos.ne', one_mul] at hcov'
+    rw [← hcov']
+    rw [← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_const_mul]
+    refine intervalIntegral.integral_congr fun u _ ↦ ?_
+    have hadd : c⁻¹ * u + θ₀ = θ₀ + u / c := by ring
+    rw [hadd, raisedCosinePrior_affine θ₀ hh hc_pos u]
+    have hx_eq (x : Fin n → X) :
+        (T_clip x - (θ₀ + u / c)) ^ 2 =
+          (n : ℝ)⁻¹ * (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2 := by
+      have hdiff : T_clip x - (θ₀ + u / c) =
+          c⁻¹ * (max (-M) (min M (c * (T x - θ₀))) - u) := by
+        dsimp only [T_clip]
+        ring
+      rw [hdiff, mul_pow, inv_pow, hc_sq]
+    simp_rw [hx_eq, integral_const_mul]
+    field_simp
+  rw [hLHS_cov, mul_inv, hRHS_cov] at hvt
+  have hscale :
+      ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+            TauCeti.fisherInformation P f (θ₀ + u / c)) + Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+        ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          ∫ x, (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c)) := by
+    have hmul := mul_le_mul_of_nonneg_left hvt hn_pos.le
+    rw [← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul,
+      ← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul] at hmul
+    exact hmul
+  have hRHS_le :
+      ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          ∫ x, (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c)) ≤
+        ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          ∫ x, min ((n : ℝ) * (T x - (θ₀ + u / c)) ^ 2) ((M + h) ^ 2)
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c)) := by
+    have hpt (u : ℝ) (hu : u ∈ Set.Icc (-h) h) (x : Fin n → X) :
+        (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2 ≤
+          min ((n : ℝ) * (T x - (θ₀ + u / c)) ^ 2) ((M + h) ^ 2) := by
+      set z : ℝ := c * (T x - (θ₀ + u / c))
+      have hz_eq : c * (T x - θ₀) = z + u := by
+        dsimp only [z]
+        have : c * (u / c) = u := mul_div_cancel₀ u hc_pos.ne'
+        linarith
+      have hnz_eq : (n : ℝ) * (T x - (θ₀ + u / c)) ^ 2 = z ^ 2 := by
+        dsimp only [z]
+        rw [mul_pow, hc_sq]
+      rw [hz_eq, hnz_eq]
+      have huM : -M ≤ u ∧ u ≤ M := ⟨by linarith [hu.1], by linarith [hu.2]⟩
+      have hle_z2 : (max (-M) (min M (z + u)) - u) ^ 2 ≤ z ^ 2 := by
+        have habs : |max (-M) (min M (z + u)) - u| ≤ |z| := by
+          rcases le_total (z + u) (-M) with hlo | hlo
+          · have hmin : min M (z + u) = z + u := min_eq_right (by linarith)
+            have hmax : max (-M) (min M (z + u)) = -M := by rw [hmin]; exact max_eq_left hlo
+            rw [hmax, abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)]
+            linarith
+          · rcases le_total M (z + u) with hhi | hhi
+            · have hmin : min M (z + u) = M := min_eq_left hhi
+              have hmax : max (-M) (min M (z + u)) = M := by
+                rw [hmin]; exact max_eq_right (by linarith)
+              rw [hmax, abs_of_nonneg (by linarith), abs_of_nonneg (by linarith)]
+              linarith
+            · have hmin : min M (z + u) = z + u := min_eq_right hhi
+              have hmax : max (-M) (min M (z + u)) = z + u := by
+                rw [hmin]; exact max_eq_right hlo
+              rw [hmax]
+              simp
+        exact sq_le_sq.mpr habs
+      have hle_K2 : (max (-M) (min M (z + u)) - u) ^ 2 ≤ (M + h) ^ 2 := by
+        have hw_bd : |max (-M) (min M (z + u))| ≤ M :=
+          abs_le.mpr ⟨le_max_left _ _, max_le (by linarith) (min_le_left _ _)⟩
+        have hu_bd : |u| ≤ h := abs_le.mpr hu
+        have habs : |max (-M) (min M (z + u)) - u| ≤ M + h :=
+          (abs_sub _ _).trans (add_le_add hw_bd hu_bd)
+        rw [← abs_of_nonneg (by positivity : 0 ≤ M + h)] at habs
+        exact sq_le_sq.mpr habs
+      exact le_min hle_z2 hle_K2
+    have hinner_le (u : ℝ) (hu : u ∈ Set.Icc (-h) h) :
+        ∫ x, (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c)) ≤
+          ∫ x, min ((n : ℝ) * (T x - (θ₀ + u / c)) ^ 2) ((M + h) ^ 2)
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c)) := by
+      have ht_cc : θ₀ + u / c ∈ Set.Icc θ_lo θ_hi := by
+        have hlo := (div_le_div_iff_of_pos_right hc_pos).mpr hu.1
+        have hhi := (div_le_div_iff_of_pos_right hc_pos).mpr hu.2
+        rw [neg_div] at hlo
+        dsimp only [θ_lo, θ_hi]
+        exact ⟨by linarith, by linarith⟩
+      have hprob_u : IsProbabilityMeasure (P (θ₀ + u / c)) :=
+        (hmod_cc.reg (θ₀ + u / c) ht_cc).prob.self_of_nhds
+      have hpi_u : IsProbabilityMeasure (Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c)) := inferInstance
+      have hmeas1 : Measurable fun x : Fin n → X ↦
+          (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2 := by
+        have ha : Measurable fun x ↦ max (-M) (min M (c * (T x - θ₀))) :=
+          measurable_const.max (measurable_const.min ((hT.sub_const θ₀).const_mul c))
+        exact (ha.sub_const u).pow_const 2
+      have hmeas2 : Measurable fun x : Fin n → X ↦
+          min ((n : ℝ) * (T x - (θ₀ + u / c)) ^ 2) ((M + h) ^ 2) :=
+        (((hT.sub_const (θ₀ + u / c)).pow_const 2).const_mul (n : ℝ)).min measurable_const
+      refine integral_mono ?_ ?_ (fun x ↦ hpt u hu x)
+      · refine .of_bound hmeas1.aestronglyMeasurable ((M + h) ^ 2) (Eventually.of_forall fun x ↦ ?_)
+        rw [Real.norm_of_nonneg (sq_nonneg _)]
+        exact (hpt u hu x).trans (min_le_right _ _)
+      · refine .of_bound hmeas2.aestronglyMeasurable ((M + h) ^ 2) (Eventually.of_forall fun x ↦ ?_)
+        have hnn : 0 ≤ min ((n : ℝ) * (T x - (θ₀ + u / c)) ^ 2) ((M + h) ^ 2) :=
+          le_min (mul_nonneg hn_pos.le (sq_nonneg _)) (sq_nonneg _)
+        rw [Real.norm_of_nonneg hnn]
+        exact min_le_right _ _
+    let Φ₁ : ℝ → (Fin n → X) → ℝ := fun t x ↦
+      (max (-M) (min M (c * (T x - θ₀))) - c * (t - θ₀)) ^ 2
+    let Φ₂ : ℝ → (Fin n → X) → ℝ := fun t x ↦
+      min ((n : ℝ) * (T x - t) ^ 2) ((M + h) ^ 2)
+    have hΦ₁_meas : Measurable (Function.uncurry Φ₁) := by
+      have ha : Measurable fun p : ℝ × (Fin n → X) ↦
+          max (-M) (min M (c * (T p.2 - θ₀))) :=
+        measurable_const.max
+          (measurable_const.min ((hT.comp measurable_snd |>.sub_const θ₀).const_mul c))
+      exact (ha.sub ((measurable_fst.sub_const θ₀).const_mul c)).pow_const 2
+    have hΦ₂_meas : Measurable (Function.uncurry Φ₂) := by
+      have hdiff : Measurable fun p : ℝ × (Fin n → X) ↦ T p.2 - p.1 :=
+        (hT.comp measurable_snd).sub measurable_fst
+      exact ((hdiff.pow_const 2).const_mul (n : ℝ)).min measurable_const
+    have hΦ₁_bd : ∀ t ∈ Set.Icc θ_lo θ_hi, ∀ x, |Φ₁ t x| ≤ (M + h) ^ 2 := by
+      intro t ht x
+      have hu : c * (t - θ₀) ∈ Set.Icc (-h) h := by
+        have h1 : θ_lo - θ₀ ≤ t - θ₀ := by linarith [ht.1]
+        have h2 : t - θ₀ ≤ θ_hi - θ₀ := by linarith [ht.2]
+        have he1 : c * (θ_lo - θ₀) = -h := by
+          dsimp only [θ_lo]; field_simp; ring
+        have he2 : c * (θ_hi - θ₀) = h := by
+          dsimp only [θ_hi]; field_simp; ring
+        exact ⟨by nlinarith, by nlinarith⟩
+      have heq_u : Φ₁ t x =
+          (max (-M) (min M (c * (T x - θ₀))) - c * (t - θ₀)) ^ 2 := rfl
+      rw [heq_u, abs_of_nonneg (sq_nonneg _)]
+      have hhw : |max (-M) (min M (c * (T x - θ₀)))| ≤ M :=
+        abs_le.mpr ⟨le_max_left _ _, max_le (by linarith) (min_le_left _ _)⟩
+      have hhu : |c * (t - θ₀)| ≤ h := abs_le.mpr hu
+      have habs : |max (-M) (min M (c * (T x - θ₀))) - c * (t - θ₀)| ≤ M + h :=
+        (abs_sub _ _).trans (add_le_add hhw hhu)
+      rw [← abs_of_nonneg (by positivity : 0 ≤ M + h)] at habs
+      exact sq_le_sq.mpr habs
+    have hΦ₂_bd : ∀ t ∈ Set.Icc θ_lo θ_hi, ∀ x, |Φ₂ t x| ≤ (M + h) ^ 2 := by
+      intro t _ x
+      have hnn : 0 ≤ Φ₂ t x := le_min (mul_nonneg hn_pos.le (sq_nonneg _)) (sq_nonneg _)
+      rw [abs_of_nonneg hnn]
+      exact min_le_right _ _
+    have hint1_t := integrableOn_integral_pi_of_bound hmod_cc hn hΦ₁_meas Set.Subset.rfl hΦ₁_bd
+    have hint2_t := integrableOn_integral_pi_of_bound hmod_cc hn hΦ₂_meas Set.Subset.rfl hΦ₂_bd
+    have hcont_prior : ContinuousOn (raisedCosinePrior (-h) h) (Set.uIcc (-h) h) := by
+      rw [Set.uIcc_of_le (by linarith : -h ≤ h)]
+      refine ((continuous_raisedCosineSqrt (-h) h).continuousOn.pow 2).congr fun u hu ↦ ?_
+      simp [raisedCosinePrior, hu]
+    have ha_eq : θ_lo / c⁻¹ - c * θ₀ = -h := by
+      dsimp only [θ_lo]; field_simp; ring
+    have hb_eq : θ_hi / c⁻¹ - c * θ₀ = h := by
+      dsimp only [θ_hi]; field_simp; ring
+    have hint1_u : IntervalIntegrable
+        (fun u ↦ raisedCosinePrior (-h) h u *
+          ∫ x, (max (-M) (min M (c * (T x - θ₀))) - u) ^ 2
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c))) volume (-h) h := by
+      have hcomp := (intervalIntegrable_iff_integrableOn_Icc_of_le hθ.le).mpr hint1_t
+      have hshift := (hcomp.comp_mul_left (c := c⁻¹)).comp_add_right (c * θ₀)
+      rw [ha_eq, hb_eq] at hshift
+      refine (hshift.congr_ae (Eventually.of_forall fun u ↦ ?_)).continuousOn_mul hcont_prior
+      have harg_eq : c⁻¹ * (u + c * θ₀) = θ₀ + u / c := by field_simp; ring
+      have hc_eq : c * (θ₀ + u / c - θ₀) = u := by field_simp; ring
+      simp only [Φ₁, harg_eq, hc_eq]
+    have hint2_u : IntervalIntegrable
+        (fun u ↦ raisedCosinePrior (-h) h u *
+          ∫ x, min ((n : ℝ) * (T x - (θ₀ + u / c)) ^ 2) ((M + h) ^ 2)
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / c))) volume (-h) h := by
+      have hcomp := (intervalIntegrable_iff_integrableOn_Icc_of_le hθ.le).mpr hint2_t
+      have hshift := (hcomp.comp_mul_left (c := c⁻¹)).comp_add_right (c * θ₀)
+      rw [ha_eq, hb_eq] at hshift
+      refine (hshift.congr_ae (Eventually.of_forall fun u ↦ ?_)).continuousOn_mul hcont_prior
+      have harg_eq : c⁻¹ * (u + c * θ₀) = θ₀ + u / c := by field_simp; ring
+      simp only [Φ₂, harg_eq]
+    refine intervalIntegral.integral_mono_on (by linarith : -h ≤ h) hint1_u hint2_u fun u hu ↦ ?_
+    exact mul_le_mul_of_nonneg_left (hinner_le u hu) (raisedCosinePrior_nonneg (-h) h u)
+  exact hscale.trans hRHS_le
+
+section LocalAsymptoticEfficiency
+
+open scoped NNReal ENNReal BoundedContinuousFunction
+
+private lemma raisedCosinePrior_le {a b : ℝ} (hab : a < b) (t : ℝ) :
+    raisedCosinePrior a b t ≤ 2 / (b - a) := by
+  have hba : 0 < b - a := sub_pos.mpr hab
+  unfold raisedCosinePrior
+  split_ifs with ht
+  · unfold raisedCosineSqrt
+    rw [mul_pow, Real.sq_sqrt (by positivity)]
+    calc (2 / (b - a)) * Real.cos (Real.pi * (t - (a + b) / 2) / (b - a)) ^ 2
+        ≤ (2 / (b - a)) * 1 :=
+          mul_le_mul_of_nonneg_left (Real.cos_sq_le_one _) (by positivity)
+      _ = 2 / (b - a) := mul_one _
+  · positivity
+
+private lemma continuousOn_raisedCosinePrior {a b : ℝ} (hab : a < b) :
+    ContinuousOn (raisedCosinePrior a b) (Set.uIcc a b) := by
+  rw [Set.uIcc_of_le hab.le]
+  refine ((continuous_raisedCosineSqrt a b).continuousOn.pow 2).congr fun t ht ↦ ?_
+  simp [raisedCosinePrior, ht]
+
+private noncomputable def clippedSqBCF (K : ℝ) (hK : 0 ≤ K) : ℝ →ᵇ ℝ :=
+  BoundedContinuousFunction.mkOfBound ⟨fun z : ℝ ↦ min (z ^ 2) K, by fun_prop⟩ K fun x y ↦ by
+    have hx : 0 ≤ min (x ^ 2) K ∧ min (x ^ 2) K ≤ K :=
+      ⟨le_min (sq_nonneg x) hK, min_le_right _ _⟩
+    have hy : 0 ≤ min (y ^ 2) K ∧ min (y ^ 2) K ≤ K :=
+      ⟨le_min (sq_nonneg y) hK, min_le_right _ _⟩
+    dsimp only [ContinuousMap.coe_mk]
+    rw [Real.dist_eq, abs_le]
+    constructor <;> linarith
+
+private lemma clippedSqBCF_apply {K : ℝ} (hK : 0 ≤ K) (z : ℝ) :
+    clippedSqBCF K hK z = min (z ^ 2) K := rfl
+
+private lemma intervalIntegrable_prior_mul_clippedRisk {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {n : ℕ} (hn : 1 ≤ n)
+    {θ₀ h K : ℝ} (hh : 0 < h) (hK : 0 ≤ K)
+    (hsub : Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)) ⊆ U)
+    {T : (Fin n → X) → ℝ} (hT : Measurable T) :
+    IntervalIntegrable
+      (fun u ↦ raisedCosinePrior (-h) h u *
+        ∫ x, min ((n : ℝ) * (T x - (θ₀ + u / Real.sqrt (n : ℝ))) ^ 2) K
+          ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ))))
+      volume (-h) h := by
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (Nat.succ_le_iff.mp hn)
+  set c : ℝ := Real.sqrt (n : ℝ)
+  have hc_pos : 0 < c := Real.sqrt_pos.mpr hn_pos
+  set θ_lo : ℝ := θ₀ - h / c
+  set θ_hi : ℝ := θ₀ + h / c
+  have hθ : θ_lo < θ_hi := by
+    have : 0 < h / c := div_pos hh hc_pos
+    dsimp only [θ_lo, θ_hi]; linarith
+  let Φ : ℝ → (Fin n → X) → ℝ := fun t x ↦ min ((n : ℝ) * (T x - t) ^ 2) K
+  have hΦ_meas : Measurable (Function.uncurry Φ) := by
+    have hdiff : Measurable fun p : ℝ × (Fin n → X) ↦ T p.2 - p.1 :=
+      (hT.comp measurable_snd).sub measurable_fst
+    exact ((hdiff.pow_const 2).const_mul (n : ℝ)).min measurable_const
+  have hΦ_bd : ∀ t ∈ Set.Icc θ_lo θ_hi, ∀ x, |Φ t x| ≤ K := fun t _ x ↦ by
+    have hnn : 0 ≤ Φ t x := le_min (mul_nonneg hn_pos.le (sq_nonneg _)) hK
+    rw [abs_of_nonneg hnn]
+    exact min_le_right _ _
+  have hint_t := integrableOn_integral_pi_of_bound hmod hn hΦ_meas hsub hΦ_bd
+  have hcomp := (intervalIntegrable_iff_integrableOn_Icc_of_le hθ.le).mpr hint_t
+  have hshift := (hcomp.comp_mul_left (c := c⁻¹)).comp_add_right (c * θ₀)
+  have ha_eq : θ_lo / c⁻¹ - c * θ₀ = -h := by dsimp only [θ_lo]; field_simp; ring
+  have hb_eq : θ_hi / c⁻¹ - c * θ₀ = h := by dsimp only [θ_hi]; field_simp; ring
+  rw [ha_eq, hb_eq] at hshift
+  refine (hshift.congr_ae (Eventually.of_forall fun u ↦ ?_)).continuousOn_mul
+    (continuousOn_raisedCosinePrior (by linarith : -h < h))
+  have harg_eq : c⁻¹ * (u + c * θ₀) = θ₀ + u / c := by field_simp; ring
+  simp only [Φ, harg_eq]
+
+private lemma exists_mem_Icc_le_of_le_integral_prior {h c : ℝ} (hh : 0 < h)
+    {g : ℝ → ℝ}
+    (hint : IntervalIntegrable (fun u ↦ raisedCosinePrior (-h) h u * g u) volume (-h) h)
+    (hle : c ≤ ∫ u in (-h)..h, raisedCosinePrior (-h) h u * g u)
+    {ε : ℝ} (hε : 0 < ε) :
+    ∃ u ∈ Set.Icc (-h) h, c - ε ≤ g u := by
+  by_contra hnone
+  push Not at hnone
+  have hint_const : IntervalIntegrable (fun u ↦ raisedCosinePrior (-h) h u * (c - ε))
+      volume (-h) h :=
+    (continuousOn_raisedCosinePrior (by linarith : -h < h)).intervalIntegrable.mul_const (c - ε)
+  have hupper : ∫ u in (-h)..h, raisedCosinePrior (-h) h u * g u ≤ c - ε := by
+    calc ∫ u in (-h)..h, raisedCosinePrior (-h) h u * g u
+        ≤ ∫ u in (-h)..h, raisedCosinePrior (-h) h u * (c - ε) := by
+          refine intervalIntegral.integral_mono_on (by linarith) hint hint_const fun u hu ↦ ?_
+          exact mul_le_mul_of_nonneg_left (hnone u hu).le (raisedCosinePrior_nonneg (-h) h u)
+      _ = (∫ u in (-h)..h, raisedCosinePrior (-h) h u) * (c - ε) := by
+          rw [intervalIntegral.integral_mul_const]
+      _ = c - ε := by rw [integral_raisedCosinePrior (by linarith : -h < h), one_mul]
+  linarith
+
+private lemma quasiMeasurePreserving_add_div {a b c d s : ℝ} :
+    QuasiMeasurePreserving (fun p : ℝ × ℝ ↦ p.1 + p.2 / s)
+      ((volume.restrict (Set.Ioc a b)).prod (volume.restrict (Set.Ioc c d))) volume := by
+  have hmeas : Measurable (fun p : ℝ × ℝ ↦ p.1 + p.2 / s) :=
+    measurable_fst.add (measurable_snd.div_const s)
+  refine ⟨hmeas.aemeasurable, ?_⟩
+  refine Measure.AbsolutelyContinuous.mk fun S hS hS0 ↦ ?_
+  have hpre_meas : MeasurableSet ((fun p : ℝ × ℝ ↦ p.1 + p.2 / s) ⁻¹' S) :=
+    hS.preimage hmeas
+  rw [Measure.map_apply hmeas hS, Measure.prod_apply_symm hpre_meas]
+  refine lintegral_eq_zero_of_ae_eq_zero (Eventually.of_forall fun u ↦ ?_)
+  dsimp only
+  have hzero : volume ((fun θ : ℝ ↦ θ + u / s) ⁻¹' S) = 0 := by
+    rw [← Measure.map_apply (measurable_id'.add_const (u / s)) hS,
+      map_add_right_eq_self volume (u / s), hS0]
+  exact le_antisymm ((Measure.restrict_apply_le _ _).trans hzero.le) zero_le
+
+private lemma nat_sqrt_bound {h δ : ℝ} (hh : 0 < h) (hδ : 0 < δ) :
+    ∃ N : ℕ, 1 ≤ N ∧ ∀ n ≥ N, h / Real.sqrt (n : ℝ) < δ := by
+  refine ⟨max 1 (Nat.ceil ((h / δ) ^ 2) + 1), le_max_left _ _, fun n hn ↦ ?_⟩
+  have hn_pos : (0 : ℝ) < n :=
+    Nat.cast_pos.mpr (Nat.succ_le_iff.mp ((le_max_left _ _).trans hn))
+  have hc_pos : 0 < Real.sqrt (n : ℝ) := Real.sqrt_pos.mpr hn_pos
+  have hn_gt : (h / δ) ^ 2 < n := by
+    have h1 : (h / δ) ^ 2 ≤ Nat.ceil ((h / δ) ^ 2) := Nat.le_ceil _
+    have h2 : (Nat.ceil ((h / δ) ^ 2) : ℝ) + 1 ≤ n := by
+      exact_mod_cast (le_max_right 1 (Nat.ceil ((h / δ) ^ 2) + 1)).trans hn
+    linarith
+  have hc_gt : h / δ < Real.sqrt (n : ℝ) := by
+    rw [← Real.sqrt_sq (by positivity : 0 ≤ h / δ)]
+    exact Real.sqrt_lt_sqrt (sq_nonneg _) hn_gt
+  exact (div_lt_iff₀ hc_pos).mpr (by rwa [div_lt_iff₀ hδ, mul_comm] at hc_gt)
+
+private lemma integral_clippedRisk_le {X : Type*} [MeasurableSpace X]
+    {μ : Measure X} [IsProbabilityMeasure μ] {T : X → ℝ} (hT : Measurable T)
+    {n : ℕ} {t K : ℝ} (hK : 0 ≤ K) :
+    0 ≤ ∫ x, min ((n : ℝ) * (T x - t) ^ 2) K ∂μ ∧
+      ∫ x, min ((n : ℝ) * (T x - t) ^ 2) K ∂μ ≤ K := by
+  have hmeas : Measurable fun x ↦ min ((n : ℝ) * (T x - t) ^ 2) K :=
+    (((hT.sub_const t).pow_const 2).const_mul (n : ℝ)).min measurable_const
+  have hint : Integrable (fun x ↦ min ((n : ℝ) * (T x - t) ^ 2) K) μ :=
+    .of_bound hmeas.aestronglyMeasurable K (Eventually.of_forall fun x ↦ by
+      have hnn : 0 ≤ min ((n : ℝ) * (T x - t) ^ 2) K :=
+        le_min (mul_nonneg (Nat.cast_nonneg n) (sq_nonneg _)) hK
+      rw [Real.norm_of_nonneg hnn]
+      exact min_le_right _ _)
+  refine ⟨integral_nonneg fun x ↦ le_min (mul_nonneg (Nat.cast_nonneg n) (sq_nonneg _)) hK, ?_⟩
+  calc ∫ x, min ((n : ℝ) * (T x - t) ^ 2) K ∂μ
+      ≤ ∫ _, K ∂μ := integral_mono hint (integrable_const K) fun x ↦ min_le_right _ _
+    _ = K := by simp [probReal_univ]
+
+private lemma tendsto_integral_raisedCosinePrior_fisherInfo {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {θ₀ h : ℝ} (hh : 0 < h) (hU : U ∈ 𝓝 θ₀) :
+    Tendsto
+      (fun n : ℕ ↦ ∫ u in (-h)..h,
+        raisedCosinePrior (-h) h u * TauCeti.fisherInformation P f (θ₀ + u / Real.sqrt (n : ℝ)))
+      atTop (𝓝 (TauCeti.fisherInformation P f θ₀)) := by
+  rw [Metric.tendsto_atTop]
+  intro ε hε
+  obtain ⟨δ₁, hδ₁_pos, hδ₁⟩ :=
+    Metric.continuousAt_iff.mp (hmod.continuousOn_fisherInfo.continuousAt hU) (ε / 2)
+      (half_pos hε)
+  obtain ⟨δ₂, hδ₂_pos, hδ₂⟩ := Metric.mem_nhds_iff.mp hU
+  obtain ⟨N, hN1, hN⟩ := nat_sqrt_bound hh (lt_min hδ₁_pos hδ₂_pos)
+  refine ⟨N, fun n hn ↦ ?_⟩
+  have hhc_lt := hN n hn
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (Nat.succ_le_iff.mp (hN1.trans hn))
+  set c : ℝ := Real.sqrt (n : ℝ)
+  have hc_pos : 0 < c := Real.sqrt_pos.mpr hn_pos
+  have hsub_u : ∀ u ∈ Set.Icc (-h) h, θ₀ + u / c ∈ U := fun u hu ↦ by
+    apply hδ₂
+    rw [Metric.mem_ball, Real.dist_eq, add_sub_cancel_left, abs_div, abs_of_pos hc_pos]
+    exact ((div_le_div_of_nonneg_right (abs_le.mpr hu) hc_pos.le).trans_lt hhc_lt).trans_le
+      (min_le_right _ _)
+  have hcont_I : ContinuousOn (fun u ↦ TauCeti.fisherInformation P f (θ₀ + u / c))
+      (Set.uIcc (-h) h) := by
+    rw [Set.uIcc_of_le (by linarith : -h ≤ h)]
+    refine hmod.continuousOn_fisherInfo.comp (by fun_prop) fun u hu ↦ hsub_u u hu
+  have hint_prod : IntervalIntegrable
+      (fun u ↦ raisedCosinePrior (-h) h u * TauCeti.fisherInformation P f (θ₀ + u / c))
+      volume (-h) h :=
+    ((continuousOn_raisedCosinePrior (by linarith : -h < h)).mul hcont_I).intervalIntegrable
+  have hint_diff : IntervalIntegrable
+      (fun u ↦ raisedCosinePrior (-h) h u *
+        (TauCeti.fisherInformation P f (θ₀ + u / c) - TauCeti.fisherInformation P f θ₀))
+      volume (-h) h :=
+    ((continuousOn_raisedCosinePrior (by linarith : -h < h)).mul
+      (hcont_I.sub continuousOn_const)).intervalIntegrable
+  have hint_bd : IntervalIntegrable
+      (fun u ↦ raisedCosinePrior (-h) h u * (ε / 2)) volume (-h) h :=
+    (continuousOn_raisedCosinePrior (by linarith : -h < h)).intervalIntegrable.mul_const (ε / 2)
+  have heq :
+      (∫ u in (-h)..h, raisedCosinePrior (-h) h u * TauCeti.fisherInformation P f (θ₀ + u / c)) -
+          TauCeti.fisherInformation P f θ₀ =
+        ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          (TauCeti.fisherInformation P f (θ₀ + u / c) - TauCeti.fisherInformation P f θ₀) := by
+    have hconst : IntervalIntegrable
+        (fun u ↦ raisedCosinePrior (-h) h u * TauCeti.fisherInformation P f θ₀) volume (-h) h :=
+      (continuousOn_raisedCosinePrior (by linarith : -h < h)).intervalIntegrable.mul_const _
+    have hsplit : (∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          TauCeti.fisherInformation P f θ₀) = TauCeti.fisherInformation P f θ₀ := by
+      rw [intervalIntegral.integral_mul_const,
+        integral_raisedCosinePrior (by linarith : -h < h), one_mul]
+    conv_lhs => rw [← hsplit]
+    rw [← intervalIntegral.integral_sub hint_prod hconst]
+    refine intervalIntegral.integral_congr fun u _ ↦ by ring
+  rw [Real.dist_eq, heq]
+  have habs_le := intervalIntegral.abs_integral_le_integral_abs (μ := volume)
+    (f := fun u ↦ raisedCosinePrior (-h) h u *
+      (TauCeti.fisherInformation P f (θ₀ + u / c) - TauCeti.fisherInformation P f θ₀))
+    (by linarith : -h ≤ h)
+  have hint_abs : IntervalIntegrable
+      (fun u ↦ |raisedCosinePrior (-h) h u *
+        (TauCeti.fisherInformation P f (θ₀ + u / c) - TauCeti.fisherInformation P f θ₀)|)
+      volume (-h) h :=
+    hint_diff.abs
+  have hle_half : ∫ u in (-h)..h, |raisedCosinePrior (-h) h u *
+      (TauCeti.fisherInformation P f (θ₀ + u / c) - TauCeti.fisherInformation P f θ₀)| ≤
+      ε / 2 := by
+    calc ∫ u in (-h)..h, |raisedCosinePrior (-h) h u *
+          (TauCeti.fisherInformation P f (θ₀ + u / c) - TauCeti.fisherInformation P f θ₀)|
+        ≤ ∫ u in (-h)..h, raisedCosinePrior (-h) h u * (ε / 2) := by
+          refine intervalIntegral.integral_mono_on (by linarith) hint_abs hint_bd fun u hu ↦ ?_
+          rw [abs_mul, abs_of_nonneg (raisedCosinePrior_nonneg (-h) h u)]
+          refine mul_le_mul_of_nonneg_left ?_ (raisedCosinePrior_nonneg (-h) h u)
+          have hdist : dist (θ₀ + u / c) θ₀ < δ₁ := by
+            rw [Real.dist_eq, add_sub_cancel_left, abs_div, abs_of_pos hc_pos]
+            exact ((div_le_div_of_nonneg_right (abs_le.mpr hu) hc_pos.le).trans_lt
+              hhc_lt).trans_le (min_le_left _ _)
+          exact (hδ₁ hdist).le
+      _ = ε / 2 := by
+          rw [intervalIntegral.integral_mul_const,
+            integral_raisedCosinePrior (by linarith : -h < h), one_mul]
+  exact (habs_le.trans hle_half).trans_lt (half_lt_self hε)
+
+/-- **Hájek–Le Cam Local Asymptotic Minimax Bound (Fixed Local Radius)** (Wasserman, §9.10–§9.12):
+for any sequence of measurable estimators `T n : (Fin n → X) → ℝ` in a smooth regular model on
+`U ∈ 𝓝 θ₀`, and any local scale `h > 0` and truncation radius `M ≥ h`, the asymptotic local
+worst-case clipped rescaled MSE on `[θ₀ - h / √n, θ₀ + h / √n]` is bounded below by
+`(I(θ₀) + π² / h²)⁻¹`. -/
+theorem hajek_leCam_local_asymptotic_minimax_fixed_radius {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {θ₀ h M : ℝ} (hh : 0 < h) (hM : h ≤ M) (hU : U ∈ 𝓝 θ₀)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n)) :
+    (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+      Filter.liminf (fun n : ℕ ↦
+        sSup ((fun t ↦ ∫ x, min ((n : ℝ) * (T n x - t) ^ 2) ((M + h) ^ 2)
+            ∂(Measure.pi fun _ : Fin n ↦ P t)) ''
+          Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)))) atTop := by
+  let S : ℕ → ℝ := fun n ↦
+    sSup ((fun t ↦ ∫ x, min ((n : ℝ) * (T n x - t) ^ 2) ((M + h) ^ 2)
+        ∂(Measure.pi fun _ : Fin n ↦ P t)) ''
+      Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)))
+  obtain ⟨δ, hδ_pos, hδ⟩ := Metric.mem_nhds_iff.mp hU
+  obtain ⟨N, hN1, hN⟩ := nat_sqrt_bound hh hδ_pos
+  have hsub_ev : ∀ n ≥ N,
+      Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)) ⊆ U := by
+    intro n hn t ht
+    have hhc_lt := hN n hn
+    apply hδ
+    rw [Metric.mem_ball, Real.dist_eq, abs_lt]
+    exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+  have hpt_bd : ∀ n ≥ N, ∀ t ∈
+      Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)),
+      ∫ x, min ((n : ℝ) * (T n x - t) ^ 2) ((M + h) ^ 2)
+        ∂(Measure.pi fun _ : Fin n ↦ P t) ≤ (M + h) ^ 2 := by
+    intro n hn t ht
+    have hprob : IsProbabilityMeasure (P t) := (hmod.reg t (hsub_ev n hn ht)).prob.self_of_nhds
+    exact (integral_clippedRisk_le (hT n) (sq_nonneg (M + h))).2
+  have hbdd_ev : ∀ n ≥ N,
+      BddAbove ((fun t ↦ ∫ x, min ((n : ℝ) * (T n x - t) ^ 2) ((M + h) ^ 2)
+          ∂(Measure.pi fun _ : Fin n ↦ P t)) ''
+        Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ))) := by
+    intro n hn
+    refine ⟨(M + h) ^ 2, ?_⟩
+    rintro y ⟨t, ht, rfl⟩
+    exact hpt_bd n hn t ht
+  have hS_ev_le : ∀ᶠ n in atTop, S n ≤ (M + h) ^ 2 := by
+    rw [eventually_atTop]
+    refine ⟨N, fun n hn ↦ csSup_le ?_ (fun y ⟨t, ht, hy⟩ ↦ hy ▸ hpt_bd n hn t ht)⟩
+    refine ⟨_, θ₀, ?_, rfl⟩
+    have : 0 ≤ h / Real.sqrt (n : ℝ) := by positivity
+    exact ⟨by linarith, by linarith⟩
+  have hcob : atTop.IsCoboundedUnder (· ≥ ·) S :=
+    Filter.isCoboundedUnder_ge_of_eventually_le atTop hS_ev_le
+  have hLHS_le_S : ∀ᶠ n : ℕ in atTop,
+      ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+            TauCeti.fisherInformation P f (θ₀ + u / Real.sqrt (n : ℝ))) +
+          Real.pi ^ 2 / h ^ 2)⁻¹ ≤ S n := by
+    rw [eventually_atTop]
+    refine ⟨N, fun n hn ↦ ?_⟩
+    have hn_ge1 : 1 ≤ n := hN1.trans hn
+    have hvt := van_trees_inequality_iid_clipped hmod hn_ge1 hh hM (hsub_ev n hn) (hT n)
+    have hint := intervalIntegrable_prior_mul_clippedRisk hmod hn_ge1 hh (sq_nonneg (M + h))
+      (hsub_ev n hn) (hT n)
+    have hconst : IntervalIntegrable (fun u ↦ raisedCosinePrior (-h) h u * S n) volume (-h) h :=
+      (continuousOn_raisedCosinePrior (by linarith : -h < h)).intervalIntegrable.mul_const _
+    refine hvt.trans ?_
+    calc ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          ∫ x, min ((n : ℝ) * (T n x - (θ₀ + u / Real.sqrt (n : ℝ))) ^ 2) ((M + h) ^ 2)
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ)))
+        ≤ ∫ u in (-h)..h, raisedCosinePrior (-h) h u * S n := by
+          refine intervalIntegral.integral_mono_on (by linarith) hint hconst fun u hu ↦ ?_
+          refine mul_le_mul_of_nonneg_left (le_csSup (hbdd_ev n hn) ?_)
+            (raisedCosinePrior_nonneg (-h) h u)
+          refine ⟨θ₀ + u / Real.sqrt (n : ℝ), ?_, rfl⟩
+          have hc_pos : 0 < Real.sqrt (n : ℝ) :=
+            Real.sqrt_pos.mpr (Nat.cast_pos.mpr (Nat.succ_le_iff.mp hn_ge1))
+          have hlo := (div_le_div_iff_of_pos_right hc_pos).mpr hu.1
+          have hhi := (div_le_div_iff_of_pos_right hc_pos).mpr hu.2
+          rw [neg_div] at hlo
+          exact ⟨by linarith, by linarith⟩
+      _ = S n := by
+          rw [intervalIntegral.integral_mul_const,
+            integral_raisedCosinePrior (by linarith : -h < h), one_mul]
+  have hI0_pos : 0 < TauCeti.fisherInformation P f θ₀ :=
+    (hmod.reg θ₀ (mem_of_mem_nhds hU)).fisherInformation_pos
+  have hdenom_pos : 0 < TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2 := by positivity
+  have hLHS_tend : Tendsto
+      (fun n : ℕ ↦ ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          TauCeti.fisherInformation P f (θ₀ + u / Real.sqrt (n : ℝ))) +
+        Real.pi ^ 2 / h ^ 2)⁻¹)
+      atTop (𝓝 (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹) :=
+    ((tendsto_integral_raisedCosinePrior_fisherInfo hmod hh hU).add
+      tendsto_const_nhds).inv₀ hdenom_pos.ne'
+  refine le_of_forall_lt_imp_le_of_dense fun b hb ↦ Filter.le_liminf_of_le hcob ?_
+  filter_upwards [hLHS_tend.eventually (lt_mem_nhds hb), hLHS_le_S] with n hbn hnS
+  exact hbn.le.trans hnS
+
+/-- **Hájek–Le Cam Local Asymptotic Minimax Theorem (Clipped Scaled Risk)**
+(Wasserman, §9.10–§9.12): for any `δ > 0`, `ε > 0`, and sequence of measurable estimators
+`T n : (Fin n → X) → ℝ`, there exists a bounded truncation threshold `K > 0` such that eventually
+for large `n`, some parameter `t ∈ [θ₀ - δ, θ₀ + δ]` suffers clipped rescaled risk at least
+`I(θ₀)⁻¹ - ε`. -/
+theorem hajek_leCam_local_asymptotic_minimax {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {θ₀ δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε) (hU : U ∈ 𝓝 θ₀)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n)) :
+    ∃ K : ℝ, 0 < K ∧ ∀ᶠ n : ℕ in atTop,
+      ∃ t ∈ Set.Icc (θ₀ - δ) (θ₀ + δ),
+        (TauCeti.fisherInformation P f θ₀)⁻¹ - ε ≤
+          ∫ x, min ((n : ℝ) * (T n x - t) ^ 2) K ∂(Measure.pi fun _ : Fin n ↦ P t) := by
+  have hI0_pos : 0 < TauCeti.fisherInformation P f θ₀ :=
+    (hmod.reg θ₀ (mem_of_mem_nhds hU)).fisherInformation_pos
+  have hlim_h : Tendsto
+      (fun k : ℕ ↦ (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / ((k : ℝ) + 1) ^ 2)⁻¹)
+      atTop (𝓝 (TauCeti.fisherInformation P f θ₀)⁻¹) := by
+    have hsq : Tendsto (fun k : ℕ ↦ ((k : ℝ) + 1) ^ 2) atTop atTop :=
+      (tendsto_pow_atTop (by norm_num : 2 ≠ 0)).comp
+        (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+    have hdiv : Tendsto (fun k : ℕ ↦ Real.pi ^ 2 / ((k : ℝ) + 1) ^ 2) atTop (𝓝 0) :=
+      tendsto_const_nhds.div_atTop hsq
+    simpa using (tendsto_const_nhds.add hdiv).inv₀ (by simpa using hI0_pos.ne')
+  obtain ⟨k, hk⟩ :=
+    (hlim_h.eventually (lt_mem_nhds (sub_lt_self _ (half_pos hε)))).exists
+  set h : ℝ := (k : ℝ) + 1
+  have hh : 0 < h := by positivity
+  refine ⟨(2 * h) ^ 2, by positivity, ?_⟩
+  obtain ⟨δ₀, hδ₀_pos, hδ₀⟩ := Metric.mem_nhds_iff.mp hU
+  obtain ⟨N₁, hN1_ge, hN1⟩ := nat_sqrt_bound hh (lt_min hδ hδ₀_pos)
+  have hden_pos : 0 < TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2 := by positivity
+  have hLHS_tend : Tendsto
+      (fun n : ℕ ↦ ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+          TauCeti.fisherInformation P f (θ₀ + u / Real.sqrt (n : ℝ))) +
+        Real.pi ^ 2 / h ^ 2)⁻¹)
+      atTop (𝓝 (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹) :=
+    ((tendsto_integral_raisedCosinePrior_fisherInfo hmod hh hU).add
+      tendsto_const_nhds).inv₀ hden_pos.ne'
+  filter_upwards [eventually_ge_atTop N₁, hLHS_tend.eventually (lt_mem_nhds hk)]
+    with n hn hLHS_gt
+  have hn_ge1 : 1 ≤ n := hN1_ge.trans hn
+  have hhc_lt := hN1 n hn
+  have hsub_n : Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)) ⊆ U := by
+    intro t ht
+    apply hδ₀
+    rw [Metric.mem_ball, Real.dist_eq, abs_lt]
+    have hlt_d₀ : h / Real.sqrt (n : ℝ) < δ₀ := hhc_lt.trans_le (min_le_right _ _)
+    exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+  have hvt := van_trees_inequality_iid_clipped hmod hn_ge1 hh le_rfl hsub_n (hT n)
+  have hint := intervalIntegrable_prior_mul_clippedRisk hmod hn_ge1 hh (sq_nonneg (h + h))
+    hsub_n (hT n)
+  have hK_eq : (h + h) ^ 2 = (2 * h) ^ 2 := by ring
+  rw [hK_eq] at hvt hint
+  obtain ⟨u, hu, hu_le⟩ := exists_mem_Icc_le_of_le_integral_prior hh hint
+    (hLHS_gt.le.trans hvt) (half_pos hε)
+  refine ⟨θ₀ + u / Real.sqrt (n : ℝ), ?_, by linarith⟩
+  have hc_pos : 0 < Real.sqrt (n : ℝ) :=
+    Real.sqrt_pos.mpr (Nat.cast_pos.mpr (Nat.succ_le_iff.mp hn_ge1))
+  have hlo := (div_le_div_iff_of_pos_right hc_pos).mpr hu.1
+  have hhi := (div_le_div_iff_of_pos_right hc_pos).mpr hu.2
+  rw [neg_div] at hlo
+  have hlt_d : h / Real.sqrt (n : ℝ) < δ := hhc_lt.trans_le (min_le_left _ _)
+  exact ⟨by linarith, by linarith⟩
+
+/-- **Hájek–Le Cam Local Asymptotic Minimax Theorem (Unclipped MSE Corollary)**:
+under the hypotheses of `hajek_leCam_local_asymptotic_minimax`, if `T n` has finite second moment
+uniformly on `[θ₀ - δ, θ₀ + δ]` eventually for large `n`, then eventually some
+`t ∈ [θ₀ - δ, θ₀ + δ]` satisfies `I(θ₀)⁻¹ - ε ≤ n * E_{P_t^n}[(T n - t)²]`. -/
+theorem hajek_leCam_local_asymptotic_minimax_mse {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {θ₀ δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε) (hU : U ∈ 𝓝 θ₀)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n))
+    (hint : ∀ᶠ n : ℕ in atTop, ∀ t ∈ Set.Icc (θ₀ - δ) (θ₀ + δ),
+      Integrable (fun x ↦ (T n x - t) ^ 2) (Measure.pi fun _ : Fin n ↦ P t)) :
+    ∀ᶠ n : ℕ in atTop, ∃ t ∈ Set.Icc (θ₀ - δ) (θ₀ + δ),
+      (TauCeti.fisherInformation P f θ₀)⁻¹ - ε ≤
+        (n : ℝ) * ∫ x, (T n x - t) ^ 2 ∂(Measure.pi fun _ : Fin n ↦ P t) := by
+  obtain ⟨K, hK, hlam⟩ := hajek_leCam_local_asymptotic_minimax hmod hδ hε hU hT
+  filter_upwards [hlam, hint] with n ⟨t, ht, hrisk⟩ hint_n
+  refine ⟨t, ht, hrisk.trans ?_⟩
+  rw [← integral_const_mul]
+  refine integral_mono ?_ ((hint_n t ht).const_mul (n : ℝ)) fun x ↦ min_le_left _ _
+  have hmeas : Measurable fun x ↦ min ((n : ℝ) * (T n x - t) ^ 2) K :=
+    ((((hT n).sub_const t).pow_const 2).const_mul (n : ℝ)).min measurable_const
+  exact ((hint_n t ht).const_mul (n : ℝ)).mono' hmeas.aestronglyMeasurable
+    (Eventually.of_forall fun x ↦ by
+      have hnn : 0 ≤ min ((n : ℝ) * (T n x - t) ^ 2) K :=
+        le_min (mul_nonneg (Nat.cast_nonneg n) (sq_nonneg _)) hK.le
+      rw [Real.norm_of_nonneg hnn]
+      exact min_le_left _ _)
+
+/-- **ARE ≤ 1 for Regular Estimators (Weak Convergence Along `θ₀ + u / √n`)**
+(Wasserman, Thm 9.23 / §9.10): if `√n (T_n - (θ₀ + u / √n))` converges weakly under
+`P_{θ₀ + u / √n}^n` to a fixed limit probability law `L` (uniformly over local perturbations
+`u : ℝ`) with finite second moment, then `I(θ₀)⁻¹ ≤ ∫ z, z² dL(z)`. -/
+theorem are_le_one_of_regular_estimator {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {θ₀ : ℝ} (hU : U ∈ 𝓝 θ₀)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n))
+    {L : ProbabilityMeasure ℝ}
+    (hreg : ∀ u : ℝ, ∀ g : ℝ →ᵇ ℝ,
+      Tendsto (fun n : ℕ ↦
+          ∫ x, g (Real.sqrt (n : ℝ) * (T n x - (θ₀ + u / Real.sqrt (n : ℝ))))
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ))))
+        atTop (𝓝 (∫ z, g z ∂(L : Measure ℝ))))
+    (hL2 : Integrable (fun z : ℝ ↦ z ^ 2) (L : Measure ℝ)) :
+    (TauCeti.fisherInformation P f θ₀)⁻¹ ≤ ∫ z, z ^ 2 ∂(L : Measure ℝ) := by
+  have hI0_pos : 0 < TauCeti.fisherInformation P f θ₀ :=
+    (hmod.reg θ₀ (mem_of_mem_nhds hU)).fisherInformation_pos
+  have hbound_h (h : ℝ) (hh : 0 < h) :
+      (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+        ∫ z, z ^ 2 ∂(L : Measure ℝ) := by
+    set K : ℝ := (2 * h) ^ 2
+    have hK_nn : 0 ≤ K := sq_nonneg _
+    let gK : ℝ →ᵇ ℝ := clippedSqBCF K hK_nn
+    obtain ⟨δ, hδ_pos, hδ⟩ := Metric.mem_nhds_iff.mp hU
+    obtain ⟨N, hN1, hN⟩ := nat_sqrt_bound hh hδ_pos
+    have hsub_ev : ∀ n ≥ N,
+        Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)) ⊆ U := by
+      intro n hn t ht
+      have hhc_lt := hN n hn
+      apply hδ
+      rw [Metric.mem_ball, Real.dist_eq, abs_lt]
+      exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+    let μh : Measure ℝ := volume.restrict (Set.Ioc (-h) h)
+    let F : ℕ → ℝ → ℝ := fun n u ↦ raisedCosinePrior (-h) h u *
+      ∫ x, min ((n : ℝ) * (T n x - (θ₀ + u / Real.sqrt (n : ℝ))) ^ 2) K
+        ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ)))
+    have hF_meas : ∀ᶠ n in atTop, AEStronglyMeasurable (F n) μh := by
+      rw [eventually_atTop]
+      refine ⟨N, fun n hn ↦ ?_⟩
+      have hint := intervalIntegrable_prior_mul_clippedRisk hmod (hN1.trans hn) hh hK_nn
+        (hsub_ev n hn) (hT n)
+      exact ((intervalIntegrable_iff_integrableOn_Ioc_of_le (by linarith)).mp
+        hint).aestronglyMeasurable
+    have hF_bd : ∀ᶠ n in atTop, ∀ᵐ u ∂μh, ‖F n u‖ ≤ raisedCosinePrior (-h) h u * K := by
+      rw [eventually_atTop]
+      refine ⟨N, fun n hn ↦ (ae_restrict_iff' measurableSet_Ioc).mpr (.of_forall fun u hu ↦ ?_)⟩
+      have hn_ge1 : 1 ≤ n := hN1.trans hn
+      have hc_pos : 0 < Real.sqrt (n : ℝ) :=
+        Real.sqrt_pos.mpr (Nat.cast_pos.mpr (Nat.succ_le_iff.mp hn_ge1))
+      have hlo := (div_le_div_iff_of_pos_right hc_pos).mpr hu.1.le
+      have hhi := (div_le_div_iff_of_pos_right hc_pos).mpr hu.2
+      rw [neg_div] at hlo
+      have ht_mem : θ₀ + u / Real.sqrt (n : ℝ) ∈
+          Set.Icc (θ₀ - h / Real.sqrt (n : ℝ)) (θ₀ + h / Real.sqrt (n : ℝ)) :=
+        ⟨by linarith, by linarith⟩
+      have hprob : IsProbabilityMeasure (P (θ₀ + u / Real.sqrt (n : ℝ))) :=
+        (hmod.reg _ (hsub_ev n hn ht_mem)).prob.self_of_nhds
+      have hbd_in := integral_clippedRisk_le (hT n) (n := n) hK_nn
+        (μ := Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ)))
+        (t := θ₀ + u / Real.sqrt (n : ℝ))
+      have hF_nn : 0 ≤ F n u := mul_nonneg (raisedCosinePrior_nonneg (-h) h u) hbd_in.1
+      rw [Real.norm_of_nonneg hF_nn]
+      exact mul_le_mul_of_nonneg_left hbd_in.2 (raisedCosinePrior_nonneg (-h) h u)
+    have hbound_int : Integrable (fun u ↦ raisedCosinePrior (-h) h u * K) μh :=
+      ((continuousOn_raisedCosinePrior (by linarith : -h < h)).intervalIntegrable.mul_const K
+        |> (intervalIntegrable_iff_integrableOn_Ioc_of_le (by linarith : -h ≤ h)).mp)
+    have hF_lim : ∀ᵐ u ∂μh,
+        Tendsto (fun n ↦ F n u) atTop
+          (𝓝 (raisedCosinePrior (-h) h u * ∫ z, gK z ∂(L : Measure ℝ))) := by
+      refine .of_forall fun u ↦ tendsto_const_nhds.mul ?_
+      have heq_n (n : ℕ) :
+          (∫ x, min ((n : ℝ) * (T n x - (θ₀ + u / Real.sqrt (n : ℝ))) ^ 2) K
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ)))) =
+            ∫ x, gK (Real.sqrt (n : ℝ) * (T n x - (θ₀ + u / Real.sqrt (n : ℝ))))
+              ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ))) := by
+        refine integral_congr_ae (.of_forall fun x ↦ ?_)
+        dsimp only [gK]
+        rw [clippedSqBCF_apply, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]
+      simpa only [heq_n] using hreg u gK
+    have hRHS_tend :
+        Tendsto (fun n ↦ ∫ u in (-h)..h, F n u) atTop
+          (𝓝 (∫ z, gK z ∂(L : Measure ℝ))) := by
+      have hconv := MeasureTheory.tendsto_integral_filter_of_dominated_convergence
+        (fun u ↦ raisedCosinePrior (-h) h u * K) hF_meas hF_bd hbound_int hF_lim
+      have hlim_val : ∫ u, raisedCosinePrior (-h) h u * ∫ z, gK z ∂(L : Measure ℝ) ∂μh =
+          ∫ z, gK z ∂(L : Measure ℝ) := by
+        rw [← intervalIntegral.integral_of_le (by linarith : -h ≤ h),
+          intervalIntegral.integral_mul_const, integral_raisedCosinePrior (by linarith : -h < h),
+          one_mul]
+      simpa only [μh, intervalIntegral.integral_of_le (by linarith : -h ≤ h), hlim_val] using hconv
+    have hLHS_tend : Tendsto
+        (fun n : ℕ ↦ ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+            TauCeti.fisherInformation P f (θ₀ + u / Real.sqrt (n : ℝ))) +
+          Real.pi ^ 2 / h ^ 2)⁻¹)
+        atTop (𝓝 (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹) :=
+      ((tendsto_integral_raisedCosinePrior_fisherInfo hmod hh hU).add
+        tendsto_const_nhds).inv₀ (by positivity)
+    have hvt_ev : ∀ᶠ n : ℕ in atTop,
+        ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+            TauCeti.fisherInformation P f (θ₀ + u / Real.sqrt (n : ℝ))) +
+          Real.pi ^ 2 / h ^ 2)⁻¹ ≤ ∫ u in (-h)..h, F n u := by
+      rw [eventually_atTop]
+      refine ⟨N, fun n hn ↦ ?_⟩
+      have hvt := van_trees_inequality_iid_clipped hmod (hN1.trans hn) hh le_rfl
+        (hsub_ev n hn) (hT n)
+      simpa only [show (h + h) ^ 2 = K by dsimp only [K]; ring] using hvt
+    have hlim_le : (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+        ∫ z, gK z ∂(L : Measure ℝ) :=
+      le_of_tendsto_of_tendsto hLHS_tend hRHS_tend hvt_ev
+    have hg_le_z2 : ∫ z, gK z ∂(L : Measure ℝ) ≤ ∫ z, z ^ 2 ∂(L : Measure ℝ) := by
+      have hgK_int : Integrable (fun z ↦ gK z) (L : Measure ℝ) :=
+        .of_bound gK.continuous.measurable.aestronglyMeasurable K
+          (Eventually.of_forall fun z ↦ by
+            have hnn : 0 ≤ gK z := le_min (sq_nonneg z) hK_nn
+            rw [Real.norm_of_nonneg hnn, clippedSqBCF_apply]
+            exact min_le_right _ _)
+      refine integral_mono hgK_int hL2 fun z ↦ ?_
+      rw [clippedSqBCF_apply]
+      exact min_le_left _ _
+    exact hlim_le.trans hg_le_z2
+  have hlim_h : Tendsto
+      (fun k : ℕ ↦ (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / ((k : ℝ) + 1) ^ 2)⁻¹)
+      atTop (𝓝 (TauCeti.fisherInformation P f θ₀)⁻¹) := by
+    have hsq : Tendsto (fun k : ℕ ↦ ((k : ℝ) + 1) ^ 2) atTop atTop :=
+      (tendsto_pow_atTop (by norm_num : 2 ≠ 0)).comp
+        (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+    have hdiv : Tendsto (fun k : ℕ ↦ Real.pi ^ 2 / ((k : ℝ) + 1) ^ 2) atTop (𝓝 0) :=
+      tendsto_const_nhds.div_atTop hsq
+    simpa using (tendsto_const_nhds.add hdiv).inv₀ (by simpa using hI0_pos.ne')
+  exact le_of_tendsto hlim_h (Eventually.of_forall fun k ↦ hbound_h ((k : ℝ) + 1) (by positivity))
+
+/-- **ARE ≤ 1 for Regular Asymptotically Normal Estimators** (Wasserman, Theorem 9.23):
+if `√n (T_n - (θ₀ + u / √n)) ⇒ N(0, σ²)` under `P_{θ₀ + u / √n}^n` for every `u : ℝ` with
+`σ² > 0`, then `I(θ₀)⁻¹ ≤ σ²` and `asymptoticRelativeEfficiency (I(θ₀)⁻¹) σ² ≤ 1`. -/
+theorem are_le_one_of_regular_asymptotically_normal {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) {θ₀ : ℝ} (hU : U ∈ 𝓝 θ₀)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n))
+    {σSq : ℝ≥0} (hσ : 0 < (σSq : ℝ))
+    (hreg : ∀ u : ℝ, ∀ g : ℝ →ᵇ ℝ,
+      Tendsto (fun n : ℕ ↦
+          ∫ x, g (Real.sqrt (n : ℝ) * (T n x - (θ₀ + u / Real.sqrt (n : ℝ))))
+            ∂(Measure.pi fun _ : Fin n ↦ P (θ₀ + u / Real.sqrt (n : ℝ))))
+        atTop (𝓝 (∫ z, g z ∂(gaussianReal 0 σSq)))) :
+    (TauCeti.fisherInformation P f θ₀)⁻¹ ≤ (σSq : ℝ) ∧
+      asymptoticRelativeEfficiency (TauCeti.fisherInformation P f θ₀)⁻¹ (σSq : ℝ) ≤ 1 := by
+  let L : ProbabilityMeasure ℝ := ⟨gaussianReal 0 σSq, inferInstance⟩
+  have hL2_mem : MemLp (fun z : ℝ ↦ z) 2 (gaussianReal 0 σSq) := memLp_id_gaussianReal 2
+  have hL2 : Integrable (fun z : ℝ ↦ z ^ 2) (L : Measure ℝ) := hL2_mem.integrable_sq
+  have hmean : ∫ z : ℝ, z ∂(gaussianReal 0 σSq) = 0 := integral_id_gaussianReal
+  have hvar : Var[fun z : ℝ ↦ z; gaussianReal 0 σSq] = (σSq : ℝ) := variance_fun_id_gaussianReal
+  have hsec : ∫ z : ℝ, z ^ 2 ∂(gaussianReal 0 σSq) = (σSq : ℝ) := by
+    have hv := variance_eq_integral (μ := gaussianReal 0 σSq) (X := fun z : ℝ ↦ z)
+      measurable_id'.aemeasurable
+    rw [hvar, hmean] at hv
+    simpa using hv.symm
+  have hle : (TauCeti.fisherInformation P f θ₀)⁻¹ ≤ (σSq : ℝ) := by
+    rw [← hsec]
+    exact are_le_one_of_regular_estimator hmod hU hT (L := L) hreg hL2
+  exact ⟨hle, are_le_one_of_le hσ hle⟩
+
+private lemma measurable_raisedCosinePrior (a b : ℝ) : Measurable (raisedCosinePrior a b) :=
+  Measurable.ite measurableSet_Icc
+    ((continuous_raisedCosineSqrt a b).measurable.pow_const 2) measurable_const
+
+private lemma leCam_superefficiency_ae_Icc {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) (hU : IsOpen U)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n))
+    {L : ℝ → ProbabilityMeasure ℝ}
+    (hconv : ∀ t ∈ U, ∀ g : ℝ →ᵇ ℝ,
+      Tendsto (fun n : ℕ ↦ ∫ x, g (Real.sqrt (n : ℝ) * (T n x - t))
+          ∂(Measure.pi fun _ : Fin n ↦ P t))
+        atTop (𝓝 (∫ z, g z ∂(L t : Measure ℝ))))
+    {v : ℝ → ℝ} (hv : ∀ t ∈ U, ∀ K : ℝ, 0 ≤ K → ∫ z, min (z ^ 2) K ∂(L t : Measure ℝ) ≤ v t)
+    {a b : ℝ} (hab : a < b) (hab_sub : Set.Icc a b ⊆ U) :
+    ∀ᵐ t ∂(volume.restrict (Set.Icc a b)), (TauCeti.fisherInformation P f t)⁻¹ ≤ v t := by
+  classical
+  obtain ⟨δ, hδ_pos, hthick⟩ := isCompact_Icc.exists_thickening_subset_open hU hab_sub
+  set δ' : ℝ := δ / 2
+  have hδ'_pos : 0 < δ' := half_pos hδ_pos
+  have hsub_δ' : Set.Icc (a - δ') (b + δ') ⊆ U := by
+    intro t ht
+    apply hthick
+    refine Metric.mem_thickening_iff.mpr ⟨min b (max a t), ⟨?_, min_le_left _ _⟩, ?_⟩
+    · exact le_min hab.le (le_max_left _ _)
+    · rw [Real.dist_eq, abs_lt]
+      rcases le_total t a with hta | hta
+      · rw [max_eq_left hta, min_eq_right hab.le]
+        dsimp only [δ'] at ht
+        exact ⟨by linarith [ht.1], by linarith⟩
+      · rcases le_total b t with hbt | hbt
+        · rw [max_eq_right hta, min_eq_left hbt]
+          dsimp only [δ'] at ht
+          exact ⟨by linarith, by linarith [ht.2]⟩
+        · rw [max_eq_right hta, min_eq_right hbt]
+          exact ⟨by linarith, by linarith⟩
+  have hstep (m : ℕ) : ∀ᵐ t ∂(volume.restrict (Set.Icc a b)),
+      (TauCeti.fisherInformation P f t + Real.pi ^ 2 / ((m : ℝ) + 1) ^ 2)⁻¹ ≤ v t := by
+    set h : ℝ := (m : ℝ) + 1
+    have hh : 0 < h := by positivity
+    set K : ℝ := (2 * h) ^ 2
+    have hK_nn : 0 ≤ K := sq_nonneg _
+    let gK : ℝ →ᵇ ℝ := clippedSqBCF K hK_nn
+    let R : ℕ → ℝ → ℝ := fun n t ↦
+      ∫ x, min ((n : ℝ) * (T n x - t) ^ 2) K ∂(Measure.pi fun _ : Fin n ↦ P t)
+    let rK : ℝ → ℝ := fun t ↦ ∫ z, min (z ^ 2) K ∂(L t : Measure ℝ)
+    have hR_meas_δ' : ∀ n : ℕ, 1 ≤ n →
+        AEStronglyMeasurable (R n) (volume.restrict (Set.Icc (a - δ') (b + δ'))) := by
+      intro n hn
+      have hΦ_meas : Measurable (Function.uncurry
+          (fun (t : ℝ) (x : Fin n → X) ↦ min ((n : ℝ) * (T n x - t) ^ 2) K)) := by
+        have hdiff : Measurable fun p : ℝ × (Fin n → X) ↦ T n p.2 - p.1 :=
+          ((hT n).comp measurable_snd).sub measurable_fst
+        exact ((hdiff.pow_const 2).const_mul (n : ℝ)).min measurable_const
+      exact aestronglyMeasurable_integral_pi_mul hmod hn hΦ_meas hsub_δ'
+    have hR_meas_ab : ∀ n : ℕ, 1 ≤ n →
+        AEStronglyMeasurable (R n) (volume.restrict (Set.Icc a b)) := fun n hn ↦
+      (hR_meas_δ' n hn).mono_measure (Measure.restrict_mono
+        (Set.Icc_subset_Icc (by linarith) (by linarith)) le_rfl)
+    have hR_tend (t : ℝ) (ht : t ∈ U) : Tendsto (fun n : ℕ ↦ R n t) atTop (𝓝 (rK t)) := by
+      have heq_n (n : ℕ) : R n t =
+          ∫ x, gK (Real.sqrt (n : ℝ) * (T n x - t)) ∂(Measure.pi fun _ : Fin n ↦ P t) := by
+        refine integral_congr_ae (.of_forall fun x ↦ ?_)
+        dsimp only [gK]
+        rw [clippedSqBCF_apply, mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]
+      simpa only [heq_n, rK, gK, clippedSqBCF_apply] using hconv t ht gK
+    have hrK_meas : AEStronglyMeasurable rK (volume.restrict (Set.Icc a b)) := by
+      refine aestronglyMeasurable_of_tendsto_ae atTop (fun n ↦ hR_meas_ab (n + 1) (by omega)) ?_
+      refine (ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t ht ↦ ?_)
+      exact (hR_tend t (hab_sub ht)).comp (tendsto_add_atTop_nat 1)
+    have hrK_bd : ∀ t ∈ Set.Icc a b, 0 ≤ rK t ∧ rK t ≤ K := fun t _ ↦ by
+      have hnn : 0 ≤ rK t := integral_nonneg fun z ↦ le_min (sq_nonneg z) hK_nn
+      have hle : rK t ≤ K := by
+        have hle_norm : ‖rK t‖ ≤ K * (L t : Measure ℝ).real Set.univ :=
+          norm_integral_le_of_norm_le_const (Eventually.of_forall fun z ↦ by
+            rw [Real.norm_of_nonneg (le_min (sq_nonneg z) hK_nn)]
+            exact min_le_right _ _)
+        rw [probReal_univ, mul_one, Real.norm_of_nonneg hnn] at hle_norm
+        exact hle_norm
+      exact ⟨hnn, hle⟩
+    have hrK_int : IntervalIntegrable rK volume a b := by
+      have hdom : IntegrableOn (fun _ : ℝ ↦ K) (Set.Icc a b) volume :=
+        integrableOn_const (by rw [Real.volume_Icc]; exact ENNReal.ofReal_ne_top)
+      refine (intervalIntegrable_iff_integrableOn_Icc_of_le hab.le).mpr ?_
+      refine hdom.mono' hrK_meas ((ae_restrict_iff' measurableSet_Icc).mpr
+        (.of_forall fun t ht ↦ ?_))
+      rw [Real.norm_of_nonneg (hrK_bd t ht).1]
+      exact (hrK_bd t ht).2
+    have hI_inv_int : IntervalIntegrable
+        (fun t ↦ (TauCeti.fisherInformation P f t + Real.pi ^ 2 / h ^ 2)⁻¹) volume a b := by
+      have hcont : ContinuousOn
+          (fun t ↦ (TauCeti.fisherInformation P f t + Real.pi ^ 2 / h ^ 2)⁻¹) (Set.uIcc a b) := by
+        rw [Set.uIcc_of_le hab.le]
+        refine ((hmod.continuousOn_fisherInfo.mono hab_sub).add
+          continuousOn_const).inv₀ fun t _ ↦ ?_
+        have hnn := TauCeti.fisherInformation_nonneg P f t
+        exact (add_pos_of_nonneg_of_pos hnn
+          (div_pos (sq_pos_of_pos Real.pi_pos) (sq_pos_of_pos hh))).ne'
+      exact hcont.intervalIntegrable
+    have hint_xy : ∀ x y : ℝ, a ≤ x → x < y → y ≤ b →
+        ∫ t in x..y, (TauCeti.fisherInformation P f t + Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+          ∫ t in x..y, rK t := by
+      intro x y hax hxy hyb
+      obtain ⟨N, hN1, hN⟩ := nat_sqrt_bound hh hδ'_pos
+      let I_ext : ℝ → ℝ :=
+        (Set.Icc (a - δ') (b + δ')).piecewise (TauCeti.fisherInformation P f) 0
+      have hI_ext_meas : Measurable I_ext :=
+        (hmod.continuousOn_fisherInfo.mono hsub_δ').measurable_piecewise
+          continuousOn_const measurableSet_Icc
+      let μxy : Measure ℝ := volume.restrict (Set.Ioc x y)
+      let μh : Measure ℝ := volume.restrict (Set.Ioc (-h) h)
+      let prodμ : Measure (ℝ × ℝ) := μxy.prod μh
+      have hLHS_int_le : ∀ n ≥ N,
+          ∫ θ₀ in x..y,
+            ((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+                I_ext (θ₀ + u / Real.sqrt (n : ℝ))) +
+              Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+            (∫ t in x..y, R n t) + 2 * K * (h / Real.sqrt (n : ℝ)) := by
+        intro n hn
+        have hn_ge1 : 1 ≤ n := hN1.trans hn
+        set c : ℝ := Real.sqrt (n : ℝ)
+        have hc_pos : 0 < c :=
+          Real.sqrt_pos.mpr (Nat.cast_pos.mpr (Nat.succ_le_iff.mp hn_ge1))
+        have hhc_lt : h / c < δ' := hN n hn
+        let R_ext : ℝ → ℝ := Set.indicator (Set.Icc (a - δ') (b + δ')) (R n)
+        have hR_ext_meas : AEStronglyMeasurable R_ext volume :=
+          (aestronglyMeasurable_indicator_iff measurableSet_Icc).mpr (hR_meas_δ' n hn_ge1)
+        have hR_ext_bd (t : ℝ) : |R_ext t| ≤ K := by
+          dsimp only [R_ext]
+          by_cases ht : t ∈ Set.Icc (a - δ') (b + δ')
+          · rw [Set.indicator_of_mem ht]
+            have hprob : IsProbabilityMeasure (P t) :=
+              (hmod.reg t (hsub_δ' ht)).prob.self_of_nhds
+            have hbd := integral_clippedRisk_le (hT n) (n := n) hK_nn
+              (μ := Measure.pi fun _ : Fin n ↦ P t) (t := t)
+            rw [abs_of_nonneg hbd.1]
+            exact hbd.2
+          · rw [Set.indicator_of_notMem ht, abs_zero]
+            exact hK_nn
+        have hR_ext_ii (p q : ℝ) : IntervalIntegrable R_ext volume p q := by
+          rw [intervalIntegrable_iff]
+          have : IsFiniteMeasure (volume.restrict (Set.uIoc p q)) := ⟨by simp⟩
+          exact Integrable.of_bound hR_ext_meas.restrict K
+            (Eventually.of_forall fun t ↦ by simpa [Real.norm_eq_abs] using hR_ext_bd t)
+        let F_n : ℝ × ℝ → ℝ := fun p ↦ raisedCosinePrior (-h) h p.2 * R_ext (p.1 + p.2 / c)
+        have hqmp := quasiMeasurePreserving_add_div (a := x) (b := y) (c := -h) (d := h) (s := c)
+        have hF_meas : AEStronglyMeasurable F_n prodμ :=
+          ((measurable_raisedCosinePrior (-h) h).comp measurable_snd).aestronglyMeasurable.mul
+            (hR_ext_meas.comp_quasiMeasurePreserving hqmp)
+        have hF_bd : ∀ p : ℝ × ℝ, ‖F_n p‖ ≤ (2 / (h - -h)) * K := fun p ↦ by
+          rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (raisedCosinePrior_nonneg (-h) h p.2)]
+          have hden : 0 < h - -h := by linarith
+          exact mul_le_mul (raisedCosinePrior_le (by linarith : -h < h) p.2)
+            (hR_ext_bd _) (abs_nonneg _) (by positivity)
+        have hF_int : Integrable F_n prodμ :=
+          Integrable.of_bound hF_meas _ (Eventually.of_forall hF_bd)
+        have hF_fib (θ₀ : ℝ) :
+            (∫ u, F_n (θ₀, u) ∂μh) =
+              ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c) := by
+          dsimp only [μh, F_n]
+          rw [← intervalIntegral.integral_of_le (by linarith : -h ≤ h)]
+        have hF_fubini :
+            (∫ θ₀ in x..y, ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c)) =
+              ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+                ∫ t in (x + u / c)..(y + u / c), R_ext t := by
+          rw [intervalIntegral.integral_of_le hxy.le]
+          calc ∫ θ₀ in Set.Ioc x y, ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c)
+              = ∫ θ₀ in Set.Ioc x y, ∫ u, F_n (θ₀, u) ∂μh := by
+                refine integral_congr_ae (.of_forall fun θ₀ ↦ (hF_fib θ₀).symm)
+            _ = ∫ p, F_n p ∂prodμ := (integral_prod _ hF_int).symm
+            _ = ∫ u, ∫ θ₀, F_n (θ₀, u) ∂μxy ∂μh := integral_prod_symm _ hF_int
+            _ = ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+                  ∫ t in (x + u / c)..(y + u / c), R_ext t := by
+                dsimp only [μh]
+                rw [← intervalIntegral.integral_of_le (by linarith : -h ≤ h)]
+                refine intervalIntegral.integral_congr fun u _ ↦ ?_
+                dsimp only [F_n, μxy]
+                rw [integral_const_mul, ← intervalIntegral.integral_of_le hxy.le,
+                  intervalIntegral.integral_comp_add_right (f := R_ext) (u / c)]
+        have hshift_le : ∀ u ∈ Set.Icc (-h) h,
+            ∫ t in (x + u / c)..(y + u / c), R_ext t ≤
+              (∫ t in x..y, R_ext t) + 2 * K * (h / c) := by
+          intro u hu
+          set d : ℝ := u / c
+          have hd_abs : |d| ≤ h / c := by
+            dsimp only [d]
+            rw [abs_div, abs_of_pos hc_pos]
+            exact div_le_div_of_nonneg_right (abs_le.mpr hu) hc_pos.le
+          have h1 : (∫ t in (x + d)..(y + d), R_ext t) =
+              (∫ t in (x + d)..x, R_ext t) + (∫ t in x..y, R_ext t) +
+                (∫ t in y..(y + d), R_ext t) := by
+            have ha := intervalIntegral.integral_add_adjacent_intervals
+              (hR_ext_ii (x + d) x) (hR_ext_ii x y)
+            have hb := intervalIntegral.integral_add_adjacent_intervals
+              (hR_ext_ii (x + d) y) (hR_ext_ii y (y + d))
+            linarith
+          have hb1 : |∫ t in (x + d)..x, R_ext t| ≤ K * (h / c) := by
+            have hnorm := intervalIntegral.norm_integral_le_of_norm_le_const
+              (a := x + d) (b := x) (f := R_ext) (C := K)
+              fun t _ ↦ by simpa [Real.norm_eq_abs] using hR_ext_bd t
+            rw [Real.norm_eq_abs] at hnorm
+            have heq_len : |x - (x + d)| = |d| := by rw [sub_add_cancel_left, abs_neg]
+            rw [heq_len] at hnorm
+            exact hnorm.trans (mul_le_mul_of_nonneg_left hd_abs hK_nn)
+          have hb2 : |∫ t in y..(y + d), R_ext t| ≤ K * (h / c) := by
+            have hnorm := intervalIntegral.norm_integral_le_of_norm_le_const
+              (a := y) (b := y + d) (f := R_ext) (C := K)
+              fun t _ ↦ by simpa [Real.norm_eq_abs] using hR_ext_bd t
+            rw [Real.norm_eq_abs] at hnorm
+            have heq_len : |y + d - y| = |d| := by ring_nf
+            rw [heq_len] at hnorm
+            exact hnorm.trans (mul_le_mul_of_nonneg_left hd_abs hK_nn)
+          have hle1 := le_abs_self (∫ t in (x + d)..x, R_ext t) |>.trans hb1
+          have hle2 := le_abs_self (∫ t in y..(y + d), R_ext t) |>.trans hb2
+          linarith
+        have hLHS_pointwise : ∀ θ₀ ∈ Set.Icc x y,
+            ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+                Real.pi ^ 2 / h ^ 2)⁻¹ ≤
+              ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c) := by
+          intro θ₀ hθ₀
+          have hsub_θ : Set.Icc (θ₀ - h / c) (θ₀ + h / c) ⊆ U := by
+            intro t ht
+            exact hsub_δ' ⟨by linarith [hθ₀.1, ht.1], by linarith [hθ₀.2, ht.2]⟩
+          have hvt := van_trees_inequality_iid_clipped hmod hn_ge1 hh le_rfl hsub_θ (hT n)
+          have hmem_u : ∀ u ∈ Set.uIcc (-h) h, θ₀ + u / c ∈ Set.Icc (a - δ') (b + δ') := by
+            intro u hu
+            rw [Set.uIcc_of_le (by linarith : -h ≤ h)] at hu
+            have hlo := (div_le_div_iff_of_pos_right hc_pos).mpr hu.1
+            have hhi := (div_le_div_iff_of_pos_right hc_pos).mpr hu.2
+            rw [neg_div] at hlo
+            exact ⟨by linarith [hθ₀.1], by linarith [hθ₀.2]⟩
+          have hI_congr :
+              ∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c) =
+                ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+                  TauCeti.fisherInformation P f (θ₀ + u / c) := by
+            refine intervalIntegral.integral_congr fun u hu ↦ ?_
+            dsimp only [I_ext]
+            rw [Set.piecewise_eq_of_mem _ _ _ (hmem_u u hu)]
+          have hR_congr :
+              ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c) =
+                ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R n (θ₀ + u / c) := by
+            refine intervalIntegral.integral_congr fun u hu ↦ ?_
+            dsimp only [R_ext]
+            rw [Set.indicator_of_mem (hmem_u u hu)]
+          rw [hI_congr, hR_congr]
+          simpa only [show (h + h) ^ 2 = K by dsimp only [K]; ring] using hvt
+        have hint_lhs : IntervalIntegrable
+            (fun θ₀ ↦ ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+              Real.pi ^ 2 / h ^ 2)⁻¹) volume x y := by
+          have hI_comp : Measurable (fun p : ℝ × ℝ ↦ I_ext (p.1 + p.2 / c)) :=
+            hI_ext_meas.comp (measurable_fst.add (measurable_snd.div_const c))
+          have hsm : StronglyMeasurable
+              (fun p : ℝ × ℝ ↦ raisedCosinePrior (-h) h p.2 * I_ext (p.1 + p.2 / c)) :=
+            (((measurable_raisedCosinePrior (-h) h).comp measurable_snd).mul
+              hI_comp).stronglyMeasurable
+          have h1 : StronglyMeasurable
+              (fun θ₀ ↦ ∫ u, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c) ∂μh) :=
+            hsm.integral_prod_right'
+          have hmeas_lhs : Measurable
+              (fun θ₀ ↦ ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+                Real.pi ^ 2 / h ^ 2)⁻¹) := by
+            have heq_pt (θ₀ : ℝ) :
+                (∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) =
+                  ∫ u, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c) ∂μh := by
+              dsimp only [μh]
+              rw [intervalIntegral.integral_of_le (by linarith)]
+            simp_rw [heq_pt]
+            exact (h1.measurable.add_const (Real.pi ^ 2 / h ^ 2)).inv
+          have hbd_lhs (θ₀ : ℝ) :
+              ‖((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+                Real.pi ^ 2 / h ^ 2)⁻¹‖ ≤ h ^ 2 / Real.pi ^ 2 := by
+            have hI_nn : ∀ u : ℝ, 0 ≤ raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c) := fun u ↦ by
+              refine mul_nonneg (raisedCosinePrior_nonneg (-h) h u) ?_
+              dsimp only [I_ext]
+              by_cases hu : θ₀ + u / c ∈ Set.Icc (a - δ') (b + δ')
+              · rw [Set.piecewise_eq_of_mem _ _ _ hu]
+                exact TauCeti.fisherInformation_nonneg P f _
+              · rw [Set.piecewise_eq_of_notMem _ _ _ hu]
+                exact le_rfl
+            have hint_pos : 0 ≤ ∫ u in (-h)..h,
+                raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c) :=
+              intervalIntegral.integral_nonneg (by linarith) fun u _ ↦ hI_nn u
+            have hden : Real.pi ^ 2 / h ^ 2 ≤
+                (∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+                  Real.pi ^ 2 / h ^ 2 := by linarith
+            have hpi_pos : 0 < Real.pi ^ 2 / h ^ 2 := by positivity
+            rw [Real.norm_of_nonneg (inv_nonneg.mpr (hpi_pos.le.trans hden))]
+            calc ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+                  Real.pi ^ 2 / h ^ 2)⁻¹
+                ≤ (Real.pi ^ 2 / h ^ 2)⁻¹ := inv_anti₀ hpi_pos hden
+              _ = h ^ 2 / Real.pi ^ 2 := by field_simp
+          rw [intervalIntegrable_iff]
+          have : IsFiniteMeasure (volume.restrict (Set.uIoc x y)) := ⟨by simp⟩
+          exact Integrable.of_bound hmeas_lhs.aestronglyMeasurable _ (Eventually.of_forall hbd_lhs)
+        have hint_rhs_fib : IntervalIntegrable
+            (fun θ₀ ↦ ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c))
+            volume x y := by
+          rw [intervalIntegrable_iff_integrableOn_Ioc_of_le hxy.le]
+          have heq_fib :
+              (fun θ₀ ↦ ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c)) =
+                fun θ₀ ↦ ∫ u, F_n (θ₀, u) ∂μh := funext fun θ₀ ↦ (hF_fib θ₀).symm
+          rw [heq_fib]
+          exact hF_int.integral_prod_left
+        have hint_u_shift : IntervalIntegrable
+            (fun u ↦ raisedCosinePrior (-h) h u * ∫ t in (x + u / c)..(y + u / c), R_ext t)
+            volume (-h) h := by
+          rw [intervalIntegrable_iff_integrableOn_Ioc_of_le (by linarith)]
+          have heq_u :
+              (fun u ↦ raisedCosinePrior (-h) h u * ∫ t in (x + u / c)..(y + u / c), R_ext t) =
+                fun u ↦ ∫ θ₀, F_n (θ₀, u) ∂μxy := by
+            ext u
+            dsimp only [F_n, μxy]
+            rw [integral_const_mul, ← intervalIntegral.integral_of_le hxy.le,
+              intervalIntegral.integral_comp_add_right (f := R_ext) (u / c)]
+          rw [heq_u]
+          exact hF_int.integral_prod_right
+        have hint_const_u : IntervalIntegrable
+            (fun u ↦ raisedCosinePrior (-h) h u * ((∫ t in x..y, R_ext t) + 2 * K * (h / c)))
+            volume (-h) h :=
+          (continuousOn_raisedCosinePrior (by linarith : -h < h)).intervalIntegrable.mul_const _
+        have hR_eq_xy : ∫ t in x..y, R_ext t = ∫ t in x..y, R n t := by
+          refine intervalIntegral.integral_congr fun t ht ↦ ?_
+          rw [Set.uIcc_of_le hxy.le] at ht
+          dsimp only [R_ext]
+          exact Set.indicator_of_mem (show t ∈ Set.Icc (a - δ') (b + δ') from
+            ⟨by linarith [hax, ht.1], by linarith [hyb, ht.2]⟩) _
+        calc ∫ θ₀ in x..y,
+              ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+                Real.pi ^ 2 / h ^ 2)⁻¹
+            ≤ ∫ θ₀ in x..y, ∫ u in (-h)..h, raisedCosinePrior (-h) h u * R_ext (θ₀ + u / c) :=
+              intervalIntegral.integral_mono_on hxy.le hint_lhs hint_rhs_fib hLHS_pointwise
+          _ = ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+                ∫ t in (x + u / c)..(y + u / c), R_ext t := hF_fubini
+          _ ≤ ∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+                ((∫ t in x..y, R_ext t) + 2 * K * (h / c)) := by
+              refine intervalIntegral.integral_mono_on (by linarith) hint_u_shift hint_const_u
+                fun u hu ↦ ?_
+              exact mul_le_mul_of_nonneg_left (hshift_le u hu) (raisedCosinePrior_nonneg (-h) h u)
+          _ = (∫ t in x..y, R n t) + 2 * K * (h / c) := by
+              rw [intervalIntegral.integral_mul_const,
+                integral_raisedCosinePrior (by linarith : -h < h), one_mul, hR_eq_xy]
+      let L_seq : ℕ → ℝ → ℝ := fun n θ₀ ↦
+        ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / Real.sqrt (n : ℝ))) +
+          Real.pi ^ 2 / h ^ 2)⁻¹
+      have hL_meas : ∀ᶠ n in atTop, AEStronglyMeasurable (L_seq n) μxy := by
+        rw [eventually_atTop]
+        refine ⟨N, fun n hn ↦ ?_⟩
+        set c : ℝ := Real.sqrt (n : ℝ)
+        have hI_comp : Measurable (fun p : ℝ × ℝ ↦ I_ext (p.1 + p.2 / c)) :=
+          hI_ext_meas.comp (measurable_fst.add (measurable_snd.div_const c))
+        have hsm : StronglyMeasurable
+            (fun p : ℝ × ℝ ↦ raisedCosinePrior (-h) h p.2 * I_ext (p.1 + p.2 / c)) :=
+          (((measurable_raisedCosinePrior (-h) h).comp measurable_snd).mul
+            hI_comp).stronglyMeasurable
+        have h1 : StronglyMeasurable
+            (fun θ₀ ↦ ∫ u, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c) ∂μh) :=
+          hsm.integral_prod_right'
+        have heq_pt (θ₀ : ℝ) :
+            (∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) =
+              ∫ u, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c) ∂μh := by
+          dsimp only [μh]
+          rw [intervalIntegral.integral_of_le (by linarith)]
+        change AEStronglyMeasurable (fun θ₀ ↦
+          ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / c)) +
+            Real.pi ^ 2 / h ^ 2)⁻¹) μxy
+        simp_rw [heq_pt]
+        exact (h1.measurable.add_const (Real.pi ^ 2 / h ^ 2)).inv.aestronglyMeasurable
+      have hL_bd : ∀ᶠ n in atTop, ∀ᵐ θ₀ ∂μxy, ‖L_seq n θ₀‖ ≤ h ^ 2 / Real.pi ^ 2 := by
+        refine Eventually.of_forall fun n ↦ Eventually.of_forall fun θ₀ ↦ ?_
+        have hI_nn : ∀ u : ℝ,
+            0 ≤ raisedCosinePrior (-h) h u * I_ext (θ₀ + u / Real.sqrt (n : ℝ)) := fun u ↦ by
+          refine mul_nonneg (raisedCosinePrior_nonneg (-h) h u) ?_
+          dsimp only [I_ext]
+          by_cases hu : θ₀ + u / Real.sqrt (n : ℝ) ∈ Set.Icc (a - δ') (b + δ')
+          · rw [Set.piecewise_eq_of_mem _ _ _ hu]
+            exact TauCeti.fisherInformation_nonneg P f _
+          · rw [Set.piecewise_eq_of_notMem _ _ _ hu]
+            exact le_rfl
+        have hint_pos : 0 ≤ ∫ u in (-h)..h,
+            raisedCosinePrior (-h) h u * I_ext (θ₀ + u / Real.sqrt (n : ℝ)) :=
+          intervalIntegral.integral_nonneg (by linarith) fun u _ ↦ hI_nn u
+        have hpi_pos : 0 < Real.pi ^ 2 / h ^ 2 := by positivity
+        have hden : Real.pi ^ 2 / h ^ 2 ≤
+            (∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / Real.sqrt (n : ℝ))) +
+              Real.pi ^ 2 / h ^ 2 := by linarith
+        change ‖((∫ u in (-h)..h, raisedCosinePrior (-h) h u *
+            I_ext (θ₀ + u / Real.sqrt (n : ℝ))) + Real.pi ^ 2 / h ^ 2)⁻¹‖ ≤ h ^ 2 / Real.pi ^ 2
+        rw [Real.norm_of_nonneg (inv_nonneg.mpr (hpi_pos.le.trans hden))]
+        calc ((∫ u in (-h)..h, raisedCosinePrior (-h) h u * I_ext (θ₀ + u / Real.sqrt (n : ℝ))) +
+              Real.pi ^ 2 / h ^ 2)⁻¹
+            ≤ (Real.pi ^ 2 / h ^ 2)⁻¹ := inv_anti₀ hpi_pos hden
+          _ = h ^ 2 / Real.pi ^ 2 := by field_simp
+      have hL_bound_int : Integrable (fun _ : ℝ ↦ h ^ 2 / Real.pi ^ 2) μxy := by
+        dsimp only [μxy]
+        exact integrableOn_const (by rw [Real.volume_Ioc]; exact ENNReal.ofReal_ne_top)
+      have hL_lim : ∀ᵐ θ₀ ∂μxy, Tendsto (fun n ↦ L_seq n θ₀) atTop
+          (𝓝 (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹) := by
+        refine (ae_restrict_iff' measurableSet_Ioc).mpr (.of_forall fun θ₀ hθ₀ ↦ ?_)
+        have hθ₀_U : U ∈ 𝓝 θ₀ :=
+          hU.mem_nhds (hab_sub ⟨hax.trans hθ₀.1.le, hθ₀.2.trans hyb⟩)
+        have hden_pos : 0 < TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2 := by
+          have := TauCeti.fisherInformation_nonneg P f θ₀
+          positivity
+        have hbase := ((tendsto_integral_raisedCosinePrior_fisherInfo hmod hh hθ₀_U).add
+          tendsto_const_nhds).inv₀ hden_pos.ne'
+        refine hbase.congr' ?_
+        rw [Filter.EventuallyEq, eventually_atTop]
+        refine ⟨N, fun n hn ↦ ?_⟩
+        have hhc_lt := hN n hn
+        have hn_ge1 : 1 ≤ n := hN1.trans hn
+        have hc_pos : 0 < Real.sqrt (n : ℝ) :=
+          Real.sqrt_pos.mpr (Nat.cast_pos.mpr (Nat.succ_le_iff.mp hn_ge1))
+        dsimp only [L_seq]
+        congr 2
+        refine intervalIntegral.integral_congr fun u hu ↦ ?_
+        rw [Set.uIcc_of_le (by linarith : -h ≤ h)] at hu
+        have hlo := (div_le_div_iff_of_pos_right hc_pos).mpr hu.1
+        have hhi := (div_le_div_iff_of_pos_right hc_pos).mpr hu.2
+        rw [neg_div] at hlo
+        have hmem : θ₀ + u / Real.sqrt (n : ℝ) ∈ Set.Icc (a - δ') (b + δ') :=
+          ⟨by linarith [hax, hθ₀.1], by linarith [hyb, hθ₀.2]⟩
+        dsimp only [I_ext]
+        rw [Set.piecewise_eq_of_mem _ _ _ hmem]
+      have hLHS_tend :
+          Tendsto (fun n ↦ ∫ θ₀ in x..y, L_seq n θ₀) atTop
+            (𝓝 (∫ θ₀ in x..y, (TauCeti.fisherInformation P f θ₀ + Real.pi ^ 2 / h ^ 2)⁻¹)) := by
+        simpa only [intervalIntegral.integral_of_le hxy.le] using
+          MeasureTheory.tendsto_integral_filter_of_dominated_convergence
+            (fun _ ↦ h ^ 2 / Real.pi ^ 2) hL_meas hL_bd hL_bound_int hL_lim
+      have hR_meas_xy : ∀ᶠ n in atTop, AEStronglyMeasurable (R n) μxy := by
+        rw [eventually_atTop]
+        refine ⟨N, fun n hn ↦ (hR_meas_ab n (hN1.trans hn)).mono_measure
+          (Measure.restrict_mono (Set.Ioc_subset_Icc_self.trans (Set.Icc_subset_Icc hax hyb))
+            le_rfl)⟩
+      have hR_bd_xy : ∀ᶠ n in atTop, ∀ᵐ t ∂μxy, ‖R n t‖ ≤ K := by
+        rw [eventually_atTop]
+        refine ⟨N, fun n hn ↦ (ae_restrict_iff' measurableSet_Ioc).mpr (.of_forall fun t ht ↦ ?_)⟩
+        have ht_U : t ∈ U := hab_sub ⟨hax.trans ht.1.le, ht.2.trans hyb⟩
+        have hprob : IsProbabilityMeasure (P t) := (hmod.reg t ht_U).prob.self_of_nhds
+        have hbd := integral_clippedRisk_le (hT n) (n := n) hK_nn
+          (μ := Measure.pi fun _ : Fin n ↦ P t) (t := t)
+        rw [Real.norm_of_nonneg hbd.1]
+        exact hbd.2
+      have hR_bound_int : Integrable (fun _ : ℝ ↦ K) μxy := by
+        dsimp only [μxy]
+        exact integrableOn_const (by rw [Real.volume_Ioc]; exact ENNReal.ofReal_ne_top)
+      have hR_lim_xy : ∀ᵐ t ∂μxy, Tendsto (fun n ↦ R n t) atTop (𝓝 (rK t)) :=
+        (ae_restrict_iff' measurableSet_Ioc).mpr
+          (.of_forall fun t ht ↦ hR_tend t (hab_sub ⟨hax.trans ht.1.le, ht.2.trans hyb⟩))
+      have hRHS_base : Tendsto (fun n ↦ ∫ t in x..y, R n t) atTop (𝓝 (∫ t in x..y, rK t)) := by
+        simpa only [intervalIntegral.integral_of_le hxy.le] using
+          MeasureTheory.tendsto_integral_filter_of_dominated_convergence
+            (fun _ ↦ K) hR_meas_xy hR_bd_xy hR_bound_int hR_lim_xy
+      have hsqrt_inv : Tendsto (fun n : ℕ ↦ 2 * K * (h / Real.sqrt (n : ℝ))) atTop (𝓝 0) := by
+        have hdiv : Tendsto (fun n : ℕ ↦ h / Real.sqrt (n : ℝ)) atTop (𝓝 0) := by
+          rw [Metric.tendsto_atTop]
+          intro ε hε
+          obtain ⟨M₀, _, hM₀⟩ := nat_sqrt_bound hh hε
+          refine ⟨M₀, fun n hn ↦ ?_⟩
+          rw [Real.dist_eq, sub_zero, abs_of_nonneg (div_nonneg hh.le (Real.sqrt_nonneg _))]
+          exact hM₀ n hn
+        simpa using tendsto_const_nhds.mul hdiv
+      have hRHS_tend :
+          Tendsto (fun n ↦ (∫ t in x..y, R n t) + 2 * K * (h / Real.sqrt (n : ℝ)))
+            atTop (𝓝 (∫ t in x..y, rK t)) := by
+        simpa using hRHS_base.add hsqrt_inv
+      exact le_of_tendsto_of_tendsto hLHS_tend hRHS_tend (eventually_atTop.mpr ⟨N, hLHS_int_le⟩)
+    let gm : ℝ → ℝ := fun t ↦
+      rK t - (TauCeti.fisherInformation P f t + Real.pi ^ 2 / h ^ 2)⁻¹
+    have hgm_ii : IntervalIntegrable gm volume a b := hrK_int.sub hI_inv_int
+    have hgm_nonneg : ∀ x y : ℝ, a ≤ x → x ≤ y → y ≤ b → 0 ≤ ∫ t in x..y, gm t := by
+      intro x y hax hxy hyb
+      rcases eq_or_lt_of_le hxy with rfl | hlt
+      · simp
+      · have hle := hint_xy x y hax hlt hyb
+        have hsub_set : Set.uIcc x y ⊆ Set.uIcc a b := by
+          rw [Set.uIcc_of_le hlt.le, Set.uIcc_of_le hab.le]
+          exact Set.Icc_subset_Icc hax hyb
+        have hsub_ii : ∫ t in x..y, gm t =
+            (∫ t in x..y, rK t) -
+              ∫ t in x..y, (TauCeti.fisherInformation P f t + Real.pi ^ 2 / h ^ 2)⁻¹ :=
+          intervalIntegral.integral_sub (hrK_int.mono_set hsub_set) (hI_inv_int.mono_set hsub_set)
+        linarith
+    have hae_deriv := hgm_ii.ae_hasDerivAt_integral
+    have hae_ioo : ∀ᵐ t ∂(volume.restrict (Set.Icc a b)), t ∈ Set.Ioo a b := by
+      have ht_icc : ∀ᵐ t ∂(volume.restrict (Set.Icc a b)), t ∈ Set.Icc a b :=
+        ae_restrict_mem measurableSet_Icc
+      have ht_a : ∀ᵐ t ∂(volume.restrict (Set.Icc a b)), t ≠ a :=
+        ae_restrict_of_ae (ae_iff.mpr (by simp))
+      have ht_b : ∀ᵐ t ∂(volume.restrict (Set.Icc a b)), t ≠ b :=
+        ae_restrict_of_ae (ae_iff.mpr (by simp))
+      filter_upwards [ht_icc, ht_a, ht_b] with t ht hna hnb
+      exact ⟨lt_of_le_of_ne ht.1 hna.symm, lt_of_le_of_ne ht.2 hnb⟩
+    filter_upwards [ae_restrict_of_ae hae_deriv, hae_ioo] with t hderiv ht_oo
+    have ht_cc : t ∈ Set.Icc a b := Set.Ioo_subset_Icc_self ht_oo
+    have ha_mem : a ∈ Set.uIcc a b := Set.left_mem_uIcc
+    have ht_uicc : t ∈ Set.uIcc a b := (Set.uIcc_of_le hab.le).symm ▸ ht_cc
+    have hD : HasDerivAt (fun x ↦ ∫ s in a..x, gm s) (gm t) t := hderiv ht_uicc a ha_mem
+    have hslope := hD.tendsto_slope_zero_right
+    have hslope_nn : ∀ᶠ s in 𝓝[>] (0 : ℝ),
+        0 ≤ s⁻¹ • ((∫ u in a..(t + s), gm u) - ∫ u in a..t, gm u) := by
+      filter_upwards [Ioo_mem_nhdsGT (sub_pos.mpr ht_oo.2)] with s hs
+      have hts_le : t + s ≤ b := by linarith [hs.2]
+      have hsub1 : Set.uIcc a t ⊆ Set.uIcc a b := by
+        rw [Set.uIcc_of_le ht_cc.1, Set.uIcc_of_le hab.le]
+        exact Set.Icc_subset_Icc le_rfl ht_cc.2
+      have hsub2 : Set.uIcc t (t + s) ⊆ Set.uIcc a b := by
+        rw [Set.uIcc_of_le (by linarith [hs.1]), Set.uIcc_of_le hab.le]
+        exact Set.Icc_subset_Icc ht_cc.1 hts_le
+      have hadj := intervalIntegral.integral_add_adjacent_intervals
+        (hgm_ii.mono_set hsub1) (hgm_ii.mono_set hsub2)
+      have hdiff : (∫ u in a..(t + s), gm u) - ∫ u in a..t, gm u = ∫ u in t..(t + s), gm u := by
+        linarith
+      rw [hdiff, smul_eq_mul]
+      exact mul_nonneg (inv_nonneg.mpr hs.1.le) (hgm_nonneg t (t + s) ht_cc.1 (by linarith [hs.1])
+        hts_le)
+    have hgm_nn : 0 ≤ gm t := ge_of_tendsto hslope hslope_nn
+    have hrk_le : (TauCeti.fisherInformation P f t + Real.pi ^ 2 / h ^ 2)⁻¹ ≤ rK t := by
+      dsimp only [gm] at hgm_nn
+      linarith
+    exact hrk_le.trans (hv t (hab_sub ht_cc) K hK_nn)
+  filter_upwards [ae_all_iff.mpr hstep] with t ht_m
+  have hI_nn : 0 ≤ TauCeti.fisherInformation P f t := TauCeti.fisherInformation_nonneg P f t
+  by_cases hI0 : TauCeti.fisherInformation P f t = 0
+  · have hpi_inv : ∀ m : ℕ, ((m : ℝ) + 1) ^ 2 / Real.pi ^ 2 ≤ v t := fun m ↦ by
+      have h := ht_m m
+      rw [hI0, zero_add] at h
+      calc ((m : ℝ) + 1) ^ 2 / Real.pi ^ 2
+          = (Real.pi ^ 2 / ((m : ℝ) + 1) ^ 2)⁻¹ := by field_simp
+        _ ≤ v t := h
+    obtain ⟨m, hm⟩ := exists_nat_gt (Real.pi * Real.sqrt (max (v t) 0))
+    have hcontra : v t < ((m : ℝ) + 1) ^ 2 / Real.pi ^ 2 := by
+      have hlt : Real.pi * Real.sqrt (max (v t) 0) < (m : ℝ) + 1 := by linarith
+      have hsq0 : (Real.pi * Real.sqrt (max (v t) 0)) ^ 2 < ((m : ℝ) + 1) ^ 2 :=
+        pow_lt_pow_left₀ hlt (mul_nonneg Real.pi_pos.le (Real.sqrt_nonneg _)) (by norm_num)
+      rw [mul_pow, Real.sq_sqrt (le_max_right _ _)] at hsq0
+      have hdiv : max (v t) 0 < ((m : ℝ) + 1) ^ 2 / Real.pi ^ 2 := by
+        rw [lt_div_iff₀ (sq_pos_of_pos Real.pi_pos)]
+        linarith
+      exact (le_max_left (v t) 0).trans_lt hdiv
+    exact absurd (hpi_inv m) (not_le_of_gt hcontra)
+  · have hI_pos : 0 < TauCeti.fisherInformation P f t := lt_of_le_of_ne hI_nn (Ne.symm hI0)
+    have hlim : Tendsto
+        (fun m : ℕ ↦ (TauCeti.fisherInformation P f t + Real.pi ^ 2 / ((m : ℝ) + 1) ^ 2)⁻¹)
+        atTop (𝓝 (TauCeti.fisherInformation P f t)⁻¹) := by
+      have hsq : Tendsto (fun m : ℕ ↦ ((m : ℝ) + 1) ^ 2) atTop atTop :=
+        (tendsto_pow_atTop (by norm_num : 2 ≠ 0)).comp
+          (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+      have hdiv : Tendsto (fun m : ℕ ↦ Real.pi ^ 2 / ((m : ℝ) + 1) ^ 2) atTop (𝓝 0) :=
+        tendsto_const_nhds.div_atTop hsq
+      simpa using (tendsto_const_nhds.add hdiv).inv₀ (by simpa using hI_pos.ne')
+    exact le_of_tendsto hlim (Eventually.of_forall ht_m)
+
+/-- **Le Cam's Superefficiency Theorem (Almost Everywhere Version)** (Wasserman, §9.10):
+if `U ⊆ ℝ` is open, `P` is a `SmoothRegularModelOn P ν f U`, and `√n (T_n - t)` converges weakly
+under `P_t^n` to a law `L_t` whose truncated second moments are bounded by `v t` for all `t ∈ U`,
+then `I(t)⁻¹ ≤ v t` for Lebesgue-almost every `t ∈ U`. -/
+theorem leCam_superefficiency_ae {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) (hU : IsOpen U)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n))
+    {L : ℝ → ProbabilityMeasure ℝ}
+    (hconv : ∀ t ∈ U, ∀ g : ℝ →ᵇ ℝ,
+      Tendsto (fun n : ℕ ↦ ∫ x, g (Real.sqrt (n : ℝ) * (T n x - t))
+          ∂(Measure.pi fun _ : Fin n ↦ P t))
+        atTop (𝓝 (∫ z, g z ∂(L t : Measure ℝ))))
+    {v : ℝ → ℝ} (hv : ∀ t ∈ U, ∀ K : ℝ, 0 ≤ K → ∫ z, min (z ^ 2) K ∂(L t : Measure ℝ) ≤ v t) :
+    ∀ᵐ t ∂(volume.restrict U), (TauCeti.fisherInformation P f t)⁻¹ ≤ v t := by
+  let S := {pq : ℚ × ℚ | (pq.1 : ℝ) < (pq.2 : ℝ) ∧ Set.Icc (pq.1 : ℝ) (pq.2 : ℝ) ⊆ U}
+  let bad : Set ℝ := {t | ¬ (TauCeti.fisherInformation P f t)⁻¹ ≤ v t}
+  have hbad_Icc : ∀ pq : S, volume (Set.Icc (pq.val.1 : ℝ) (pq.val.2 : ℝ) ∩ bad) = 0 := by
+    rintro ⟨⟨p, q⟩, hpq, hsub⟩
+    have hae := leCam_superefficiency_ae_Icc hmod hU hT hconv hv hpq hsub
+    rw [ae_iff, Measure.restrict_apply' measurableSet_Icc, Set.inter_comm] at hae
+    exact hae
+  have hcover : U ∩ bad ⊆ ⋃ pq : S, Set.Icc (pq.val.1 : ℝ) (pq.val.2 : ℝ) ∩ bad := by
+    rintro t ⟨htU, htbad⟩
+    obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hU t htU
+    obtain ⟨p, hp⟩ := exists_rat_btwn (by linarith : t - ε / 2 < t)
+    obtain ⟨q, hq⟩ := exists_rat_btwn (by linarith : t < t + ε / 2)
+    have hsub : Set.Icc (p : ℝ) (q : ℝ) ⊆ U := fun s hs ↦ by
+      apply hball
+      rw [Metric.mem_ball, Real.dist_eq, abs_lt]
+      exact ⟨by linarith [hp.1, hs.1], by linarith [hq.2, hs.2]⟩
+    exact Set.mem_iUnion.mpr ⟨⟨⟨p, q⟩, hp.2.trans hq.1, hsub⟩, ⟨hp.2.le, hq.1.le⟩, htbad⟩
+  have hvol_bad : volume (U ∩ bad) = 0 :=
+    measure_mono_null hcover (measure_iUnion_null hbad_Icc)
+  rw [ae_iff, Measure.restrict_apply' hU.measurableSet, Set.inter_comm]
+  exact hvol_bad
+
+/-- **Le Cam's Superefficiency Theorem (Measure-Zero Exceptional Set)** (Wasserman, §9.10):
+the set of points `t ∈ U` at which `v t < I(t)⁻¹` (strictly beating the Cramér–Rao bound)
+has Lebesgue measure zero. -/
+theorem leCam_superefficiency_volume_zero {X : Type*} [MeasurableSpace X]
+    {P : ℝ → Measure X} {ν : Measure X} {f : ℝ → X → ℝ} {U : Set ℝ}
+    (hmod : SmoothRegularModelOn P ν f U) (hU : IsOpen U)
+    {T : ∀ n, (Fin n → X) → ℝ} (hT : ∀ n, Measurable (T n))
+    {L : ℝ → ProbabilityMeasure ℝ}
+    (hconv : ∀ t ∈ U, ∀ g : ℝ →ᵇ ℝ,
+      Tendsto (fun n : ℕ ↦ ∫ x, g (Real.sqrt (n : ℝ) * (T n x - t))
+          ∂(Measure.pi fun _ : Fin n ↦ P t))
+        atTop (𝓝 (∫ z, g z ∂(L t : Measure ℝ))))
+    {v : ℝ → ℝ} (hv : ∀ t ∈ U, ∀ K : ℝ, 0 ≤ K → ∫ z, min (z ^ 2) K ∂(L t : Measure ℝ) ≤ v t) :
+    volume {t ∈ U | v t < (TauCeti.fisherInformation P f t)⁻¹} = 0 := by
+  have hae := leCam_superefficiency_ae hmod hU hT hconv hv
+  rw [ae_iff, Measure.restrict_apply' hU.measurableSet] at hae
+  refine measure_mono_null ?_ hae
+  rintro t ⟨htU, hlt⟩
+  exact ⟨not_le_of_gt hlt, htU⟩
+
+/-- **Hájek–Le Cam Convolution Theorem (ENNReal Bowl-Shaped Loss)**
+(Wasserman, §9.10; van der Vaart, Thm 8.8): for any `v : ℝ≥0`, any probability measure `M` on `ℝ`,
+and any measurable symmetric sublevel-convex loss `ℓ : ℝ → ℝ≥0∞`,
+`∫⁻ x, ℓ x dN(0, v) ≤ ∫⁻ x, ℓ x d(N(0, v) ∗ M)`. -/
+theorem hajek_convolution_bowl_loss_le (v : ℝ≥0) (ℓ : ℝ → ℝ≥0∞) (hℓ : Measurable ℓ)
+    (hsymm : ∀ x, ℓ (-x) = ℓ x) (hconv : ∀ c, Convex ℝ {x | ℓ x ≤ c})
+    (M : Measure ℝ) [IsProbabilityMeasure M] :
+    ∫⁻ x, ℓ x ∂(gaussianReal 0 v) ≤ ∫⁻ x, ℓ x ∂((gaussianReal 0 v).conv M) := by
+  let S : Matrix Unit Unit ℝ := Matrix.of fun _ _ ↦ (v : ℝ)
+  have hS : S.PosSemidef := by
+    refine Matrix.posSemidef_iff_dotProduct_mulVec.mpr ⟨?_, fun x ↦ ?_⟩
+    · ext i j
+      simp [S]
+    · simp only [dotProduct, Matrix.mulVec, S, Matrix.of_apply, Fintype.univ_punit,
+        Finset.sum_singleton, star_trivial]
+      nlinarith [sq_nonneg (x ()), v.coe_nonneg]
+  let e : EuclideanSpace ℝ Unit →L[ℝ] ℝ := EuclideanSpace.proj ()
+  let ι : ℝ → EuclideanSpace ℝ Unit := fun r ↦ WithLp.toLp 2 (fun _ : Unit ↦ r)
+  have he_meas : Measurable e := e.continuous.measurable
+  have hι_meas : Measurable ι :=
+    (WithLp.measurable_toLp 2 (Unit → ℝ)).comp (measurable_pi_iff.mpr fun _ ↦ measurable_id)
+  have he_ι : ∀ r : ℝ, e (ι r) = r := fun r ↦ by simp [e, ι]
+  have hG : (multivariateGaussian 0 S).map e = gaussianReal 0 v := by
+    have hmp := (measurePreserving_eval_multivariateGaussian (μ := 0) (i := ()) hS).map_eq
+    have heq_fn : (fun x : EuclideanSpace ℝ Unit ↦ x ()) = e := by
+      ext x
+      rw [EuclideanSpace.coe_proj]
+    have hS00 : (S () ()).toNNReal = v := by simp [S]
+    rw [heq_fn, hS00] at hmp
+    simpa using hmp
+  let M' : Measure (EuclideanSpace ℝ Unit) := M.map ι
+  have hM'_prob : IsProbabilityMeasure M' :=
+    (Measure.isProbabilityMeasure_map_iff hι_meas.aemeasurable).mpr inferInstance
+  have hM'_map : M'.map e = M := by
+    dsimp only [M']
+    rw [Measure.map_map he_meas hι_meas]
+    simp [Function.comp_def, he_ι]
+  have hconv_map : ((multivariateGaussian 0 S).conv M').map e = (gaussianReal 0 v).conv M := by
+    rw [Measure.map_conv_continuousLinearMap e, hG, hM'_map]
+  have hℓe_conv : ∀ c : ℝ≥0∞, Convex ℝ {x : EuclideanSpace ℝ Unit | (ℓ ∘ e) x ≤ c} := by
+    intro c x hx y hy a b ha hb hab
+    change ℓ (e (a • x + b • y)) ≤ c
+    rw [map_add, map_smul, map_smul]
+    exact hconv c hx hy ha hb hab
+  have hand := TauCeti.lintegral_multivariateGaussian_le_conv S (ℓ ∘ e) (hℓ.comp he_meas)
+    (fun x ↦ by simp [map_neg, hsymm]) hℓe_conv M'
+  calc ∫⁻ x, ℓ x ∂(gaussianReal 0 v)
+      = ∫⁻ x, ℓ x ∂((multivariateGaussian 0 S).map e) := by rw [hG]
+    _ = ∫⁻ x, (ℓ ∘ e) x ∂(multivariateGaussian 0 S) := lintegral_map hℓ he_meas
+    _ ≤ ∫⁻ x, (ℓ ∘ e) x ∂((multivariateGaussian 0 S).conv M') := hand
+    _ = ∫⁻ x, ℓ x ∂(((multivariateGaussian 0 S).conv M').map e) := (lintegral_map hℓ he_meas).symm
+    _ = ∫⁻ x, ℓ x ∂((gaussianReal 0 v).conv M) := by rw [hconv_map]
+
+/-- **Hájek–Le Cam Convolution Theorem (Real-Valued Bowl-Shaped Loss)**:
+for any `v : ℝ≥0`, any probability measure `M` on `ℝ`, and any nonnegative measurable symmetric
+sublevel-convex loss `ℓ : ℝ → ℝ` integrable under `N(0, v) ∗ M`,
+`∫ x, ℓ x dN(0, v) ≤ ∫ x, ℓ x d(N(0, v) ∗ M)`. -/
+theorem hajek_convolution_bowl_loss_le_real (v : ℝ≥0) (ℓ : ℝ → ℝ) (hℓ_meas : Measurable ℓ)
+    (hℓ_nn : ∀ x, 0 ≤ ℓ x) (hsymm : ∀ x, ℓ (-x) = ℓ x) (hconv : ∀ c, Convex ℝ {x | ℓ x ≤ c})
+    (M : Measure ℝ) [IsProbabilityMeasure M]
+    (hint : Integrable ℓ ((gaussianReal 0 v).conv M)) :
+    ∫ x, ℓ x ∂(gaussianReal 0 v) ≤ ∫ x, ℓ x ∂((gaussianReal 0 v).conv M) := by
+  let ℓe : ℝ → ℝ≥0∞ := fun x ↦ ENNReal.ofReal (ℓ x)
+  have hℓe_meas : Measurable ℓe := hℓ_meas.ennreal_ofReal
+  have hℓe_symm : ∀ x, ℓe (-x) = ℓe x := fun x ↦ by simp [ℓe, hsymm]
+  have hℓe_conv : ∀ c : ℝ≥0∞, Convex ℝ {x | ℓe x ≤ c} := by
+    intro c
+    rcases eq_or_ne c ∞ with rfl | hc
+    · simpa [ℓe] using convex_univ
+    · have heq : {x | ℓe x ≤ c} = {x | ℓ x ≤ c.toReal} := by
+        ext x
+        simp only [Set.mem_ofPred_eq, ℓe]
+        exact ENNReal.ofReal_le_iff_le_toReal hc
+      rw [heq]
+      exact hconv c.toReal
+  have hlin_le := hajek_convolution_bowl_loss_le v ℓe hℓe_meas hℓe_symm hℓe_conv M
+  have hint_G : Integrable ℓ (gaussianReal 0 v) := by
+    refine ⟨hℓ_meas.aestronglyMeasurable, ?_⟩
+    have hfin_conv : ∫⁻ x, ℓe x ∂((gaussianReal 0 v).conv M) < ∞ := by
+      have heq_conv : ∫⁻ x, ℓe x ∂((gaussianReal 0 v).conv M) =
+          ENNReal.ofReal (∫ x, ℓ x ∂((gaussianReal 0 v).conv M)) :=
+        (ofReal_integral_eq_lintegral_ofReal hint (Eventually.of_forall hℓ_nn)).symm
+      rw [heq_conv]
+      exact ENNReal.ofReal_lt_top
+    have hfin_G : ∫⁻ x, ℓe x ∂(gaussianReal 0 v) < ∞ := hlin_le.trans_lt hfin_conv
+    simpa [hasFiniteIntegral_iff_norm, ℓe, Real.norm_of_nonneg (hℓ_nn _)] using hfin_G
+  rw [← ofReal_integral_eq_lintegral_ofReal hint_G (Eventually.of_forall hℓ_nn),
+    ← ofReal_integral_eq_lintegral_ofReal hint (Eventually.of_forall hℓ_nn)] at hlin_le
+  exact ENNReal.ofReal_le_ofReal_iff (integral_nonneg hℓ_nn) |>.mp hlin_le
+
+/-- **Hájek–Le Cam Convolution Second-Moment / ARE Corollary** (Wasserman, Theorem 9.23):
+for `I₀ > 0` and any probability noise law `M` on `ℝ` with `x ↦ x²` integrable under
+`N(0, I₀⁻¹) ∗ M`, `I₀⁻¹ ≤ ∫ x, x² d(N(0, I₀⁻¹) ∗ M)` and `ARE(I₀⁻¹, ∫ x² d(N(0, I₀⁻¹) ∗ M)) ≤ 1`. -/
+theorem hajek_convolution_second_moment_le_real {I₀ : ℝ} (hI : 0 < I₀)
+    (M : Measure ℝ) [IsProbabilityMeasure M]
+    (hint : Integrable (fun x : ℝ ↦ x ^ 2) ((gaussianReal 0 (I₀⁻¹).toNNReal).conv M)) :
+    I₀⁻¹ ≤ ∫ x, x ^ 2 ∂((gaussianReal 0 (I₀⁻¹).toNNReal).conv M) ∧
+      asymptoticRelativeEfficiency I₀⁻¹
+        (∫ x, x ^ 2 ∂((gaussianReal 0 (I₀⁻¹).toNNReal).conv M)) ≤ 1 := by
+  have hconv_sq : ∀ c : ℝ, Convex ℝ {x : ℝ | x ^ 2 ≤ c} := by
+    intro c
+    rw [convex_iff_forall_pos]
+    intro x hx y hy a b ha hb hab
+    change (a * x + b * y) ^ 2 ≤ c
+    have hdiff : a * x ^ 2 + b * y ^ 2 - (a * x + b * y) ^ 2 =
+        a * b * (x - y) ^ 2 := by
+      have ha1 : a = 1 - b := by linarith
+      rw [ha1]
+      ring
+    have hnn : 0 ≤ a * b * (x - y) ^ 2 :=
+      mul_nonneg (mul_nonneg ha.le hb.le) (sq_nonneg _)
+    have hxy : a * x ^ 2 + b * y ^ 2 ≤ c := by
+      calc a * x ^ 2 + b * y ^ 2 ≤ a * c + b * c :=
+            add_le_add (mul_le_mul_of_nonneg_left hx ha.le) (mul_le_mul_of_nonneg_left hy hb.le)
+        _ = c := by rw [← add_mul, hab, one_mul]
+    linarith
+  have hle := hajek_convolution_bowl_loss_le_real (I₀⁻¹).toNNReal (fun x : ℝ ↦ x ^ 2)
+    (measurable_id.pow_const 2) (fun x ↦ sq_nonneg x) (fun x ↦ by ring) hconv_sq M hint
+  have hG_sec : ∫ x : ℝ, x ^ 2 ∂(gaussianReal 0 (I₀⁻¹).toNNReal) = I₀⁻¹ := by
+    have hv := variance_eq_integral (μ := gaussianReal 0 (I₀⁻¹).toNNReal) (X := fun z : ℝ ↦ z)
+      measurable_id'.aemeasurable
+    rw [variance_fun_id_gaussianReal, integral_id_gaussianReal] at hv
+    have htoe : (((I₀⁻¹).toNNReal : ℝ≥0) : ℝ) = I₀⁻¹ := Real.coe_toNNReal _ (inv_nonneg.mpr hI.le)
+    rw [htoe] at hv
+    simpa using hv.symm
+  rw [hG_sec] at hle
+  exact ⟨hle, are_le_one_of_le (lt_of_lt_of_le (inv_pos.mpr hI) hle) hle⟩
+
+end LocalAsymptoticEfficiency
+
+end AsymptoticEfficiency
 
 end AllOfStatistics.Ch09
