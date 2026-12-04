@@ -13,8 +13,10 @@ public import TauCeti.Statistics.Bayes.NormalPosterior
 public import TauCeti.Statistics.Decision.Criteria
 public import TauCeti.Statistics.Estimation.Information
 public import TauCeti.Statistics.Experiments.Risk
+import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.MeasureTheory.Function.L2Space
 import Mathlib.MeasureTheory.Measure.LevyConvergence
 import Mathlib.MeasureTheory.Measure.LogLikelihoodRatio
@@ -23,6 +25,7 @@ import Mathlib.Probability.Distributions.Gaussian.CharFun
 import Mathlib.Probability.Kernel.Composition.IntegralCompProd
 import Mathlib.Probability.Kernel.Composition.MeasureComp
 import Mathlib.Probability.Kernel.MeasurableIntegral
+import TauCeti.Probability.Distributions.Affine
 import TauCeti.Probability.Distributions.Gaussian.Affine
 import TauCeti.Probability.Distributions.Gaussian.Cdf
 import TauCeti.Probability.Distributions.Gaussian.MeanVariance
@@ -1464,6 +1467,987 @@ theorem laplace_bernstein_von_mises_bridge {prior : ℝ → ℝ} {θ₀ I : ℝ}
         integral_div, div_self hZn.ne', ENNReal.ofReal_one]
     exact ProbabilityTheory.kolmogorovDist_le_tvDist_div_two (P n) (gaussianReal 0 vI)
   exact ⟨hZ_lim, hratio_lim, hL1, htv, hks⟩
+
+private lemma taylor_second_order_lagrange_01
+    {φ φ' φ'' : ℝ → ℝ}
+    (h1 : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt φ (φ' t) t)
+    (h2 : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt φ' (φ'' t) t) :
+    ∃ ξ ∈ Set.Ioo (0 : ℝ) 1, φ 1 - φ 0 - φ' 0 = 1 / 2 * φ'' ξ := by
+  let F : ℝ → ℝ := fun t ↦ φ 1 - φ t - φ' t * (1 - t)
+  let F' : ℝ → ℝ := fun t ↦ -φ'' t * (1 - t)
+  let G : ℝ → ℝ := fun t ↦ (1 - t) ^ 2
+  let G' : ℝ → ℝ := fun t ↦ -2 * (1 - t)
+  have hF_deriv : ∀ t ∈ Set.Ioo (0 : ℝ) 1, HasDerivAt F (F' t) t := fun t ht ↦ by
+    have ht' : t ∈ Set.Icc (0 : ℝ) 1 := Set.Ioo_subset_Icc_self ht
+    have hmul : HasDerivAt (fun s ↦ φ' s * (1 - s)) (φ'' t * (1 - t) + φ' t * (-1)) t :=
+      (h2 t ht').mul ((hasDerivAt_id t).const_sub (1 : ℝ))
+    have hsub := ((hasDerivAt_const t (φ 1)).sub (h1 t ht')).sub hmul
+    convert hsub using 1
+    dsimp only [F']
+    ring
+  have hG_deriv : ∀ t ∈ Set.Ioo (0 : ℝ) 1, HasDerivAt G (G' t) t := fun t _ ↦ by
+    have hp := ((hasDerivAt_id' t).const_sub (1 : ℝ)).pow 2
+    exact hp.congr_deriv (by dsimp only [G']; norm_num)
+  have hF_cont : ContinuousOn F (Set.Icc (0 : ℝ) 1) := by
+    have h1c : ContinuousOn φ (Set.Icc (0 : ℝ) 1) := fun t ht ↦
+      (h1 t ht).continuousAt.continuousWithinAt
+    have h2c : ContinuousOn φ' (Set.Icc (0 : ℝ) 1) := fun t ht ↦
+      (h2 t ht).continuousAt.continuousWithinAt
+    exact (continuousOn_const.sub h1c).sub (h2c.mul (continuousOn_const.sub continuousOn_id))
+  have hG_cont : ContinuousOn G (Set.Icc (0 : ℝ) 1) := by
+    dsimp only [G]
+    fun_prop
+  obtain ⟨ξ, hξ_mem, hξ_eq⟩ := exists_ratio_hasDerivAt_eq_ratio_slope F F'
+    (by norm_num : (0 : ℝ) < 1) hF_cont hF_deriv G G' hG_cont hG_deriv
+  refine ⟨ξ, hξ_mem, ?_⟩
+  have h1ξ : 1 - ξ ≠ 0 := sub_ne_zero.mpr hξ_mem.2.ne'
+  have heq1 : ((1 - (1 : ℝ)) ^ 2 - (1 - (0 : ℝ)) ^ 2) * (-φ'' ξ * (1 - ξ)) =
+      (1 - ξ) * φ'' ξ := by ring
+  have heq2 : ((φ 1 - φ 1 - φ' 1 * (1 - (1 : ℝ))) -
+      (φ 1 - φ 0 - φ' 0 * (1 - (0 : ℝ)))) * (-2 * (1 - ξ)) =
+      2 * (1 - ξ) * (φ 1 - φ 0 - φ' 0) := by ring
+  have heq : 2 * (1 - ξ) * (φ 1 - φ 0 - φ' 0) = (1 - ξ) * φ'' ξ := by
+    dsimp only [F, F', G, G'] at hξ_eq
+    rw [← heq1, ← heq2]
+    exact hξ_eq.symm
+  calc φ 1 - φ 0 - φ' 0
+      = (2 * (1 - ξ))⁻¹ * (2 * (1 - ξ) * (φ 1 - φ 0 - φ' 0)) := by field_simp [h1ξ]
+    _ = (2 * (1 - ξ))⁻¹ * ((1 - ξ) * φ'' ξ) := by rw [heq]
+    _ = 1 / 2 * φ'' ξ := by field_simp [h1ξ]
+
+private lemma slln_average_ae_of_hasLaw {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {P₀ : Measure α}
+    {X : ℕ → Ω → α} (hindep : Pairwise fun i j ↦ IndepFun (X i) (X j) μ)
+    (hX : ∀ i, HasLaw (X i) P₀ μ) {ψ : α → ℝ} (hψ_int : Integrable ψ P₀) :
+    ∀ᵐ ω ∂μ, Tendsto (fun n : ℕ ↦ (∑ i ∈ Finset.range n, ψ (X i ω)) / (n : ℝ))
+      atTop (𝓝 (∫ a, ψ a ∂P₀)) := by
+  have hXψ_int : Integrable (fun ω ↦ ψ (X 0 ω)) μ := (hX 0).integrable_comp hψ_int
+  have hmean : μ[fun ω ↦ ψ (X 0 ω)] = ∫ a, ψ a ∂P₀ := by
+    have hm : AEStronglyMeasurable ψ (μ.map (X 0)) := by
+      rw [(hX 0).map_eq]
+      exact hψ_int.aestronglyMeasurable
+    rw [← integral_map (hX 0).aemeasurable hm, (hX 0).map_eq]
+  let ψm : α → ℝ := hψ_int.aemeasurable.mk ψ
+  have hψm_meas : Measurable ψm := hψ_int.aemeasurable.measurable_mk
+  have hψ_ae : ψ =ᵐ[P₀] ψm := hψ_int.aemeasurable.ae_eq_mk
+  have hqmp : ∀ i, QuasiMeasurePreserving (X i) μ P₀ := fun i ↦
+    ⟨(hX i).aemeasurable, (hX i).map_eq ▸ Measure.AbsolutelyContinuous.rfl⟩
+  have hXψ_ae : ∀ i, (fun ω ↦ ψ (X i ω)) =ᵐ[μ] fun ω ↦ ψm (X i ω) := fun i ↦
+    (hqmp i).ae hψ_ae
+  have hXψ_indep : Pairwise fun i₁ i₂ ↦
+      IndepFun (fun ω ↦ ψ (X i₁ ω)) (fun ω ↦ ψ (X i₂ ω)) μ := fun i₁ i₂ hij ↦
+    ((hindep hij).comp hψm_meas hψm_meas).congr (hXψ_ae i₁).symm (hXψ_ae i₂).symm
+  have hψm_map : ∀ i, AEMeasurable ψm (μ.map (X i)) := fun i ↦ by
+    rw [(hX i).map_eq]
+    exact hψm_meas.aemeasurable
+  have hXψ_ident : ∀ i, IdentDistrib (fun ω ↦ ψ (X i ω)) (fun ω ↦ ψ (X 0 ω)) μ μ := fun i ↦ by
+    have hae_i : AEMeasurable (fun ω ↦ ψ (X i ω)) μ :=
+      (hψm_meas.comp_aemeasurable (hX i).aemeasurable).congr (hXψ_ae i).symm
+    have hae_0 : AEMeasurable (fun ω ↦ ψ (X 0 ω)) μ :=
+      (hψm_meas.comp_aemeasurable (hX 0).aemeasurable).congr (hXψ_ae 0).symm
+    refine ⟨hae_i, hae_0, ?_⟩
+    rw [Measure.map_congr (hXψ_ae i), Measure.map_congr (hXψ_ae 0)]
+    change Measure.map (ψm ∘ X i) μ = Measure.map (ψm ∘ X 0) μ
+    rw [← AEMeasurable.map_map_of_aemeasurable (hψm_map i) (hX i).aemeasurable,
+      ← AEMeasurable.map_map_of_aemeasurable (hψm_map 0) (hX 0).aemeasurable,
+      (hX i).map_eq, (hX 0).map_eq]
+  have hslln := ProbabilityTheory.strong_law_ae_real (fun i ω ↦ ψ (X i ω)) hXψ_int hXψ_indep
+    hXψ_ident
+  simpa only [hmean] using hslln
+
+/-- **Local-plus-Tail Laplace / Bernstein–von Mises Bridge** (Wasserman, Section 11.4 /
+Theorem 11.5): weakens global envelope dominance to a local integrable envelope `g` on
+`|u| ≤ δ √n` plus exponential log-likelihood decay `-c_tail * n` on `|u| > δ √n` with an
+integrable nonnegative prior. Yields `L¹`, TV, Kolmogorov, and weak convergence (`BCF`) to
+`N(0, I⁻¹)`. -/
+theorem laplace_bernstein_von_mises_local_tail {prior : ℝ → ℝ}
+    {θ₀ I : ℝ} (hI : 0 < I) (hprior_nonneg : ∀ θ : ℝ, 0 ≤ prior θ)
+    (hprior_int : Integrable prior volume)
+    (hprior_cont : ContinuousAt prior θ₀) (hprior_pos : 0 < prior θ₀)
+    {θ_hat : ℕ → ℝ} (hθ_hat : Tendsto θ_hat atTop (𝓝 θ₀))
+    {r : ℕ → ℝ → ℝ}
+    (hr_lim : ∀ u : ℝ, Tendsto (fun n ↦ r n u) atTop (𝓝 (-I * u ^ 2 / 2)))
+    (hq_meas : ∀ᶠ n : ℕ in atTop, AEMeasurable
+      (fun u : ℝ ↦ prior (θ_hat n + u / √(n : ℝ)) * Real.exp (r n u)) volume)
+    {δ : ℝ} (hδ : 0 < δ) {g : ℝ → ℝ} (hg_int : Integrable g volume)
+    (hlocal_dom : ∀ᶠ (n : ℕ) in atTop, ∀ u : ℝ,
+      |u| ≤ δ * √(n : ℝ) → prior (θ_hat n + u / √(n : ℝ)) * Real.exp (r n u) ≤ g u)
+    {c_tail : ℝ} (hc_tail : 0 < c_tail)
+    (htail_dom : ∀ᶠ (n : ℕ) in atTop, ∀ u : ℝ,
+      δ * √(n : ℝ) < |u| → r n u ≤ -c_tail * (n : ℝ)) :
+    let q : ℕ → ℝ → ℝ :=
+      fun n u ↦ prior (θ_hat n + u / √(n : ℝ)) * Real.exp (r n u)
+    let Z : ℕ → ℝ := fun n ↦ ∫ u : ℝ, q n u
+    let P : ℕ → Measure ℝ := fun n ↦
+      (∫⁻ u, ENNReal.ofReal (q n u))⁻¹ •
+        volume.withDensity (fun u ↦ ENNReal.ofReal (q n u))
+    let vI : ℝ≥0 := ⟨I⁻¹, (inv_pos.mpr hI).le⟩
+    Tendsto Z atTop (𝓝 (prior θ₀ * √(2 * Real.pi / I))) ∧
+      (∀ u : ℝ, Tendsto (fun n ↦ q n u / Z n) atTop (𝓝 (gaussianPDFReal 0 vI u))) ∧
+      Tendsto (fun n ↦ ∫ u : ℝ, |q n u / Z n - gaussianPDFReal 0 vI u|) atTop (𝓝 0) ∧
+      Tendsto (fun n ↦ tvDist (P n) (gaussianReal 0 vI)) atTop (𝓝 0) ∧
+      Tendsto (fun n ↦ ProbabilityTheory.kolmogorovDist (P n) (gaussianReal 0 vI))
+        atTop (𝓝 0) ∧
+      (∀ h : BoundedContinuousFunction ℝ ℝ,
+        Tendsto (fun n ↦ ∫ u, h u ∂(P n)) atTop (𝓝 (∫ u, h u ∂gaussianReal 0 vI))) := by
+  intro q Z P vI
+  have hvI_coe : (vI : ℝ) = I⁻¹ := rfl
+  have hvI_ne : vI ≠ 0 := by
+    intro hzero
+    have hcoe : (vI : ℝ) = 0 := congrArg (fun x : ℝ≥0 ↦ (x : ℝ)) hzero
+    rw [hvI_coe] at hcoe
+    exact (inv_pos.mpr hI).ne' hcoe
+  let S : ℕ → Set ℝ := fun n ↦ {u : ℝ | |u| ≤ δ * √(n : ℝ)}
+  have hS_meas (n : ℕ) : MeasurableSet (S n) :=
+    measurableSet_le continuous_abs.measurable measurable_const
+  let q_loc : ℕ → ℝ → ℝ := fun n ↦ (S n).indicator (q n)
+  let q_tail : ℕ → ℝ → ℝ := fun n ↦ (S n)ᶜ.indicator (q n)
+  have hq_nonneg (n : ℕ) (u : ℝ) : 0 ≤ q n u :=
+    mul_nonneg (hprior_nonneg _) (Real.exp_pos _).le
+  have hq_split (n : ℕ) : q n = fun u ↦ q_loc n u + q_tail n u := by
+    ext u
+    exact congrFun (Set.indicator_self_add_compl (S n) (q n)).symm u
+  have hprior_rescaled_int (n : ℕ) (hn : 1 ≤ n) :
+      Integrable (fun u : ℝ ↦ prior (θ_hat n + u / √(n : ℝ))) volume := by
+    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
+    exact (hprior_int.comp_add_left (θ_hat n)).comp_div (Real.sqrt_ne_zero'.mpr hn_pos)
+  have hq_loc_int : ∀ᶠ n in atTop, Integrable (q_loc n) volume := by
+    filter_upwards [hq_meas, hlocal_dom] with n hmn hdn
+    refine hg_int.abs.mono' (hmn.aestronglyMeasurable.indicator (hS_meas n))
+      (ae_of_all _ fun u ↦ ?_)
+    dsimp only [q_loc]
+    rw [Set.indicator_apply]
+    split_ifs with hu
+    · rw [Real.norm_of_nonneg (hq_nonneg n u)]
+      exact (hdn u hu).trans (le_abs_self _)
+    · simp only [norm_zero, abs_nonneg]
+  have hq_tail_dom : ∀ᶠ n in atTop, ∀ u : ℝ,
+      ‖q_tail n u‖ ≤ Real.exp (-c_tail * (n : ℝ)) * prior (θ_hat n + u / √(n : ℝ)) := by
+    filter_upwards [htail_dom] with n htn u
+    dsimp only [q_tail]
+    rw [Set.indicator_apply]
+    split_ifs with hu
+    · have hu' : δ * √(n : ℝ) < |u| := lt_of_not_ge (by simpa [S] using hu)
+      rw [Real.norm_of_nonneg (hq_nonneg n u)]
+      calc prior (θ_hat n + u / √(n : ℝ)) * Real.exp (r n u)
+          ≤ prior (θ_hat n + u / √(n : ℝ)) * Real.exp (-c_tail * (n : ℝ)) :=
+            mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (htn u hu')) (hprior_nonneg _)
+        _ = Real.exp (-c_tail * (n : ℝ)) * prior (θ_hat n + u / √(n : ℝ)) := mul_comm _ _
+    · simp only [norm_zero]
+      exact mul_nonneg (Real.exp_pos _).le (hprior_nonneg _)
+  have hq_tail_int : ∀ᶠ n in atTop, Integrable (q_tail n) volume := by
+    filter_upwards [eventually_ge_atTop 1, hq_meas, hq_tail_dom] with n hn1 hmn hdn
+    exact ((hprior_rescaled_int n hn1).const_mul _).mono'
+      (hmn.aestronglyMeasurable.indicator (hS_meas n).compl) (ae_of_all _ hdn)
+  have hq_int : ∀ᶠ n in atTop, Integrable (q n) volume := by
+    filter_upwards [hq_loc_int, hq_tail_int] with n hloc htl
+    rw [hq_split n]
+    exact hloc.add htl
+  have hq_lim (u : ℝ) :
+      Tendsto (fun n ↦ q n u) atTop (𝓝 (prior θ₀ * Real.exp (-I * u ^ 2 / 2))) := by
+    have hshift : Tendsto (fun n : ℕ ↦ θ_hat n + u / √(n : ℝ)) atTop (𝓝 θ₀) := by
+      have hu_zero : Tendsto (fun n : ℕ ↦ u / √(n : ℝ)) atTop (𝓝 0) :=
+        tendsto_const_nhds.div_atTop
+          ((tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 1 / 2)).congr
+            (fun n ↦ (Real.sqrt_eq_rpow (n : ℝ)).symm) |>.comp tendsto_natCast_atTop_atTop)
+      simpa using hθ_hat.add hu_zero
+    exact (hprior_cont.tendsto.comp hshift).mul (Real.continuous_exp.continuousAt.tendsto.comp
+      (hr_lim u))
+  have hq_loc_lim (u : ℝ) :
+      Tendsto (fun n ↦ q_loc n u) atTop (𝓝 (prior θ₀ * Real.exp (-I * u ^ 2 / 2))) := by
+    obtain ⟨N_u, hN_u⟩ := exists_nat_ge ((|u| / δ) ^ 2)
+    refine (hq_lim u).congr' ?_
+    filter_upwards [eventually_ge_atTop N_u] with n hn
+    have hsqrt : |u| / δ ≤ √(n : ℝ) :=
+      Real.le_sqrt_of_sq_le (hN_u.trans (Nat.cast_le.mpr hn))
+    have hmem : u ∈ S n := by
+      dsimp only [S]
+      rw [Set.mem_ofPred_eq]
+      calc |u| = δ * (|u| / δ) := by field_simp [hδ.ne']
+        _ ≤ δ * √(n : ℝ) := mul_le_mul_of_nonneg_left hsqrt hδ.le
+    exact (Set.indicator_of_mem hmem (q n)).symm
+  obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp (hq_meas.and hlocal_dom)
+  have hZ_loc_lim_int :
+      Tendsto (fun n ↦ ∫ u : ℝ, q_loc n u) atTop
+        (𝓝 (∫ u : ℝ, prior θ₀ * Real.exp (-I * u ^ 2 / 2))) := by
+    rw [← tendsto_add_atTop_iff_nat N₀]
+    refine tendsto_integral_of_dominated_convergence (fun u ↦ |g u|)
+      (fun k ↦ ((hN₀ (k + N₀) (Nat.le_add_left N₀ k)).1).aestronglyMeasurable.indicator
+        (hS_meas (k + N₀)))
+      hg_int.abs (fun k ↦ ae_of_all _ fun u ↦ ?_)
+      (ae_of_all _ fun u ↦ (hq_loc_lim u).comp (tendsto_add_atTop_nat N₀))
+    dsimp only [q_loc]
+    rw [Set.indicator_apply]
+    split_ifs with hu
+    · rw [Real.norm_of_nonneg (hq_nonneg _ u)]
+      exact ((hN₀ (k + N₀) (Nat.le_add_left N₀ k)).2 u hu).trans (le_abs_self _)
+    · simp only [norm_zero, abs_nonneg]
+  have hgauss_int :
+      ∫ u : ℝ, prior θ₀ * Real.exp (-I * u ^ 2 / 2) =
+        prior θ₀ * √(2 * Real.pi / I) := by
+    have h_eq : (fun u : ℝ ↦ Real.exp (-I * u ^ 2 / 2)) =
+        fun u ↦ √(2 * Real.pi * (vI : ℝ)) * gaussianPDFReal 0 vI u := by
+      ext u
+      rw [gaussianPDFReal_def]
+      dsimp only
+      have hsq : √(2 * Real.pi * (vI : ℝ)) ≠ 0 := by
+        rw [hvI_coe]
+        positivity
+      have hexp : -(u - 0) ^ 2 / (2 * (vI : ℝ)) = -I * u ^ 2 / 2 := by
+        rw [sub_zero, hvI_coe]
+        field_simp [hI.ne']
+      rw [hexp, ← mul_assoc, mul_inv_cancel₀ hsq, one_mul]
+    rw [integral_const_mul, h_eq, integral_const_mul, integral_gaussianPDFReal_eq_one 0 hvI_ne,
+      mul_one]
+    congr 1
+  have hZ_loc_lim :
+      Tendsto (fun n ↦ ∫ u : ℝ, q_loc n u) atTop (𝓝 (prior θ₀ * √(2 * Real.pi / I))) := by
+    rwa [hgauss_int] at hZ_loc_lim_int
+  have hZ_tail_zero : Tendsto (fun n ↦ ∫ u : ℝ, q_tail n u) atTop (𝓝 0) := by
+    have hbound : Tendsto
+        (fun n : ℕ ↦ Real.exp (-c_tail * (n : ℝ)) * √(n : ℝ) * ∫ θ : ℝ, prior θ)
+        atTop (𝓝 0) := by
+      have ht := (tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero (1 / 2) c_tail
+        hc_tail).comp tendsto_natCast_atTop_atTop
+      have hmul := ht.mul_const (∫ θ : ℝ, prior θ)
+      rw [zero_mul] at hmul
+      refine hmul.congr fun n ↦ ?_
+      dsimp only [Function.comp_def]
+      rw [Real.sqrt_eq_rpow, mul_comm (Real.exp _)]
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hbound
+      (Eventually.of_forall fun n ↦ integral_nonneg fun u ↦ ?_) ?_
+    · exact Set.indicator_nonneg (fun _ _ ↦ hq_nonneg n _) u
+    · filter_upwards [eventually_ge_atTop 1, hq_tail_int, hq_tail_dom] with n hn1 htl hdn
+      have hdom_int : Integrable
+          (fun u : ℝ ↦ Real.exp (-c_tail * (n : ℝ)) * prior (θ_hat n + u / √(n : ℝ))) volume :=
+        (hprior_rescaled_int n hn1).const_mul _
+      have hle_int := integral_mono htl hdom_int fun u ↦ by
+        exact (le_abs_self _).trans (by simpa only [Real.norm_eq_abs] using hdn u)
+      have hcalc : ∫ u : ℝ, Real.exp (-c_tail * (n : ℝ)) * prior (θ_hat n + u / √(n : ℝ)) =
+          Real.exp (-c_tail * (n : ℝ)) * √(n : ℝ) * ∫ θ : ℝ, prior θ := by
+        rw [integral_const_mul, Measure.integral_comp_div (fun y ↦ prior (θ_hat n + y)) √(n : ℝ),
+          smul_eq_mul, abs_of_nonneg (Real.sqrt_nonneg _), integral_add_left_eq_self]
+        ring
+      rwa [hcalc] at hle_int
+  have hZ_lim : Tendsto Z atTop (𝓝 (prior θ₀ * √(2 * Real.pi / I))) := by
+    have hadd : Tendsto (fun n ↦ (∫ u : ℝ, q_loc n u) + ∫ u : ℝ, q_tail n u) atTop
+        (𝓝 (prior θ₀ * √(2 * Real.pi / I) + 0)) := hZ_loc_lim.add hZ_tail_zero
+    rw [add_zero] at hadd
+    refine hadd.congr' ?_
+    filter_upwards [hq_loc_int, hq_tail_int] with n hloc htl
+    dsimp only [Z]
+    rw [hq_split n]
+    change (∫ u : ℝ, q_loc n u) + ∫ u : ℝ, q_tail n u = ∫ u : ℝ, q_loc n u + q_tail n u
+    exact (integral_add hloc htl).symm
+  have hZ_lim_pos : 0 < prior θ₀ * √(2 * Real.pi / I) := by positivity
+  have hZ_pos : ∀ᶠ n in atTop, 0 < Z n := hZ_lim.eventually (Ioi_mem_nhds hZ_lim_pos)
+  have hratio_lim (u : ℝ) :
+      Tendsto (fun n ↦ q n u / Z n) atTop (𝓝 (gaussianPDFReal 0 vI u)) := by
+    have hdiv := (hq_lim u).div hZ_lim hZ_lim_pos.ne'
+    have hval :
+        prior θ₀ * Real.exp (-I * u ^ 2 / 2) / (prior θ₀ * √(2 * Real.pi / I)) =
+          gaussianPDFReal 0 vI u := by
+      rw [gaussianPDFReal_def]
+      dsimp only
+      have hexp : -(u - 0) ^ 2 / (2 * (vI : ℝ)) = -I * u ^ 2 / 2 := by
+        rw [sub_zero, hvI_coe]
+        field_simp [hI.ne']
+      have hsq_2pi : √(2 * Real.pi) ≠ 0 := by positivity
+      have hsq_I : √I ≠ 0 := by positivity
+      rw [hexp, hvI_coe, ← div_eq_mul_inv (2 * Real.pi) I, Real.sqrt_div (by positivity)]
+      field_simp [hprior_pos.ne', hsq_2pi, hsq_I]
+    rwa [hval] at hdiv
+  obtain ⟨N₁, hN₁⟩ := eventually_atTop.mp (hq_int.and hZ_pos)
+  let p_tail : ℕ → ℝ → ℝ := fun k u ↦ q (k + N₁) u / Z (k + N₁)
+  have hp0 : ∀ k u, 0 ≤ p_tail k u := fun k u ↦
+    div_nonneg (hq_nonneg _ u) (hN₁ (k + N₁) (Nat.le_add_left N₁ k)).2.le
+  have hq0 : ∀ u, 0 ≤ gaussianPDFReal 0 vI u := gaussianPDFReal_nonneg 0 vI
+  have hp_int : ∀ k, Integrable (p_tail k) volume := fun k ↦
+    (hN₁ (k + N₁) (Nat.le_add_left N₁ k)).1.div_const _
+  have hgauss_norm_int : Integrable (gaussianPDFReal 0 vI) volume :=
+    integrable_gaussianPDFReal 0 vI
+  have heq : ∀ k, ∫ u, p_tail k u = ∫ u, gaussianPDFReal 0 vI u := fun k ↦ by
+    have hZk : Z (k + N₁) ≠ 0 := (hN₁ (k + N₁) (Nat.le_add_left N₁ k)).2.ne'
+    dsimp only [p_tail]
+    rw [integral_div]
+    change Z (k + N₁) / Z (k + N₁) = _
+    rw [div_self hZk, integral_gaussianPDFReal_eq_one 0 hvI_ne]
+  have hp_lim : ∀ᵐ u ∂volume, Tendsto (fun k ↦ p_tail k u) atTop (𝓝 (gaussianPDFReal 0 vI u)) :=
+    ae_of_all _ fun u ↦ (hratio_lim u).comp (tendsto_add_atTop_nat N₁)
+  obtain ⟨hL1_tail, htv_tail⟩ := scheffe_theorem hp0 hq0 hp_int hgauss_norm_int heq hp_lim
+  have hL1 : Tendsto (fun n ↦ ∫ u : ℝ, |q n u / Z n - gaussianPDFReal 0 vI u|) atTop (𝓝 0) :=
+    (tendsto_add_atTop_iff_nat N₁).mp hL1_tail
+  have hP_eq : ∀ᶠ n in atTop, P n = volume.withDensity fun u ↦ ENNReal.ofReal (q n u / Z n) := by
+    filter_upwards [hq_int, hZ_pos] with n hqn hZn
+    have hlint : ∫⁻ u, ENNReal.ofReal (q n u) = ENNReal.ofReal (Z n) :=
+      (ofReal_integral_eq_lintegral_ofReal hqn (ae_of_all _ (hq_nonneg n))).symm
+    have hc_top : (ENNReal.ofReal (Z n))⁻¹ ≠ ⊤ :=
+      ENNReal.inv_ne_top.mpr (ENNReal.ofReal_pos.mpr hZn).ne'
+    ext s _
+    dsimp only [P]
+    rw [hlint, smul_apply, smul_eq_mul, withDensity_apply' _ s, withDensity_apply' _ s,
+      ← lintegral_const_mul' _ _ hc_top]
+    refine lintegral_congr fun u ↦ ?_
+    rw [← ENNReal.ofReal_inv_of_pos hZn, ← ENNReal.ofReal_mul (inv_nonneg.mpr hZn.le),
+      div_eq_inv_mul]
+  have htv : Tendsto (fun n ↦ tvDist (P n) (gaussianReal 0 vI)) atTop (𝓝 0) := by
+    have htv' : Tendsto
+        (fun k ↦ tvDist (volume.withDensity fun u ↦ ENNReal.ofReal (q (k + N₁) u / Z (k + N₁)))
+          (gaussianReal 0 vI)) atTop (𝓝 0) := by
+      simpa only [gaussianReal_of_var_ne_zero 0 hvI_ne, gaussianPDF_def] using htv_tail
+    have htv_all : Tendsto (fun n ↦ tvDist
+        (volume.withDensity fun u ↦ ENNReal.ofReal (q n u / Z n))
+        (gaussianReal 0 vI)) atTop (𝓝 0) :=
+      (tendsto_add_atTop_iff_nat N₁).mp htv'
+    refine htv_all.congr' ?_
+    filter_upwards [hP_eq] with n hn
+    rw [hn]
+  have hks : Tendsto (fun n ↦ ProbabilityTheory.kolmogorovDist (P n) (gaussianReal 0 vI))
+      atTop (𝓝 0) := by
+    have hdiv2 : Tendsto (fun n ↦ tvDist (P n) (gaussianReal 0 vI) / 2) atTop (𝓝 (0 / 2)) :=
+      htv.div_const 2
+    rw [zero_div] at hdiv2
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hdiv2
+      (Eventually.of_forall fun _ ↦ ProbabilityTheory.kolmogorovDist_nonneg _ _) ?_
+    filter_upwards [hP_eq, hZ_pos, hq_int] with n hn hZn hqn
+    have hP_prob : IsProbabilityMeasure (P n) := by
+      rw [hn]
+      refine ⟨?_⟩
+      rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ,
+        ← ofReal_integral_eq_lintegral_ofReal (hqn.div_const _)
+          (ae_of_all _ fun u ↦ div_nonneg (hq_nonneg n u) hZn.le),
+        integral_div, div_self hZn.ne', ENNReal.ofReal_one]
+    exact ProbabilityTheory.kolmogorovDist_le_tvDist_div_two (P n) (gaussianReal 0 vI)
+  have hweak : ∀ h : BoundedContinuousFunction ℝ ℝ,
+      Tendsto (fun n ↦ ∫ u, h u ∂(P n)) atTop (𝓝 (∫ u, h u ∂gaussianReal 0 vI)) := by
+    intro h
+    have hG_int : ∫ u, h u ∂gaussianReal 0 vI = ∫ u, gaussianPDFReal 0 vI u * h u := by
+      rw [gaussianReal_of_var_ne_zero 0 hvI_ne, integral_withDensity_eq_integral_toReal_smul
+        (measurable_gaussianPDF 0 vI) (ae_of_all _ fun _ ↦ ENNReal.ofReal_lt_top)]
+      refine integral_congr_ae (ae_of_all _ fun u ↦ ?_)
+      change (ENNReal.ofReal (gaussianPDFReal 0 vI u)).toReal • h u = _
+      rw [ENNReal.toReal_ofReal (gaussianPDFReal_nonneg 0 vI u), smul_eq_mul]
+    have h_bdd_mul_G : Integrable (fun u ↦ gaussianPDFReal 0 vI u * h u) volume :=
+      hgauss_norm_int.mul_bdd h.continuous.aestronglyMeasurable
+        (ae_of_all _ fun u ↦ h.norm_coe_le_norm u)
+    have hlim_zero : Tendsto (fun n ↦ (∫ u, |q n u / Z n - gaussianPDFReal 0 vI u|) * ‖h‖)
+        atTop (𝓝 0) := by
+      simpa only [zero_mul] using hL1.mul_const ‖h‖
+    rw [tendsto_iff_norm_sub_tendsto_zero]
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hlim_zero
+      (Eventually.of_forall fun _ ↦ norm_nonneg _) ?_
+    filter_upwards [hP_eq, hZ_pos, hq_int] with n hn hZn hqn
+    have hPn_int : ∫ u, h u ∂(P n) = ∫ u, (q n u / Z n) * h u := by
+      rw [hn, integral_withDensity_eq_integral_toReal_smul₀
+        (hqn.aemeasurable.div_const _).ennreal_ofReal (ae_of_all _ fun _ ↦ ENNReal.ofReal_lt_top)]
+      refine integral_congr_ae (ae_of_all _ fun u ↦ ?_)
+      dsimp only
+      rw [ENNReal.toReal_ofReal (div_nonneg (hq_nonneg n u) hZn.le), smul_eq_mul]
+    have h_bdd_mul_P : Integrable (fun u ↦ (q n u / Z n) * h u) volume :=
+      (hqn.div_const _).mul_bdd h.continuous.aestronglyMeasurable
+        (ae_of_all _ fun u ↦ h.norm_coe_le_norm u)
+    have h_abs_int : Integrable (fun u ↦ |q n u / Z n - gaussianPDFReal 0 vI u| * ‖h‖) volume := by
+      simpa only [Pi.sub_apply, Real.norm_eq_abs] using
+        ((hqn.div_const _).sub hgauss_norm_int).norm.mul_const ‖h‖
+    rw [hPn_int, hG_int, ← integral_sub h_bdd_mul_P h_bdd_mul_G]
+    calc ‖∫ u, (q n u / Z n) * h u - gaussianPDFReal 0 vI u * h u‖
+        ≤ ∫ u, ‖(q n u / Z n) * h u - gaussianPDFReal 0 vI u * h u‖ :=
+          norm_integral_le_integral_norm _
+      _ ≤ ∫ u, |q n u / Z n - gaussianPDFReal 0 vI u| * ‖h‖ := by
+          refine integral_mono (h_bdd_mul_P.sub h_bdd_mul_G).norm h_abs_int fun u ↦ ?_
+          rw [← sub_mul, Real.norm_eq_abs, abs_mul]
+          exact mul_le_mul_of_nonneg_left
+            (by simpa only [Real.norm_eq_abs] using h.norm_coe_le_norm u) (abs_nonneg _)
+      _ = (∫ u, |q n u / Z n - gaussianPDFReal 0 vI u|) * ‖h‖ := integral_mul_const _ _
+  exact ⟨hZ_lim, hratio_lim, hL1, htv, hks, hweak⟩
+
+/-- **Bayesian Posterior Measure from Prior Density & Product Likelihood**:
+normalized Lebesgue density proportional to `θ ↦ prior θ * ∏ i ∈ range n, f θ (x i)`. -/
+noncomputable def bayesPosteriorDensityMeasure {α : Type*}
+    (prior : ℝ → ℝ) (f : ℝ → α → ℝ) (x : ℕ → α) (n : ℕ) : Measure ℝ :=
+  let g : ℝ → ℝ := fun θ ↦ prior θ * ∏ i ∈ Finset.range n, f θ (x i)
+  (∫⁻ θ, ENNReal.ofReal (g θ))⁻¹ • volume.withDensity (fun θ ↦ ENNReal.ofReal (g θ))
+
+/-- **Exact Rescaling of the Bayesian Posterior Measure** around an arbitrary center `c`:
+pushing `bayesPosteriorDensityMeasure prior f x n` forward by `θ ↦ √n * (θ - c)` yields the
+normalized `withDensity` measure of the local likelihood-ratio density
+`u ↦ prior (c + u / √n) * exp (∑ i ∈ range n, (log (f (c + u / √n) (x i)) - log (f c (x i))))`.
+-/
+theorem rescaled_bayesPosterior_eq {α : Type*}
+    {prior : ℝ → ℝ} (hprior_nonneg : ∀ θ : ℝ, 0 ≤ prior θ)
+    {f : ℝ → α → ℝ} (hpos : ∀ θ a, 0 < f θ a)
+    (x : ℕ → α) {n : ℕ} (hn : 1 ≤ n) (c : ℝ) :
+    let q : ℝ → ℝ := fun u ↦ prior (c + u / √(n : ℝ)) *
+      Real.exp (∑ i ∈ Finset.range n,
+        (Real.log (f (c + u / √(n : ℝ)) (x i)) - Real.log (f c (x i))))
+    (bayesPosteriorDensityMeasure prior f x n).map (fun θ ↦ √(n : ℝ) * (θ - c)) =
+      (∫⁻ u, ENNReal.ofReal (q u))⁻¹ •
+        volume.withDensity (fun u ↦ ENNReal.ofReal (q u)) := by
+  intro q
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
+  have hsq_pos : 0 < √(n : ℝ) := Real.sqrt_pos.mpr hn_pos
+  have hsq_ne : √(n : ℝ) ≠ 0 := hsq_pos.ne'
+  let g : ℝ → ℝ := fun θ ↦ prior θ * ∏ i ∈ Finset.range n, f θ (x i)
+  let L₀ : ℝ := ∏ i ∈ Finset.range n, f c (x i)
+  have hL₀_pos : 0 < L₀ := Finset.prod_pos fun _ _ ↦ hpos _ _
+  let a_sc : ℝ≥0∞ := ENNReal.ofReal |√(n : ℝ)|⁻¹ * ENNReal.ofReal L₀
+  have ha_ne0 : a_sc ≠ 0 := mul_ne_zero
+    (ENNReal.ofReal_pos.mpr (inv_pos.mpr (abs_pos.mpr hsq_ne))).ne'
+    (ENNReal.ofReal_pos.mpr hL₀_pos).ne'
+  have ha_top : a_sc ≠ ⊤ := ENNReal.mul_ne_top ENNReal.ofReal_ne_top ENNReal.ofReal_ne_top
+  have haff_fun : (fun θ : ℝ ↦ √(n : ℝ) * (θ - c)) = fun θ ↦ -√(n : ℝ) * c + √(n : ℝ) * θ := by
+    ext θ
+    ring
+  have haff_meas : Measurable (fun θ : ℝ ↦ -√(n : ℝ) * c + √(n : ℝ) * θ) := by fun_prop
+  have hg_lik (u : ℝ) :
+      g (c + u / √(n : ℝ)) = L₀ * q u := by
+    dsimp only [g, q, L₀]
+    rw [Real.exp_sum]
+    have hprod : ∏ i ∈ Finset.range n, f (c + u / √(n : ℝ)) (x i) =
+        (∏ i ∈ Finset.range n, f c (x i)) *
+          ∏ i ∈ Finset.range n,
+            Real.exp (Real.log (f (c + u / √(n : ℝ)) (x i)) - Real.log (f c (x i))) := by
+      rw [← Finset.prod_mul_distrib]
+      refine Finset.prod_congr rfl fun i _ ↦ ?_
+      rw [Real.exp_sub, Real.exp_log (hpos _ _), Real.exp_log (hpos _ _),
+        mul_div_cancel₀ _ (hpos _ _).ne']
+    rw [hprod]
+    ring
+  have haff_dens :
+      TauCeti.Probability.affineDensity (-√(n : ℝ) * c) √(n : ℝ) (fun θ ↦ ENNReal.ofReal (g θ)) =
+        fun u ↦ a_sc * ENNReal.ofReal (q u) := by
+    ext u
+    rw [TauCeti.Probability.affineDensity_apply]
+    have hshift : (u - -√(n : ℝ) * c) / √(n : ℝ) = c + u / √(n : ℝ) := by
+      field_simp [hsq_ne]
+      ring
+    have hq_nn : 0 ≤ q u := mul_nonneg (hprior_nonneg _) (Real.exp_pos _).le
+    rw [hshift, hg_lik u, ENNReal.ofReal_mul hL₀_pos.le, ← mul_assoc]
+  have hmap_wd :
+      (volume.withDensity (fun θ ↦ ENNReal.ofReal (g θ))).map
+          (fun θ ↦ -√(n : ℝ) * c + √(n : ℝ) * θ) =
+        volume.withDensity (fun u ↦ a_sc * ENNReal.ofReal (q u)) := by
+    rw [TauCeti.Probability.map_affine_withDensity_volume _ hsq_ne, haff_dens]
+  have hZ_eq : ∫⁻ θ, ENNReal.ofReal (g θ) = a_sc * ∫⁻ u, ENNReal.ofReal (q u) := by
+    calc ∫⁻ θ, ENNReal.ofReal (g θ)
+        = (volume.withDensity (fun θ ↦ ENNReal.ofReal (g θ))) Set.univ := by
+          rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
+      _ = ((volume.withDensity (fun θ ↦ ENNReal.ofReal (g θ))).map
+            (fun θ ↦ -√(n : ℝ) * c + √(n : ℝ) * θ)) Set.univ := by
+          rw [Measure.map_apply haff_meas MeasurableSet.univ, Set.preimage_univ]
+      _ = (volume.withDensity (fun u ↦ a_sc * ENNReal.ofReal (q u))) Set.univ := by rw [hmap_wd]
+      _ = ∫⁻ u, a_sc * ENNReal.ofReal (q u) := by
+          rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
+      _ = a_sc * ∫⁻ u, ENNReal.ofReal (q u) := lintegral_const_mul' _ _ ha_top
+  rw [bayesPosteriorDensityMeasure, haff_fun,
+    Measure.map_smul (∫⁻ θ, ENNReal.ofReal (g θ))⁻¹ haff_meas.aemeasurable, hmap_wd, hZ_eq]
+  ext s _
+  rw [smul_apply, smul_apply, smul_eq_mul, smul_eq_mul,
+    withDensity_apply' _ s, withDensity_apply' _ s,
+    lintegral_const_mul' _ _ ha_top,
+    ENNReal.mul_inv (Or.inl ha_ne0) (Or.inl ha_top), mul_comm a_sc⁻¹,
+    ← mul_assoc, mul_assoc (∫⁻ u, ENNReal.ofReal (q u))⁻¹,
+    ENNReal.inv_mul_cancel ha_ne0 ha_top, mul_one]
+
+private lemma local_taylor_logLik_of_foc {α : Type*}
+    {f : ℝ → α → ℝ} {θ₀ r_ball : ℝ}
+    (hdiff1 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) θ)
+    (hdiff2 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (deriv fun w ↦ Real.log (f w a)) θ)
+    (x : ℕ → α) (n : ℕ) {c y : ℝ}
+    (hc : c ∈ Metric.ball θ₀ r_ball) (hcy : c + y ∈ Metric.ball θ₀ r_ball)
+    (hfoc : ∑ i ∈ Finset.range n, deriv (fun w ↦ Real.log (f w (x i))) c = 0) :
+    ∃ ξ ∈ Set.Ioo (0 : ℝ) 1,
+      ∑ i ∈ Finset.range n,
+          (Real.log (f (c + y) (x i)) - Real.log (f c (x i))) =
+        (1 / 2) * (∑ i ∈ Finset.range n,
+          deriv (deriv fun w ↦ Real.log (f w (x i))) (c + ξ * y)) * y ^ 2 := by
+  have hseg (t : ℝ) (ht : t ∈ Set.Icc (0 : ℝ) 1) : c + t * y ∈ Metric.ball θ₀ r_ball := by
+    have hconv := (convex_ball θ₀ r_ball) hc hcy (sub_nonneg.mpr ht.2) ht.1 (by ring)
+    simpa only [smul_eq_mul, mul_add] using by convert hconv using 1; ring
+  let φ : ℝ → ℝ := fun t ↦ ∑ i ∈ Finset.range n, Real.log (f (c + t * y) (x i))
+  let φ' : ℝ → ℝ := fun t ↦
+    (∑ i ∈ Finset.range n, deriv (fun w ↦ Real.log (f w (x i))) (c + t * y)) * y
+  let φ'' : ℝ → ℝ := fun t ↦
+    (∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) (c + t * y)) * y ^ 2
+  have h_lin (t : ℝ) : HasDerivAt (fun s : ℝ ↦ c + s * y) y t :=
+    (((hasDerivAt_id' t).mul (hasDerivAt_const t y)).congr_deriv (by ring)).const_add c
+  have h1 : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt φ (φ' t) t := fun t ht ↦ by
+    have ht_i (i : ℕ) (_ : i ∈ Finset.range n) :
+        HasDerivAt (fun s ↦ Real.log (f (c + s * y) (x i)))
+          (deriv (fun w ↦ Real.log (f w (x i))) (c + t * y) * y) t := by
+      simpa only [Function.comp_def] using
+        (hdiff1 (c + t * y) (hseg t ht) (x i)).hasDerivAt.comp t (h_lin t)
+    simpa only [φ, φ', Finset.sum_mul] using HasDerivAt.fun_sum ht_i
+  have h2 : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt φ' (φ'' t) t := fun t ht ↦ by
+    have ht_i (i : ℕ) (_ : i ∈ Finset.range n) :
+        HasDerivAt (fun s ↦ deriv (fun w ↦ Real.log (f w (x i))) (c + s * y))
+          (deriv (deriv fun w ↦ Real.log (f w (x i))) (c + t * y) * y) t := by
+      simpa only [Function.comp_def] using
+        (hdiff2 (c + t * y) (hseg t ht) (x i)).hasDerivAt.comp t (h_lin t)
+    have hsum := (HasDerivAt.fun_sum ht_i).mul_const y
+    convert hsum using 1
+    dsimp only [φ'']
+    rw [← Finset.sum_mul]
+    ring
+  obtain ⟨ξ, hξ_mem, hξ_eq⟩ := taylor_second_order_lagrange_01 h1 h2
+  refine ⟨ξ, hξ_mem, ?_⟩
+  have hφ10 : φ 1 - φ 0 =
+      ∑ i ∈ Finset.range n, (Real.log (f (c + y) (x i)) - Real.log (f c (x i))) := by
+    dsimp only [φ]
+    rw [← Finset.sum_sub_distrib]
+    simp only [one_mul, zero_mul, add_zero]
+  have hφ'0 : φ' 0 = 0 := by
+    dsimp only [φ']
+    simp only [zero_mul, add_zero, hfoc]
+  rw [← hφ10]
+  calc φ 1 - φ 0 = φ 1 - φ 0 - φ' 0 := by rw [hφ'0, sub_zero]
+    _ = 1 / 2 * φ'' ξ := hξ_eq
+    _ = (1 / 2) * (∑ i ∈ Finset.range n,
+          deriv (deriv fun w ↦ Real.log (f w (x i))) (c + ξ * y)) * y ^ 2 := by
+        dsimp only [φ'']
+        ring
+
+/-- **General Non-Gaussian Bernstein–von Mises Theorem from Hessian-Lipschitz** (Wasserman,
+Theorem 11.5): given a continuous integrable prior positive at `θ₀`, consistent estimators `θ̂ₙ`
+satisfying the first-order score equation a.s., local differentiability with integrable Hessian
+(mean `-I < 0`) and integrable Hessian-Lipschitz dominance around `θ₀`, and uniform exponential
+likelihood separation outside every neighborhood of `θ₀`, the rescaled posterior around `θ̂ₙ`
+converges a.s. in TV, Kolmogorov distance, and weakly (`BCF`) to `N(0, I⁻¹)`. -/
+theorem bernstein_von_mises_of_hessian_lipschitz_ae {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P₀ : Measure α} {θ₀ I : ℝ} (hI : 0 < I)
+    {prior : ℝ → ℝ} (hprior_nonneg : ∀ θ : ℝ, 0 ≤ prior θ)
+    (hprior_int : Integrable prior volume)
+    (hprior_cont : ContinuousAt prior θ₀) (hprior_pos : 0 < prior θ₀)
+    {f : ℝ → α → ℝ} (hpos : ∀ θ a, 0 < f θ a) (hmeas_f : ∀ a, Measurable (fun θ ↦ f θ a))
+    {X : ℕ → Ω → α} (hindep : Pairwise fun i j ↦ IndepFun (X i) (X j) μ)
+    (hX : ∀ i, HasLaw (X i) P₀ μ)
+    {θ_hat : ℕ → Ω → ℝ}
+    (hθ_hat_ae : ∀ᵐ ω ∂μ, Tendsto (fun n ↦ θ_hat n ω) atTop (𝓝 θ₀))
+    (hfoc_ae : ∀ᵐ ω ∂μ, ∀ᶠ n in atTop,
+      ∑ i ∈ Finset.range n, deriv (fun θ ↦ Real.log (f θ (X i ω))) (θ_hat n ω) = 0)
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff1 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) θ)
+    (hdiff2 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (deriv fun w ↦ Real.log (f w a)) θ)
+    (hhess_int : Integrable (fun a ↦ deriv (deriv fun w ↦ Real.log (f w a)) θ₀) P₀)
+    (hhess_mean : ∫ a, deriv (deriv fun w ↦ Real.log (f w a)) θ₀ ∂P₀ = -I)
+    {M : α → ℝ} (hM_int : Integrable M P₀)
+    (hM_lip : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a,
+      |deriv (deriv fun w ↦ Real.log (f w a)) θ -
+        deriv (deriv fun w ↦ Real.log (f w a)) θ₀| ≤ M a * |θ - θ₀|)
+    (hsep : ∀ ε > 0, ∃ c > 0, ∀ᵐ ω ∂μ, ∀ᶠ n in atTop, ∀ θ : ℝ, ε ≤ |θ - θ₀| →
+      ∑ i ∈ Finset.range n, (Real.log (f θ (X i ω)) - Real.log (f θ₀ (X i ω))) ≤
+        -c * (n : ℝ)) :
+    let vI : ℝ≥0 := ⟨I⁻¹, (inv_pos.mpr hI).le⟩
+    ∀ᵐ ω ∂μ,
+      let P_rescaled : ℕ → Measure ℝ := fun n ↦
+        (bayesPosteriorDensityMeasure prior f (fun i ↦ X i ω) n).map
+          (fun θ ↦ √(n : ℝ) * (θ - θ_hat n ω))
+      Tendsto (fun n ↦ tvDist (P_rescaled n) (gaussianReal 0 vI)) atTop (𝓝 0) ∧
+        Tendsto (fun n ↦ ProbabilityTheory.kolmogorovDist (P_rescaled n) (gaussianReal 0 vI))
+          atTop (𝓝 0) ∧
+        (∀ h : BoundedContinuousFunction ℝ ℝ,
+          Tendsto (fun n ↦ ∫ u, h u ∂(P_rescaled n)) atTop (𝓝 (∫ u, h u ∂gaussianReal 0 vI))) := by
+  intro vI
+  obtain ⟨r_prior, hr_prior, hprior_ball⟩ := Metric.continuousAt_iff.mp hprior_cont 1 zero_lt_one
+  let μ_M : ℝ := ∫ a, |M a| ∂P₀
+  have hμ_M_nn : 0 ≤ μ_M := integral_nonneg fun _ ↦ abs_nonneg _
+  let δ : ℝ := min (min r_ball r_prior / 4) (I / (8 * (μ_M + 1)))
+  have hδ : 0 < δ := lt_min (by positivity) (by positivity)
+  have h2δ_ball : 2 * δ < r_ball := by
+    have hle : δ ≤ r_ball / 4 := (min_le_left _ _).trans (div_le_div_of_nonneg_right
+      (min_le_left _ _) (by norm_num))
+    linarith
+  have h2δ_prior : 2 * δ < r_prior := by
+    have hle : δ ≤ r_prior / 4 := (min_le_left _ _).trans (div_le_div_of_nonneg_right
+      (min_le_right _ _) (by norm_num))
+    linarith
+  have hδ_lip : (μ_M + 1) * (2 * δ) ≤ I / 4 := by
+    have hle : δ ≤ I / (8 * (μ_M + 1)) := min_le_right _ _
+    have hmul := mul_le_mul_of_nonneg_left hle (by positivity : (0 : ℝ) ≤ μ_M + 1)
+    have h_eq : (μ_M + 1) * (I / (8 * (μ_M + 1))) = I / 8 := by
+      field_simp [(by positivity : (0 : ℝ) < μ_M + 1).ne']
+    linarith
+  obtain ⟨c_tail, hc_tail, hsep_ae⟩ := hsep (δ / 2) (half_pos hδ)
+  have hhess_slln := slln_average_ae_of_hasLaw hindep hX hhess_int
+  have hM_slln := slln_average_ae_of_hasLaw hindep hX hM_int.abs
+  filter_upwards [hθ_hat_ae, hfoc_ae, hhess_slln, hM_slln, hsep_ae] with
+      ω hθ_hat hfoc hhess hM_abs hsep_ω
+  dsimp only
+  let x : ℕ → α := fun i ↦ X i ω
+  let r : ℕ → ℝ → ℝ := fun n u ↦ ∑ i ∈ Finset.range n,
+    (Real.log (f (θ_hat n ω + u / √(n : ℝ)) (x i)) - Real.log (f (θ_hat n ω) (x i)))
+  let g_env : ℝ → ℝ := fun u ↦ (prior θ₀ + 1) * Real.exp (-(I / 4) * u ^ 2)
+  have hg_int : Integrable g_env volume :=
+    (integrable_exp_neg_mul_sq (by positivity : 0 < I / 4)).const_mul _
+  have hq_meas : ∀ᶠ n : ℕ in atTop, AEMeasurable
+      (fun u : ℝ ↦ prior (θ_hat n ω + u / √(n : ℝ)) * Real.exp (r n u)) volume := by
+    filter_upwards [eventually_ge_atTop 1] with n hn1
+    have hsq_ne : √(n : ℝ) ≠ 0 := (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hn1)).ne'
+    have hpr := ((hprior_int.comp_add_left (θ_hat n ω)).comp_div hsq_ne).aemeasurable
+    have hr_m : Measurable (fun u : ℝ ↦ Real.exp (r n u)) := by
+      refine Real.measurable_exp.comp (Finset.measurable_sum _ fun i _ ↦ ?_)
+      exact ((Real.measurable_log.comp ((hmeas_f (x i)).comp
+        (measurable_const.add (measurable_id.div_const _)))).sub measurable_const)
+    exact hpr.mul hr_m.aemeasurable
+  have hθ_close : ∀ᶠ n : ℕ in atTop, |θ_hat n ω - θ₀| ≤ δ / 2 :=
+    (hθ_hat.eventually (Metric.ball_mem_nhds θ₀ (half_pos hδ))).mono fun n hn ↦ by
+      rw [Real.dist_eq] at hn
+      exact hn.le
+  rw [hhess_mean] at hhess
+  have hhess_close : ∀ᶠ n : ℕ in atTop,
+      |(∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀) / (n : ℝ) -
+        (-I)| ≤ I / 8 :=
+    (hhess.eventually (Metric.ball_mem_nhds (-I) (by positivity : 0 < I / 8))).mono fun n hn ↦ by
+      rw [Real.dist_eq] at hn
+      exact hn.le
+  have hM_close : ∀ᶠ n : ℕ in atTop, (∑ i ∈ Finset.range n, |M (x i)|) / (n : ℝ) ≤ μ_M + 1 :=
+    (hM_abs.eventually (Iio_mem_nhds (lt_add_one μ_M))).mono fun n hn ↦ hn.le
+  have havg_bound : ∀ᶠ n : ℕ in atTop, ∀ z : ℝ, |z - θ₀| ≤ 2 * δ →
+      (∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) z) / (n : ℝ) ≤ -I / 2 := by
+    filter_upwards [eventually_ge_atTop 1, hhess_close, hM_close] with n hn1 hhc hMc z hz
+    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+    have hz_ball : z ∈ Metric.ball θ₀ r_ball := by
+      rw [Metric.mem_ball, Real.dist_eq]
+      exact hz.trans_lt h2δ_ball
+    have hdiff_avg :
+        |(∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) z) / (n : ℝ) -
+          (∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀) / (n : ℝ)| ≤
+          ((∑ i ∈ Finset.range n, |M (x i)|) / (n : ℝ)) * (2 * δ) := by
+      rw [← sub_div, ← Finset.sum_sub_distrib, abs_div, abs_of_pos hn_pos, div_mul_eq_mul_div]
+      refine div_le_div_of_nonneg_right ?_ hn_pos.le
+      calc |∑ i ∈ Finset.range n, (deriv (deriv fun w ↦ Real.log (f w (x i))) z -
+              deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀)|
+          ≤ ∑ i ∈ Finset.range n, |deriv (deriv fun w ↦ Real.log (f w (x i))) z -
+              deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀| := Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ i ∈ Finset.range n, |M (x i)| * (2 * δ) := by
+            refine Finset.sum_le_sum fun i _ ↦ ?_
+            exact (hM_lip z hz_ball (x i)).trans (mul_le_mul (le_abs_self _) hz
+              (abs_nonneg _) (abs_nonneg _))
+        _ = (∑ i ∈ Finset.range n, |M (x i)|) * (2 * δ) := (Finset.sum_mul _ _ _).symm
+    have hM_mul : ((∑ i ∈ Finset.range n, |M (x i)|) / (n : ℝ)) * (2 * δ) ≤ I / 4 :=
+      (mul_le_mul_of_nonneg_right hMc (by positivity)).trans hδ_lip
+    have hhess_le :
+        (∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀) / (n : ℝ) ≤
+          -I + I / 8 := by
+      linarith [(abs_le.mp hhc).2]
+    have hdiff_le := (abs_le.mp hdiff_avg).2
+    linarith
+  have hlocal_dom : ∀ᶠ (n : ℕ) in atTop, ∀ u : ℝ, |u| ≤ δ * √(n : ℝ) →
+      prior (θ_hat n ω + u / √(n : ℝ)) * Real.exp (r n u) ≤ g_env u := by
+    filter_upwards [eventually_ge_atTop 1, hθ_close, hfoc, havg_bound] with
+        n hn1 hc hfn havg u hu
+    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+    have hsq_pos : 0 < √(n : ℝ) := Real.sqrt_pos.mpr hn_pos
+    have hu_div : |u / √(n : ℝ)| ≤ δ := by
+      rw [abs_div, abs_of_pos hsq_pos, div_le_iff₀ hsq_pos]
+      exact hu
+    have hdist_u : |θ_hat n ω + u / √(n : ℝ) - θ₀| ≤ 2 * δ := by
+      calc |θ_hat n ω + u / √(n : ℝ) - θ₀|
+          = |(θ_hat n ω - θ₀) + u / √(n : ℝ)| := by ring_nf
+        _ ≤ |θ_hat n ω - θ₀| + |u / √(n : ℝ)| := abs_add_le _ _
+        _ ≤ δ / 2 + δ := add_le_add hc hu_div
+        _ ≤ 2 * δ := by linarith
+    have hc_ball : θ_hat n ω ∈ Metric.ball θ₀ r_ball := by
+      rw [Metric.mem_ball, Real.dist_eq]
+      linarith [hc.trans (by linarith : δ / 2 ≤ 2 * δ), h2δ_ball]
+    have hcy_ball : θ_hat n ω + u / √(n : ℝ) ∈ Metric.ball θ₀ r_ball := by
+      rw [Metric.mem_ball, Real.dist_eq]
+      exact hdist_u.trans_lt h2δ_ball
+    obtain ⟨ξ, hξ_mem, hξ_eq⟩ := local_taylor_logLik_of_foc hdiff1 hdiff2 x n hc_ball
+      hcy_ball hfn
+    have hdist_ξ : |θ_hat n ω + ξ * (u / √(n : ℝ)) - θ₀| ≤ 2 * δ := by
+      calc |θ_hat n ω + ξ * (u / √(n : ℝ)) - θ₀|
+          = |(θ_hat n ω - θ₀) + ξ * (u / √(n : ℝ))| := by ring_nf
+        _ ≤ |θ_hat n ω - θ₀| + |ξ * (u / √(n : ℝ))| := abs_add_le _ _
+        _ = |θ_hat n ω - θ₀| + ξ * |u / √(n : ℝ)| := by
+            rw [abs_mul, abs_of_nonneg hξ_mem.1.le]
+        _ ≤ δ / 2 + 1 * δ := add_le_add hc (mul_le_mul hξ_mem.2.le hu_div (abs_nonneg _)
+            zero_le_one)
+        _ ≤ 2 * δ := by linarith
+    have havg_ξ := havg _ hdist_ξ
+    have hr_le : r n u ≤ -(I / 4) * u ^ 2 := by
+      have hr_eq : r n u = (1 / 2) *
+          ((∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i)))
+            (θ_hat n ω + ξ * (u / √(n : ℝ)))) / (n : ℝ)) * u ^ 2 := by
+        dsimp only [r]
+        rw [hξ_eq]
+        have hsqn : √(n : ℝ) ^ 2 = (n : ℝ) := Real.sq_sqrt hn_pos.le
+        field_simp [hn_pos.ne', hsq_pos.ne']
+        rw [hsqn]
+        ring
+      rw [hr_eq]
+      have hmul_le : (1 / 2) * ((∑ i ∈ Finset.range n,
+            deriv (deriv fun w ↦ Real.log (f w (x i)))
+              (θ_hat n ω + ξ * (u / √(n : ℝ)))) / (n : ℝ)) ≤ -(I / 4) := by
+        linarith
+      exact mul_le_mul_of_nonneg_right hmul_le (sq_nonneg u)
+    have hprior_le : prior (θ_hat n ω + u / √(n : ℝ)) ≤ prior θ₀ + 1 := by
+      have hp_dist := hprior_ball (hdist_u.trans_lt h2δ_prior)
+      rw [Real.dist_eq] at hp_dist
+      linarith [(abs_lt.mp hp_dist).2]
+    dsimp only [g_env]
+    exact mul_le_mul hprior_le (Real.exp_le_exp.mpr hr_le) (Real.exp_pos _).le (by positivity)
+  have htail_dom : ∀ᶠ (n : ℕ) in atTop, ∀ u : ℝ, δ * √(n : ℝ) < |u| →
+      r n u ≤ -c_tail * (n : ℝ) := by
+    filter_upwards [eventually_ge_atTop 1, hθ_close, hfoc, havg_bound, hsep_ω] with
+        n hn1 hc hfn havg hsn u hu
+    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+    have hsq_pos : 0 < √(n : ℝ) := Real.sqrt_pos.mpr hn_pos
+    have hc_ball : θ_hat n ω ∈ Metric.ball θ₀ r_ball := by
+      rw [Metric.mem_ball, Real.dist_eq]
+      linarith [hc.trans (by linarith : δ / 2 ≤ 2 * δ), h2δ_ball]
+    have h0_ball : θ₀ ∈ Metric.ball θ₀ r_ball := Metric.mem_ball_self hr_ball
+    have hcy_0 : θ_hat n ω + (θ₀ - θ_hat n ω) = θ₀ := by ring
+    have hcy_0_ball : θ_hat n ω + (θ₀ - θ_hat n ω) ∈ Metric.ball θ₀ r_ball := by
+      rwa [hcy_0]
+    obtain ⟨ξ₀, hξ₀_mem, hξ₀_eq⟩ := local_taylor_logLik_of_foc hdiff1 hdiff2 x n hc_ball
+      hcy_0_ball hfn
+    have hdist_ξ₀ : |θ_hat n ω + ξ₀ * (θ₀ - θ_hat n ω) - θ₀| ≤ 2 * δ := by
+      have heq : θ_hat n ω + ξ₀ * (θ₀ - θ_hat n ω) - θ₀ = (1 - ξ₀) * (θ_hat n ω - θ₀) := by ring
+      rw [heq, abs_mul, abs_of_nonneg (sub_nonneg.mpr hξ₀_mem.2.le)]
+      calc (1 - ξ₀) * |θ_hat n ω - θ₀| ≤ 1 * (δ / 2) :=
+            mul_le_mul (by linarith [hξ₀_mem.1]) hc (abs_nonneg _) zero_le_one
+        _ ≤ 2 * δ := by linarith
+    have havg_ξ₀ := havg _ hdist_ξ₀
+    have h0_le : ∑ i ∈ Finset.range n,
+        (Real.log (f θ₀ (x i)) - Real.log (f (θ_hat n ω) (x i))) ≤ 0 := by
+      have heq : ∑ i ∈ Finset.range n, (Real.log (f θ₀ (x i)) - Real.log (f (θ_hat n ω) (x i))) =
+          ((1 / 2) * (n : ℝ) * (θ₀ - θ_hat n ω) ^ 2) *
+            ((∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i)))
+              (θ_hat n ω + ξ₀ * (θ₀ - θ_hat n ω))) / (n : ℝ)) := by
+        rw [hcy_0] at hξ₀_eq
+        rw [hξ₀_eq]
+        field_simp [hn_pos.ne']
+      rw [heq]
+      exact mul_nonpos_of_nonneg_of_nonpos (by positivity) (havg_ξ₀.trans (by linarith))
+    have hsep_u : δ / 2 ≤ |θ_hat n ω + u / √(n : ℝ) - θ₀| := by
+      have hu_div : δ < |u / √(n : ℝ)| := by
+        rw [abs_div, abs_of_pos hsq_pos, lt_div_iff₀ hsq_pos]
+        exact hu
+      have htri := abs_sub_abs_le_abs_sub (u / √(n : ℝ)) (θ₀ - θ_hat n ω)
+      have heq : u / √(n : ℝ) - (θ₀ - θ_hat n ω) = θ_hat n ω + u / √(n : ℝ) - θ₀ := by ring
+      rw [heq] at htri
+      linarith [abs_sub_comm θ₀ (θ_hat n ω)]
+    have hr_sep := hsn (θ_hat n ω + u / √(n : ℝ)) hsep_u
+    have hr_split : r n u =
+        (∑ i ∈ Finset.range n,
+          (Real.log (f (θ_hat n ω + u / √(n : ℝ)) (x i)) - Real.log (f θ₀ (x i)))) +
+        (∑ i ∈ Finset.range n,
+          (Real.log (f θ₀ (x i)) - Real.log (f (θ_hat n ω) (x i)))) := by
+      dsimp only [r]
+      rw [← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun i _ ↦ by ring
+    linarith
+  have hr_lim (u : ℝ) : Tendsto (fun n ↦ r n u) atTop (𝓝 (-I * u ^ 2 / 2)) := by
+    obtain ⟨N_u, hN_u⟩ := exists_nat_ge ((|u| / δ) ^ 2)
+    have hbound_lim : Tendsto (fun n : ℕ ↦ (1 / 2 : ℝ) * u ^ 2 * (
+        |(∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀) / (n : ℝ) -
+          (-I)| +
+        ((∑ i ∈ Finset.range n, |M (x i)|) / (n : ℝ)) *
+          (|θ_hat n ω - θ₀| + |u| / √(n : ℝ)))) atTop (𝓝 0) := by
+      have h1 : Tendsto (fun n : ℕ ↦
+          |(∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀) / (n : ℝ) -
+            (-I)|) atTop (𝓝 0) := by
+        simpa only [Real.norm_eq_abs] using tendsto_iff_norm_sub_tendsto_zero.mp hhess
+      have h2 : Tendsto (fun n : ℕ ↦ |θ_hat n ω - θ₀|) atTop (𝓝 0) := by
+        simpa only [Real.norm_eq_abs] using tendsto_iff_norm_sub_tendsto_zero.mp hθ_hat
+      have h3 : Tendsto (fun n : ℕ ↦ |u| / √(n : ℝ)) atTop (𝓝 0) :=
+        tendsto_const_nhds.div_atTop
+          ((tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 1 / 2)).congr
+            (fun n ↦ (Real.sqrt_eq_rpow (n : ℝ)).symm) |>.comp tendsto_natCast_atTop_atTop)
+      have hprod := hM_abs.mul (h2.add h3)
+      rw [add_zero, mul_zero] at hprod
+      have hsum := h1.add hprod
+      rw [add_zero] at hsum
+      simpa only [mul_zero] using (tendsto_const_nhds (x := (1 / 2 : ℝ) * u ^ 2)).mul hsum
+    rw [tendsto_iff_norm_sub_tendsto_zero]
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hbound_lim
+      (Eventually.of_forall fun _ ↦ norm_nonneg _) ?_
+    filter_upwards [eventually_ge_atTop (max 1 N_u), hθ_close, hfoc] with n hn hc hfn
+    have hn1 : 1 ≤ n := (le_max_left 1 N_u).trans hn
+    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+    have hsq_pos : 0 < √(n : ℝ) := Real.sqrt_pos.mpr hn_pos
+    have hsqrt_le : |u| / δ ≤ √(n : ℝ) :=
+      Real.le_sqrt_of_sq_le (hN_u.trans (Nat.cast_le.mpr ((le_max_right 1 N_u).trans hn)))
+    have hu_div : |u / √(n : ℝ)| ≤ δ := by
+      rw [abs_div, abs_of_pos hsq_pos, div_le_iff₀ hsq_pos]
+      calc |u| = δ * (|u| / δ) := by field_simp [hδ.ne']
+        _ ≤ δ * √(n : ℝ) := mul_le_mul_of_nonneg_left hsqrt_le hδ.le
+    have hdist_u : |θ_hat n ω + u / √(n : ℝ) - θ₀| ≤ 2 * δ := by
+      calc |θ_hat n ω + u / √(n : ℝ) - θ₀|
+          = |(θ_hat n ω - θ₀) + u / √(n : ℝ)| := by ring_nf
+        _ ≤ |θ_hat n ω - θ₀| + |u / √(n : ℝ)| := abs_add_le _ _
+        _ ≤ δ / 2 + δ := add_le_add hc hu_div
+        _ ≤ 2 * δ := by linarith
+    have hc_ball : θ_hat n ω ∈ Metric.ball θ₀ r_ball := by
+      rw [Metric.mem_ball, Real.dist_eq]
+      linarith [hc.trans (by linarith : δ / 2 ≤ 2 * δ), h2δ_ball]
+    have hcy_ball : θ_hat n ω + u / √(n : ℝ) ∈ Metric.ball θ₀ r_ball := by
+      rw [Metric.mem_ball, Real.dist_eq]
+      exact hdist_u.trans_lt h2δ_ball
+    obtain ⟨ξ, hξ_mem, hξ_eq⟩ := local_taylor_logLik_of_foc hdiff1 hdiff2 x n hc_ball
+      hcy_ball hfn
+    have hdist_ξ : |θ_hat n ω + ξ * (u / √(n : ℝ)) - θ₀| ≤ 2 * δ := by
+      calc |θ_hat n ω + ξ * (u / √(n : ℝ)) - θ₀|
+          = |(θ_hat n ω - θ₀) + ξ * (u / √(n : ℝ))| := by ring_nf
+        _ ≤ |θ_hat n ω - θ₀| + |ξ * (u / √(n : ℝ))| := abs_add_le _ _
+        _ = |θ_hat n ω - θ₀| + ξ * |u / √(n : ℝ)| := by
+            rw [abs_mul, abs_of_nonneg hξ_mem.1.le]
+        _ ≤ δ / 2 + 1 * δ := add_le_add hc (mul_le_mul hξ_mem.2.le hu_div (abs_nonneg _)
+            zero_le_one)
+        _ ≤ 2 * δ := by linarith
+    have hz_ball : θ_hat n ω + ξ * (u / √(n : ℝ)) ∈ Metric.ball θ₀ r_ball := by
+      rw [Metric.mem_ball, Real.dist_eq]
+      exact hdist_ξ.trans_lt h2δ_ball
+    have hr_eq : r n u = (1 / 2) *
+        ((∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i)))
+          (θ_hat n ω + ξ * (u / √(n : ℝ)))) / (n : ℝ)) * u ^ 2 := by
+      dsimp only [r]
+      rw [hξ_eq]
+      have hsqn : √(n : ℝ) ^ 2 = (n : ℝ) := Real.sq_sqrt hn_pos.le
+      field_simp [hn_pos.ne', hsq_pos.ne']
+      rw [hsqn]
+      ring
+    have h_avg_sub :
+        |(∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i)))
+            (θ_hat n ω + ξ * (u / √(n : ℝ)))) / (n : ℝ) - (-I)| ≤
+          |(∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀) / (n : ℝ) -
+            (-I)| +
+          ((∑ i ∈ Finset.range n, |M (x i)|) / (n : ℝ)) *
+            (|θ_hat n ω - θ₀| + |u| / √(n : ℝ)) := by
+      let A := (∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i)))
+        (θ_hat n ω + ξ * (u / √(n : ℝ)))) / (n : ℝ)
+      let B := (∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀) / (n : ℝ)
+      have hA_B : |A - B| ≤ ((∑ i ∈ Finset.range n, |M (x i)|) / (n : ℝ)) *
+          (|θ_hat n ω - θ₀| + |u| / √(n : ℝ)) := by
+        dsimp only [A, B]
+        rw [← sub_div, ← Finset.sum_sub_distrib, abs_div, abs_of_pos hn_pos, div_mul_eq_mul_div]
+        refine div_le_div_of_nonneg_right ?_ hn_pos.le
+        have hpt_bd : |θ_hat n ω + ξ * (u / √(n : ℝ)) - θ₀| ≤
+            |θ_hat n ω - θ₀| + |u| / √(n : ℝ) := by
+          calc |θ_hat n ω + ξ * (u / √(n : ℝ)) - θ₀|
+              = |(θ_hat n ω - θ₀) + ξ * (u / √(n : ℝ))| := by ring_nf
+            _ ≤ |θ_hat n ω - θ₀| + |ξ * (u / √(n : ℝ))| := abs_add_le _ _
+            _ = |θ_hat n ω - θ₀| + ξ * (|u| / √(n : ℝ)) := by
+                rw [abs_mul, abs_of_nonneg hξ_mem.1.le, abs_div, abs_of_pos hsq_pos]
+            _ ≤ |θ_hat n ω - θ₀| + 1 * (|u| / √(n : ℝ)) := by gcongr; exact hξ_mem.2.le
+            _ = |θ_hat n ω - θ₀| + |u| / √(n : ℝ) := by ring
+        calc |∑ i ∈ Finset.range n,
+                (deriv (deriv fun w ↦ Real.log (f w (x i))) (θ_hat n ω + ξ * (u / √(n : ℝ))) -
+                  deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀)|
+            ≤ ∑ i ∈ Finset.range n,
+                |deriv (deriv fun w ↦ Real.log (f w (x i))) (θ_hat n ω + ξ * (u / √(n : ℝ))) -
+                  deriv (deriv fun w ↦ Real.log (f w (x i))) θ₀| := Finset.abs_sum_le_sum_abs _ _
+          _ ≤ ∑ i ∈ Finset.range n, |M (x i)| * (|θ_hat n ω - θ₀| + |u| / √(n : ℝ)) := by
+              refine Finset.sum_le_sum fun i _ ↦ ?_
+              exact (hM_lip _ hz_ball (x i)).trans (mul_le_mul (le_abs_self _) hpt_bd
+                (abs_nonneg _) (abs_nonneg _))
+          _ = (∑ i ∈ Finset.range n, |M (x i)|) * (|θ_hat n ω - θ₀| + |u| / √(n : ℝ)) :=
+              (Finset.sum_mul _ _ _).symm
+      calc |A - (-I)| = |(B - (-I)) + (A - B)| := by ring_nf
+        _ ≤ |B - (-I)| + |A - B| := abs_add_le _ _
+        _ ≤ |B - (-I)| + ((∑ i ∈ Finset.range n, |M (x i)|) / (n : ℝ)) *
+              (|θ_hat n ω - θ₀| + |u| / √(n : ℝ)) := add_le_add le_rfl hA_B
+    rw [Real.norm_eq_abs, hr_eq,
+      show -I * u ^ 2 / 2 = (1 / 2) * (-I) * u ^ 2 by ring,
+      show (1 / 2) * ((∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i)))
+          (θ_hat n ω + ξ * (u / √(n : ℝ)))) / (n : ℝ)) * u ^ 2 - (1 / 2) * (-I) * u ^ 2 =
+        (1 / 2) * u ^ 2 * ((∑ i ∈ Finset.range n, deriv (deriv fun w ↦ Real.log (f w (x i)))
+          (θ_hat n ω + ξ * (u / √(n : ℝ)))) / (n : ℝ) - (-I)) by ring,
+      abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (1 / 2) * u ^ 2)]
+    exact mul_le_mul_of_nonneg_left h_avg_sub (by positivity)
+  have hbridge := laplace_bernstein_von_mises_local_tail hI hprior_nonneg hprior_int hprior_cont
+    hprior_pos hθ_hat hr_lim hq_meas hδ hg_int hlocal_dom hc_tail htail_dom
+  have hev_eq : ∀ᶠ n in atTop,
+      (bayesPosteriorDensityMeasure prior f (fun i ↦ X i ω) n).map
+          (fun θ ↦ √(n : ℝ) * (θ - θ_hat n ω)) =
+        (∫⁻ u, ENNReal.ofReal (prior (θ_hat n ω + u / √(n : ℝ)) * Real.exp (r n u)))⁻¹ •
+          volume.withDensity
+            (fun u ↦ ENNReal.ofReal (prior (θ_hat n ω + u / √(n : ℝ)) * Real.exp (r n u))) := by
+    filter_upwards [eventually_ge_atTop 1] with n hn1
+    exact rescaled_bayesPosterior_eq hprior_nonneg hpos (fun i ↦ X i ω) hn1 (θ_hat n ω)
+  refine ⟨?_, ?_, ?_⟩
+  · exact hbridge.2.2.2.1.congr' (hev_eq.mono fun _ hn ↦ congrArg (fun ν ↦ tvDist ν _) hn.symm)
+  · exact hbridge.2.2.2.2.1.congr'
+      (hev_eq.mono fun _ hn ↦ congrArg (fun ν ↦ ProbabilityTheory.kolmogorovDist ν _) hn.symm)
+  · intro h
+    exact (hbridge.2.2.2.2.2 h).congr'
+      (hev_eq.mono fun _ hn ↦ congrArg (fun ν ↦ ∫ u, h u ∂ν) hn.symm)
+
+/-- **General Non-Gaussian Bernstein–von Mises Theorem from MLE & Third-Derivative Bounds**
+(Wasserman, Theorem 11.5): derives both the score first-order condition and local
+Hessian-Lipschitz dominance from MLE optimality and uniform third-derivative bounds on a ball
+around `θ₀`, concluding a.s. TV, Kolmogorov, and weak (`BCF`) posterior convergence to
+`N(0, I⁻¹)`. -/
+theorem bernstein_von_mises_of_third_deriv_ae {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P₀ : Measure α} {θ₀ I : ℝ} (hI : 0 < I)
+    {prior : ℝ → ℝ} (hprior_nonneg : ∀ θ : ℝ, 0 ≤ prior θ)
+    (hprior_int : Integrable prior volume)
+    (hprior_cont : ContinuousAt prior θ₀) (hprior_pos : 0 < prior θ₀)
+    {f : ℝ → α → ℝ} (hpos : ∀ θ a, 0 < f θ a) (hmeas_f : ∀ a, Measurable (fun θ ↦ f θ a))
+    {X : ℕ → Ω → α} (hindep : Pairwise fun i j ↦ IndepFun (X i) (X j) μ)
+    (hX : ∀ i, HasLaw (X i) P₀ μ)
+    {θ_hat : ℕ → Ω → ℝ}
+    (hθ_hat_ae : ∀ᵐ ω ∂μ, Tendsto (fun n ↦ θ_hat n ω) atTop (𝓝 θ₀))
+    (hmax_ae : ∀ᵐ ω ∂μ, ∀ᶠ n in atTop, ∀ θ : ℝ,
+      ∏ i ∈ Finset.range n, f θ (X i ω) ≤ ∏ i ∈ Finset.range n, f (θ_hat n ω) (X i ω))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff1 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) θ)
+    (hdiff2 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (deriv fun w ↦ Real.log (f w a)) θ)
+    (hdiff3 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a,
+      DifferentiableAt ℝ (deriv (deriv fun w ↦ Real.log (f w a))) θ)
+    (hhess_int : Integrable (fun a ↦ deriv (deriv fun w ↦ Real.log (f w a)) θ₀) P₀)
+    (hhess_mean : ∫ a, deriv (deriv fun w ↦ Real.log (f w a)) θ₀ ∂P₀ = -I)
+    {M : α → ℝ} (hM_int : Integrable M P₀)
+    (hd3 : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a,
+      |deriv (deriv (deriv fun w ↦ Real.log (f w a))) θ| ≤ M a)
+    (hsep : ∀ ε > 0, ∃ c > 0, ∀ᵐ ω ∂μ, ∀ᶠ n in atTop, ∀ θ : ℝ, ε ≤ |θ - θ₀| →
+      ∑ i ∈ Finset.range n, (Real.log (f θ (X i ω)) - Real.log (f θ₀ (X i ω))) ≤
+        -c * (n : ℝ)) :
+    let vI : ℝ≥0 := ⟨I⁻¹, (inv_pos.mpr hI).le⟩
+    ∀ᵐ ω ∂μ,
+      let P_rescaled : ℕ → Measure ℝ := fun n ↦
+        (bayesPosteriorDensityMeasure prior f (fun i ↦ X i ω) n).map
+          (fun θ ↦ √(n : ℝ) * (θ - θ_hat n ω))
+      Tendsto (fun n ↦ tvDist (P_rescaled n) (gaussianReal 0 vI)) atTop (𝓝 0) ∧
+        Tendsto (fun n ↦ ProbabilityTheory.kolmogorovDist (P_rescaled n) (gaussianReal 0 vI))
+          atTop (𝓝 0) ∧
+        (∀ h : BoundedContinuousFunction ℝ ℝ,
+          Tendsto (fun n ↦ ∫ u, h u ∂(P_rescaled n)) atTop (𝓝 (∫ u, h u ∂gaussianReal 0 vI))) := by
+  have hfoc_ae : ∀ᵐ ω ∂μ, ∀ᶠ n in atTop,
+      ∑ i ∈ Finset.range n, deriv (fun θ ↦ Real.log (f θ (X i ω))) (θ_hat n ω) = 0 := by
+    filter_upwards [hθ_hat_ae, hmax_ae] with ω hθ_hat hmax
+    filter_upwards [hθ_hat.eventually (Metric.ball_mem_nhds θ₀ hr_ball), hmax] with n hball hmax_n
+    let φ : ℝ → ℝ := fun θ ↦ ∑ i ∈ Finset.range n, Real.log (f θ (X i ω))
+    have hloc_max : IsLocalMax φ (θ_hat n ω) := by
+      refine Filter.Eventually.of_forall fun θ ↦ ?_
+      dsimp only [φ]
+      rw [← Real.log_prod (fun i _ ↦ (hpos θ (X i ω)).ne'),
+        ← Real.log_prod (fun i _ ↦ (hpos (θ_hat n ω) (X i ω)).ne')]
+      exact Real.log_le_log (Finset.prod_pos fun i _ ↦ hpos θ (X i ω)) (hmax_n θ)
+    have hderiv : HasDerivAt φ
+        (∑ i ∈ Finset.range n, deriv (fun θ ↦ Real.log (f θ (X i ω))) (θ_hat n ω))
+        (θ_hat n ω) :=
+      HasDerivAt.fun_sum fun i _ ↦ (hdiff1 (θ_hat n ω) hball (X i ω)).hasDerivAt
+    exact hderiv.deriv.symm.trans hloc_max.deriv_eq_zero
+  have hM_lip : ∀ θ ∈ Metric.ball θ₀ r_ball, ∀ a,
+      |deriv (deriv fun w ↦ Real.log (f w a)) θ -
+        deriv (deriv fun w ↦ Real.log (f w a)) θ₀| ≤ M a * |θ - θ₀| := by
+    intro θ hθ a
+    have hmvt := (convex_ball θ₀ r_ball).norm_image_sub_le_of_norm_deriv_le
+      (f := fun w ↦ deriv (deriv fun u ↦ Real.log (f u a)) w)
+      (fun w hw ↦ hdiff3 w hw a)
+      (fun w hw ↦ by simpa only [Real.norm_eq_abs] using hd3 w hw a)
+      (Metric.mem_ball_self hr_ball) hθ
+    simpa only [Real.norm_eq_abs] using hmvt
+  exact bernstein_von_mises_of_hessian_lipschitz_ae hI hprior_nonneg hprior_int hprior_cont
+    hprior_pos hpos hmeas_f hindep hX hθ_hat_ae hfoc_ae hr_ball hdiff1 hdiff2 hhess_int
+    hhess_mean hM_int hM_lip hsep
 
 end LaplaceBernsteinVonMisesBridge
 
