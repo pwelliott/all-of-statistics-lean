@@ -8,6 +8,7 @@ module
 public import AllOfStatistics.Ch05_Convergence
 public import AllOfStatistics.Ch07_EmpiricalCDF
 public import AllOfStatistics.Ch14_Multivariate
+public import AllOfStatistics.Ch19_LogLinearModels
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import TauCeti.Probability.Cdf.KolmogorovDist
 public import TauCeti.Probability.Distributions.Gaussian.ChiSquared
@@ -53,9 +54,14 @@ approximation from Chapter 15 of Larry Wasserman's *All of Statistics*.
   `AllOfStatistics.Ch15.lrt_eq_zero_iff_indep`,
   `AllOfStatistics.Ch15.abs_lrtStatistic_sub_pearsonChiSq_le`,
   `AllOfStatistics.Ch15.pearsonChiSq_asymptotically_chiSq`,
-  `AllOfStatistics.Ch15.lrtStatistic_asymptotically_chiSq`: nonnegativity, exact zero
-  characterizations via Gibbs' inequality, local cubic remainder `|G² - χ²| = O(‖δ‖³)`, and
-  `χ²(1)` asymptotic calibration under 2×2 independence (Wasserman, Theorems 15.3, 15.4, 15.9).
+  `AllOfStatistics.Ch15.lrtStatistic_asymptotically_chiSq`,
+  `AllOfStatistics.Ch15.pearsonChiSq_IJ_asymptotically_chiSq`,
+  `AllOfStatistics.Ch15.lrtStatistic_IJ_asymptotically_chiSq`,
+  `AllOfStatistics.Ch15.pearsonChiSq_IJ_asymptotically_chiSq_of_hasLaw`,
+  `AllOfStatistics.Ch15.lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw`: nonnegativity, exact zero
+  characterizations via Gibbs' inequality, local cubic remainder `|G² - χ²| = O(‖δ‖³)`, `χ²(1)`
+  2×2 calibration, and general `I × J` `χ²_{(I-1)(J-1)}` asymptotic calibration under
+  independence (Wasserman, Theorems 15.3, 15.4, 15.9).
 * `AllOfStatistics.Ch15.logOddsRatio_mle_asymptotically_normal`,
   `AllOfStatistics.Ch15.oddsRatio_mle_asymptotically_normal`: asymptotic normality of `γ̂`
   and `ψ̂` via the multinomial MLE CLT and delta method (Wasserman, Theorem 15.6).
@@ -2166,5 +2172,934 @@ theorem rare_disease_oddsRatio_approx_relRisk {ι : Type*} {l : Filter ι}
       (hev.mono fun _ h ↦ h.1) (hev.mono fun _ h ↦ h.2.1)⟩
 
 end RelativeRiskAndRareDisease
+
+section GeneralContingencyTableWilks
+
+/-- Linear embedding of row and column main effects `(α, β)` into `EuclideanSpace ℝ (I × J)`
+via `(i, j) ↦ α i + β j`. -/
+noncomputable def indepAdditiveMap (I J : Type*) [Fintype I] [Fintype J] :
+    (I → ℝ) × (J → ℝ) →ₗ[ℝ] EuclideanSpace ℝ (I × J) where
+  toFun ab := (EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ ab.fst ij.fst + ab.snd ij.snd
+  map_add' ab₁ ab₂ := by
+    ext ⟨i, j⟩
+    change (ab₁.fst i + ab₂.fst i) + (ab₁.snd j + ab₂.snd j) =
+      (ab₁.fst i + ab₁.snd j) + (ab₂.fst i + ab₂.snd j)
+    ring
+  map_smul' c ab := by
+    ext ⟨i, j⟩
+    change c * ab.fst i + c * ab.snd j = c * (ab.fst i + ab.snd j)
+    ring
+
+/-- **Independence Log-Linear Subspace** for an `I × J` contingency table (Wasserman, §15.3 &
+§19.2): the linear subspace of vectors `u ∈ EuclideanSpace ℝ (I × J)` of the additive form
+`u (i, j) = α i + β j`. -/
+noncomputable def indepLogLinearSubspace (I J : Type*) [Fintype I] [Fintype J] :
+    Submodule ℝ (EuclideanSpace ℝ (I × J)) :=
+  LinearMap.range (indepAdditiveMap I J)
+
+/-- Membership in `indepLogLinearSubspace I J` holds iff `u (i, j) = α i + β j` for some
+row/column main-effect vectors `α : I → ℝ` and `β : J → ℝ`. -/
+theorem mem_indepLogLinearSubspace_iff {I J : Type*} [Fintype I] [Fintype J]
+    (u : EuclideanSpace ℝ (I × J)) :
+    u ∈ indepLogLinearSubspace I J ↔
+      ∃ (α : I → ℝ) (β : J → ℝ), ∀ i j, u (i, j) = α i + β j := by
+  constructor
+  · rintro ⟨⟨α, β⟩, rfl⟩
+    exact ⟨α, β, fun _ _ ↦ rfl⟩
+  · rintro ⟨α, β, h⟩
+    refine ⟨(α, β), ?_⟩
+    ext ⟨i, j⟩
+    exact (h i j).symm
+
+/-- The intercept vector `Ch19.allOnesVec (I × J)` lies in `indepLogLinearSubspace I J`. -/
+theorem allOnesVec_mem_indepLogLinearSubspace (I J : Type*) [Fintype I] [Fintype J] :
+    Ch19.allOnesVec (I × J) ∈ indepLogLinearSubspace I J := by
+  rw [mem_indepLogLinearSubspace_iff]
+  exact ⟨fun _ ↦ 1, fun _ ↦ 0, fun i j ↦ by simp⟩
+
+/-- **Dimension of the Independence Log-Linear Subspace**:
+for nonempty finite row and column index sets `I` and `J`,
+`dim (indepLogLinearSubspace I J) = |I| + |J| - 1`. -/
+theorem finrank_indepLogLinearSubspace (I J : Type*) [Fintype I] [Fintype J]
+    [Nonempty I] [Nonempty J] :
+    Module.finrank ℝ (indepLogLinearSubspace I J) = Fintype.card I + Fintype.card J - 1 := by
+  classical
+  let i₀ : I := Classical.arbitrary I
+  let j₀ : J := Classical.arbitrary J
+  let v₀ : (I → ℝ) × (J → ℝ) := (fun _ ↦ 1, fun _ ↦ -1)
+  have hv₀_ne : v₀ ≠ 0 := by
+    intro h
+    have h1 := congrFun (congrArg Prod.fst h) i₀
+    norm_num [v₀] at h1
+  have hker : LinearMap.ker (indepAdditiveMap I J) = Submodule.span ℝ {v₀} := by
+    ext ⟨α, β⟩
+    rw [LinearMap.mem_ker, Submodule.mem_span_singleton]
+    constructor
+    · intro h
+      have hij (i : I) (j : J) : α i + β j = 0 := by
+        have := congrArg (fun u : EuclideanSpace ℝ (I × J) ↦ u (i, j)) h
+        simpa [indepAdditiveMap] using this
+      refine ⟨α i₀, Prod.ext (funext fun i ↦ ?_) (funext fun j ↦ ?_)⟩
+      · have h1 := hij i j₀
+        have h2 := hij i₀ j₀
+        change α i₀ * 1 = α i
+        linarith
+      · have h1 := hij i₀ j
+        change α i₀ * (-1) = β j
+        linarith
+    · rintro ⟨c, hc⟩
+      have hfst := congrArg Prod.fst hc
+      have hsnd := congrArg Prod.snd hc
+      ext ⟨i, j⟩
+      have hi : c * 1 = α i := congrFun hfst i
+      have hj : c * (-1) = β j := congrFun hsnd j
+      change α i + β j = 0
+      linarith
+  have hker_dim : Module.finrank ℝ (LinearMap.ker (indepAdditiveMap I J)) = 1 := by
+    rw [hker, finrank_span_singleton hv₀_ne]
+  have hrk := LinearMap.finrank_range_add_finrank_ker (indepAdditiveMap I J)
+  have hdom :
+      Module.finrank ℝ ((I → ℝ) × (J → ℝ)) = Fintype.card I + Fintype.card J := by
+    rw [Module.finrank_prod, Module.finrank_fintype_fun_eq_card,
+      Module.finrank_fintype_fun_eq_card]
+  have hrg :
+      Module.finrank ℝ (indepLogLinearSubspace I J) =
+        Module.finrank ℝ (LinearMap.range (indepAdditiveMap I J)) := rfl
+  rw [hrg]
+  rw [hker_dim, hdom] at hrk
+  omega
+
+/-- **Independence Degrees of Freedom**:
+`|I × J| - dim (indepLogLinearSubspace I J) = (|I| - 1)(|J| - 1)`. -/
+theorem card_sub_finrank_indepLogLinearSubspace (I J : Type*) [Fintype I] [Fintype J]
+    [Nonempty I] [Nonempty J] :
+    Fintype.card (I × J) - Module.finrank ℝ (indepLogLinearSubspace I J) =
+      (Fintype.card I - 1) * (Fintype.card J - 1) := by
+  rw [Fintype.card_prod, finrank_indepLogLinearSubspace]
+  have hI : 1 ≤ Fintype.card I := Fintype.card_pos
+  have hJ : 1 ≤ Fintype.card J := Fintype.card_pos
+  obtain ⟨a, ha⟩ := Nat.exists_eq_add_of_le' hI
+  obtain ⟨b, hb⟩ := Nat.exists_eq_add_of_le' hJ
+  have h1 : (a + 1) * (b + 1) = a * b + (a + b + 1) := by ring
+  have h2 : a + 1 + (b + 1) - 1 = a + b + 1 := by omega
+  have h3 : a + 1 - 1 = a := by omega
+  have h4 : b + 1 - 1 = b := by omega
+  rw [ha, hb, h1, h2, h3, h4, Nat.add_sub_cancel]
+
+/-- The empirical cell-proportion vector `p̂ₙ = n⁻¹ • ∑_{k < n} Y_k` in
+`EuclideanSpace ℝ (I × J)` for one-hot multinomial draws
+`Y : ℕ → Ω → EuclideanSpace ℝ (I × J)`. -/
+noncomputable def pHatVecIJ {I J Ω : Type*} [Fintype I] [Fintype J]
+    (Y : ℕ → Ω → EuclideanSpace ℝ (I × J)) (n : ℕ) (ω : Ω) :
+    EuclideanSpace ℝ (I × J) :=
+  (n : ℝ)⁻¹ • ∑ k ∈ Finset.range n, Y k ω
+
+/-- The `I × J` empirical proportion table induced by `pHatVecIJ`. -/
+noncomputable def pHatTableIJ {I J Ω : Type*} [Fintype I] [Fintype J]
+    (Y : ℕ → Ω → EuclideanSpace ℝ (I × J)) (n : ℕ) (ω : Ω) (i : I) (j : J) : ℝ :=
+  pHatVecIJ Y n ω (i, j)
+
+/-- The `I × J` probability table induced by a `StdSimplex NNReal (I × J)`. -/
+def simplexToTableIJ {I J : Type*} (p : StdSimplex NNReal (I × J)) (i : I) (j : J) : ℝ :=
+  (p.weights (i, j) : ℝ)
+
+/-- The empirical independence fit `p̃ₙ(i, j) = R̂ᵢ Ĉⱼ` in `EuclideanSpace ℝ (I × J)`.
+When `n ≥ 1` and cell proportions sum to `1`, this coincides with
+`expectedCount (pHatTableIJ Y n ω) i j`. -/
+noncomputable def pTildeIndep {I J Ω : Type*} [Fintype I] [Fintype J]
+    (Y : ℕ → Ω → EuclideanSpace ℝ (I × J)) (n : ℕ) (ω : Ω) :
+    EuclideanSpace ℝ (I × J) :=
+  (EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦
+    rowSum (pHatTableIJ Y n ω) ij.fst * colSum (pHatTableIJ Y n ω) ij.snd
+
+/-- Any strictly positive `I × J` table `T` with total `1` that factors as
+`T i j = rowSum T i * colSum T j` satisfies `Ch19.IsLogLinearProb (indepLogLinearSubspace I J)`. -/
+theorem isLogLinearProb_indep_of_table {I J : Type*} [Fintype I] [Fintype J]
+    {T : I → J → ℝ} (hT_pos : ∀ i j, 0 < T i j) (hT_sum : tableTotal T = 1)
+    (hT_ind : ∀ i j, T i j = rowSum T i * colSum T j) :
+    Ch19.IsLogLinearProb (indepLogLinearSubspace I J)
+      ((EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ T ij.fst ij.snd) := by
+  have hI : Nonempty I := by
+    by_contra h
+    rw [not_nonempty_iff] at h
+    have h0 : tableTotal T = 0 := by simp [tableTotal]
+    linarith
+  have hJ : Nonempty J := by
+    by_contra h
+    rw [not_nonempty_iff] at h
+    have h0 : tableTotal T = 0 := by simp [tableTotal]
+    linarith
+  have hrow_pos (i : I) : 0 < rowSum T i :=
+    Finset.sum_pos (fun j _ ↦ hT_pos i j) Finset.univ_nonempty
+  have hcol_pos (j : J) : 0 < colSum T j :=
+    Finset.sum_pos (fun i _ ↦ hT_pos i j) Finset.univ_nonempty
+  refine ⟨fun ⟨i, j⟩ ↦ hT_pos i j, ?_, ?_⟩
+  · change ∑ ij : I × J, T ij.fst ij.snd = 1
+    rw [Fintype.sum_prod_type]
+    exact hT_sum
+  · rw [mem_indepLogLinearSubspace_iff]
+    refine ⟨fun i ↦ Real.log (rowSum T i), fun j ↦ Real.log (colSum T j), fun i j ↦ ?_⟩
+    change Real.log (T i j) = Real.log (rowSum T i) + Real.log (colSum T j)
+    rw [hT_ind i j, Real.log_mul (hrow_pos i).ne' (hcol_pos j).ne']
+
+/-- A strictly positive `I × J` probability table `p` satisfying row–column independence belongs
+to `Ch19.IsLogLinearProb (indepLogLinearSubspace I J)`. -/
+theorem isLogLinearProb_indep_of_pos {I J : Type*} [Fintype I] [Fintype J]
+    (p : StdSimplex NNReal (I × J)) (hp : ∀ ij, 0 < (p.weights ij : ℝ))
+    (hindep_tbl : ∀ i j,
+      simplexToTableIJ p i j = rowSum (simplexToTableIJ p) i * colSum (simplexToTableIJ p) j) :
+    Ch19.IsLogLinearProb (indepLogLinearSubspace I J)
+      ((EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ (p.weights ij : ℝ)) := by
+  have htot : tableTotal (simplexToTableIJ p) = 1 := by
+    change ∑ i : I, ∑ j : J, (fun ij : I × J ↦ (p.weights ij : ℝ)) (i, j) = 1
+    exact (Fintype.sum_prod_type fun ij : I × J ↦ (p.weights ij : ℝ)).symm.trans
+      (by exact_mod_cast p.total_of_fintype)
+  exact isLogLinearProb_indep_of_table (fun i j ↦ hp (i, j)) htot hindep_tbl
+
+private lemma isLogLinearProb_indepFit_of_pos {I J : Type*} [Fintype I] [Fintype J]
+    {T : I → J → ℝ} (hT_pos : ∀ i j, 0 < T i j) (hT_sum : tableTotal T = 1) :
+    let Q : I → J → ℝ := fun i j ↦ rowSum T i * colSum T j
+    Ch19.IsLogLinearProb (indepLogLinearSubspace I J)
+      ((EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ Q ij.fst ij.snd) := by
+  intro Q
+  have hI : Nonempty I := by
+    by_contra h
+    rw [not_nonempty_iff] at h
+    have h0 : tableTotal T = 0 := by simp [tableTotal]
+    linarith
+  have hJ : Nonempty J := by
+    by_contra h
+    rw [not_nonempty_iff] at h
+    have h0 : tableTotal T = 0 := by simp [tableTotal]
+    linarith
+  have hrow_pos (i : I) : 0 < rowSum T i :=
+    Finset.sum_pos (fun j _ ↦ hT_pos i j) Finset.univ_nonempty
+  have hcol_pos (j : J) : 0 < colSum T j :=
+    Finset.sum_pos (fun i _ ↦ hT_pos i j) Finset.univ_nonempty
+  have hsum_row : ∑ i : I, rowSum T i = 1 := hT_sum
+  have hsum_col : ∑ j : J, colSum T j = 1 := by
+    simpa [colSum, tableTotal] using Finset.sum_comm.trans hT_sum
+  have hQ_pos (i : I) (j : J) : 0 < Q i j := mul_pos (hrow_pos i) (hcol_pos j)
+  have hQ_row (i : I) : rowSum Q i = rowSum T i := by
+    simp only [rowSum, Q, ← Finset.mul_sum, hsum_col, mul_one]
+  have hQ_col (j : J) : colSum Q j = colSum T j := by
+    simp only [colSum, Q, ← Finset.sum_mul, hsum_row, one_mul]
+  have hQ_sum : tableTotal Q = 1 := by
+    simp only [tableTotal, Q, ← Finset.mul_sum, hsum_col, mul_one]
+    exact hsum_row
+  have hQ_ind (i : I) (j : J) : Q i j = rowSum Q i * colSum Q j := by
+    rw [hQ_row i, hQ_col j]
+  exact isLogLinearProb_indep_of_table hQ_pos hQ_sum hQ_ind
+
+private lemma birch_orthogonality_indepFit {I J : Type*} [Fintype I] [Fintype J]
+    {T : I → J → ℝ} (hT_sum : tableTotal T = 1) :
+    let tVec : EuclideanSpace ℝ (I × J) :=
+      (EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ T ij.fst ij.snd
+    let qVec : EuclideanSpace ℝ (I × J) :=
+      (EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ rowSum T ij.fst * colSum T ij.snd
+    ∀ v ∈ indepLogLinearSubspace I J, ∑ ij : I × J, (tVec ij - qVec ij) * v ij = 0 := by
+  intro tVec qVec v hv
+  rw [mem_indepLogLinearSubspace_iff] at hv
+  obtain ⟨α, β, hαβ⟩ := hv
+  have hsum_row : ∑ i : I, rowSum T i = 1 := hT_sum
+  have hsum_col : ∑ j : J, colSum T j = 1 := by
+    simpa [colSum, tableTotal] using Finset.sum_comm.trans hT_sum
+  rw [Fintype.sum_prod_type]
+  have hterm (i : I) (j : J) :
+      (tVec (i, j) - qVec (i, j)) * v (i, j) =
+        α i * (T i j - rowSum T i * colSum T j) +
+          β j * (T i j - rowSum T i * colSum T j) := by
+    have ht : tVec (i, j) = T i j := rfl
+    have hq : qVec (i, j) = rowSum T i * colSum T j := rfl
+    rw [ht, hq, hαβ i j]
+    ring
+  simp_rw [hterm, Finset.sum_add_distrib]
+  have h1 : ∑ i : I, ∑ j : J, α i * (T i j - rowSum T i * colSum T j) = 0 := by
+    refine Finset.sum_eq_zero fun i _ ↦ ?_
+    rw [← Finset.mul_sum, Finset.sum_sub_distrib, ← Finset.mul_sum, hsum_col, mul_one]
+    change α i * (rowSum T i - rowSum T i) = 0
+    rw [sub_self, mul_zero]
+  have h2 : ∑ i : I, ∑ j : J, β j * (T i j - rowSum T i * colSum T j) = 0 := by
+    rw [Finset.sum_comm]
+    refine Finset.sum_eq_zero fun j _ ↦ ?_
+    rw [← Finset.mul_sum, Finset.sum_sub_distrib, ← Finset.sum_mul, hsum_row, one_mul]
+    change β j * (colSum T j - colSum T j) = 0
+    rw [sub_self, mul_zero]
+  rw [h1, h2, add_zero]
+
+private noncomputable def indepFitMap (I J : Type*) [Fintype I] [Fintype J] :
+    EuclideanSpace ℝ (I × J) → EuclideanSpace ℝ (I × J) :=
+  fun x ↦ (EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦
+    (∑ b : J, x (ij.fst, b)) * (∑ a : I, x (a, ij.snd))
+
+private lemma continuous_indepFitMap (I J : Type*) [Fintype I] [Fintype J] :
+    Continuous (indepFitMap I J) := by
+  refine (EuclideanSpace.equiv (I × J) ℝ).symm.continuous.comp (continuous_pi fun ij ↦ ?_)
+  have h1 : Continuous fun x : EuclideanSpace ℝ (I × J) ↦
+      ∑ b : J, x (ij.fst, b) := by fun_prop
+  have h2 : Continuous fun x : EuclideanSpace ℝ (I × J) ↦
+      ∑ a : I, x (a, ij.snd) := by fun_prop
+  exact h1.mul h2
+
+private lemma aemeasurable_pHatVecIJ {I J Ω : Type*} [Fintype I] [Fintype J]
+    [MeasurableSpace Ω] {μ : Measure Ω}
+    {Y : ℕ → Ω → EuclideanSpace ℝ (I × J)} (hY : ∀ i, AEMeasurable (Y i) μ) (n : ℕ) :
+    AEMeasurable (pHatVecIJ Y n) μ := by
+  unfold pHatVecIJ
+  exact (Finset.aemeasurable_fun_sum _ fun k _ ↦ hY k).const_smul ((n : ℝ)⁻¹)
+
+private lemma tendstoInMeasure_pHatVecIJ {I J Ω : Type*} [Fintype I] [Fintype J]
+    [MeasurableSpace Ω] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    (p : StdSimplex NNReal (I × J))
+    {Y : ℕ → Ω → EuclideanSpace ℝ (I × J)} (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ) :
+    let pVec : EuclideanSpace ℝ (I × J) :=
+      (EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ (p.weights ij : ℝ)
+    TendstoInMeasure μ (fun n ω ↦ pHatVecIJ Y n ω - pVec) atTop 0 := by
+  classical
+  intro pVec
+  let covMat : Matrix (I × J) (I × J) ℝ :=
+    Matrix.diagonal (fun ij ↦ (p.weights ij : ℝ)) -
+      Matrix.vecMulVec (fun ij ↦ (p.weights ij : ℝ)) fun ij ↦ (p.weights ij : ℝ)
+  have hmem0 : MemLp (Y 0) 2 μ := by
+    have hm := TauCeti.Probability.memLp_id_map_multinomialToEuclidean_multinomialMeasure 1 p
+    rw [← (hY 0).map_eq] at hm
+    exact (memLp_map_measure_iff hm.aestronglyMeasurable (hY 0).aemeasurable).mp hm
+  have hident : ∀ i, IdentDistrib (Y i) (Y 0) μ μ := fun i ↦
+    ⟨(hY i).aemeasurable, (hY 0).aemeasurable, by rw [(hY i).map_eq, (hY 0).map_eq]⟩
+  have hmean0 : μ[Y 0] = pVec := by
+    rw [(hY 0).integral_eq,
+      TauCeti.Probability.integral_id_map_multinomialToEuclidean_multinomialMeasure 1 p]
+    simp [pVec]
+  have hcov0 : TauCeti.covMatrix (μ.map (Y 0)) = covMat := by
+    rw [(hY 0).map_eq,
+      TauCeti.Probability.covMatrix_map_multinomialToEuclidean_multinomialMeasure 1 p]
+    ext ij₁ ij₂
+    simp [covMat, Matrix.diagonal_apply]
+  let _ : IsProbabilityMeasure (multivariateGaussian (0 : EuclideanSpace ℝ (I × J)) covMat) :=
+    inferInstance
+  have hZ : HasLaw (id : EuclideanSpace ℝ (I × J) → EuclideanSpace ℝ (I × J))
+      (multivariateGaussian 0 (TauCeti.covMatrix (μ.map (Y 0))))
+      (multivariateGaussian 0 covMat) := by
+    rw [hcov0]
+    exact ⟨aemeasurable_id, Measure.map_id⟩
+  have hclt := Ch05.multivariate_central_limit_theorem hmem0 hindep hident hZ
+  rw [hmean0] at hclt
+  have hBigO : IsBigOP μ
+      (fun (n : ℕ) ω ↦ √(n : ℝ) • (pHatVecIJ Y n ω - pVec)) atTop (fun _ ↦ 1) :=
+    IsBigOP.of_tendstoInDistribution hclt
+  have hsmul := hBigO.smul_tendsto_zero (tendsto_inv_atTop_zero.comp
+    (Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop))
+  have h_little : IsLittleOP μ (fun n ω ↦ pHatVecIJ Y n ω - pVec) atTop (fun _ ↦ 1) := by
+    intro δ hδ
+    refine (hsmul δ hδ).congr' ?_
+    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    have hsq : √(n : ℝ) ≠ 0 :=
+      Real.sqrt_ne_zero'.mpr (Nat.cast_pos.mpr (Nat.succ_le_iff.mp hn))
+    congr 1
+    ext ω
+    simp [inv_smul_smul₀ hsq]
+  exact isLittleOP_one_iff_tendstoInMeasure.mp h_little
+
+private lemma ae_multinomial_simplex_coords_IJ {I J Ω : Type*} [Fintype I] [Fintype J]
+    [MeasurableSpace Ω] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    (p : StdSimplex NNReal (I × J))
+    {Y : ℕ → Ω → EuclideanSpace ℝ (I × J)}
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ) :
+    ∀ᵐ ω ∂μ, ∀ k : ℕ,
+      (∀ ij : I × J, 0 ≤ Y k ω ij) ∧ ∑ ij : I × J, Y k ω ij = 1 := by
+  classical
+  rw [ae_all_iff]
+  intro i
+  let T : Set (EuclideanSpace ℝ (I × J)) :=
+    (⋂ ij : I × J, {z : EuclideanSpace ℝ (I × J) | 0 ≤ z ij}) ∩
+      {z : EuclideanSpace ℝ (I × J) | ∑ ij : I × J, z ij = 1}
+  have hT_meas : MeasurableSet T := by
+    refine (MeasurableSet.iInter fun ij ↦ ?_).inter ?_
+    · exact measurableSet_le measurable_const
+        (by fun_prop : Measurable fun z : EuclideanSpace ℝ (I × J) ↦ z ij)
+    · exact (Finset.measurable_sum Finset.univ fun ij _ ↦
+          (by fun_prop : Measurable fun z : EuclideanSpace ℝ (I × J) ↦ z ij))
+        (measurableSet_singleton 1)
+  have hsupp : ∀ᵐ z ∂((TauCeti.Probability.multinomialMeasure 1 p).map
+      TauCeti.Probability.multinomialToEuclidean), z ∈ T := by
+    rw [ae_iff]
+    change ((TauCeti.Probability.multinomialMeasure 1 p).map
+      TauCeti.Probability.multinomialToEuclidean) Tᶜ = 0
+    rw [Measure.map_apply TauCeti.Probability.measurable_multinomialToEuclidean hT_meas.compl]
+    have hsub : TauCeti.Probability.multinomialToEuclidean ⁻¹' Tᶜ ⊆
+        {k : I × J → ℕ | ∑ ij : I × J, k ij = 1}ᶜ := by
+      intro k hk
+      dsimp only [T] at hk
+      simp only [Set.mem_preimage, Set.mem_compl_iff, Set.mem_inter_iff, Set.mem_iInter,
+        Set.mem_ofPred_eq] at hk ⊢
+      intro hsum
+      apply hk
+      refine ⟨fun ij ↦ ?_, ?_⟩
+      · rw [TauCeti.Probability.multinomialToEuclidean_apply]
+        exact Nat.cast_nonneg _
+      · simpa only [TauCeti.Probability.multinomialToEuclidean_apply] using
+          (by exact_mod_cast hsum : ∑ ij : I × J, (k ij : ℝ) = 1)
+    have hcompl :
+        TauCeti.Probability.multinomialMeasure 1 p
+          {k : I × J → ℕ | ∑ ij : I × J, k ij = 1}ᶜ = 0 := by
+      have hm : MeasurableSet {k : I × J → ℕ | ∑ ij : I × J, k ij = 1} :=
+        (Finset.measurable_sum Finset.univ fun ij _ ↦ measurable_pi_apply ij)
+          (measurableSet_singleton 1)
+      let _ := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+      rw [measure_compl hm (measure_ne_top _ _), TauCeti.Probability.multinomialMeasure_sum_eq]
+      simp
+    exact measure_mono_null hsub hcompl
+  rw [ae_iff]
+  have hset :
+      {ω | ¬ ((∀ ij : I × J, 0 ≤ Y i ω ij) ∧ ∑ ij : I × J, Y i ω ij = 1)} =
+        Y i ⁻¹' Tᶜ := by
+    ext ω
+    dsimp only [T]
+    simp only [Set.mem_preimage, Set.mem_compl_iff, Set.mem_inter_iff, Set.mem_iInter,
+      Set.mem_ofPred_eq]
+  rw [hset, ← Measure.map_apply_of_aemeasurable (hY i).aemeasurable hT_meas.compl, (hY i).map_eq]
+  exact ae_iff.1 hsupp
+
+private lemma measurable_pearsonChiSq_table (I J : Type*) [Fintype I] [Fintype J] :
+    Measurable fun x : EuclideanSpace ℝ (I × J) ↦ pearsonChiSq fun i j ↦ x (i, j) := by
+  have hc (ij : I × J) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦ x ij :=
+    (PiLp.continuous_apply 2 (fun _ : I × J ↦ ℝ) ij).measurable
+  have hrow (i : I) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      rowSum (fun a b ↦ x (a, b)) i :=
+    Finset.measurable_sum Finset.univ fun j _ ↦ hc (i, j)
+  have hcol (j : J) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      colSum (fun a b ↦ x (a, b)) j :=
+    Finset.measurable_sum Finset.univ fun i _ ↦ hc (i, j)
+  have htot : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      tableTotal (fun a b ↦ x (a, b)) :=
+    Finset.measurable_sum Finset.univ fun i _ ↦ hrow i
+  have hE (i : I) (j : J) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      expectedCount (fun a b ↦ x (a, b)) i j :=
+    ((hrow i).mul (hcol j)).div htot
+  refine Finset.measurable_sum Finset.univ fun i _ ↦
+    Finset.measurable_sum Finset.univ fun j _ ↦ ?_
+  exact (((hc (i, j)).sub (hE i j)).pow_const 2).div (hE i j)
+
+private lemma measurable_lrtStatistic_table (I J : Type*) [Fintype I] [Fintype J] :
+    Measurable fun x : EuclideanSpace ℝ (I × J) ↦ lrtStatistic fun i j ↦ x (i, j) := by
+  have hc (ij : I × J) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦ x ij :=
+    (PiLp.continuous_apply 2 (fun _ : I × J ↦ ℝ) ij).measurable
+  have hrow (i : I) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      rowSum (fun a b ↦ x (a, b)) i :=
+    Finset.measurable_sum Finset.univ fun j _ ↦ hc (i, j)
+  have hcol (j : J) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      colSum (fun a b ↦ x (a, b)) j :=
+    Finset.measurable_sum Finset.univ fun i _ ↦ hc (i, j)
+  have htot : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      tableTotal (fun a b ↦ x (a, b)) :=
+    Finset.measurable_sum Finset.univ fun i _ ↦ hrow i
+  have hE (i : I) (j : J) : Measurable fun x : EuclideanSpace ℝ (I × J) ↦
+      expectedCount (fun a b ↦ x (a, b)) i j :=
+    ((hrow i).mul (hcol j)).div htot
+  refine Measurable.const_mul (Finset.measurable_sum Finset.univ fun i _ ↦
+    Finset.measurable_sum Finset.univ fun j _ ↦ ?_) 2
+  exact (hc (i, j)).mul (Real.measurable_log.comp ((hc (i, j)).div (hE i j)))
+
+private lemma pearson_and_lrt_submodel_setup {I J Ω Ω' : Type*}
+    [Fintype I] [Fintype J] [MeasurableSpace Ω] [MeasurableSpace Ω']
+    {μ : Measure Ω} {μ' : Measure Ω'} [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (I × J)) (hp : ∀ ij, 0 < (p.weights ij : ℝ))
+    (hindep_tbl : ∀ i j,
+      simplexToTableIJ p i j = rowSum (simplexToTableIJ p) i * colSum (simplexToTableIJ p) j)
+    {Y : ℕ → Ω → EuclideanSpace ℝ (I × J)}
+    (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ) :
+    let pVec : EuclideanSpace ℝ (I × J) :=
+      (EuclideanSpace.equiv (I × J) ℝ).symm fun ij ↦ (p.weights ij : ℝ)
+    (∀ n, AEMeasurable (pTildeIndep Y n) μ) ∧
+      TendstoInMeasure μ (fun n ω ↦ ‖pTildeIndep Y n ω - pVec‖) atTop 0 ∧
+      Tendsto
+        (fun n ↦ μ {ω |
+          ¬ Ch19.IsLogLinearProb (indepLogLinearSubspace I J) (pTildeIndep Y n ω)})
+        atTop (𝓝 0) ∧
+      Tendsto (fun (n : ℕ) ↦ μ {ω | ¬ ∀ v ∈ indepLogLinearSubspace I J,
+        ∑ ij : I × J, (((n : ℝ)⁻¹ • ∑ k ∈ Finset.range n, Y k ω) ij -
+          pTildeIndep Y n ω ij) * v ij = 0})
+        atTop (𝓝 0) := by
+  intro pVec
+  have hpHat_meas : ∀ n, AEMeasurable (pHatVecIJ Y n) μ :=
+    aemeasurable_pHatVecIJ fun i ↦ (hY i).aemeasurable
+  have hpTilde_meas : ∀ n, AEMeasurable (pTildeIndep Y n) μ := fun n ↦
+    (continuous_indepFitMap I J).measurable.comp_aemeasurable (hpHat_meas n)
+  have hpHat_tends := tendstoInMeasure_pHatVecIJ p hindep hY
+  have hfit_pVec : indepFitMap I J pVec = pVec := by
+    ext ⟨i, j⟩
+    change rowSum (simplexToTableIJ p) i * colSum (simplexToTableIJ p) j = simplexToTableIJ p i j
+    exact (hindep_tbl i j).symm
+  have hpTilde_cons :
+      TendstoInMeasure μ (fun n ω ↦ ‖pTildeIndep Y n ω - pVec‖) atTop 0 := by
+    rw [tendstoInMeasure_iff_norm]
+    intro ε hε
+    obtain ⟨η, hη, hη_cont⟩ :=
+      Metric.continuousAt_iff.mp (continuous_indepFitMap I J).continuousAt ε hε
+    rw [hfit_pVec] at hη_cont
+    have hp_lim := tendstoInMeasure_iff_norm.mp hpHat_tends η hη
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hp_lim
+      (fun _ ↦ bot_le) fun n ↦ measure_mono fun ω hω ↦ ?_
+    simp only [Set.mem_ofPred_eq, Pi.zero_apply, sub_zero, Real.norm_eq_abs,
+      abs_of_nonneg (norm_nonneg _)] at hω ⊢
+    by_contra! hlt
+    have hdist : dist (indepFitMap I J (pHatVecIJ Y n ω)) pVec < ε := hη_cont hlt
+    rw [dist_eq_norm] at hdist
+    have hpt : pTildeIndep Y n ω = indepFitMap I J (pHatVecIJ Y n ω) := rfl
+    rw [hpt] at hω
+    linarith
+  have hae := ae_multinomial_simplex_coords_IJ p hY
+  let B_ae : Set Ω :=
+    {ω | ¬ ∀ k : ℕ, (∀ ij : I × J, 0 ≤ Y k ω ij) ∧ ∑ ij : I × J, Y k ω ij = 1}
+  have hB_ae_null : μ B_ae = 0 := ae_iff.1 hae
+  have htable_sum_one (n : ℕ) (hn : 1 ≤ n) (ω : Ω) (hω : ω ∉ B_ae) :
+      tableTotal (pHatTableIJ Y n ω) = 1 := by
+    simp only [Set.mem_ofPred_eq, not_not, B_ae] at hω
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 hn
+    change ∑ i : I, ∑ j : J, pHatVecIJ Y n ω (i, j) = 1
+    rw [← Fintype.sum_prod_type (f := fun ij : I × J ↦ pHatVecIJ Y n ω ij)]
+    simp only [pHatVecIJ, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum, Finset.sum_apply]
+    rw [← Finset.mul_sum, Finset.sum_comm]
+    have hinner : ∑ k ∈ Finset.range n, ∑ ij : I × J, Y k ω ij = (n : ℝ) := by
+      have : ∑ k ∈ Finset.range n, ∑ ij : I × J, Y k ω ij =
+          ∑ _k ∈ Finset.range n, (1 : ℝ) :=
+        Finset.sum_congr rfl fun k _ ↦ (hω k).right
+      rw [this, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
+    rw [hinner, inv_mul_cancel₀ hn_pos.ne']
+  have hne : (Finset.univ : Finset (I × J)).Nonempty :=
+    Finset.univ_nonempty_iff.2 p.nonempty
+  let m : ℝ := Finset.univ.inf' hne fun ij ↦ (p.weights ij : ℝ)
+  have hm_pos : 0 < m := (Finset.lt_inf'_iff _).2 fun ij _ ↦ hp ij
+  have hm_le (ij : I × J) : m ≤ (p.weights ij : ℝ) := Finset.inf'_le _ (Finset.mem_univ ij)
+  have hpTilde_inModel :
+      Tendsto
+        (fun n ↦ μ {ω |
+          ¬ Ch19.IsLogLinearProb (indepLogLinearSubspace I J) (pTildeIndep Y n ω)})
+        atTop (𝓝 0) := by
+    have hp_lim :
+        Tendsto (fun n ↦ μ {ω | m ≤ ‖pHatVecIJ Y n ω - pVec‖}) atTop (𝓝 0) := by
+      simpa only [Pi.zero_apply, sub_zero] using tendstoInMeasure_iff_norm.mp hpHat_tends m hm_pos
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hp_lim
+      (Eventually.of_forall fun _ ↦ bot_le) ?_
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    have hsub :
+        {ω | ¬ Ch19.IsLogLinearProb (indepLogLinearSubspace I J) (pTildeIndep Y n ω)} ⊆
+          B_ae ∪ {ω | m ≤ ‖pHatVecIJ Y n ω - pVec‖} := by
+      intro ω hω
+      simp only [Set.mem_union, Set.mem_ofPred_eq] at hω ⊢
+      by_contra hnot
+      push Not at hnot
+      have hpos_tbl : ∀ i j, 0 < pHatTableIJ Y n ω i j := by
+        intro i j
+        change 0 < pHatVecIJ Y n ω (i, j)
+        have h1 : |pHatVecIJ Y n ω (i, j) - pVec (i, j)| ≤ ‖pHatVecIJ Y n ω - pVec‖ :=
+          PiLp.norm_apply_le (pHatVecIJ Y n ω - pVec) (i, j)
+        have h2 : pVec (i, j) = (p.weights (i, j) : ℝ) := rfl
+        have hlt : |pHatVecIJ Y n ω (i, j) - pVec (i, j)| < m := h1.trans_lt hnot.right
+        have h3 := hm_le (i, j)
+        linarith [(abs_lt.1 hlt).left]
+      exact hω (isLogLinearProb_indepFit_of_pos hpos_tbl (htable_sum_one n hn ω hnot.left))
+    calc μ {ω | ¬ Ch19.IsLogLinearProb (indepLogLinearSubspace I J) (pTildeIndep Y n ω)}
+        ≤ μ (B_ae ∪ {ω | m ≤ ‖pHatVecIJ Y n ω - pVec‖}) := measure_mono hsub
+      _ ≤ μ B_ae + μ {ω | m ≤ ‖pHatVecIJ Y n ω - pVec‖} := measure_union_le _ _
+      _ = μ {ω | m ≤ ‖pHatVecIJ Y n ω - pVec‖} := by rw [hB_ae_null, zero_add]
+  have hpTilde_birch : Tendsto (fun (n : ℕ) ↦ μ {ω | ¬ ∀ v ∈ indepLogLinearSubspace I J,
+      ∑ ij : I × J, (((n : ℝ)⁻¹ • ∑ k ∈ Finset.range n, Y k ω) ij -
+        pTildeIndep Y n ω ij) * v ij = 0})
+      atTop (𝓝 0) := by
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds tendsto_const_nhds
+      (Eventually.of_forall fun _ ↦ bot_le) ?_
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    have hsub : {ω | ¬ ∀ v ∈ indepLogLinearSubspace I J, ∑ ij : I × J,
+          (((n : ℝ)⁻¹ • ∑ k ∈ Finset.range n, Y k ω) ij -
+            pTildeIndep Y n ω ij) * v ij = 0} ⊆ B_ae := by
+      intro ω hω
+      simp only [Set.mem_ofPred_eq] at hω ⊢
+      by_contra hnot
+      exact hω (birch_orthogonality_indepFit (htable_sum_one n hn ω hnot))
+    exact (measure_mono hsub).trans hB_ae_null.le
+  exact ⟨hpTilde_meas, hpTilde_cons, hpTilde_inModel, hpTilde_birch⟩
+
+/-- **Asymptotic `χ²_{(I-1)(J-1)}` Distribution of Pearson's `χ²` in an `I × J` Table**
+(Wasserman, Theorem 15.9):
+for i.i.d. one-hot multinomial draws `Y₀, Y₁, … ~ Multinomial(1, p)` from a strictly positive
+`I × J` probability distribution `p` satisfying row–column independence, the empirical Pearson
+statistic `n * pearsonChiSq (pHatTableIJ Y n)` converges in distribution to `χ²_{(I-1)(J-1)}`. -/
+theorem pearsonChiSq_IJ_asymptotically_chiSq {I J Ω Ω' : Type*}
+    [Fintype I] [Fintype J] [MeasurableSpace Ω] [MeasurableSpace Ω']
+    {μ : Measure Ω} {μ' : Measure Ω'} [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (I × J)) (hp : ∀ ij, 0 < (p.weights ij : ℝ))
+    (hindep_tbl : ∀ i j,
+      simplexToTableIJ p i j = rowSum (simplexToTableIJ p) i * colSum (simplexToTableIJ p) j)
+    {Y : ℕ → Ω → EuclideanSpace ℝ (I × J)} {W : Ω' → ℝ}
+    (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ)
+    (hW : HasLaw W
+      (TauCeti.Probability.chiSquaredMeasure
+        (((Fintype.card I - 1) * (Fintype.card J - 1) : ℕ) : ℝ)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ (n : ℝ) * pearsonChiSq (pHatTableIJ Y n ω))
+      atTop W (fun _ ↦ μ) μ' := by
+  have : Nonempty (I × J) := p.nonempty
+  have : Nonempty I := ⟨(Classical.arbitrary (I × J)).fst⟩
+  have : Nonempty J := ⟨(Classical.arbitrary (I × J)).snd⟩
+  have hp_pos : ∀ ij, 0 < p.weights ij := fun ij ↦ NNReal.coe_pos.1 (hp ij)
+  have hW_df : HasLaw W (TauCeti.Probability.chiSquaredMeasure
+      ((Fintype.card (I × J) -
+        Module.finrank ℝ (indepLogLinearSubspace I J) : ℕ) : ℝ)) μ' := by
+    rwa [card_sub_finrank_indepLogLinearSubspace I J]
+  obtain ⟨hpTilde_meas, hpTilde_cons, hpTilde_inModel, hpTilde_birch⟩ :=
+    pearson_and_lrt_submodel_setup (μ' := μ') p hp hindep_tbl hindep hY
+  have hX2_dist := Ch19.pearson_submodel_tendstoInDistribution p hp_pos
+    (allOnesVec_mem_indepLogLinearSubspace I J) (isLogLinearProb_indep_of_pos p hp hindep_tbl)
+    hindep hY hpTilde_meas hpTilde_cons hpTilde_inModel hpTilde_birch hW_df
+  have hae := ae_multinomial_simplex_coords_IJ p hY
+  refine hX2_dist.congr (fun (n : ℕ) ↦ ?_) EventuallyEq.rfl
+  filter_upwards [hae] with ω hω
+  by_cases hn : n = 0
+  · subst hn
+    simp
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 (Nat.pos_of_ne_zero hn)
+  have htot : tableTotal (pHatTableIJ Y n ω) = 1 := by
+    change ∑ i : I, ∑ j : J, pHatVecIJ Y n ω (i, j) = 1
+    rw [← Fintype.sum_prod_type (f := fun ij : I × J ↦ pHatVecIJ Y n ω ij)]
+    simp only [pHatVecIJ, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum, Finset.sum_apply]
+    rw [← Finset.mul_sum, Finset.sum_comm]
+    have hinner : ∑ k ∈ Finset.range n, ∑ ij : I × J, Y k ω ij = (n : ℝ) := by
+      have : ∑ k ∈ Finset.range n, ∑ ij : I × J, Y k ω ij =
+          ∑ _k ∈ Finset.range n, (1 : ℝ) :=
+        Finset.sum_congr rfl fun k _ ↦ (hω k).right
+      rw [this, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
+    rw [hinner, inv_mul_cancel₀ hn_pos.ne']
+  have hE (i : I) (j : J) :
+      expectedCount (pHatTableIJ Y n ω) i j = pTildeIndep Y n ω (i, j) := by
+    change rowSum (pHatTableIJ Y n ω) i * colSum (pHatTableIJ Y n ω) j /
+      tableTotal (pHatTableIJ Y n ω) =
+      rowSum (pHatTableIJ Y n ω) i * colSum (pHatTableIJ Y n ω) j
+    rw [htot, div_one]
+  congr 1
+  rw [Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ ?_
+  rw [hE i j]
+  rfl
+
+/-- **Asymptotic `χ²_{(I-1)(J-1)}` Distribution of Likelihood Ratio `G²` in an `I × J` Table**
+(Wasserman, Theorem 15.9):
+for i.i.d. one-hot multinomial draws `Y₀, Y₁, … ~ Multinomial(1, p)` from a strictly positive
+`I × J` probability distribution `p` satisfying row–column independence, the empirical
+likelihood-ratio statistic `n * lrtStatistic (pHatTableIJ Y n)` converges in distribution to
+`χ²_{(I-1)(J-1)}`. -/
+theorem lrtStatistic_IJ_asymptotically_chiSq {I J Ω Ω' : Type*}
+    [Fintype I] [Fintype J] [MeasurableSpace Ω] [MeasurableSpace Ω']
+    {μ : Measure Ω} {μ' : Measure Ω'} [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (I × J)) (hp : ∀ ij, 0 < (p.weights ij : ℝ))
+    (hindep_tbl : ∀ i j,
+      simplexToTableIJ p i j = rowSum (simplexToTableIJ p) i * colSum (simplexToTableIJ p) j)
+    {Y : ℕ → Ω → EuclideanSpace ℝ (I × J)} {W : Ω' → ℝ}
+    (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ)
+    (hW : HasLaw W
+      (TauCeti.Probability.chiSquaredMeasure
+        (((Fintype.card I - 1) * (Fintype.card J - 1) : ℕ) : ℝ)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ (n : ℝ) * lrtStatistic (pHatTableIJ Y n ω))
+      atTop W (fun _ ↦ μ) μ' := by
+  classical
+  have : Nonempty (I × J) := p.nonempty
+  have : Nonempty I := ⟨(Classical.arbitrary (I × J)).fst⟩
+  have : Nonempty J := ⟨(Classical.arbitrary (I × J)).snd⟩
+  have hp_pos : ∀ ij, 0 < p.weights ij := fun ij ↦ NNReal.coe_pos.1 (hp ij)
+  have hW_df : HasLaw W (TauCeti.Probability.chiSquaredMeasure
+      ((Fintype.card (I × J) -
+        Module.finrank ℝ (indepLogLinearSubspace I J) : ℕ) : ℝ)) μ' := by
+    rwa [card_sub_finrank_indepLogLinearSubspace I J]
+  obtain ⟨hpTilde_meas, hpTilde_cons, hpTilde_inModel, hpTilde_birch⟩ :=
+    pearson_and_lrt_submodel_setup (μ' := μ') p hp hindep_tbl hindep hY
+  have hG2_dist := Ch19.deviance_submodel_tendstoInDistribution p hp_pos
+    (allOnesVec_mem_indepLogLinearSubspace I J) (isLogLinearProb_indep_of_pos p hp hindep_tbl)
+    hindep hY hpTilde_meas hpTilde_cons hpTilde_inModel hpTilde_birch hW_df
+  have hae := ae_multinomial_simplex_coords_IJ p hY
+  refine hG2_dist.congr (fun (n : ℕ) ↦ ?_) EventuallyEq.rfl
+  filter_upwards [hae] with ω hω
+  by_cases hn : n = 0
+  · subst hn
+    simp
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 (Nat.pos_of_ne_zero hn)
+  have htot : tableTotal (pHatTableIJ Y n ω) = 1 := by
+    change ∑ i : I, ∑ j : J, pHatVecIJ Y n ω (i, j) = 1
+    rw [← Fintype.sum_prod_type (f := fun ij : I × J ↦ pHatVecIJ Y n ω ij)]
+    simp only [pHatVecIJ, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum, Finset.sum_apply]
+    rw [← Finset.mul_sum, Finset.sum_comm]
+    have hinner : ∑ k ∈ Finset.range n, ∑ ij : I × J, Y k ω ij = (n : ℝ) := by
+      have : ∑ k ∈ Finset.range n, ∑ ij : I × J, Y k ω ij =
+          ∑ _k ∈ Finset.range n, (1 : ℝ) :=
+        Finset.sum_congr rfl fun k _ ↦ (hω k).right
+      rw [this, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
+    rw [hinner, inv_mul_cancel₀ hn_pos.ne']
+  have hnonneg (ij : I × J) : 0 ≤ pHatVecIJ Y n ω ij := by
+    simp only [pHatVecIJ, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum, Finset.sum_apply]
+    exact mul_nonneg (inv_nonneg.2 hn_pos.le) (Finset.sum_nonneg fun k _ ↦ (hω k).left ij)
+  have hE (i : I) (j : J) :
+      expectedCount (pHatTableIJ Y n ω) i j = pTildeIndep Y n ω (i, j) := by
+    change rowSum (pHatTableIJ Y n ω) i * colSum (pHatTableIJ Y n ω) j /
+      tableTotal (pHatTableIJ Y n ω) =
+      rowSum (pHatTableIJ Y n ω) i * colSum (pHatTableIJ Y n ω) j
+    rw [htot, div_one]
+  rw [mul_comm (2 : ℝ) (n : ℝ), mul_assoc]
+  congr 1
+  rw [Finset.sum_filter, lrtStatistic]
+  congr 1
+  change ∑ ij : I × J, _ =
+    ∑ i : I, ∑ j : J, pHatTableIJ Y n ω i j *
+      Real.log (pHatTableIJ Y n ω i j / expectedCount (pHatTableIJ Y n ω) i j)
+  rw [Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ ?_
+  by_cases hpos : 0 < ((n : ℝ)⁻¹ • ∑ k ∈ Finset.range n, Y k ω) (i, j)
+  · simp only [hpos, ↓reduceIte]
+    change pHatVecIJ Y n ω (i, j) *
+        Real.log (pHatVecIJ Y n ω (i, j) / pTildeIndep Y n ω (i, j)) =
+      pHatTableIJ Y n ω i j *
+        Real.log (pHatTableIJ Y n ω i j / expectedCount (pHatTableIJ Y n ω) i j)
+    rw [hE i j]
+    rfl
+  · have hzero : pHatVecIJ Y n ω (i, j) = 0 := le_antisymm (not_lt.1 hpos) (hnonneg (i, j))
+    have hzero' : ((n : ℝ)⁻¹ • ∑ k ∈ Finset.range n, Y k ω) (i, j) = 0 := hzero
+    simp only [hpos, ↓reduceIte]
+    have htbl0 : pHatTableIJ Y n ω i j = 0 := hzero
+    rw [htbl0, zero_mul]
+
+/-- Degree-1 homogeneity of Pearson's `χ²` under positive scalar multiplication:
+`pearsonChiSq (c • X) = c * pearsonChiSq X` for `0 < c`. -/
+theorem pearsonChiSq_const_mul {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {c : ℝ} (hc : 0 < c) (X : ι → κ → ℝ) :
+    pearsonChiSq (fun i j ↦ c * X i j) = c * pearsonChiSq X := by
+  have hexp (i : ι) (j : κ) :
+      expectedCount (fun a b ↦ c * X a b) i j = c * expectedCount X i j := by
+    simp only [expectedCount, rowSum, colSum, tableTotal, ← Finset.mul_sum]
+    field_simp [hc.ne']
+  simp only [pearsonChiSq, hexp, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ ?_
+  field_simp [hc.ne']
+
+/-- Degree-1 homogeneity of the likelihood-ratio statistic `G²` under positive scalar
+multiplication: `lrtStatistic (c • X) = c * lrtStatistic X` for `0 < c`. -/
+theorem lrtStatistic_const_mul {ι κ : Type*} [Fintype ι] [Fintype κ]
+    {c : ℝ} (hc : 0 < c) (X : ι → κ → ℝ) :
+    lrtStatistic (fun i j ↦ c * X i j) = c * lrtStatistic X := by
+  have hexp (i : ι) (j : κ) :
+      expectedCount (fun a b ↦ c * X a b) i j = c * expectedCount X i j := by
+    simp only [expectedCount, rowSum, colSum, tableTotal, ← Finset.mul_sum]
+    field_simp [hc.ne']
+  simp only [lrtStatistic, hexp]
+  have hsum : ∑ i : ι, ∑ j : κ,
+      c * X i j * Real.log (c * X i j / (c * expectedCount X i j)) =
+      c * ∑ i : ι, ∑ j : κ, X i j * Real.log (X i j / expectedCount X i j) := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ ↦ ?_
+    have hdiv : c * X i j / (c * expectedCount X i j) = X i j / expectedCount X i j := by
+      field_simp [hc.ne']
+    rw [hdiv]
+    ring
+  rw [hsum]
+  ring
+
+private lemma hasLaw_sum_multinomialMeasure_one_IJ {I J Ω : Type*} [Fintype I] [Fintype J]
+    [MeasurableSpace Ω] {μ : Measure Ω} (p : StdSimplex NNReal (I × J))
+    {Y : ℕ → Ω → (I × J) → ℕ} (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i) (TauCeti.Probability.multinomialMeasure 1 p) μ) (n : ℕ) :
+    HasLaw (fun ω ↦ ∑ k ∈ Finset.range n, Y k ω)
+      (TauCeti.Probability.multinomialMeasure n p) μ := by
+  classical
+  let _ := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  have hsum := hindep.hasLaw_finset_sum_convolutionPower hY (Finset.range n)
+  rw [Finset.card_range, TauCeti.Probability.convolutionPower_multinomialMeasure_one] at hsum
+  convert hsum using 1
+  ext ω
+  simp
+
+private lemma n_mul_pHatTableIJ_eq_sum {I J Ω : Type*} [Fintype I] [Fintype J]
+    (Y : ℕ → Ω → (I × J) → ℕ) {n : ℕ} (hn : (n : ℝ) ≠ 0) (ω : Ω) :
+    (fun i j ↦ ((∑ k ∈ Finset.range n, Y k ω) (i, j) : ℝ)) =
+      fun i j ↦ (n : ℝ) *
+        pHatTableIJ
+          (fun k ω' ↦ TauCeti.Probability.multinomialToEuclidean (Y k ω')) n ω i j := by
+  ext i j
+  simp only [pHatTableIJ, pHatVecIJ, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum,
+    Finset.sum_apply, TauCeti.Probability.multinomialToEuclidean_apply]
+  rw [← mul_assoc, mul_inv_cancel₀ hn, one_mul, Nat.cast_sum]
+
+/-- **Asymptotic `χ²_{(I-1)(J-1)}` Distribution of Count-Table Pearson `χ²`**
+(Wasserman, Theorem 15.9, direct `HasLaw` form):
+on arbitrary probability spaces `(Ωₙ, Pₙ)`, if `Nₙ ~ Multinomial(n, p)` for a strictly
+positive `I × J` distribution `p` satisfying row–column independence, then
+`pearsonChiSq (fun i j ↦ (Nₙ ω (i, j) : ℝ)) →ᵈ χ²_{(I-1)(J-1)}`. -/
+theorem pearsonChiSq_IJ_asymptotically_chiSq_of_hasLaw
+    {I J : Type*} [Fintype I] [Fintype J]
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (I × J)) (hp : ∀ ij, 0 < (p.weights ij : ℝ))
+    (hindep_tbl : ∀ i j,
+      simplexToTableIJ p i j = rowSum (simplexToTableIJ p) i * colSum (simplexToTableIJ p) j)
+    {N : ∀ n, Ωn n → (I × J) → ℕ} {W : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hW : HasLaw W
+      (TauCeti.Probability.chiSquaredMeasure
+        (((Fintype.card I - 1) * (Fintype.card J - 1) : ℕ) : ℝ)) μ') :
+    TendstoInDistribution
+      (fun n ω ↦ pearsonChiSq fun i j ↦ (N n ω (i, j) : ℝ))
+      atTop W P μ' := by
+  let _ := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  let Ω₀ := ℕ → (I × J) → ℕ
+  let P₀ : Measure Ω₀ :=
+    Measure.infinitePi fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p
+  let Y₀ : ℕ → Ω₀ → (I × J) → ℕ := fun i ω ↦ ω i
+  have hY₀_law (i : ℕ) :
+      HasLaw (Y₀ i) (TauCeti.Probability.multinomialMeasure 1 p) P₀ :=
+    (measurePreserving_eval_infinitePi
+      (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p) i).hasLaw
+  have hY₀_indep : iIndepFun Y₀ P₀ :=
+    iIndepFun_infinitePi (X := fun _ (x : (I × J) → ℕ) ↦ x) fun _ ↦ measurable_id
+  let Y_euc : ℕ → Ω₀ → EuclideanSpace ℝ (I × J) :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (Y₀ i ω)
+  have hindep_euc : iIndepFun Y_euc P₀ :=
+    hY₀_indep.comp (fun _ ↦ TauCeti.Probability.multinomialToEuclidean)
+      fun _ ↦ TauCeti.Probability.measurable_multinomialToEuclidean
+  have hY_euc (i : ℕ) : HasLaw (Y_euc i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) P₀ :=
+    (HasLaw.mk TauCeti.Probability.measurable_multinomialToEuclidean.aemeasurable rfl).comp
+      (hY₀_law i)
+  have hchi := pearsonChiSq_IJ_asymptotically_chiSq p hp hindep_tbl hindep_euc hY_euc hW
+  let g : ((I × J) → ℕ) → ℝ := fun x ↦ pearsonChiSq fun i j ↦ (x (i, j) : ℝ)
+  have hg_meas : Measurable g := by
+    have hg_eq :
+        g = (fun x : EuclideanSpace ℝ (I × J) ↦ pearsonChiSq fun i j ↦ x (i, j)) ∘
+          TauCeti.Probability.multinomialToEuclidean := by
+      ext x
+      simp only [g, Function.comp_apply, TauCeti.Probability.multinomialToEuclidean_apply]
+    rw [hg_eq]
+    exact (measurable_pearsonChiSq_table I J).comp
+      TauCeti.Probability.measurable_multinomialToEuclidean
+  have hN_meas (n : ℕ) :
+      AEMeasurable (fun ω ↦ pearsonChiSq fun i j ↦ (N n ω (i, j) : ℝ)) (P n) :=
+    hg_meas.comp_aemeasurable (hN n).aemeasurable
+  have hmap_eq : ∀ᶠ (n : ℕ) in atTop,
+      P₀.map (fun ω ↦ (n : ℝ) * pearsonChiSq (pHatTableIJ Y_euc n ω)) =
+        (P n).map (fun ω ↦ pearsonChiSq fun i j ↦ (N n ω (i, j) : ℝ)) := by
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 (by omega)
+    have hsum_law := hasLaw_sum_multinomialMeasure_one_IJ p hY₀_indep hY₀_law n
+    have hmul_eq : (fun ω ↦ (n : ℝ) * pearsonChiSq (pHatTableIJ Y_euc n ω)) =
+        g ∘ (fun ω ↦ ∑ k ∈ Finset.range n, Y₀ k ω) := by
+      ext ω
+      dsimp only [Function.comp_apply, g]
+      rw [n_mul_pHatTableIJ_eq_sum Y₀ hn_pos.ne' ω, pearsonChiSq_const_mul hn_pos]
+    change P₀.map (fun ω ↦ (n : ℝ) * pearsonChiSq (pHatTableIJ Y_euc n ω)) =
+      (P n).map (g ∘ N n)
+    rw [hmul_eq,
+      ← AEMeasurable.map_map_of_aemeasurable hg_meas.aemeasurable hsum_law.aemeasurable,
+      hsum_law.map_eq, ← AEMeasurable.map_map_of_aemeasurable hg_meas.aemeasurable
+        (hN n).aemeasurable, (hN n).map_eq]
+  exact {
+    forall_aemeasurable := hN_meas
+    aemeasurable_limit := hW.aemeasurable
+    tendsto := hchi.tendsto.congr' (hmap_eq.mono fun n hn ↦ Subtype.ext hn)
+  }
+
+/-- **Asymptotic `χ²_{(I-1)(J-1)}` Distribution of Count-Table Likelihood Ratio `G²`**
+(Wasserman, Theorem 15.9, direct `HasLaw` form):
+on arbitrary probability spaces `(Ωₙ, Pₙ)`, if `Nₙ ~ Multinomial(n, p)` for a strictly
+positive `I × J` distribution `p` satisfying row–column independence, then
+`lrtStatistic (fun i j ↦ (Nₙ ω (i, j) : ℝ)) →ᵈ χ²_{(I-1)(J-1)}`. -/
+theorem lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw
+    {I J : Type*} [Fintype I] [Fintype J]
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (I × J)) (hp : ∀ ij, 0 < (p.weights ij : ℝ))
+    (hindep_tbl : ∀ i j,
+      simplexToTableIJ p i j = rowSum (simplexToTableIJ p) i * colSum (simplexToTableIJ p) j)
+    {N : ∀ n, Ωn n → (I × J) → ℕ} {W : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hW : HasLaw W
+      (TauCeti.Probability.chiSquaredMeasure
+        (((Fintype.card I - 1) * (Fintype.card J - 1) : ℕ) : ℝ)) μ') :
+    TendstoInDistribution
+      (fun n ω ↦ lrtStatistic fun i j ↦ (N n ω (i, j) : ℝ))
+      atTop W P μ' := by
+  let _ := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  let Ω₀ := ℕ → (I × J) → ℕ
+  let P₀ : Measure Ω₀ :=
+    Measure.infinitePi fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p
+  let Y₀ : ℕ → Ω₀ → (I × J) → ℕ := fun i ω ↦ ω i
+  have hY₀_law (i : ℕ) :
+      HasLaw (Y₀ i) (TauCeti.Probability.multinomialMeasure 1 p) P₀ :=
+    (measurePreserving_eval_infinitePi
+      (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p) i).hasLaw
+  have hY₀_indep : iIndepFun Y₀ P₀ :=
+    iIndepFun_infinitePi (X := fun _ (x : (I × J) → ℕ) ↦ x) fun _ ↦ measurable_id
+  let Y_euc : ℕ → Ω₀ → EuclideanSpace ℝ (I × J) :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (Y₀ i ω)
+  have hindep_euc : iIndepFun Y_euc P₀ :=
+    hY₀_indep.comp (fun _ ↦ TauCeti.Probability.multinomialToEuclidean)
+      fun _ ↦ TauCeti.Probability.measurable_multinomialToEuclidean
+  have hY_euc (i : ℕ) : HasLaw (Y_euc i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) P₀ :=
+    (HasLaw.mk TauCeti.Probability.measurable_multinomialToEuclidean.aemeasurable rfl).comp
+      (hY₀_law i)
+  have hlrt := lrtStatistic_IJ_asymptotically_chiSq p hp hindep_tbl hindep_euc hY_euc hW
+  let g : ((I × J) → ℕ) → ℝ := fun x ↦ lrtStatistic fun i j ↦ (x (i, j) : ℝ)
+  have hg_meas : Measurable g := by
+    have hg_eq :
+        g = (fun x : EuclideanSpace ℝ (I × J) ↦ lrtStatistic fun i j ↦ x (i, j)) ∘
+          TauCeti.Probability.multinomialToEuclidean := by
+      ext x
+      simp only [g, Function.comp_apply, TauCeti.Probability.multinomialToEuclidean_apply]
+    rw [hg_eq]
+    exact (measurable_lrtStatistic_table I J).comp
+      TauCeti.Probability.measurable_multinomialToEuclidean
+  have hN_meas (n : ℕ) :
+      AEMeasurable (fun ω ↦ lrtStatistic fun i j ↦ (N n ω (i, j) : ℝ)) (P n) :=
+    hg_meas.comp_aemeasurable (hN n).aemeasurable
+  have hmap_eq : ∀ᶠ (n : ℕ) in atTop,
+      P₀.map (fun ω ↦ (n : ℝ) * lrtStatistic (pHatTableIJ Y_euc n ω)) =
+        (P n).map (fun ω ↦ lrtStatistic fun i j ↦ (N n ω (i, j) : ℝ)) := by
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 (by omega)
+    have hsum_law := hasLaw_sum_multinomialMeasure_one_IJ p hY₀_indep hY₀_law n
+    have hmul_eq : (fun ω ↦ (n : ℝ) * lrtStatistic (pHatTableIJ Y_euc n ω)) =
+        g ∘ (fun ω ↦ ∑ k ∈ Finset.range n, Y₀ k ω) := by
+      ext ω
+      dsimp only [Function.comp_apply, g]
+      rw [n_mul_pHatTableIJ_eq_sum Y₀ hn_pos.ne' ω, lrtStatistic_const_mul hn_pos]
+    change P₀.map (fun ω ↦ (n : ℝ) * lrtStatistic (pHatTableIJ Y_euc n ω)) =
+      (P n).map (g ∘ N n)
+    rw [hmul_eq,
+      ← AEMeasurable.map_map_of_aemeasurable hg_meas.aemeasurable hsum_law.aemeasurable,
+      hsum_law.map_eq, ← AEMeasurable.map_map_of_aemeasurable hg_meas.aemeasurable
+        (hN n).aemeasurable, (hN n).map_eq]
+  exact {
+    forall_aemeasurable := hN_meas
+    aemeasurable_limit := hW.aemeasurable
+    tendsto := hlrt.tendsto.congr' (hmap_eq.mono fun n hn ↦ Subtype.ext hn)
+  }
+
+end GeneralContingencyTableWilks
 
 end AllOfStatistics.Ch15
