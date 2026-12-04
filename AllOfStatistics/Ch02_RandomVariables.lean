@@ -13,9 +13,11 @@ public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.Distributions.Poisson.Basic
 public import Mathlib.Probability.Distributions.Uniform
 public import Mathlib.Probability.HasLaw
+public import Mathlib.Probability.IdentDistrib
 public import Mathlib.Probability.Independence.Basic
 public import TauCeti.Probability.Quantile
 public import TauCeti.Statistics.Experiments.Density
+import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
 import TauCeti.MeasureTheory.Measure.WithDensity
 import TauCeti.Probability.Cdf.Density
@@ -138,6 +140,63 @@ theorem hasDerivAt_cdf_of_hasDensity {μ : Measure ℝ} [IsProbabilityMeasure μ
     HasDerivAt (cdf μ) (f x) x :=
   TauCeti.Probability.hasDerivAt_cdf_of_eq_withDensity
     hf.eq_withDensity hf.measurable.aemeasurable hf.ae_nonneg hfx
+
+/-- **Random Variable** (Wasserman, Definition 2.1):
+a real-valued function `X : Ω → ℝ` is a random variable iff it is measurable. -/
+def IsRandomVariable {Ω : Type*} [MeasurableSpace Ω] (X : Ω → ℝ) : Prop :=
+  Measurable X
+
+/-- **Measurability Characterization of a Random Variable** (Wasserman, Definition 2.1):
+`X : Ω → ℝ` is measurable iff every sublevel set `{ω | X ω ≤ x}` (`X ⁻¹' (-∞, x]`) is
+measurable. -/
+theorem isRandomVariable_iff_preimage_Iic {Ω : Type*} [MeasurableSpace Ω] (X : Ω → ℝ) :
+    IsRandomVariable X ↔ ∀ x : ℝ, MeasurableSet {ω | X ω ≤ x} := by
+  constructor
+  · intro h x
+    exact h measurableSet_Iic
+  · intro h
+    have hborel : (inferInstance : MeasurableSpace ℝ) =
+        MeasurableSpace.generateFrom (Set.range Set.Iic) :=
+      (BorelSpace.measurable_eq (α := ℝ)).trans (borel_eq_generateFrom_Iic ℝ)
+    have hm : @Measurable Ω ℝ inferInstance
+        (MeasurableSpace.generateFrom (Set.range Set.Iic)) X := by
+      refine measurable_generateFrom ?_
+      rintro _ ⟨x, rfl⟩
+      exact h x
+    rwa [← hborel] at hm
+
+/-- **Stieltjes Converse / CDF Existence & Uniqueness** (Wasserman, Theorem 2.8 sufficiency):
+any monotone, right-continuous function `F : ℝ → ℝ` with limits `0` at `-∞` and `1` at `+∞`
+is the CDF of a unique probability measure on `ℝ`. -/
+theorem exists_unique_measure_cdf_eq {F : ℝ → ℝ}
+    (hmono : Monotone F)
+    (hrc : ∀ x, ContinuousWithinAt F (Set.Ici x) x)
+    (hbot : Tendsto F atBot (𝓝 0))
+    (htop : Tendsto F atTop (𝓝 1)) :
+    ∃! μ : Measure ℝ, IsProbabilityMeasure μ ∧ ∀ x, cdf μ x = F x := by
+  let f : StieltjesFunction ℝ := ⟨F, hmono, hrc⟩
+  have hprob : IsProbabilityMeasure f.measure :=
+    ⟨by rw [f.measure_univ hbot htop, sub_zero, ENNReal.ofReal_one]⟩
+  have hcdf : cdf f.measure = f :=
+    ProbabilityTheory.cdf_measure_stieltjesFunction f hbot htop
+  refine ⟨f.measure, ⟨hprob, fun x ↦ congrArg (· x) hcdf⟩, fun ν ⟨hν, hνF⟩ ↦ ?_⟩
+  exact Measure.eq_of_cdf ν f.measure
+    (StieltjesFunction.ext fun x ↦ (hνF x).trans (congrArg (· x) hcdf).symm)
+
+/-- **Full Characterization of a CDF** (Wasserman, Theorem 2.8):
+`F : ℝ → ℝ` is the CDF of some probability measure on `ℝ` iff `F` is monotone nondecreasing,
+right-continuous everywhere, tends to `0` at `-∞`, and tends to `1` at `+∞`. -/
+theorem cdf_characterization (F : ℝ → ℝ) :
+    (∃ μ : Measure ℝ, IsProbabilityMeasure μ ∧ ∀ x, cdf μ x = F x) ↔
+      Monotone F ∧ (∀ x, ContinuousWithinAt F (Set.Ici x) x) ∧
+        Tendsto F atBot (𝓝 0) ∧ Tendsto F atTop (𝓝 1) := by
+  constructor
+  · rintro ⟨μ, _, hμF⟩
+    rw [show F = cdf μ from funext fun x ↦ (hμF x).symm]
+    exact ⟨cdf_mono μ, cdf_right_continuous μ, cdf_tendsto_atBot μ, cdf_tendsto_atTop μ⟩
+  · rintro ⟨hmono, hrc, hbot, htop⟩
+    obtain ⟨μ, hμ, _⟩ := exists_unique_measure_cdf_eq hmono hrc hbot htop
+    exact ⟨μ, hμ⟩
 
 end CDF
 
@@ -464,5 +523,503 @@ theorem hasDensity_map_equiv_of_hasDerivAt {ν : Measure ℝ} {f : ℝ → ℝ}
     exact (ENNReal.ofReal_mul (abs_nonneg _)).symm
 
 end JointAndTransformations
+
+section DiscretePMFAndConditional
+
+/-! ### Definitions 2.9, 2.23, 2.35 & Theorem 2.41: Discrete RVs, PMFs, Conditionals & IID -/
+
+/-- **Probability Mass Function (PMF)** of a random variable `X : Ω → α` under `μ`
+(Wasserman, Definition 2.9): `f_X(x) = ℙ(X = x)`. -/
+noncomputable def pmf {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    (μ : Measure Ω) (X : Ω → α) (x : α) : ℝ :=
+  (μ.map X).real {x}
+
+/-- **Discrete Random Variable** (Wasserman, Definition 2.9):
+`X` is discrete if its law is concentrated on a countable set `s`. -/
+def IsDiscreteRV {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    (μ : Measure Ω) (X : Ω → α) : Prop :=
+  ∃ s : Set α, s.Countable ∧ (μ.map X) sᶜ = 0
+
+theorem pmf_nonneg {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    (μ : Measure Ω) (X : Ω → α) (x : α) : 0 ≤ pmf μ X x :=
+  measureReal_nonneg
+
+theorem pmf_le_one {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    (μ : Measure Ω) [IsProbabilityMeasure μ] (X : Ω → α)
+    (hX : AEMeasurable X μ) (x : α) : pmf μ X x ≤ 1 := by
+  have hprob : IsProbabilityMeasure (μ.map X) :=
+    (Measure.isProbabilityMeasure_map_iff hX).mpr inferInstance
+  exact measureReal_le_one
+
+theorem pmf_eq_measureReal {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    [MeasurableSingletonClass α] (μ : Measure Ω) {X : Ω → α}
+    (hX : AEMeasurable X μ) (x : α) :
+    pmf μ X x = μ.real {ω | X ω = x} := by
+  rw [pmf, measureReal_def, Measure.map_apply_of_aemeasurable hX (measurableSet_singleton x)]
+  rfl
+
+/-- **Normalization of a PMF on a Countable Support** (Wasserman, Definition 2.9):
+the PMF of a discrete random variable sums to `1` over any countable support `s`. -/
+theorem hasSum_pmf_of_countable_support {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    [MeasurableSingletonClass α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {X : Ω → α} (hX : AEMeasurable X μ) {s : Set α} (hs_count : s.Countable)
+    (hs_null : (μ.map X) sᶜ = 0) :
+    HasSum (fun x : s ↦ pmf μ X x.val) 1 := by
+  have hprob : IsProbabilityMeasure (μ.map X) :=
+    (Measure.isProbabilityMeasure_map_iff hX).mpr inferInstance
+  have hsc : Countable s := hs_count.to_subtype
+  have hm_s : (μ.map X) s = 1 := by
+    have hcomp := measure_compl hs_count.measurableSet (measure_ne_top (μ.map X) s)
+    rw [hs_null, measure_univ] at hcomp
+    exact le_antisymm ((measure_mono (Set.subset_univ _)).trans_eq measure_univ)
+      (tsub_eq_zero_iff_le.mp hcomp.symm)
+  have hu : s = ⋃ x : s, ({x.val} : Set α) := by
+    ext a
+    simp
+  have hdisj : Pairwise (fun x y : s ↦ Disjoint ({x.val} : Set α) {y.val}) := by
+    intro x y hxy
+    rw [Set.disjoint_singleton]
+    exact fun h ↦ hxy (Subtype.ext h)
+  have h_eq : (μ.map X) (⋃ x : s, ({x.val} : Set α)) = ∑' x : s, (μ.map X) {x.val} :=
+    measure_iUnion hdisj fun x ↦ measurableSet_singleton x.val
+  have htsum_eq : ∑' x : s, (μ.map X) {x.val} = 1 := by
+    rw [← h_eq, ← hu, hm_s]
+  have htsum_real : ∑' x : s, ((μ.map X) {x.val}).toReal = 1 := by
+    have htr := ENNReal.tsum_toReal_eq (f := fun x : s ↦ (μ.map X) {x.val})
+      fun x ↦ measure_ne_top (μ.map X) {x.val}
+    rw [← htr, htsum_eq, ENNReal.toReal_one]
+  have hhas := ENNReal.hasSum_toReal (by rw [htsum_eq]; exact ENNReal.one_ne_top)
+  rwa [htsum_real] at hhas
+
+theorem tsum_pmf_of_countable_support {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    [MeasurableSingletonClass α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {X : Ω → α} (hX : AEMeasurable X μ) {s : Set α} (hs_count : s.Countable)
+    (hs_null : (μ.map X) sᶜ = 0) :
+    (∑' x : s, pmf μ X x.val) = 1 :=
+  (hasSum_pmf_of_countable_support hX hs_count hs_null).tsum_eq
+
+/-- **Joint PMF** of `(X, Y)` under `μ` (Wasserman, Definition 2.22). -/
+noncomputable def jointPMF {Ω α β : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace α] [MeasurableSpace β]
+    (μ : Measure Ω) (X : Ω → α) (Y : Ω → β) (x : α) (y : β) : ℝ :=
+  (μ.map fun ω ↦ (X ω, Y ω)).real {(x, y)}
+
+/-- **Marginal PMF via Summing Out `Y`** (Wasserman, Definition 2.23):
+for countable codomain `β`, `f_X(x) = ∑' y, f_{X,Y}(x, y)`. -/
+theorem marginalPMF_fst_eq_tsum {Ω α β : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace α] [MeasurableSpace β] [Countable β]
+    [MeasurableSingletonClass α] [MeasurableSingletonClass β]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {X : Ω → α} {Y : Ω → β}
+    (hX : AEMeasurable X μ) (hY : AEMeasurable Y μ) (x : α) :
+    pmf μ X x = ∑' y : β, jointPMF μ X Y x y := by
+  have hXY : AEMeasurable (fun ω ↦ (X ω, Y ω)) μ := hX.prodMk hY
+  have hprobXY : IsProbabilityMeasure (μ.map fun ω ↦ (X ω, Y ω)) :=
+    (Measure.isProbabilityMeasure_map_iff hXY).mpr inferInstance
+  have hset : ({x} : Set α) ×ˢ (Set.univ : Set β) = ⋃ y : β, ({(x, y)} : Set (α × β)) := by
+    ext ⟨a, b⟩
+    simp only [Set.mem_prod, Set.mem_singleton_iff, Set.mem_univ, and_true,
+      Set.mem_iUnion, Prod.mk.injEq]
+    exact ⟨fun h ↦ ⟨b, h, rfl⟩, fun ⟨_, ha, _⟩ ↦ ha⟩
+  have hdisj : Pairwise (fun y₁ y₂ : β ↦ Disjoint ({(x, y₁)} : Set (α × β)) {(x, y₂)}) := by
+    intro y₁ y₂ hy
+    rw [Set.disjoint_singleton]
+    exact fun h ↦ hy (congrArg Prod.snd h)
+  have hpre : (fun ω ↦ (X ω, Y ω)) ⁻¹' (({x} : Set α) ×ˢ Set.univ) = X ⁻¹' {x} := by
+    ext ω
+    simp
+  have h_enn : (μ.map X) {x} = ∑' y : β, (μ.map fun ω ↦ (X ω, Y ω)) {(x, y)} := by
+    rw [Measure.map_apply_of_aemeasurable hX (measurableSet_singleton x), ← hpre,
+      ← Measure.map_apply_of_aemeasurable hXY ((measurableSet_singleton x).prod .univ), hset]
+    exact measure_iUnion hdisj fun y ↦ measurableSet_singleton (x, y)
+  have hfin : ∀ y : β, (μ.map fun ω ↦ (X ω, Y ω)) {(x, y)} ≠ ⊤ := fun y ↦
+    measure_ne_top _ _
+  rw [pmf, measureReal_def, h_enn, ENNReal.tsum_toReal_eq hfin]
+  rfl
+
+/-- **Marginal PMF via Summing Out `X`** (Wasserman, Definition 2.23):
+for countable codomain `α`, `f_Y(y) = ∑' x, f_{X,Y}(x, y)`. -/
+theorem marginalPMF_snd_eq_tsum {Ω α β : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace α] [MeasurableSpace β] [Countable α]
+    [MeasurableSingletonClass α] [MeasurableSingletonClass β]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {X : Ω → α} {Y : Ω → β}
+    (hX : AEMeasurable X μ) (hY : AEMeasurable Y μ) (y : β) :
+    pmf μ Y y = ∑' x : α, jointPMF μ X Y x y := by
+  have hXY : AEMeasurable (fun ω ↦ (X ω, Y ω)) μ := hX.prodMk hY
+  have hprobXY : IsProbabilityMeasure (μ.map fun ω ↦ (X ω, Y ω)) :=
+    (Measure.isProbabilityMeasure_map_iff hXY).mpr inferInstance
+  have hset : (Set.univ : Set α) ×ˢ ({y} : Set β) = ⋃ x : α, ({(x, y)} : Set (α × β)) := by
+    ext ⟨a, b⟩
+    simp only [Set.mem_prod, Set.mem_univ, Set.mem_singleton_iff, true_and,
+      Set.mem_iUnion, Prod.mk.injEq]
+    exact ⟨fun h ↦ ⟨a, rfl, h⟩, fun ⟨_, _, hb⟩ ↦ hb⟩
+  have hdisj : Pairwise (fun x₁ x₂ : α ↦ Disjoint ({(x₁, y)} : Set (α × β)) {(x₂, y)}) := by
+    intro x₁ x₂ hx
+    rw [Set.disjoint_singleton]
+    exact fun h ↦ hx (congrArg Prod.fst h)
+  have hpre : (fun ω ↦ (X ω, Y ω)) ⁻¹' (Set.univ ×ˢ ({y} : Set β)) = Y ⁻¹' {y} := by
+    ext ω
+    simp
+  have h_enn : (μ.map Y) {y} = ∑' x : α, (μ.map fun ω ↦ (X ω, Y ω)) {(x, y)} := by
+    rw [Measure.map_apply_of_aemeasurable hY (measurableSet_singleton y), ← hpre,
+      ← Measure.map_apply_of_aemeasurable hXY (MeasurableSet.univ.prod (measurableSet_singleton y)),
+      hset]
+    exact measure_iUnion hdisj fun x ↦ measurableSet_singleton (x, y)
+  have hfin : ∀ x : α, (μ.map fun ω ↦ (X ω, Y ω)) {(x, y)} ≠ ⊤ := fun x ↦
+    measure_ne_top _ _
+  rw [pmf, measureReal_def, h_enn, ENNReal.tsum_toReal_eq hfin]
+  rfl
+
+/-- **Conditional PMF** `f_{X|Y}(x | y) = f_{X,Y}(x, y) / f_Y(y)` (Wasserman, Definition 2.35).
+Takes the junk value `0` when `f_Y(y) = 0`. -/
+noncomputable def condPMF {Ω α β : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace α] [MeasurableSpace β]
+    (μ : Measure Ω) (X : Ω → α) (Y : Ω → β) (x : α) (y : β) : ℝ :=
+  jointPMF μ X Y x y / pmf μ Y y
+
+theorem condPMF_nonneg {Ω α β : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace α] [MeasurableSpace β]
+    (μ : Measure Ω) (X : Ω → α) (Y : Ω → β) (x : α) (y : β) :
+    0 ≤ condPMF μ X Y x y :=
+  div_nonneg measureReal_nonneg measureReal_nonneg
+
+/-- **Conditional PMF Sums to `1`** (Wasserman, Definition 2.35):
+for countable codomain `α` and `y` with `pmf μ Y y > 0`, `∑' x, f_{X|Y}(x | y) = 1`. -/
+theorem tsum_condPMF_eq_one {Ω α β : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace α] [MeasurableSpace β] [Countable α]
+    [MeasurableSingletonClass α] [MeasurableSingletonClass β]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {X : Ω → α} {Y : Ω → β}
+    (hX : AEMeasurable X μ) (hY : AEMeasurable Y μ) {y : β} (hy : 0 < pmf μ Y y) :
+    (∑' x : α, condPMF μ X Y x y) = 1 := by
+  simp_rw [condPMF, div_eq_mul_inv]
+  rw [tsum_mul_right, ← marginalPMF_snd_eq_tsum hX hY y, mul_inv_cancel₀ hy.ne']
+
+/-- **Joint Probability Density Function (PDF)** predicate for `(X, Y)`
+(Wasserman, Definition 2.19): `f : ℝ × ℝ → ℝ` is a density of `(X, Y)` with respect to
+Lebesgue product measure `volume.prod volume`. -/
+def HasJointPDF {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (X Y : Ω → ℝ) (f : ℝ × ℝ → ℝ) : Prop :=
+  TauCeti.HasDensity (μ.map fun ω ↦ (X ω, Y ω)) (volume.prod volume) f
+
+/-- **Probability of a Product Set via Joint PDF** (Wasserman, Definition 2.19):
+if `(X, Y)` has joint PDF `f`, then `ℙ(X ∈ A, Y ∈ B) = ∫ x in A, ∫ y in B, f (x, y)`. -/
+theorem prob_mem_prod_eq_integral_jointPDF {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {X Y : Ω → ℝ} {f : ℝ × ℝ → ℝ}
+    (hX : AEMeasurable X μ) (hY : AEMeasurable Y μ) (hf : HasJointPDF μ X Y f)
+    {A B : Set ℝ} (hA : MeasurableSet A) (hB : MeasurableSet B) :
+    (μ.map fun ω ↦ (X ω, Y ω)).real (A ×ˢ B) = ∫ x in A, ∫ y in B, f (x, y) := by
+  have hprobXY : IsProbabilityMeasure (μ.map fun ω ↦ (X ω, Y ω)) :=
+    (Measure.isProbabilityMeasure_map_iff (hX.prodMk hY)).mpr inferInstance
+  have hf_int : Integrable f (volume.prod volume) := hf.integrable
+  rw [hf.measureReal_apply (hA.prod hB).nullMeasurableSet, setIntegral_prod f hf_int.integrableOn]
+
+/-- **First Marginal PDF** `f_X(x) = ∫ y, f(x, y)` (Wasserman, Definition 2.25). -/
+noncomputable def marginalPDF_fst (f : ℝ × ℝ → ℝ) (x : ℝ) : ℝ :=
+  ∫ y, f (x, y)
+
+/-- **Second Marginal PDF** `f_Y(y) = ∫ x, f(x, y)` (Wasserman, Definition 2.25). -/
+noncomputable def marginalPDF_snd (f : ℝ × ℝ → ℝ) (y : ℝ) : ℝ :=
+  ∫ x, f (x, y)
+
+/-- **First Marginal Has Density `marginalPDF_fst f`** (Wasserman, Definition 2.25). -/
+theorem hasDensity_fst_marginalPDF {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {X Y : Ω → ℝ} {f : ℝ × ℝ → ℝ}
+    (hX : AEMeasurable X μ) (hY : AEMeasurable Y μ) (hf : HasJointPDF μ X Y f) :
+    TauCeti.HasDensity (μ.map X) volume (marginalPDF_fst f) := by
+  have hprobXY : IsProbabilityMeasure (μ.map fun ω ↦ (X ω, Y ω)) :=
+    (Measure.isProbabilityMeasure_map_iff (hX.prodMk hY)).mpr inferInstance
+  have hf_int : Integrable f (volume.prod volume) := hf.integrable
+  have h_ae_int : ∀ᵐ x ∂volume, Integrable (fun y ↦ f (x, y)) volume := hf_int.prod_right_ae
+  have h_ae_nn : ∀ᵐ x ∂volume, ∀ᵐ y ∂volume, 0 ≤ f (x, y) := Measure.ae_ae_of_ae_prod hf.ae_nonneg
+  have h_meas : Measurable (marginalPDF_fst f) :=
+    hf.measurable.stronglyMeasurable.integral_prod_right'.measurable
+  refine TauCeti.hasDensity_of_measure_apply_eq_setLIntegral h_meas ?_ fun {A} hA ↦ ?_
+  · filter_upwards [h_ae_nn] with x hx
+    exact integral_nonneg_of_ae hx
+  · have hXY_m : AEMeasurable (fun ω ↦ (X ω, Y ω)) μ := hX.prodMk hY
+    have hpre : (fun ω ↦ (X ω, Y ω)) ⁻¹' (A ×ˢ Set.univ) = X ⁻¹' A := by
+      ext ω; simp
+    have hprod : ∫⁻ z in A ×ˢ Set.univ, ENNReal.ofReal (f z) ∂(volume.prod volume) =
+        ∫⁻ x in A, ∫⁻ y, ENNReal.ofReal (f (x, y)) ∂volume ∂volume := by
+      have hp := lintegral_prod (μ := volume.restrict A) (ν := volume.restrict Set.univ)
+        (fun z ↦ ENNReal.ofReal (f z)) hf.measurable.ennreal_ofReal.aemeasurable
+      rw [Measure.prod_restrict, Measure.restrict_univ] at hp
+      exact hp
+    calc (μ.map X) A = μ (X ⁻¹' A) := Measure.map_apply_of_aemeasurable hX hA
+      _ = μ ((fun ω ↦ (X ω, Y ω)) ⁻¹' (A ×ˢ Set.univ)) := by rw [hpre]
+      _ = (μ.map fun ω ↦ (X ω, Y ω)) (A ×ˢ Set.univ) :=
+            (Measure.map_apply_of_aemeasurable hXY_m (hA.prod .univ)).symm
+      _ = ∫⁻ z in A ×ˢ Set.univ, ENNReal.ofReal (f z) ∂(volume.prod volume) :=
+            hf.measure_apply (hA.prod .univ)
+      _ = ∫⁻ x in A, ∫⁻ y, ENNReal.ofReal (f (x, y)) ∂volume ∂volume := hprod
+      _ = ∫⁻ x in A, ENNReal.ofReal (marginalPDF_fst f x) ∂volume := by
+            refine setLIntegral_congr_fun_ae hA ?_
+            filter_upwards [h_ae_int, h_ae_nn] with x hxi hxnn _
+            rw [← ofReal_integral_eq_lintegral_ofReal hxi hxnn, marginalPDF_fst]
+
+/-- **Second Marginal Has Density `marginalPDF_snd f`** (Wasserman, Definition 2.25). -/
+theorem hasDensity_snd_marginalPDF {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {X Y : Ω → ℝ} {f : ℝ × ℝ → ℝ}
+    (hX : AEMeasurable X μ) (hY : AEMeasurable Y μ) (hf : HasJointPDF μ X Y f) :
+    TauCeti.HasDensity (μ.map Y) volume (marginalPDF_snd f) := by
+  have hprobXY : IsProbabilityMeasure (μ.map fun ω ↦ (X ω, Y ω)) :=
+    (Measure.isProbabilityMeasure_map_iff (hX.prodMk hY)).mpr inferInstance
+  have hf_int : Integrable f (volume.prod volume) := hf.integrable
+  have h_ae_int : ∀ᵐ y ∂volume, Integrable (fun x ↦ f (x, y)) volume := hf_int.prod_left_ae
+  have h_ae_nn : ∀ᵐ y ∂volume, ∀ᵐ x ∂volume, 0 ≤ f (x, y) := by
+    have hsw : ∀ᵐ z : ℝ × ℝ ∂(volume.prod volume), 0 ≤ f z.swap :=
+      (Measure.measurePreserving_swap (μ := volume) (ν := volume)).quasiMeasurePreserving.ae
+        (p := fun z : ℝ × ℝ ↦ 0 ≤ f z) hf.ae_nonneg
+    exact Measure.ae_ae_of_ae_prod hsw
+  have h_meas : Measurable (marginalPDF_snd f) :=
+    hf.measurable.stronglyMeasurable.integral_prod_left'.measurable
+  refine TauCeti.hasDensity_of_measure_apply_eq_setLIntegral h_meas ?_ fun {B} hB ↦ ?_
+  · filter_upwards [h_ae_nn] with y hy
+    exact integral_nonneg_of_ae hy
+  · have hXY_m : AEMeasurable (fun ω ↦ (X ω, Y ω)) μ := hX.prodMk hY
+    have hpre : (fun ω ↦ (X ω, Y ω)) ⁻¹' (Set.univ ×ˢ B) = Y ⁻¹' B := by
+      ext ω; simp
+    have hprod : ∫⁻ z in Set.univ ×ˢ B, ENNReal.ofReal (f z) ∂(volume.prod volume) =
+        ∫⁻ y in B, ∫⁻ x, ENNReal.ofReal (f (x, y)) ∂volume ∂volume := by
+      have hp := lintegral_prod_symm (μ := volume.restrict Set.univ) (ν := volume.restrict B)
+        (fun z ↦ ENNReal.ofReal (f z)) hf.measurable.ennreal_ofReal.aemeasurable
+      rw [Measure.prod_restrict, Measure.restrict_univ] at hp
+      exact hp
+    calc (μ.map Y) B = μ (Y ⁻¹' B) := Measure.map_apply_of_aemeasurable hY hB
+      _ = μ ((fun ω ↦ (X ω, Y ω)) ⁻¹' (Set.univ ×ˢ B)) := by rw [hpre]
+      _ = (μ.map fun ω ↦ (X ω, Y ω)) (Set.univ ×ˢ B) :=
+            (Measure.map_apply_of_aemeasurable hXY_m (MeasurableSet.univ.prod hB)).symm
+      _ = ∫⁻ z in Set.univ ×ˢ B, ENNReal.ofReal (f z) ∂(volume.prod volume) :=
+            hf.measure_apply (MeasurableSet.univ.prod hB)
+      _ = ∫⁻ y in B, ∫⁻ x, ENNReal.ofReal (f (x, y)) ∂volume ∂volume := hprod
+      _ = ∫⁻ y in B, ENNReal.ofReal (marginalPDF_snd f y) ∂volume := by
+            refine setLIntegral_congr_fun_ae hB ?_
+            filter_upwards [h_ae_int, h_ae_nn] with y hyi hynn _
+            rw [← ofReal_integral_eq_lintegral_ofReal hyi hynn, marginalPDF_snd]
+
+/-- **Conditional PDF** `f_{X|Y}(x | y) = f(x, y) / f_Y(y)` (Wasserman, Definition 2.36).
+Takes the junk value `0` when `f_Y(y) = 0`. -/
+noncomputable def condPDF (f : ℝ × ℝ → ℝ) (x y : ℝ) : ℝ :=
+  f (x, y) / marginalPDF_snd f y
+
+theorem condPDF_nonneg {f : ℝ × ℝ → ℝ} (hf : ∀ x y, 0 ≤ f (x, y)) (x y : ℝ) :
+    0 ≤ condPDF f x y :=
+  div_nonneg (hf x y) (integral_nonneg fun x' ↦ hf x' y)
+
+theorem integral_condPDF_eq_one {f : ℝ × ℝ → ℝ} {y : ℝ}
+    (hy : 0 < marginalPDF_snd f y) :
+    (∫ x, condPDF f x y) = 1 := by
+  simp_rw [condPDF, div_eq_mul_inv]
+  rw [integral_mul_const, ← marginalPDF_snd, mul_inv_cancel₀ hy.ne']
+
+/-- **Factored Joint Density Implies Independence** (Wasserman, Theorem 2.30 converse):
+if `(X, Y)` has product density `z ↦ f z.1 * g z.2` wrt `μX.prod μY`, and `X`, `Y` have
+marginal densities `f`, `g` wrt `μX`, `μY`, then `X` and `Y` are independent. -/
+theorem indepFun_of_hasDensity_prod {Ω α β : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSpace β]
+    {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {μX : Measure α} {μY : Measure β} [SFinite μY]
+    {X : Ω → α} {Y : Ω → β} {f : α → ℝ} {g : β → ℝ}
+    (hXm : AEMeasurable X μ) (hYm : AEMeasurable Y μ)
+    (hXf : TauCeti.HasDensity (μ.map X) μX f)
+    (hYg : TauCeti.HasDensity (μ.map Y) μY g)
+    (hXYf : TauCeti.HasDensity (μ.map fun ω ↦ (X ω, Y ω)) (μX.prod μY)
+      (fun z ↦ f z.1 * g z.2)) :
+    IndepFun X Y μ := by
+  rw [indepFun_iff_map_prod_eq_prod_map hXm hYm, hXYf.eq_withDensity,
+    hXf.eq_withDensity, hYg.eq_withDensity,
+    prod_withDensity₀ hXf.measurable.ennreal_ofReal.aemeasurable
+      hYg.measurable.ennreal_ofReal.aemeasurable]
+  refine withDensity_congr_ae ?_
+  have hf_nn : ∀ᵐ z ∂(μX.prod μY), 0 ≤ f z.1 :=
+    Measure.quasiMeasurePreserving_fst.ae hXf.ae_nonneg
+  filter_upwards [hf_nn] with z hfz
+  exact ENNReal.ofReal_mul hfz
+
+/-- **Joint Density Factorization Characterization of Independence** (Wasserman, Theorem 2.30):
+two random variables `X`, `Y` with densities `f`, `g` are independent iff `(X, Y)` has joint
+density `f(x) g(y)`. -/
+theorem indepFun_iff_hasDensity_prod {Ω α β : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSpace β]
+    {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {μX : Measure α} {μY : Measure β} [SFinite μY]
+    {X : Ω → α} {Y : Ω → β} {f : α → ℝ} {g : β → ℝ}
+    (hXm : AEMeasurable X μ) (hYm : AEMeasurable Y μ)
+    (hXf : TauCeti.HasDensity (μ.map X) μX f)
+    (hYg : TauCeti.HasDensity (μ.map Y) μY g) :
+    IndepFun X Y μ ↔
+      TauCeti.HasDensity (μ.map fun ω ↦ (X ω, Y ω)) (μX.prod μY) (fun z ↦ f z.1 * g z.2) :=
+  ⟨fun h ↦ hasDensity_prod_of_indepFun hXm hYm h hXf hYg,
+    fun h ↦ indepFun_of_hasDensity_prod hXm hYm hXf hYg h⟩
+
+/-- **Product Factorization of Joint Density Implies Independence** (Wasserman, Theorem 2.33):
+if `(X, Y)` has density `(x, y) ↦ g x * h y` wrt `μX.prod μY` with measurable nonnegative factors
+`g` and `h` (`[SFinite μX] [SFinite μY]`), then `X` and `Y` are independent. -/
+theorem indepFun_of_hasDensity_mul {Ω α β : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSpace β]
+    {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {μX : Measure α} {μY : Measure β} [SFinite μX] [SFinite μY]
+    {X : Ω → α} {Y : Ω → β} {g : α → ℝ} {h : β → ℝ}
+    (hXm : AEMeasurable X μ) (hYm : AEMeasurable Y μ)
+    (hgm : Measurable g) (hgnn : ∀ x, 0 ≤ g x)
+    (hhm : Measurable h) (hhnn : ∀ y, 0 ≤ h y)
+    (hXYf : TauCeti.HasDensity (μ.map fun ω ↦ (X ω, Y ω)) (μX.prod μY)
+      (fun z ↦ g z.1 * h z.2)) :
+    IndepFun X Y μ := by
+  let IG : ℝ≥0∞ := ∫⁻ x, ENNReal.ofReal (g x) ∂μX
+  let IH : ℝ≥0∞ := ∫⁻ y, ENNReal.ofReal (h y) ∂μY
+  have hXYm : AEMeasurable (fun ω ↦ (X ω, Y ω)) μ := hXm.prodMk hYm
+  have hprobXY : IsProbabilityMeasure (μ.map fun ω ↦ (X ω, Y ω)) :=
+    (Measure.isProbabilityMeasure_map_iff hXYm).mpr inferInstance
+  have h_prod_one : IG * IH = 1 := by
+    have h_univ := hXYf.measure_apply (MeasurableSet.univ (α := α × β))
+    rw [measure_univ, Measure.restrict_univ] at h_univ
+    simp_rw [ENNReal.ofReal_mul (hgnn _)] at h_univ
+    rw [lintegral_prod_mul hgm.ennreal_ofReal.aemeasurable
+      hhm.ennreal_ofReal.aemeasurable] at h_univ
+    exact h_univ.symm
+  have hIG_ne_top : IG ≠ ⊤ := by
+    intro htop
+    have hIH0 : IH ≠ 0 := by
+      intro h0
+      rw [h0, mul_zero] at h_prod_one
+      exact zero_ne_one h_prod_one
+    rw [htop, ENNReal.top_mul hIH0] at h_prod_one
+    exact ENNReal.top_ne_one h_prod_one
+  have hIH_ne_top : IH ≠ ⊤ := by
+    intro htop
+    have hIG0 : IG ≠ 0 := by
+      intro h0
+      rw [h0, zero_mul] at h_prod_one
+      exact zero_ne_one h_prod_one
+    rw [htop, ENNReal.mul_top hIG0] at h_prod_one
+    exact ENNReal.top_ne_one h_prod_one
+  let cG : ℝ := IG.toReal
+  let cH : ℝ := IH.toReal
+  have hcG_eq : ENNReal.ofReal cG = IG := ENNReal.ofReal_toReal hIG_ne_top
+  have hcH_eq : ENNReal.ofReal cH = IH := ENNReal.ofReal_toReal hIH_ne_top
+  have hcGH : cG * cH = 1 := by
+    rw [← ENNReal.toReal_mul, h_prod_one, ENNReal.toReal_one]
+  have hXf : TauCeti.HasDensity (μ.map X) μX (fun x ↦ cH * g x) := by
+    refine TauCeti.hasDensity_of_measure_apply_eq_setLIntegral (measurable_const.mul hgm)
+      (ae_of_all _ fun x ↦ mul_nonneg ENNReal.toReal_nonneg (hgnn x)) fun {A} hA ↦ ?_
+    have hpre : (fun ω ↦ (X ω, Y ω)) ⁻¹' (A ×ˢ Set.univ) = X ⁻¹' A := by
+      ext ω; simp
+    have hprod : ∫⁻ z in A ×ˢ Set.univ, ENNReal.ofReal (g z.1 * h z.2) ∂(μX.prod μY) =
+        ∫⁻ x in A, ∫⁻ y, ENNReal.ofReal (g x * h y) ∂μY ∂μX := by
+      have hp := lintegral_prod (μ := μX.restrict A) (ν := μY.restrict Set.univ)
+        (fun z : α × β ↦ ENNReal.ofReal (g z.1 * h z.2))
+        ((hgm.comp measurable_fst).mul (hhm.comp measurable_snd)).ennreal_ofReal.aemeasurable
+      rw [Measure.prod_restrict, Measure.restrict_univ] at hp
+      exact hp
+    calc (μ.map X) A = μ (X ⁻¹' A) := Measure.map_apply_of_aemeasurable hXm hA
+      _ = μ ((fun ω ↦ (X ω, Y ω)) ⁻¹' (A ×ˢ Set.univ)) := by rw [hpre]
+      _ = (μ.map fun ω ↦ (X ω, Y ω)) (A ×ˢ Set.univ) :=
+            (Measure.map_apply_of_aemeasurable hXYm (hA.prod .univ)).symm
+      _ = ∫⁻ z in A ×ˢ Set.univ, ENNReal.ofReal (g z.1 * h z.2) ∂(μX.prod μY) :=
+            hXYf.measure_apply (hA.prod .univ)
+      _ = ∫⁻ x in A, ∫⁻ y, ENNReal.ofReal (g x * h y) ∂μY ∂μX := hprod
+      _ = ∫⁻ x in A, ENNReal.ofReal (cH * g x) ∂μX := by
+            refine setLIntegral_congr_fun hA fun x _ ↦ ?_
+            have hx1 : (fun y ↦ ENNReal.ofReal (g x * h y)) =
+                fun y ↦ ENNReal.ofReal (g x) * ENNReal.ofReal (h y) := by
+              ext y; exact ENNReal.ofReal_mul (hgnn x)
+            rw [hx1, lintegral_const_mul _ hhm.ennreal_ofReal,
+              show (∫⁻ y, ENNReal.ofReal (h y) ∂μY) = IH from rfl, ← hcH_eq,
+              ← ENNReal.ofReal_mul (hgnn x), mul_comm (g x) cH]
+  have hYg : TauCeti.HasDensity (μ.map Y) μY (fun y ↦ cG * h y) := by
+    refine TauCeti.hasDensity_of_measure_apply_eq_setLIntegral (measurable_const.mul hhm)
+      (ae_of_all _ fun y ↦ mul_nonneg ENNReal.toReal_nonneg (hhnn y)) fun {B} hB ↦ ?_
+    have hpre : (fun ω ↦ (X ω, Y ω)) ⁻¹' (Set.univ ×ˢ B) = Y ⁻¹' B := by
+      ext ω; simp
+    have hprod : ∫⁻ z in Set.univ ×ˢ B, ENNReal.ofReal (g z.1 * h z.2) ∂(μX.prod μY) =
+        ∫⁻ y in B, ∫⁻ x, ENNReal.ofReal (g x * h y) ∂μX ∂μY := by
+      have hp := lintegral_prod_symm (μ := μX.restrict Set.univ) (ν := μY.restrict B)
+        (fun z : α × β ↦ ENNReal.ofReal (g z.1 * h z.2))
+        ((hgm.comp measurable_fst).mul (hhm.comp measurable_snd)).ennreal_ofReal.aemeasurable
+      rw [Measure.prod_restrict, Measure.restrict_univ] at hp
+      exact hp
+    calc (μ.map Y) B = μ (Y ⁻¹' B) := Measure.map_apply_of_aemeasurable hYm hB
+      _ = μ ((fun ω ↦ (X ω, Y ω)) ⁻¹' (Set.univ ×ˢ B)) := by rw [hpre]
+      _ = (μ.map fun ω ↦ (X ω, Y ω)) (Set.univ ×ˢ B) :=
+            (Measure.map_apply_of_aemeasurable hXYm (MeasurableSet.univ.prod hB)).symm
+      _ = ∫⁻ z in Set.univ ×ˢ B, ENNReal.ofReal (g z.1 * h z.2) ∂(μX.prod μY) :=
+            hXYf.measure_apply (MeasurableSet.univ.prod hB)
+      _ = ∫⁻ y in B, ∫⁻ x, ENNReal.ofReal (g x * h y) ∂μX ∂μY := hprod
+      _ = ∫⁻ y in B, ENNReal.ofReal (cG * h y) ∂μY := by
+            refine setLIntegral_congr_fun hB fun y _ ↦ ?_
+            have hy1 : (fun x ↦ ENNReal.ofReal (g x * h y)) =
+                fun x ↦ ENNReal.ofReal (g x) * ENNReal.ofReal (h y) := by
+              ext x; exact ENNReal.ofReal_mul (hgnn x)
+            rw [hy1, lintegral_mul_const _ hgm.ennreal_ofReal,
+              show (∫⁻ x, ENNReal.ofReal (g x) ∂μX) = IG from rfl, ← hcG_eq,
+              ← ENNReal.ofReal_mul ENNReal.toReal_nonneg]
+  have hXY_fg : TauCeti.HasDensity (μ.map fun ω ↦ (X ω, Y ω)) (μX.prod μY)
+      (fun z ↦ (cH * g z.1) * (cG * h z.2)) := by
+    refine ⟨((measurable_const.mul hgm).comp measurable_fst).mul
+      ((measurable_const.mul hhm).comp measurable_snd),
+      ae_of_all _ fun z ↦ mul_nonneg (mul_nonneg ENNReal.toReal_nonneg (hgnn z.1))
+        (mul_nonneg ENNReal.toReal_nonneg (hhnn z.2)), ?_⟩
+    rw [hXYf.eq_withDensity]
+    refine withDensity_congr_ae (ae_of_all _ fun z ↦ ?_)
+    have hmul : (cH * g z.1) * (cG * h z.2) = g z.1 * h z.2 := by
+      calc (cH * g z.1) * (cG * h z.2) = (cG * cH) * (g z.1 * h z.2) := by ring
+        _ = 1 * (g z.1 * h z.2) := by rw [hcGH]
+        _ = g z.1 * h z.2 := one_mul _
+    simp_rw [hmul]
+  exact indepFun_of_hasDensity_prod hXm hYm hXf hYg hXY_fg
+
+/-- **Rectangle Factorization Implies Independence** (Wasserman, Theorem 2.33):
+if `(X, Y)` has density `(A ×ˢ B).indicator (fun z ↦ g z.1 * h z.2)` on a product
+rectangle `A ×ˢ B`, then `X` and `Y` are independent. -/
+theorem indepFun_of_hasDensity_mul_on_rect {Ω α β : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSpace β]
+    {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {μX : Measure α} {μY : Measure β} [SFinite μX] [SFinite μY]
+    {X : Ω → α} {Y : Ω → β} {A : Set α} {B : Set β} (hA : MeasurableSet A) (hB : MeasurableSet B)
+    {g : α → ℝ} {h : β → ℝ} (hXm : AEMeasurable X μ) (hYm : AEMeasurable Y μ)
+    (hgm : Measurable g) (hgnn : ∀ x, 0 ≤ g x)
+    (hhm : Measurable h) (hhnn : ∀ y, 0 ≤ h y)
+    (hXYf : TauCeti.HasDensity (μ.map fun ω ↦ (X ω, Y ω)) (μX.prod μY)
+      ((A ×ˢ B).indicator (fun z ↦ g z.1 * h z.2))) :
+    IndepFun X Y μ := by
+  classical
+  have hfact : (A ×ˢ B).indicator (fun z ↦ g z.1 * h z.2) =
+      fun z ↦ A.indicator g z.1 * B.indicator h z.2 := by
+    ext ⟨x, y⟩
+    by_cases hx : x ∈ A <;> by_cases hy : y ∈ B <;> simp [hx, hy]
+  rw [hfact] at hXYf
+  exact indepFun_of_hasDensity_mul hXm hYm (hgm.indicator hA)
+    (Set.indicator_nonneg fun x _ ↦ hgnn x) (hhm.indicator hB)
+    (Set.indicator_nonneg fun y _ ↦ hhnn y) hXYf
+
+/-- **Independent and Identically Distributed (i.i.d.) Random Sample**
+(Wasserman, Definition 2.41): the coordinates `(Xᵢ)` are mutually independent under `μ` and
+pairwise identically distributed. -/
+def IsIIDSample {Ω α ι : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    (μ : Measure Ω) (X : ι → Ω → α) : Prop :=
+  iIndepFun X μ ∧ ∀ i j, IdentDistrib (X i) (X j) μ μ
+
+theorem IsIIDSample.indepFun {Ω α ι : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} {X : ι → Ω → α} (h : IsIIDSample μ X) : iIndepFun X μ :=
+  h.1
+
+theorem IsIIDSample.identDistrib {Ω α ι : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} {X : ι → Ω → α} (h : IsIIDSample μ X) (i j : ι) :
+    IdentDistrib (X i) (X j) μ μ :=
+  h.2 i j
+
+theorem isIIDSample_iff_identDistrib {Ω α ι : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} {X : ι → Ω → α} (i₀ : ι) :
+    IsIIDSample μ X ↔ iIndepFun X μ ∧ ∀ i, IdentDistrib (X i) (X i₀) μ μ := by
+  refine ⟨fun h ↦ ⟨h.1, fun i ↦ h.2 i i₀⟩, fun h ↦ ⟨h.1, fun i j ↦ ?_⟩⟩
+  exact (h.2 i).trans (h.2 j).symm
+
+theorem IsIIDSample.map_fun_eq_pi {Ω α ι : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    [Fintype ι] {μ : Measure Ω} {X : ι → Ω → α} (h : IsIIDSample μ X)
+    (hX : ∀ i, AEMeasurable (X i) μ) :
+    μ.map (fun ω i ↦ X i ω) = Measure.pi (fun i ↦ μ.map (X i)) :=
+  h.1.map_fun_eq_pi_map hX
+
+end DiscretePMFAndConditional
 
 end AllOfStatistics.Ch02
