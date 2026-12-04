@@ -958,15 +958,14 @@
       "title": "Hypothesis Testing and p-values",
       "part": 2,
       "module": "AllOfStatistics/Ch10_Testing.lean",
-      "summary": "Test size, Wald test size/power/duality, valid p-values & uniform null, Pearson χ² GoF (simple & composite `χ²_{k-1-s}`), LRT & Wilks' Theorem (`χ²_{r-q}`), Bonferroni FWER, Benjamini–Hochberg FDR control, Neyman–Pearson.",
+      "summary": "Test size/level characterization, Wald test size (indexed & Slutsky), local power & consistency, duality, nested infimum & tail-supremum p-values, uniform null, Pearson χ² GoF (simple & composite `χ²_{k-1-s}`), LRT & Wilks' Theorem (`χ²_{r-q}`), Bonferroni FWER, Benjamini–Hochberg & Benjamini–Yekutieli FDR control, Neyman–Pearson.",
       "items": [
         {
           "ref": "10.1",
           "kind": "Definition",
           "topic": "Power function β(θ), size α & level α of a hypothesis test",
-          "status": "partial",
-          "lean": ["testSize"],
-          "note": "`⨆` defaults to `0` on empty `H₀`; `HasTestLevel ↔ testSize ≤ α` bridge pending; [details](FIDELITY.md#ref-101)"
+          "status": "proved",
+          "lean": ["IsStatisticalTest", "testPower", "HasTestLevel", "testSize", "hasTestLevel_iff_testSize_le"]
         },
         {
           "ref": "10.3",
@@ -979,17 +978,15 @@
           "ref": "10.4",
           "kind": "Theorem",
           "topic": "Asymptotic size α of the Wald test",
-          "status": "partial",
-          "lean": ["waldTest_asymptotic_size"],
-          "note": "Assumes plugged-in `se n` on fixed `(Ω, μ)` without Slutsky; [details](FIDELITY.md#ref-104)"
+          "status": "proved",
+          "lean": ["waldTest_asymptotic_size", "waldTest_asymptotic_size_indexed", "waldTest_asymptotic_size_of_slutsky", "waldTest_asymptotic_size_indexed_of_slutsky"]
         },
         {
           "ref": "10.6",
           "kind": "Theorem",
           "topic": "Approximate power of the Wald test at θ_* ≠ θ_0",
-          "status": "partial",
-          "lean": ["waldTest_exact_normal_power"],
-          "note": "Exact finite-sample Normal only; asymptotic/consistency pending; [details](FIDELITY.md#ref-106)"
+          "status": "proved",
+          "lean": ["waldTest_exact_normal_power", "waldTest_asymptotic_power_local", "waldTest_consistent"]
         },
         {
           "ref": "10.10",
@@ -1002,25 +999,22 @@
           "ref": "10.11",
           "kind": "Definition",
           "topic": "Definition of p-value as infimum rejection level",
-          "status": "partial",
-          "lean": ["IsValidPValue"],
-          "note": "Defines super-uniform validity rather than infimum rejection level `inf {α : Xⁿ ∈ R_α}`; [details](FIDELITY.md#ref-1011)"
+          "status": "proved",
+          "lean": ["IsValidPValue", "IsNestedRejectionRegions", "pValueFromNested", "isValidPValue_pValueFromNested", "isValidPValue_iff_exists_nested"]
         },
         {
           "ref": "10.12",
           "kind": "Theorem",
           "topic": "p-value formula for nested rejection regions T(Xⁿ) ≥ c_α",
-          "status": "partial",
-          "lean": ["hasTestLevel_of_isValidPValue"],
-          "note": "Valid p-value yields level-`α` test; `sup_θ P_θ(T ≥ t)` formula pending; [details](FIDELITY.md#ref-1012)"
+          "status": "proved",
+          "lean": ["hasTestLevel_of_isValidPValue", "tailSupPValue", "isValidPValue_tailSupPValue", "pValueFromNested_ge_threshold_eq_tailSup"]
         },
         {
           "ref": "10.13",
           "kind": "Theorem",
           "topic": "Two-sided Wald p-value 2 Φ(-|w|)",
-          "status": "partial",
-          "lean": ["waldPValue", "waldPValue_eq_tail_prob", "waldPValue_le_iff"],
-          "note": "Defined directly rather than via Def. 10.11 `sInf`; [details](FIDELITY.md#ref-1013)"
+          "status": "proved",
+          "lean": ["waldPValue", "waldPValue_eq_tail_prob", "waldPValue_le_iff", "waldPValue_eq_pValueFromNested"]
         },
         {
           "ref": "10.14",
@@ -1070,9 +1064,8 @@
           "ref": "10.26",
           "kind": "Theorem",
           "topic": "Benjamini–Hochberg (BH) FDR control theorem",
-          "status": "partial",
-          "lean": ["bhRejected", "bhFDP", "bhFDR", "benjamini_hochberg_card_eq", "benjamini_hochberg_fdr_control"],
-          "note": "Independent case proved; Benjamini–Yekutieli dependent case omitted; [details](FIDELITY.md#ref-1026)"
+          "status": "proved",
+          "lean": ["bhRejected", "bhFDP", "bhFDR", "benjamini_hochberg_card_eq", "benjamini_hochberg_fdr_control", "harmonicSum", "benjamini_yekutieli_fdr_control"]
         },
         {
           "ref": "10.29",
@@ -1119,15 +1112,14 @@
       "title": "Statistical Decision Theory",
       "part": 2,
       "module": "AllOfStatistics/Ch12_DecisionTheory.lean",
-      "summary": "Minimaxity, admissibility, Blyth's method, finite complete class theorem, univariate Gaussian sample-mean admissibility & minimaxity (`L²` & convex even loss), James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).",
+      "summary": "Frequentist/Bayes risk, posterior expected risk minimization & Bayes rules (`L²` mean, `L¹` median, `0–1` mode), minimaxity, admissibility, Blyth's method, finite complete class theorem, univariate Gaussian sample-mean admissibility & minimaxity (`L²` & convex even loss), James–Stein dominance and Gaussian MLE inadmissibility (`p ≥ 3`).",
       "items": [
         {
           "ref": "12.1",
           "kind": "Definition",
           "topic": "Frequentist risk R(θ, θ̂) = E_θ[L(θ, θ̂)] & MSE decomposition",
-          "status": "partial",
-          "lean": ["maxRisk", "mse_eq_tauceti_risk"],
-          "note": "Links `maxRisk` (Def. 12.4) & MSE bridge rather than a `Ch12` `TauCeti.risk` alias; [details](FIDELITY.md#ref-121)"
+          "status": "proved",
+          "lean": ["frequentistRisk", "frequentistRisk_sq_eq_mse", "frequentistRisk_sq_eq_bias_sq_add_variance", "mse_eq_tauceti_risk"]
         },
         {
           "ref": "12.4",
@@ -1147,17 +1139,15 @@
           "ref": "12.7",
           "kind": "Theorem",
           "topic": "Posterior risk minimization characterization of Bayes rules",
-          "status": "partial",
-          "lean": ["isBayesRule_risk_iff_isBayesEstimator"],
-          "note": "Bridges prior-averaged risk only, without posterior `IsArgminEstimator` characterization; [details](FIDELITY.md#ref-127)"
+          "status": "proved",
+          "lean": ["posteriorExpectedLoss", "IsPosteriorRiskMinimizer", "isBayesRule_risk_iff_isBayesEstimator", "isBayesRule_of_isArgminEstimator", "bayesRisk_eq_integral_posteriorExpectedLoss", "isBayesRule_of_isPosteriorRiskMinimizer", "isBayesRule_of_isPosteriorRiskMinimizer_markov", "ae_isPosteriorRiskMinimizer_of_isBayesRule"]
         },
         {
           "ref": "12.8",
           "kind": "Theorem",
           "topic": "Bayes estimators under squared error (posterior mean), L¹, and 0–1 loss",
-          "status": "partial",
-          "lean": ["integral_risk_posteriorMean_le"],
-          "note": "Squared-error Bayes optimality of posterior mean in `Ch11_Bayes.lean`; `L¹`/`0–1` pending; [details](FIDELITY.md#ref-128)"
+          "status": "proved",
+          "lean": ["posteriorMean_isBayesRule_sqLoss", "IsMedian", "exists_isMedian", "integral_abs_sub_median_le", "posteriorMedian_isBayesRule_absLoss", "zeroOneLoss", "posteriorMode_isBayesRule_zeroOneLoss", "posteriorMode_isBayesRule_zeroOneLoss_of_countable"]
         },
         {
           "ref": "12.10",
