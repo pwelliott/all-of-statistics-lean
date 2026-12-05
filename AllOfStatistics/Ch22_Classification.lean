@@ -27,13 +27,25 @@ import TauCeti.Geometry.Convex.Cone.Farkas
 /-!
 # Chapter 22: Classification
 
-Formalization of binary classification risk and Bayes classifier optimality from Chapter 22
-of Larry Wasserman's *All of Statistics*.
+Formalization of binary and multiclass classification risk, Bayes classifier optimality, QDA/LDA,
+VC generalization theory (countable, outer-measure symmetrization, sample-separable classes, set
+systems, and `ℝ^d` affine halfspaces), and hard-margin SVM duality from Chapter 22 of Larry
+Wasserman's *All of Statistics*.
 
 ## Main definitions
 
 * `AllOfStatistics.Ch22.classRisk`: the 0–1 classification risk `P(h(X) ≠ Y)`.
 * `AllOfStatistics.Ch22.bayesClassifier`: the Bayes classifier `1{η(x) ≥ 1/2}`.
+* `AllOfStatistics.Ch22.HasCountableSampleApproximant`: sample-separability condition allowing
+  VC uniform convergence beyond countable classes.
+* `AllOfStatistics.Ch22.empiricalSetProb`, `AllOfStatistics.Ch22.HasCountableSetApproximant`:
+  empirical event frequencies and set-system sample-separability.
+* `AllOfStatistics.Ch22.linearHalfspaceClassifier`,
+  `AllOfStatistics.Ch22.linearHalfspaceClassifiers`,
+  `AllOfStatistics.Ch22.euclideanHalfspaceClassifier`,
+  `AllOfStatistics.Ch22.euclideanHalfspaceClassifiers`:
+  the uncountable classes of affine halfspace classifiers in `ℝ^d` and
+  `EuclideanSpace ℝ (Fin d)`.
 
 ## Main results
 
@@ -44,6 +56,22 @@ of Larry Wasserman's *All of Statistics*.
 * `AllOfStatistics.Ch22.classRisk_bayesClassifier_le`: **Bayes Classifier Optimality**
   (Wasserman, Theorem 22.5) — the Bayes classifier minimizes 0–1 classification risk among
   all measurable classifiers.
+* `AllOfStatistics.Ch22.vc_symmetrization_outer`,
+  `AllOfStatistics.Ch22.vc_inequality_of_measurable_ghost`: outer-measure symmetrization without
+  single-sample or ghost measurability assumptions.
+* `AllOfStatistics.Ch22.vc_inequality_of_separable`,
+  `AllOfStatistics.Ch22.vc_inequality_iSup_of_separable`,
+  `AllOfStatistics.Ch22.vc_inequality_setSystem_of_separable`,
+  `AllOfStatistics.Ch22.vc_inequality_setSystem_iSup_of_separable`,
+  `AllOfStatistics.Ch22.vc_inequality_setSystem_of_vcDim`,
+  `AllOfStatistics.Ch22.linearHalfspaces_vc_inequality_setSystem`: **VC Inequality**
+  (Wasserman, Theorem 22.18) for sample-separable classifier classes, set systems, and
+  `linearHalfspaces d`.
+* `AllOfStatistics.Ch22.vc_generalization_bound_of_separable`,
+  `AllOfStatistics.Ch22.linearHalfspaceClassifiers_vc_generalization_bound`,
+  `AllOfStatistics.Ch22.euclideanHalfspaceClassifiers_vc_generalization_bound`: **VC
+  Generalization Bound** (Wasserman, Theorem 22.19) for sample-separable classes and all
+  halfspaces in `ℝ^d` and `EuclideanSpace ℝ (Fin d)`.
 -/
 
 @[expose] public section
@@ -2223,6 +2251,1385 @@ theorem vcDim_euclideanHalfspaces (d : ℕ) : vcDim (euclideanHalfspaces d) = d 
   rw [← vcDim_comap_equiv e (euclideanHalfspaces d), ← hset, vcDim_linearClassifiers]
 
 end LinearClassifierVC
+
+section VCInequalityGeneral
+
+open scoped ENNReal
+open ProbabilityTheory
+
+/-- **Outer-Measure VC Symmetrization** (Wasserman, Theorem 22.18, first step):
+Unconditional symmetrization inequality for any hypothesis class `H` of measurable binary
+classifiers without requiring measurability of either the single-sample supremum event or
+the double-sample ghost supremum event. -/
+theorem vc_symmetrization_outer {X : Type*} [MeasurableSpace X]
+    (P : Measure (X × Bool)) [IsProbabilityMeasure P] {n : ℕ} (hn : 0 < n)
+    (H : Set (X → Bool)) (hH : ∀ h ∈ H, Measurable h) {ε : ℝ} (hε : 0 < ε)
+    (hbig : 2 ≤ (n : ℝ) * ε ^ 2) :
+    let μn : Measure (Fin n → X × Bool) := Measure.pi (fun _ : Fin n ↦ P)
+    μn.real {z | ∃ h ∈ H, ε ≤ |empRiskSample z h - classRisk P h|} ≤
+      2 * (μn.prod μn).real
+        {p | ∃ h ∈ H, ε / 2 ≤ |empRiskSample p.1 h - empRiskSample p.2 h|} := by
+  intro μn
+  let Bad1 : Set (Fin n → X × Bool) :=
+    {z | ∃ h ∈ H, ε ≤ |empRiskSample z h - classRisk P h|}
+  let Bad2 : Set ((Fin n → X × Bool) × (Fin n → X × Bool)) :=
+    {p | ∃ h ∈ H, ε / 2 ≤ |empRiskSample p.1 h - empRiskSample p.2 h|}
+  let B₂ : Set ((Fin n → X × Bool) × (Fin n → X × Bool)) :=
+    toMeasurable (μn.prod μn) Bad2
+  have hB₂_meas : MeasurableSet B₂ := measurableSet_toMeasurable (μn.prod μn) Bad2
+  have hB₂_sub : Bad2 ⊆ B₂ := subset_toMeasurable (μn.prod μn) Bad2
+  have hB₂_eq : (μn.prod μn) B₂ = (μn.prod μn) Bad2 := measure_toMeasurable Bad2
+  have hprod : (μn.prod μn) B₂ = ∫⁻ z, μn (Prod.mk z ⁻¹' B₂) ∂μn :=
+    Measure.prod_apply hB₂_meas
+  let E : Set (Fin n → X × Bool) := {z | (2⁻¹ : ℝ≥0∞) ≤ μn (Prod.mk z ⁻¹' B₂)}
+  have hE_meas : MeasurableSet E :=
+    measurableSet_le measurable_const (measurable_measure_prodMk_left hB₂_meas)
+  have hBad1_sub : Bad1 ⊆ E := by
+    intro z ⟨h, hh, hge⟩
+    let Good : Set (Fin n → X × Bool) :=
+      {z' | |empRiskSample z' h - classRisk P h| < ε / 2}
+    have hsub : Good ⊆ Prod.mk z ⁻¹' B₂ := by
+      intro z' hz'
+      have hz_lt : |empRiskSample z' h - classRisk P h| < ε / 2 := hz'
+      refine hB₂_sub ⟨h, hh, ?_⟩
+      have htri :
+          |empRiskSample z h - classRisk P h| ≤
+            |empRiskSample z h - empRiskSample z' h| +
+              |empRiskSample z' h - classRisk P h| :=
+        abs_sub_le (empRiskSample z h) (empRiskSample z' h) (classRisk P h)
+      linarith
+    exact (chebyshev_empRiskSample P hn (hH h hh) hε hbig).trans (measure_mono hsub)
+  have hpt (z : Fin n → X × Bool) :
+      E.indicator (fun _ ↦ (2⁻¹ : ℝ≥0∞)) z ≤ μn (Prod.mk z ⁻¹' B₂) := by
+    by_cases hz : z ∈ E
+    · rw [Set.indicator_of_mem hz]
+      exact hz
+    · rw [Set.indicator_of_notMem hz]
+      exact bot_le
+  have hlint : (2⁻¹ : ℝ≥0∞) * μn Bad1 ≤ (μn.prod μn) Bad2 := by
+    calc (2⁻¹ : ℝ≥0∞) * μn Bad1
+        ≤ (2⁻¹ : ℝ≥0∞) * μn E := by gcongr
+      _ = ∫⁻ z, E.indicator (fun _ ↦ (2⁻¹ : ℝ≥0∞)) z ∂μn :=
+          (lintegral_indicator_const hE_meas (2⁻¹ : ℝ≥0∞)).symm
+      _ ≤ ∫⁻ z, μn (Prod.mk z ⁻¹' B₂) ∂μn := lintegral_mono hpt
+      _ = (μn.prod μn) B₂ := hprod.symm
+      _ = (μn.prod μn) Bad2 := hB₂_eq
+  have hle_enn : μn Bad1 ≤ 2 * (μn.prod μn) Bad2 := by
+    have hmul : (2 : ℝ≥0∞) * ((2⁻¹ : ℝ≥0∞) * μn Bad1) ≤ 2 * (μn.prod μn) Bad2 :=
+      mul_le_mul_right hlint (2 : ℝ≥0∞)
+    have h2 : (2 : ℝ≥0∞) * 2⁻¹ = 1 := ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+    simpa [← mul_assoc, h2] using hmul
+  calc μn.real Bad1
+      = (μn Bad1).toReal := rfl
+    _ ≤ (2 * (μn.prod μn) Bad2).toReal :=
+        ENNReal.toReal_mono (ENNReal.mul_ne_top (by norm_num) (measure_ne_top _ _)) hle_enn
+    _ = 2 * (μn.prod μn).real Bad2 := by
+        rw [ENNReal.toReal_mul, ENNReal.toReal_ofNat]
+        rfl
+
+private lemma ghost_bad2_bound {X : Type*} [MeasurableSpace X]
+    (P : Measure (X × Bool)) [IsProbabilityMeasure P] {n : ℕ} (hn : 0 < n)
+    (H : Set (X → Bool)) {ε : ℝ} (hε : 0 < ε)
+    (hBad2 : MeasurableSet
+      {p : (Fin n → X × Bool) × (Fin n → X × Bool) |
+        ∃ h ∈ H, ε / 2 ≤ |empRiskSample p.1 h - empRiskSample p.2 h|}) :
+    let μn : Measure (Fin n → X × Bool) := Measure.pi (fun _ : Fin n ↦ P)
+    (μn.prod μn).real
+        {p | ∃ h ∈ H, ε / 2 ≤ |empRiskSample p.1 h - empRiskSample p.2 h|} ≤
+      (shatterCoeff (classErrorSets H) (2 * n) : ℝ) *
+        (2 * Real.exp (-(n : ℝ) * ε ^ 2 / 8)) := by
+  intro μn
+  let Bad2 : Set ((Fin n → X × Bool) × (Fin n → X × Bool)) :=
+    {p | ∃ h ∈ H, ε / 2 ≤ |empRiskSample p.1 h - empRiskSample p.2 h|}
+  let C : ℝ :=
+    (shatterCoeff (classErrorSets H) (2 * n) : ℝ) * (2 * Real.exp (-(n : ℝ) * ε ^ 2 / 8))
+  have hC_nonneg : 0 ≤ C := by positivity
+  let radProb : Measure (Fin n → Bool) := Measure.pi (fun _ : Fin n ↦ bernHalf)
+  have _ : IsProbabilityMeasure bernHalf := isProbabilityMeasure_bernHalf
+  have hsum_mp :
+      ((2 ^ n : ℕ) : ℝ≥0∞) * (μn.prod μn) Bad2 =
+        ∑ σ : Fin n → Bool, (μn.prod μn) (swapPair σ ⁻¹' Bad2) := by
+    have hconst (σ : Fin n → Bool) :
+        (μn.prod μn) (swapPair σ ⁻¹' Bad2) = (μn.prod μn) Bad2 :=
+      (measurePreserving_swapPair P σ).measure_preimage hBad2.nullMeasurableSet
+    simp [hconst]
+  have hsum_lint :
+      ∑ σ : Fin n → Bool, (μn.prod μn) (swapPair σ ⁻¹' Bad2) =
+        ∫⁻ p, ∑ σ : Fin n → Bool,
+            (swapPair σ ⁻¹' Bad2).indicator (fun _ ↦ (1 : ℝ≥0∞)) p
+          ∂(μn.prod μn) := by
+    have hind (σ : Fin n → Bool) :
+        (μn.prod μn) (swapPair σ ⁻¹' Bad2) =
+          ∫⁻ p, (swapPair σ ⁻¹' Bad2).indicator (fun _ ↦ (1 : ℝ≥0∞)) p
+            ∂(μn.prod μn) :=
+      (lintegral_indicator_one ((measurePreserving_swapPair P σ).measurable hBad2)).symm
+    simp_rw [hind]
+    rw [← lintegral_finsetSum]
+    intro σ _
+    exact measurable_one.indicator ((measurePreserving_swapPair P σ).measurable hBad2)
+  have hpt (p : (Fin n → X × Bool) × (Fin n → X × Bool)) :
+      (∑ σ : Fin n → Bool,
+          (swapPair σ ⁻¹' Bad2).indicator (fun _ ↦ (1 : ℝ≥0∞)) p) ≤
+        ((2 ^ n : ℕ) : ℝ≥0∞) * ENNReal.ofReal C := by
+    classical
+    let Fp : Finset (Fin n → Bool) := Finset.univ.filter (fun σ ↦ swapPair σ p ∈ Bad2)
+    have hsum_card :
+        (∑ σ : Fin n → Bool,
+            (swapPair σ ⁻¹' Bad2).indicator (fun _ ↦ (1 : ℝ≥0∞)) p) =
+          (Fp.card : ℝ≥0∞) := by
+      have hcond (σ : Fin n → Bool) :
+          (swapPair σ ⁻¹' Bad2).indicator (fun _ ↦ (1 : ℝ≥0∞)) p =
+            if σ ∈ Fp then (1 : ℝ≥0∞) else 0 := by
+        by_cases hσ : σ ∈ Fp
+        · have hσ' : p ∈ swapPair σ ⁻¹' Bad2 := (Finset.mem_filter.mp hσ).2
+          simp [hσ', hσ]
+        · have hσ' : p ∉ swapPair σ ⁻¹' Bad2 :=
+            fun hp ↦ hσ (Finset.mem_filter.mpr ⟨by simp, hp⟩)
+          simp [hσ', hσ]
+      simp_rw [hcond, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    rw [hsum_card, ← radProb_finset_eq_card_div Fp]
+    have hrad_le : radProb (Fp : Set (Fin n → Bool)) ≤ ENNReal.ofReal C := by
+      have hbd := radProb_bound_on_sample hn H hε p.1 p.2
+      have hset_eq :
+          (Fp : Set (Fin n → Bool)) =
+            {σ | ∃ h ∈ H, ε / 2 ≤ |empRiskSample (swapPair σ (p.1, p.2)).1 h -
+              empRiskSample (swapPair σ (p.1, p.2)).2 h|} := by
+        ext σ
+        simp [Fp, Bad2]
+      have hrad_real : radProb.real (Fp : Set (Fin n → Bool)) ≤ C := hset_eq ▸ hbd
+      calc radProb (Fp : Set (Fin n → Bool))
+          = ENNReal.ofReal (radProb.real (Fp : Set (Fin n → Bool))) := by
+            rw [measureReal_def, ENNReal.ofReal_toReal (measure_ne_top _ _)]
+        _ ≤ ENNReal.ofReal C := ENNReal.ofReal_le_ofReal hrad_real
+    exact mul_le_mul_right hrad_le ((2 ^ n : ℕ) : ℝ≥0∞)
+  have hprod_le_enn :
+      ((2 ^ n : ℕ) : ℝ≥0∞) * (μn.prod μn) Bad2 ≤
+        ((2 ^ n : ℕ) : ℝ≥0∞) * ENNReal.ofReal C := by
+    rw [hsum_mp, hsum_lint]
+    calc ∫⁻ p, ∑ σ : Fin n → Bool,
+          (swapPair σ ⁻¹' Bad2).indicator (fun _ ↦ (1 : ℝ≥0∞)) p ∂(μn.prod μn)
+        ≤ ∫⁻ _p, ((2 ^ n : ℕ) : ℝ≥0∞) * ENNReal.ofReal C ∂(μn.prod μn) :=
+          lintegral_mono hpt
+      _ = ((2 ^ n : ℕ) : ℝ≥0∞) * ENNReal.ofReal C := by
+          rw [lintegral_const, measure_univ, mul_one]
+  have hpow_ne0 : ((2 ^ n : ℕ) : ℝ≥0∞) ≠ 0 := by positivity
+  have hpow_netop : ((2 ^ n : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have hbad2_enn : (μn.prod μn) Bad2 ≤ ENNReal.ofReal C :=
+    (ENNReal.mul_le_mul_iff_right hpow_ne0 hpow_netop).mp hprod_le_enn
+  exact ENNReal.toReal_le_of_le_ofReal hC_nonneg hbad2_enn
+
+/-- **VC Inequality (Ghost-Sample Measurable Version)** (Wasserman, Theorem 22.18):
+Drops the single-sample supremum measurability hypothesis `hBad1`, requiring only
+measurability of the ghost-sample deviation event `hBad2`. -/
+theorem vc_inequality_of_measurable_ghost {Ω X : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace X] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : Measure (X × Bool)} [IsProbabilityMeasure P] {n : ℕ} (hn : 0 < n)
+    {S : Fin n → Ω → X × Bool} (hS : ∀ i, HasLaw (S i) P μ) (h_indep : iIndepFun S μ)
+    (H : Set (X → Bool)) (hH : ∀ h ∈ H, Measurable h) {ε : ℝ} (hε : 0 < ε)
+    (hBad2 : MeasurableSet
+      {p : (Fin n → X × Bool) × (Fin n → X × Bool) |
+        ∃ h ∈ H, ε / 2 ≤ |empRiskSample p.1 h - empRiskSample p.2 h|}) :
+    μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ≤
+      4 * (shatterCoeff (classErrorSets H) (2 * n) : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+  let μn : Measure (Fin n → X × Bool) := Measure.pi (fun _ : Fin n ↦ P)
+  let Bad1 : Set (Fin n → X × Bool) :=
+    {z | ∃ h ∈ H, ε ≤ |empRiskSample z h - classRisk P h|}
+  have hlaw : HasLaw (fun ω i ↦ S i ω) μn μ := h_indep.hasLaw_pi hS
+  let T : Set (Fin n → X × Bool) := toMeasurable μn Bad1
+  have hpre :
+      {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} =
+        (fun ω i ↦ S i ω) ⁻¹' Bad1 :=
+    rfl
+  have hmeas_le : μ.real ((fun ω i ↦ S i ω) ⁻¹' Bad1) ≤ μn.real Bad1 := by
+    have hsub : (fun ω i ↦ S i ω) ⁻¹' Bad1 ⊆ (fun ω i ↦ S i ω) ⁻¹' T :=
+      Set.preimage_mono (subset_toMeasurable μn Bad1)
+    have hT_eq : μ.real ((fun ω i ↦ S i ω) ⁻¹' T) = μn.real Bad1 := by
+      rw [measureReal_def, measureReal_def,
+        ← Measure.map_apply_of_aemeasurable hlaw.aemeasurable
+          (measurableSet_toMeasurable μn Bad1),
+        hlaw.map_eq, measure_toMeasurable Bad1]
+    exact (measureReal_mono hsub (measure_ne_top _ _)).trans_eq hT_eq
+  refine (hpre ▸ hmeas_le).trans ?_
+  by_cases hH_ne : H.Nonempty
+  · by_cases hbig : 2 ≤ (n : ℝ) * ε ^ 2
+    · have hsymm := vc_symmetrization_outer P hn H hH hε hbig
+      have hbad2 := ghost_bad2_bound P hn H hε hBad2
+      calc μn.real Bad1
+          ≤ 2 * (μn.prod μn).real
+              {p | ∃ h ∈ H, ε / 2 ≤ |empRiskSample p.1 h - empRiskSample p.2 h|} := hsymm
+        _ ≤ 2 * ((shatterCoeff (classErrorSets H) (2 * n) : ℝ) *
+              (2 * Real.exp (-(n : ℝ) * ε ^ 2 / 8))) := by gcongr
+        _ = 4 * (shatterCoeff (classErrorSets H) (2 * n) : ℝ) *
+              Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by ring
+    · push Not at hbig
+      rcases hH_ne with ⟨h0, hh0⟩
+      have hs_ge1 : (1 : ℝ) ≤ (shatterCoeff (classErrorSets H) (2 * n) : ℝ) := by
+        have hmem0 : ∅ ∈ traceFamily (classErrorSets H) ∅ := by
+          classical
+          rw [traceFamily, Finset.mem_filter]
+          refine ⟨Finset.mem_powerset.mpr Subset.rfl, ?_⟩
+          refine ⟨{p : X × Bool | h0 p.1 ≠ p.2}, ⟨h0, hh0, rfl⟩, ?_⟩
+          intro _ hx
+          exact absurd hx (by simp)
+        have h1 : 1 ≤ (traceFamily (classErrorSets H) ∅).card :=
+          Finset.card_pos.mpr ⟨∅, hmem0⟩
+        have hle :=
+          h1.trans (card_traceFamily_le_shatterCoeff (classErrorSets H) (Nat.zero_le (2 * n)))
+        exact_mod_cast hle
+      have hexp_ge : (3 / 4 : ℝ) ≤ Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+        have h1 : (3 / 4 : ℝ) ≤ Real.exp (-1 / 4 : ℝ) := by
+          linarith [Real.add_one_le_exp (-1 / 4 : ℝ)]
+        have h2 : (-1 / 4 : ℝ) ≤ -(n : ℝ) * ε ^ 2 / 8 := by linarith
+        exact h1.trans (Real.exp_le_exp.mpr h2)
+      have hprob1 : μn.real Bad1 ≤ 1 := measureReal_le_one
+      calc μn.real Bad1 ≤ 1 := hprob1
+        _ ≤ 3 := by norm_num
+        _ = 4 * 1 * (3 / 4) := by norm_num
+        _ ≤ 4 * (shatterCoeff (classErrorSets H) (2 * n) : ℝ) *
+              Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by gcongr
+  · have hempty : Bad1 = ∅ := by
+      ext z
+      simp only [Bad1, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists, not_and]
+      intro h hh
+      exact absurd ⟨h, hh⟩ hH_ne
+    rw [hempty, measureReal_empty]
+    positivity
+
+/-- Sample-separability condition for a hypothesis class `H` under joint distribution `P`:
+there exists a countable subclass `H₀ ⊆ H` that simultaneously matches `empRiskSample` on any
+finite sample and approximates `classRisk P` arbitrarily closely. -/
+def HasCountableSampleApproximant {X : Type*} [MeasurableSpace X]
+    (P : Measure (X × Bool)) (H : Set (X → Bool)) : Prop :=
+  ∃ H₀ ⊆ H, H₀.Countable ∧
+    ∀ (n : ℕ) (z : Fin n → X × Bool) (h : X → Bool), h ∈ H → ∀ η > 0,
+      ∃ h₀ ∈ H₀, empRiskSample z h₀ = empRiskSample z h ∧
+        |classRisk P h₀ - classRisk P h| < η
+
+/-- Every countable hypothesis class trivially has a countable sample approximant. -/
+theorem HasCountableSampleApproximant.of_countable {X : Type*} [MeasurableSpace X]
+    (P : Measure (X × Bool)) {H : Set (X → Bool)} (hH : H.Countable) :
+    HasCountableSampleApproximant P H :=
+  ⟨H, Subset.rfl, hH, fun _ _ h hh _ hη ↦ ⟨h, hh, rfl, by simpa using hη⟩⟩
+
+/-- If every classifier in `H` is a pointwise limit on `X` of a sequence in a countable
+subclass `H₀ ⊆ H`, then `H` has a countable sample approximant under any finite measure `P`. -/
+theorem HasCountableSampleApproximant.of_pointwise_tendsto {X : Type*} [MeasurableSpace X]
+    (P : Measure (X × Bool)) [IsFiniteMeasure P] {H H₀ : Set (X → Bool)}
+    (hH₀_sub : H₀ ⊆ H) (hH₀_cnt : H₀.Countable) (hH : ∀ h ∈ H, Measurable h)
+    (hlim : ∀ h ∈ H, ∃ seq : ℕ → X → Bool, (∀ k, seq k ∈ H₀) ∧
+      ∀ x : X, Filter.Tendsto (fun k ↦ seq k x) Filter.atTop (nhds (h x))) :
+    HasCountableSampleApproximant P H := by
+  refine ⟨H₀, hH₀_sub, hH₀_cnt, fun n z h hh η hη ↦ ?_⟩
+  obtain ⟨seq, hseq_mem, hseq_lim⟩ := hlim h hh
+  have hpt_ev (x : X) : ∀ᶠ k in Filter.atTop, seq k x = h x := by
+    have hpt := hseq_lim x
+    rwa [nhds_discrete Bool, Filter.tendsto_pure] at hpt
+  have hsample_ev : ∀ᶠ k in Filter.atTop, ∀ i : Fin n, seq k (z i).1 = h (z i).1 :=
+    Filter.eventually_all.mpr fun i ↦ hpt_ev (z i).1
+  have hloss_lim : ∀ᵐ p ∂P,
+      Filter.Tendsto (fun k ↦ classLoss (seq k) p) Filter.atTop (nhds (classLoss h p)) := by
+    refine ae_of_all _ fun p ↦ ?_
+    have hev : ∀ᶠ k in Filter.atTop, classLoss h p = classLoss (seq k) p :=
+      (hpt_ev p.1).mono fun k hk ↦ by simp [classLoss, hk]
+    exact tendsto_const_nhds.congr' hev
+  have hdom := tendsto_integral_of_dominated_convergence (fun _ ↦ (1 : ℝ))
+    (fun k ↦ (measurable_classLoss (hH _ (hH₀_sub (hseq_mem k)))).aestronglyMeasurable)
+    (integrable_const (1 : ℝ))
+    (fun k ↦ ae_of_all _ fun p ↦ by
+      rw [Real.norm_of_nonneg (classLoss_mem_Icc (seq k) p).1]
+      exact (classLoss_mem_Icc (seq k) p).2)
+    hloss_lim
+  have hrisk_lim :
+      Filter.Tendsto (fun k ↦ classRisk P (seq k)) Filter.atTop (nhds (classRisk P h)) := by
+    have hmeas_seq (k : ℕ) :
+        ∫ p, classLoss (seq k) p ∂P = classRisk P (seq k) :=
+      integral_classLoss_eq_classRisk P (hH _ (hH₀_sub (hseq_mem k)))
+    have hmeas_h : ∫ p, classLoss h p ∂P = classRisk P h :=
+      integral_classLoss_eq_classRisk P (hH h hh)
+    simpa only [hmeas_seq, hmeas_h] using hdom
+  have hrisk_ev : ∀ᶠ k in Filter.atTop, |classRisk P (seq k) - classRisk P h| < η := by
+    have hdist := Metric.tendsto_atTop.mp hrisk_lim η hη
+    rcases hdist with ⟨N, hN⟩
+    refine Filter.eventually_atTop.mpr ⟨N, fun k hk ↦ ?_⟩
+    simpa [Real.dist_eq] using hN k hk
+  obtain ⟨k, hk_samp, hk_risk⟩ := (hsample_ev.and hrisk_ev).exists
+  refine ⟨seq k, hseq_mem k, ?_, hk_risk⟩
+  simp only [empRiskSample]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ ↦ ?_
+  simp [classLoss, hk_samp i]
+
+private lemma shatterCoeff_mono {α : Type*} {𝒜 ℬ : Set (Set α)} (hsub : 𝒜 ⊆ ℬ) (n : ℕ) :
+    shatterCoeff 𝒜 n ≤ shatterCoeff ℬ n := by
+  classical
+  refine csSup_le ⟨(traceFamily 𝒜 ∅).card, ∅, Nat.zero_le n, rfl⟩ ?_
+  rintro m ⟨F, hFn, rfl⟩
+  have htrace : traceFamily 𝒜 F ⊆ traceFamily ℬ F := by
+    intro T hT
+    rw [traceFamily, Finset.mem_filter] at hT ⊢
+    rcases hT.2 with ⟨A, hA, hTA⟩
+    exact ⟨hT.1, A, hsub hA, hTA⟩
+  exact (Finset.card_le_card htrace).trans (card_traceFamily_le_shatterCoeff ℬ hFn)
+
+/-- **VC Inequality (Sample-Separable Class)** (Wasserman, Theorem 22.18):
+For `n > 0` i.i.d. observations `Sᵢ ~ P`, any sample-separable hypothesis class `H` of
+measurable binary classifiers (with zero measurability assumptions on the supremum events)
+satisfies `P(∃ h ∈ H, |L̂ₙ(h) - L(h)| ≥ ε) ≤ 4 s(𝒜_H, 2n) exp(-n ε² / 8)`. -/
+theorem vc_inequality_of_separable {Ω X : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace X] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : Measure (X × Bool)} [IsProbabilityMeasure P] {n : ℕ} (hn : 0 < n)
+    {S : Fin n → Ω → X × Bool} (hS : ∀ i, HasLaw (S i) P μ) (h_indep : iIndepFun S μ)
+    (H : Set (X → Bool)) (hH_sep : HasCountableSampleApproximant P H)
+    (hH : ∀ h ∈ H, Measurable h) {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ≤
+      4 * (shatterCoeff (classGraphSets H) (2 * n) : ℝ) *
+        Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+  rcases hH_sep with ⟨H₀, hH₀_sub, hH₀_cnt, happrox⟩
+  have hH₀_meas : ∀ h ∈ H₀, Measurable h := fun h hh ↦ hH h (hH₀_sub hh)
+  have hsh_le :
+      (shatterCoeff (classGraphSets H₀) (2 * n) : ℝ) ≤
+        (shatterCoeff (classGraphSets H) (2 * n) : ℝ) := by
+    refine Nat.cast_le.mpr (shatterCoeff_mono ?_ (2 * n))
+    rintro A ⟨h, hh, rfl⟩
+    exact ⟨h, hH₀_sub hh, rfl⟩
+  let εSeq : ℕ → ℝ := fun m ↦ ε * ((m : ℝ) + 1) / ((m : ℝ) + 2)
+  have hbound (m : ℕ) :
+      μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ≤
+        4 * (shatterCoeff (classGraphSets H) (2 * n) : ℝ) *
+          Real.exp (-(n : ℝ) * (εSeq m) ^ 2 / 8) := by
+    have hεm_pos : 0 < εSeq m := by positivity
+    have hη_pos : 0 < ε / ((m : ℝ) + 2) := by positivity
+    have hsub :
+        {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ⊆
+          {ω | ∃ h ∈ H₀, εSeq m ≤ |empiricalClassRisk S h ω - classRisk P h|} := by
+      intro ω ⟨h, hh, hge⟩
+      let z : Fin n → X × Bool := fun i ↦ S i ω
+      obtain ⟨h₀, hh₀, hemp_eq, hrisk_lt⟩ :=
+        happrox n z h hh (ε / ((m : ℝ) + 2)) hη_pos
+      have hemp_ω : empiricalClassRisk S h₀ ω = empiricalClassRisk S h ω := hemp_eq
+      have htri :
+          |empiricalClassRisk S h ω - classRisk P h| ≤
+            |empiricalClassRisk S h₀ ω - classRisk P h₀| +
+              |classRisk P h₀ - classRisk P h| := by
+        rw [← hemp_ω]
+        exact abs_sub_le (empiricalClassRisk S h₀ ω) (classRisk P h₀) (classRisk P h)
+      have hεm_eq : εSeq m = ε - ε / ((m : ℝ) + 2) := by
+        dsimp only [εSeq]
+        have hm2 : (m : ℝ) + 2 ≠ 0 := by positivity
+        field_simp [hm2]
+        ring
+      refine ⟨h₀, hh₀, ?_⟩
+      linarith
+    have hcnt := vc_inequality_countable hn hS h_indep H₀ hH₀_cnt hH₀_meas hεm_pos
+    calc μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|}
+        ≤ μ.real {ω | ∃ h ∈ H₀, εSeq m ≤ |empiricalClassRisk S h ω - classRisk P h|} :=
+          measureReal_mono hsub (measure_ne_top _ _)
+      _ ≤ 4 * (shatterCoeff (classGraphSets H₀) (2 * n) : ℝ) *
+            Real.exp (-(n : ℝ) * (εSeq m) ^ 2 / 8) := hcnt
+      _ ≤ 4 * (shatterCoeff (classGraphSets H) (2 * n) : ℝ) *
+            Real.exp (-(n : ℝ) * (εSeq m) ^ 2 / 8) := by gcongr
+  have hε_tend : Filter.Tendsto εSeq Filter.atTop (nhds ε) := by
+    have heq : εSeq = fun m : ℕ ↦ ε - ε * ((m : ℝ) + 2)⁻¹ := by
+      ext m
+      dsimp only [εSeq]
+      have hm2 : (m : ℝ) + 2 ≠ 0 := by positivity
+      field_simp [hm2]
+      ring
+    rw [heq]
+    have hinv :
+        Filter.Tendsto (fun m : ℕ ↦ ((m : ℝ) + 2)⁻¹) Filter.atTop (nhds (0 : ℝ)) :=
+      tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+    simpa using tendsto_const_nhds.sub (tendsto_const_nhds.mul hinv)
+  let g : ℝ → ℝ := fun x ↦
+    4 * (shatterCoeff (classGraphSets H) (2 * n) : ℝ) * Real.exp (-(n : ℝ) * x ^ 2 / 8)
+  have hg_cont : Continuous g := by fun_prop
+  have hg_tend : Filter.Tendsto (g ∘ εSeq) Filter.atTop (nhds (g ε)) :=
+    (hg_cont.tendsto ε).comp hε_tend
+  exact ge_of_tendsto hg_tend (Filter.Eventually.of_forall hbound)
+
+/-- Empirical probability `Q̂ₙ(A) = n⁻¹ ∑_{i=1}^n 𝟙(Xᵢ ∈ A)` of a set `A` on an `n`-sample. -/
+noncomputable def empiricalSetProb {Ω α : Type*} {n : ℕ} (X : Fin n → Ω → α)
+    (A : Set α) (ω : Ω) : ℝ :=
+  (n : ℝ)⁻¹ * ∑ i : Fin n, A.indicator (fun _ ↦ (1 : ℝ)) (X i ω)
+
+/-- Sample-separability condition for a set system `𝒜` under probability measure `Q`:
+there exists a countable subfamily `𝒜₀ ⊆ 𝒜` matching set membership on any finite sample
+and approximating `Q.real A` arbitrarily closely. -/
+def HasCountableSetApproximant {X : Type*} [MeasurableSpace X]
+    (Q : Measure X) (𝒜 : Set (Set X)) : Prop :=
+  ∃ 𝒜₀ ⊆ 𝒜, 𝒜₀.Countable ∧
+    ∀ (n : ℕ) (x : Fin n → X) (A : Set X), A ∈ 𝒜 → ∀ η > 0,
+      ∃ A₀ ∈ 𝒜₀, (∀ i, x i ∈ A₀ ↔ x i ∈ A) ∧ |Q.real A₀ - Q.real A| < η
+
+/-- Every countable set system trivially has a countable set approximant. -/
+theorem HasCountableSetApproximant.of_countable {X : Type*} [MeasurableSpace X]
+    (Q : Measure X) {𝒜 : Set (Set X)} (h𝒜 : 𝒜.Countable) :
+    HasCountableSetApproximant Q 𝒜 :=
+  ⟨𝒜, Subset.rfl, h𝒜, fun _ _ A hA _ hη ↦ ⟨A, hA, fun _ ↦ Iff.rfl, by simpa using hη⟩⟩
+
+/-- **VC Inequality for Set Systems (Sample-Separable Version)** (Wasserman, Theorem 22.18):
+For `n > 0` i.i.d. observations `Xᵢ ~ Q` and a sample-separable collection `𝒜` of measurable
+sets, `P(∃ A ∈ 𝒜, |Q̂ₙ(A) - Q(A)| ≥ ε) ≤ 4 s(𝒜, 2n) exp(-n ε² / 8)`. -/
+theorem vc_inequality_setSystem_of_separable {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {Q : Measure α} [IsProbabilityMeasure Q] {n : ℕ} (hn : 0 < n)
+    {X : Fin n → Ω → α} (hX : ∀ i, HasLaw (X i) Q μ) (h_indep : iIndepFun X μ)
+    (𝒜 : Set (Set α)) (h𝒜_sep : HasCountableSetApproximant Q 𝒜)
+    (h𝒜_meas : ∀ A ∈ 𝒜, MeasurableSet A) {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ∃ A ∈ 𝒜, ε ≤ |empiricalSetProb X A ω - Q.real A|} ≤
+      4 * (shatterCoeff 𝒜 (2 * n) : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+  classical
+  let g : α → α × Bool := fun x ↦ (x, false)
+  have hg : Measurable g := measurable_id.prodMk measurable_const
+  let P : Measure (α × Bool) := Q.map g
+  have _ : IsProbabilityMeasure P :=
+    ⟨by rw [Measure.map_apply hg MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
+  let S : Fin n → Ω → α × Bool := fun i ω ↦ g (X i ω)
+  have hS : ∀ i, HasLaw (S i) P μ := fun i ↦ HasLaw.fun_comp ⟨hg.aemeasurable, rfl⟩ (hX i)
+  have hS_indep : iIndepFun S μ := h_indep.comp (fun _ ↦ g) (fun _ ↦ hg)
+  let toClf : Set α → α → Bool := fun A x ↦ decide (x ∈ A)
+  let H : Set (α → Bool) := toClf '' 𝒜
+  have htoClf_meas {A : Set α} (hA : MeasurableSet A) : Measurable (toClf A) := by
+    have heq : toClf A = fun x ↦ if x ∈ A then true else false := by
+      ext x
+      simp [toClf]
+    rw [heq]
+    exact Measurable.ite hA measurable_const measurable_const
+  have hH_meas : ∀ h ∈ H, Measurable h := by
+    rintro h ⟨A, hA, rfl⟩
+    exact htoClf_meas (h𝒜_meas A hA)
+  have hrisk_eq {A : Set α} (hA : MeasurableSet A) : classRisk P (toClf A) = Q.real A := by
+    have hm_err : MeasurableSet {p : α × Bool | toClf A p.1 ≠ p.2} := by
+      have hset :
+          {p : α × Bool | toClf A p.1 ≠ p.2} =
+            (A ×ˢ ({false} : Set Bool)) ∪ (Aᶜ ×ˢ ({true} : Set Bool)) := by
+        ext ⟨x, b⟩
+        cases b <;> simp [toClf]
+      rw [hset]
+      exact (hA.prod (MeasurableSet.singleton false)).union
+        (hA.compl.prod (MeasurableSet.singleton true))
+    have hpre : g ⁻¹' {p : α × Bool | toClf A p.1 ≠ p.2} = A := by
+      ext x
+      simp [g, toClf]
+    rw [classRisk, measureReal_def, measureReal_def, Measure.map_apply hg hm_err, hpre]
+  have hemp_eq (A : Set α) (ω : Ω) :
+      empiricalClassRisk S (toClf A) ω = empiricalSetProb X A ω := by
+    simp only [empiricalClassRisk, empiricalSetProb]
+    congr 1
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    by_cases hx : X i ω ∈ A <;> simp [S, g, classLoss, toClf, hx]
+  have hH_sep : HasCountableSampleApproximant P H := by
+    rcases h𝒜_sep with ⟨𝒜₀, h𝒜₀_sub, h𝒜₀_cnt, happrox⟩
+    refine ⟨toClf '' 𝒜₀, Set.image_mono h𝒜₀_sub, h𝒜₀_cnt.image toClf, ?_⟩
+    rintro m z _ ⟨A, hA, rfl⟩ η hη
+    obtain ⟨A₀, hA₀, hmem_eq, hQ_lt⟩ := happrox m (fun i ↦ (z i).1) A hA η hη
+    refine ⟨toClf A₀, ⟨A₀, hA₀, rfl⟩, ?_, ?_⟩
+    · simp only [empRiskSample]
+      congr 1
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      simp [classLoss, toClf, hmem_eq i]
+    · rw [hrisk_eq (h𝒜_meas A₀ (h𝒜₀_sub hA₀)), hrisk_eq (h𝒜_meas A hA)]
+      exact hQ_lt
+  have hgraph : classGraphSets H = 𝒜 := by
+    ext B
+    constructor
+    · rintro ⟨_, ⟨A, hA, rfl⟩, rfl⟩
+      convert hA using 1
+      ext x
+      simp [toClf]
+    · intro hB
+      exact ⟨toClf B, ⟨B, hB, rfl⟩, by ext x; simp [toClf]⟩
+  have hset_eq :
+      {ω | ∃ A ∈ 𝒜, ε ≤ |empiricalSetProb X A ω - Q.real A|} =
+        {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} := by
+    ext ω
+    constructor
+    · rintro ⟨A, hA, hge⟩
+      refine ⟨toClf A, ⟨A, hA, rfl⟩, ?_⟩
+      rwa [hemp_eq A ω, hrisk_eq (h𝒜_meas A hA)]
+    · rintro ⟨_, ⟨A, hA, rfl⟩, hge⟩
+      refine ⟨A, hA, ?_⟩
+      rwa [← hemp_eq A ω, ← hrisk_eq (h𝒜_meas A hA)]
+  rw [hset_eq, ← hgraph]
+  exact vc_inequality_of_separable hn hS hS_indep H hH_sep hH_meas hε
+
+/-- **VC Inequality for Set Systems (Countable Version)** (Wasserman, Theorem 22.18). -/
+theorem vc_inequality_setSystem_countable {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {Q : Measure α} [IsProbabilityMeasure Q] {n : ℕ} (hn : 0 < n)
+    {X : Fin n → Ω → α} (hX : ∀ i, HasLaw (X i) Q μ) (h_indep : iIndepFun X μ)
+    (𝒜 : Set (Set α)) (h𝒜_cnt : 𝒜.Countable)
+    (h𝒜_meas : ∀ A ∈ 𝒜, MeasurableSet A) {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ∃ A ∈ 𝒜, ε ≤ |empiricalSetProb X A ω - Q.real A|} ≤
+      4 * (shatterCoeff 𝒜 (2 * n) : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8) :=
+  vc_inequality_setSystem_of_separable hn hX h_indep 𝒜
+    (HasCountableSetApproximant.of_countable Q h𝒜_cnt) h𝒜_meas hε
+
+/-- **VC Inequality for Set Systems with Bounded VC Dimension** (Wasserman, Theorem 22.18):
+Combines `vc_inequality_setSystem_of_separable` with Sauer–Shelah (`sauer_shelah_bound`) to
+bound `P(∃ A ∈ 𝒜, |Q̂ₙ(A) - Q(A)| ≥ ε) ≤ 4 (2n + 1)^v exp(-n ε² / 8)`. -/
+theorem vc_inequality_setSystem_of_vcDim {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {Q : Measure α} [IsProbabilityMeasure Q] {n v : ℕ} (hn : 0 < n)
+    {X : Fin n → Ω → α} (hX : ∀ i, HasLaw (X i) Q μ) (h_indep : iIndepFun X μ)
+    (𝒜 : Set (Set α)) (h𝒜_sep : HasCountableSetApproximant Q 𝒜)
+    (h𝒜_meas : ∀ A ∈ 𝒜, MeasurableSet A) (hvc : vcDim 𝒜 ≤ v) {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ∃ A ∈ 𝒜, ε ≤ |empiricalSetProb X A ω - Q.real A|} ≤
+      4 * ((2 * n + 1 : ℕ) ^ v : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+  have hbound := vc_inequality_setSystem_of_separable hn hX h_indep 𝒜 h𝒜_sep h𝒜_meas hε
+  have hss : shatterCoeff 𝒜 (2 * n) ≤ (2 * n + 1) ^ v :=
+    (sauer_shelah_bound hvc (2 * n)).2.1
+  refine hbound.trans ?_
+  gcongr
+  exact_mod_cast hss
+
+/-- **VC Generalization & Excess Risk Bound (Sample-Separable Version)**
+(Wasserman, Theorem 22.19):
+For any sample-separable class `H` of measurable binary classifiers with
+`vcDim (classGraphSets H) ≤ v` (with NO countability assumption on `H` and NO measurability
+assumption on `ĥₙ` or the supremum events), establishes:
+1. the polynomial uniform deviation bound `4 (2n + 1)^v exp(-n ε² / 8)`,
+2. the explicit `(1 - δ)` generalization confidence interval `P(|L̂ₙ(ĥₙ) - L(ĥₙ)| ≥ η) ≤ δ`, and
+3. the ERM excess risk bound `P(∃ h ∈ H, 2 η < L(ĥₙ) - L(h)) ≤ δ`. -/
+theorem vc_generalization_bound_of_separable {Ω X : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace X] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : Measure (X × Bool)} [IsProbabilityMeasure P] {n v : ℕ} (hn : 0 < n)
+    {S : Fin n → Ω → X × Bool} (hS : ∀ i, HasLaw (S i) P μ) (h_indep : iIndepFun S μ)
+    (H : Set (X → Bool)) (hH_sep : HasCountableSampleApproximant P H)
+    (hH : ∀ h ∈ H, Measurable h) (hvc : vcDim (classGraphSets H) ≤ v) :
+    (∀ {ε : ℝ}, 0 < ε →
+      μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ≤
+        4 * ((2 * n + 1 : ℕ) ^ v : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8)) ∧
+    (∀ (h_hat : Ω → X → Bool), (∀ ω, h_hat ω ∈ H) →
+      ∀ {δ : ℝ}, δ ∈ Set.Ioo (0 : ℝ) 1 →
+        let η : ℝ :=
+          Real.sqrt (8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ v : ℝ) / δ) / (n : ℝ))
+        μ.real {ω | η ≤ |empiricalClassRisk S (h_hat ω) ω - classRisk P (h_hat ω)|} ≤ δ) ∧
+    (∀ (h_hat : Ω → X → Bool), (∀ ω, h_hat ω ∈ H) →
+      (∀ ω, ∀ h ∈ H, empiricalClassRisk S (h_hat ω) ω ≤ empiricalClassRisk S h ω) →
+      ∀ {δ : ℝ}, δ ∈ Set.Ioo (0 : ℝ) 1 →
+        let η : ℝ :=
+          Real.sqrt (8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ v : ℝ) / δ) / (n : ℝ))
+        μ.real {ω | ∃ h ∈ H, 2 * η < classRisk P (h_hat ω) - classRisk P h} ≤ δ) := by
+  have hunif {ε : ℝ} (hε : 0 < ε) :
+      μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ≤
+        4 * ((2 * n + 1 : ℕ) ^ v : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+    have hvc_b := vc_inequality_of_separable hn hS h_indep H hH_sep hH hε
+    have hss : shatterCoeff (classGraphSets H) (2 * n) ≤ (2 * n + 1) ^ v :=
+      (sauer_shelah_bound hvc (2 * n)).2.1
+    refine hvc_b.trans ?_
+    gcongr
+    exact_mod_cast hss
+  have heta_props {δ : ℝ} (hδ : δ ∈ Set.Ioo (0 : ℝ) 1) :
+      let η : ℝ :=
+        Real.sqrt (8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ v : ℝ) / δ) / (n : ℝ))
+      0 < η ∧ 4 * ((2 * n + 1 : ℕ) ^ v : ℝ) * Real.exp (-(n : ℝ) * η ^ 2 / 8) = δ := by
+    intro η
+    have hpow_ge1 : (1 : ℝ) ≤ ((2 * n + 1 : ℕ) ^ v : ℝ) := by
+      have h1 : 1 ≤ (2 * n + 1) ^ v := Nat.one_le_pow v (2 * n + 1) (Nat.succ_pos _)
+      exact_mod_cast h1
+    have harg_gt1 : 1 < 4 * ((2 * n + 1 : ℕ) ^ v : ℝ) / δ := by
+      rw [one_lt_div hδ.1]
+      linarith [hδ.2]
+    have hlog_pos : 0 < Real.log (4 * ((2 * n + 1 : ℕ) ^ v : ℝ) / δ) :=
+      Real.log_pos harg_gt1
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    have hη_pos : 0 < η := Real.sqrt_pos.mpr (by positivity)
+    have hη_sq : η ^ 2 = 8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ v : ℝ) / δ) / (n : ℝ) :=
+      Real.sq_sqrt (by positivity)
+    have hexp_eq :
+        4 * ((2 * n + 1 : ℕ) ^ v : ℝ) * Real.exp (-(n : ℝ) * η ^ 2 / 8) = δ := by
+      have hneg : -(n : ℝ) * η ^ 2 / 8 = -Real.log (4 * ((2 * n + 1 : ℕ) ^ v : ℝ) / δ) := by
+        rw [hη_sq]
+        field_simp [hn_pos.ne']
+      rw [hneg, Real.exp_neg, Real.exp_log (by positivity)]
+      field_simp [hδ.1.ne']
+    exact ⟨hη_pos, hexp_eq⟩
+  refine ⟨fun {ε} hε ↦ hunif hε, ?_, ?_⟩
+  · intro h_hat h_hat_mem δ hδ η
+    obtain ⟨hη_pos, hexp_eq⟩ := heta_props hδ
+    have hsub :
+        {ω | η ≤ |empiricalClassRisk S (h_hat ω) ω - classRisk P (h_hat ω)|} ⊆
+          {ω | ∃ h ∈ H, η ≤ |empiricalClassRisk S h ω - classRisk P h|} :=
+      fun ω hω ↦ ⟨h_hat ω, h_hat_mem ω, hω⟩
+    exact (measureReal_mono hsub (measure_ne_top _ _)).trans
+      ((hunif hη_pos).trans_eq hexp_eq)
+  · intro h_hat h_hat_mem h_erm δ hδ η
+    obtain ⟨hη_pos, hexp_eq⟩ := heta_props hδ
+    have hsub :
+        {ω | ∃ h ∈ H, 2 * η < classRisk P (h_hat ω) - classRisk P h} ⊆
+          {ω | ∃ h ∈ H, η ≤ |empiricalClassRisk S h ω - classRisk P h|} := by
+      intro ω ⟨h, hh, hlt⟩
+      by_contra hnot
+      simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hnot
+      have h1 := hnot (h_hat ω) (h_hat_mem ω)
+      have h2 := hnot h hh
+      have h1' : classRisk P (h_hat ω) < empiricalClassRisk S (h_hat ω) ω + η := by
+        linarith [(abs_lt.mp h1).1]
+      have h2' : empiricalClassRisk S h ω < classRisk P h + η := by
+        linarith [(abs_lt.mp h2).2]
+      have herm := h_erm ω h hh
+      linarith
+    exact (measureReal_mono hsub (measure_ne_top _ _)).trans
+      ((hunif hη_pos).trans_eq hexp_eq)
+
+/-- Affine halfspace binary classifier `x ↦ 1{w ⬝ x + b ≥ 0}` in `ℝ^d`. -/
+noncomputable def linearHalfspaceClassifier {d : ℕ} (w : Fin d → ℝ) (b : ℝ)
+    (x : Fin d → ℝ) : Bool :=
+  decide (0 ≤ w ⬝ᵥ x + b)
+
+/-- The uncountable hypothesis class of all affine halfspace classifiers in `ℝ^d`. -/
+def linearHalfspaceClassifiers (d : ℕ) : Set ((Fin d → ℝ) → Bool) :=
+  {h | ∃ w b, h = linearHalfspaceClassifier w b}
+
+/-- Every affine halfspace classifier in `ℝ^d` is measurable. -/
+lemma measurable_linearHalfspaceClassifier {d : ℕ} (w : Fin d → ℝ) (b : ℝ) :
+    Measurable (linearHalfspaceClassifier w b) := by
+  have hscore : Measurable (fun x : Fin d → ℝ ↦ w ⬝ᵥ x + b) :=
+    (Finset.measurable_sum Finset.univ fun j _ ↦
+      measurable_const.mul (measurable_pi_apply j)).add measurable_const
+  have heq :
+      linearHalfspaceClassifier w b = fun x ↦ if (0 : ℝ) ≤ w ⬝ᵥ x + b then true else false := by
+    ext x
+    simp [linearHalfspaceClassifier]
+  rw [heq]
+  exact Measurable.ite (hscore measurableSet_Ici) measurable_const measurable_const
+
+/-- Positive prediction sets of `linearHalfspaceClassifiers d` equal `linearHalfspaces d`. -/
+lemma classGraphSets_linearHalfspaceClassifiers (d : ℕ) :
+    classGraphSets (linearHalfspaceClassifiers d) = linearHalfspaces d := by
+  ext A
+  constructor
+  · rintro ⟨_, ⟨w, b, rfl⟩, rfl⟩
+    exact ⟨w, b, by ext x; simp [halfspaceSet, linearHalfspaceClassifier]⟩
+  · rintro ⟨w, b, rfl⟩
+    exact ⟨linearHalfspaceClassifier w b, ⟨w, b, rfl⟩,
+      by ext x; simp [halfspaceSet, linearHalfspaceClassifier]⟩
+
+/-- The uncountable class `linearHalfspaceClassifiers d` admits a countable sample approximant
+(via rational parameters `(q, r) ∈ ℚ^d × ℚ`) under every probability measure `P` on `ℝ^d × Bool`. -/
+theorem hasCountableSampleApproximant_linearHalfspaceClassifiers (d : ℕ)
+    (P : Measure ((Fin d → ℝ) × Bool)) [IsProbabilityMeasure P] :
+    HasCountableSampleApproximant P (linearHalfspaceClassifiers d) := by
+  let ratClf : (Fin d → ℚ) × ℚ → (Fin d → ℝ) → Bool :=
+    fun p ↦ linearHalfspaceClassifier (fun j ↦ (p.1 j : ℝ)) (p.2 : ℝ)
+  let H₀ : Set ((Fin d → ℝ) → Bool) := Set.range ratClf
+  refine ⟨H₀, ?_, Set.countable_range ratClf, fun n z h hh η hη ↦ ?_⟩
+  · rintro _ ⟨⟨q, r⟩, rfl⟩
+    exact ⟨fun j ↦ (q j : ℝ), (r : ℝ), rfl⟩
+  · rcases hh with ⟨w, b, rfl⟩
+    have hdot_meas : Measurable (fun p : (Fin d → ℝ) × Bool ↦ w ⬝ᵥ p.1 + b) :=
+      (Finset.measurable_sum Finset.univ fun j _ ↦
+        measurable_const.mul ((measurable_pi_apply j).comp measurable_fst)).add measurable_const
+    let S : ℕ → Set ((Fin d → ℝ) × Bool) :=
+      fun k ↦ {p | w ⬝ᵥ p.1 + b ∈ Set.Ico (-(1 / ((k : ℝ) + 1))) 0}
+    have hS_meas (k : ℕ) : MeasurableSet (S k) := hdot_meas measurableSet_Ico
+    have hS_anti : Antitone S := by
+      intro k₁ k₂ hk p ⟨hp1, hp2⟩
+      have hk' : (k₁ : ℝ) + 1 ≤ (k₂ : ℝ) + 1 := by exact_mod_cast Nat.add_le_add_right hk 1
+      have hinv : 1 / ((k₂ : ℝ) + 1) ≤ 1 / ((k₁ : ℝ) + 1) :=
+        one_div_le_one_div_of_le (by positivity) hk'
+      exact ⟨by linarith, hp2⟩
+    have hS_inter : ⋂ k : ℕ, S k = ∅ := by
+      ext p
+      simp only [Set.mem_iInter, Set.mem_ofPred_eq, Set.mem_Ico, Set.mem_empty_iff_false,
+        iff_false, not_forall, S]
+      by_cases hneg : w ⬝ᵥ p.1 + b < 0
+      · obtain ⟨k, hk⟩ := exists_nat_gt (1 / (-(w ⬝ᵥ p.1 + b)))
+        have hk1 : 1 / (-(w ⬝ᵥ p.1 + b)) < (k : ℝ) + 1 := hk.trans (lt_add_one _)
+        have hk_pos : (0 : ℝ) < (k : ℝ) + 1 := by positivity
+        have hpos_neg : 0 < -(w ⬝ᵥ p.1 + b) := by linarith
+        have hdiv : 1 / ((k : ℝ) + 1) < -(w ⬝ᵥ p.1 + b) :=
+          (div_lt_comm₀ hk_pos hpos_neg).mpr (by simpa [one_div] using hk1)
+        exact ⟨k, fun h ↦ by linarith [h.1]⟩
+      · exact ⟨0, fun h ↦ hneg h.2⟩
+    have hS_tend : Filter.Tendsto (fun k ↦ P.real (S k)) Filter.atTop (nhds (0 : ℝ)) := by
+      have h1 := tendsto_measure_iInter_atTop
+        (fun k ↦ (hS_meas k).nullMeasurableSet) hS_anti ⟨0, measure_ne_top P (S 0)⟩
+      rw [hS_inter, measure_empty] at h1
+      simpa [measureReal_def, Function.comp_def] using
+        (ENNReal.tendsto_toReal ENNReal.zero_ne_top).comp h1
+    have hη2 : 0 < η / 2 := half_pos hη
+    obtain ⟨k, hk⟩ := Metric.tendsto_atTop.mp hS_tend (η / 2) hη2
+    have hSk_lt : P.real (S k) < η / 2 := by
+      have hdk := hk k le_rfl
+      rwa [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at hdk
+    let t₀ : ℝ := 1 / ((k : ℝ) + 1)
+    have ht₀_pos : 0 < t₀ := by positivity
+    let negIdx : Finset (Fin n) := Finset.univ.filter (fun i ↦ w ⬝ᵥ (z i).1 + b < 0)
+    let negVals : Finset ℝ := negIdx.image (fun i ↦ -(w ⬝ᵥ (z i).1 + b))
+    let t : ℝ := if hne : negVals.Nonempty then min t₀ (negVals.min' hne) else t₀
+    have ht_pos : 0 < t := by
+      dsimp only [t]
+      split_ifs with hne
+      · refine lt_min ht₀_pos ?_
+        have hmem := negVals.min'_mem hne
+        simp only [negVals, Finset.mem_image] at hmem
+        rcases hmem with ⟨i, hi, hi_eq⟩
+        have hi' : w ⬝ᵥ (z i).1 + b < 0 := (Finset.mem_filter.mp hi).2
+        rw [← hi_eq]
+        linarith
+      · exact ht₀_pos
+    have ht_le_t₀ : t ≤ t₀ := by
+      dsimp only [t]
+      split_ifs
+      · exact min_le_left _ _
+      · exact le_rfl
+    have ht_neg (i : Fin n) (hi : w ⬝ᵥ (z i).1 + b < 0) :
+        w ⬝ᵥ (z i).1 + b + t ≤ 0 := by
+      have hi_mem : -(w ⬝ᵥ (z i).1 + b) ∈ negVals :=
+        Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩)
+      have hne : negVals.Nonempty := ⟨_, hi_mem⟩
+      have ht_le : t ≤ -(w ⬝ᵥ (z i).1 + b) := by
+        dsimp only [t]
+        split_ifs
+        exact (min_le_right _ _).trans (Finset.min'_le _ _ hi_mem)
+      linarith
+    let T : ℕ → Set ((Fin d → ℝ) × Bool) := fun m ↦ ⋃ j : Fin d, {p | (m : ℝ) < |p.1 j|}
+    have hT_meas (m : ℕ) : MeasurableSet (T m) :=
+      MeasurableSet.iUnion fun j ↦
+        measurableSet_lt measurable_const
+          (continuous_abs.measurable.comp ((measurable_pi_apply j).comp measurable_fst))
+    have hT_anti : Antitone T := by
+      intro m₁ m₂ hm p hp
+      rw [Set.mem_iUnion] at hp ⊢
+      rcases hp with ⟨j, hj⟩
+      have hm' : (m₁ : ℝ) ≤ (m₂ : ℝ) := Nat.cast_le.mpr hm
+      exact ⟨j, lt_of_le_of_lt hm' hj⟩
+    have hT_inter : ⋂ m : ℕ, T m = ∅ := by
+      ext p
+      simp only [Set.mem_iInter, Set.mem_iUnion, Set.mem_ofPred_eq, Set.mem_empty_iff_false,
+        iff_false, not_forall, not_exists, not_lt, T]
+      obtain ⟨m, hm⟩ := exists_nat_gt (∑ j : Fin d, |p.1 j|)
+      refine ⟨m, fun j ↦ ?_⟩
+      have hj : |p.1 j| ≤ ∑ j' : Fin d, |p.1 j'| :=
+        Finset.single_le_sum (fun j' _ ↦ abs_nonneg (p.1 j')) (Finset.mem_univ j)
+      exact hj.trans hm.le
+    have hT_tend : Filter.Tendsto (fun m ↦ P.real (T m)) Filter.atTop (nhds (0 : ℝ)) := by
+      have h1 := tendsto_measure_iInter_atTop
+        (fun m ↦ (hT_meas m).nullMeasurableSet) hT_anti ⟨0, measure_ne_top P (T 0)⟩
+      rw [hT_inter, measure_empty] at h1
+      simpa [measureReal_def, Function.comp_def] using
+        (ENNReal.tendsto_toReal ENNReal.zero_ne_top).comp h1
+    obtain ⟨m₀, hm₀⟩ := Metric.tendsto_atTop.mp hT_tend (η / 2) hη2
+    have hTm₀_lt : P.real (T m₀) < η / 2 := by
+      have hdm := hm₀ m₀ le_rfl
+      rwa [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at hdm
+    obtain ⟨m₁, hm₁⟩ := exists_nat_gt (∑ i : Fin n, ∑ j : Fin d, |(z i).1 j|)
+    let m : ℕ := max m₀ m₁ + 1
+    let R : ℝ := (m : ℝ)
+    have hR_ge1 : (1 : ℝ) ≤ R := by
+      dsimp only [R]
+      exact_mod_cast (by omega : 1 ≤ m)
+    have hz_bd (i : Fin n) (j : Fin d) : |(z i).1 j| ≤ R := by
+      have h1 : |(z i).1 j| ≤ ∑ j' : Fin d, |(z i).1 j'| :=
+        Finset.single_le_sum (fun j' _ ↦ abs_nonneg ((z i).1 j')) (Finset.mem_univ j)
+      have h2 : ∑ j' : Fin d, |(z i).1 j'| ≤ ∑ i' : Fin n, ∑ j' : Fin d, |(z i').1 j'| :=
+        Finset.single_le_sum
+          (fun i' _ ↦ Finset.sum_nonneg fun j' _ ↦ abs_nonneg ((z i').1 j'))
+          (Finset.mem_univ i)
+      have h3 : (m₁ : ℝ) ≤ R := by
+        dsimp only [R]
+        exact_mod_cast (le_trans (le_max_right m₀ m₁) (Nat.le_succ _))
+      linarith [hm₁]
+    let δq : ℝ := t / (4 * ((d : ℝ) + 1) * R)
+    have hδq_pos : 0 < δq := by positivity
+    let δr : ℝ := t / 4
+    have hδr_pos : 0 < δr := by positivity
+    have hrat_approx (a δ : ℝ) (hδ : 0 < δ) : ∃ q : ℚ, |(q : ℝ) - a| < δ := by
+      obtain ⟨q, hq1, hq2⟩ := exists_rat_btwn (show a - δ < a + δ by linarith)
+      exact ⟨q, abs_lt.mpr ⟨by linarith, by linarith⟩⟩
+    have hq_ex (j : Fin d) : ∃ qj : ℚ, |(qj : ℝ) - w j| < δq := hrat_approx (w j) δq hδq_pos
+    choose q hq using hq_ex
+    obtain ⟨r, hr⟩ := hrat_approx (b + t / 2) δr hδr_pos
+    let wq : Fin d → ℝ := fun j ↦ (q j : ℝ)
+    let h₀ := linearHalfspaceClassifier wq (r : ℝ)
+    have happrox_ball (x : Fin d → ℝ) (hx : ∀ j : Fin d, |x j| ≤ R) :
+        w ⬝ᵥ x + b < wq ⬝ᵥ x + (r : ℝ) ∧ wq ⬝ᵥ x + (r : ℝ) < w ⬝ᵥ x + b + t := by
+      have hdiff : |(wq ⬝ᵥ x + (r : ℝ)) - (w ⬝ᵥ x + b + t / 2)| < t / 2 := by
+        have hid :
+            (wq ⬝ᵥ x + (r : ℝ)) - (w ⬝ᵥ x + b + t / 2) =
+              (∑ j : Fin d, (wq j - w j) * x j) + ((r : ℝ) - (b + t / 2)) := by
+          simp only [dotProduct]
+          have hsub :
+              (∑ j : Fin d, wq j * x j) - (∑ j : Fin d, w j * x j) =
+                ∑ j : Fin d, (wq j - w j) * x j := by
+            rw [← Finset.sum_sub_distrib]
+            exact Finset.sum_congr rfl fun j _ ↦ by ring
+          linarith
+        have hsum_bd : |∑ j : Fin d, (wq j - w j) * x j| < t / 4 := by
+          have h1 :
+              |∑ j : Fin d, (wq j - w j) * x j| ≤
+                ∑ j : Fin d, |(wq j - w j) * x j| :=
+            Finset.abs_sum_le_sum_abs _ _
+          have h2 : ∑ j : Fin d, |(wq j - w j) * x j| ≤ ∑ _j : Fin d, δq * R := by
+            refine Finset.sum_le_sum fun j _ ↦ ?_
+            rw [abs_mul]
+            exact mul_le_mul (hq j).le (hx j) (abs_nonneg _) hδq_pos.le
+          have h3 : (d : ℝ) * (δq * R) < t / 4 := by
+            dsimp only [δq]
+            have hR0 : R ≠ 0 := by linarith
+            have hd0 : (d : ℝ) + 1 ≠ 0 := by positivity
+            have hmul : (d : ℝ) * (t / (4 * ((d : ℝ) + 1) * R) * R) =
+                t / 4 * ((d : ℝ) / ((d : ℝ) + 1)) := by
+              field_simp [hR0, hd0]
+            rw [hmul]
+            have hfrac : (d : ℝ) / ((d : ℝ) + 1) < 1 := by
+              rw [div_lt_one (by positivity)]
+              linarith
+            nlinarith
+          have h2' : ∑ _j : Fin d, δq * R = (d : ℝ) * (δq * R) := by simp
+          linarith
+        rw [hid]
+        calc |(∑ j : Fin d, (wq j - w j) * x j) + ((r : ℝ) - (b + t / 2))|
+            ≤ |∑ j : Fin d, (wq j - w j) * x j| + |(r : ℝ) - (b + t / 2)| :=
+              abs_add_le _ _
+          _ < t / 4 + t / 4 := add_lt_add hsum_bd hr
+          _ = t / 2 := by ring
+      have hlt := abs_lt.mp hdiff
+      exact ⟨by linarith, by linarith⟩
+    refine ⟨h₀, ⟨⟨q, r⟩, rfl⟩, ?_, ?_⟩
+    · have hpt (i : Fin n) : h₀ (z i).1 = linearHalfspaceClassifier w b (z i).1 := by
+        obtain ⟨hb1, hb2⟩ := happrox_ball (z i).1 (hz_bd i)
+        by_cases hpos : 0 ≤ w ⬝ᵥ (z i).1 + b
+        · have hpos' : 0 ≤ wq ⬝ᵥ (z i).1 + (r : ℝ) := by linarith
+          simp [h₀, linearHalfspaceClassifier, hpos, hpos']
+        · have hneg : w ⬝ᵥ (z i).1 + b < 0 := not_le.mp hpos
+          have hneg' : ¬ 0 ≤ wq ⬝ᵥ (z i).1 + (r : ℝ) := by
+            linarith [ht_neg i hneg]
+          simp [h₀, linearHalfspaceClassifier, hpos, hneg']
+      simp only [empRiskSample]
+      congr 1
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      simp [classLoss, hpt i]
+    · let h := linearHalfspaceClassifier w b
+      let D : Set ((Fin d → ℝ) × Bool) := {p | h₀ p.1 ≠ h p.1}
+      let E₀ : Set ((Fin d → ℝ) × Bool) := {p | h₀ p.1 ≠ p.2}
+      let E : Set ((Fin d → ℝ) × Bool) := {p | h p.1 ≠ p.2}
+      have hrisk_diff : |classRisk P h₀ - classRisk P h| ≤ P.real D := by
+        have h1 : E₀ ⊆ E ∪ D := by
+          intro p hp
+          by_cases hpE : p ∈ E
+          · exact Or.inl hpE
+          · refine Or.inr ?_
+            simp only [E₀, E, D, Set.mem_ofPred_eq, ne_eq, not_not] at hp hpE ⊢
+            exact fun heq ↦ hp (heq.trans hpE)
+        have h2 : E ⊆ E₀ ∪ D := by
+          intro p hp
+          by_cases hpE₀ : p ∈ E₀
+          · exact Or.inl hpE₀
+          · refine Or.inr ?_
+            simp only [E₀, E, D, Set.mem_ofPred_eq, ne_eq, not_not] at hp hpE₀ ⊢
+            exact fun heq ↦ hp (heq.symm.trans hpE₀)
+        have hle1 : P.real E₀ ≤ P.real E + P.real D :=
+          (measureReal_mono h1 (measure_ne_top _ _)).trans (measureReal_union_le E D)
+        have hle2 : P.real E ≤ P.real E₀ + P.real D :=
+          (measureReal_mono h2 (measure_ne_top _ _)).trans (measureReal_union_le E₀ D)
+        change |P.real E₀ - P.real E| ≤ P.real D
+        exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
+      have hD_sub : D ⊆ T m₀ ∪ S k := by
+        intro p hp
+        by_cases hpT : p ∈ T m₀
+        · exact Or.inl hpT
+        · refine Or.inr ?_
+          have hp_ball : ∀ j : Fin d, |p.1 j| ≤ R := by
+            intro j
+            have hnot : ¬ (m₀ : ℝ) < |p.1 j| := fun hlt ↦ hpT (Set.mem_iUnion.mpr ⟨j, hlt⟩)
+            have hm0_le : (m₀ : ℝ) ≤ R := by
+              dsimp only [R]
+              exact_mod_cast (le_trans (le_max_left m₀ m₁) (Nat.le_succ _))
+            exact (not_lt.mp hnot).trans hm0_le
+          obtain ⟨hb1, hb2⟩ := happrox_ball p.1 hp_ball
+          have hneg : w ⬝ᵥ p.1 + b < 0 := by
+            by_contra hge
+            have hpos : 0 ≤ w ⬝ᵥ p.1 + b := not_lt.mp hge
+            have hpos' : 0 ≤ wq ⬝ᵥ p.1 + (r : ℝ) := by linarith
+            apply hp
+            simp [h₀, h, linearHalfspaceClassifier, hpos, hpos']
+          have hge_neg_t : -t ≤ w ⬝ᵥ p.1 + b := by
+            by_contra hlt
+            have hlt' : w ⬝ᵥ p.1 + b + t < 0 := by linarith
+            have hneg' : ¬ 0 ≤ wq ⬝ᵥ p.1 + (r : ℝ) := by linarith
+            apply hp
+            have hpos_not : ¬ 0 ≤ w ⬝ᵥ p.1 + b := not_le.mpr hneg
+            simp [h₀, h, linearHalfspaceClassifier, hpos_not, hneg']
+          exact ⟨by linarith, hneg⟩
+      have hD_lt : P.real D < η := by
+        calc P.real D
+            ≤ P.real (T m₀ ∪ S k) := measureReal_mono hD_sub (measure_ne_top _ _)
+          _ ≤ P.real (T m₀) + P.real (S k) := measureReal_union_le (T m₀) (S k)
+          _ < η / 2 + η / 2 := add_lt_add hTm₀_lt hSk_lt
+          _ = η := add_halves η
+      exact hrisk_diff.trans_lt hD_lt
+
+/-- **VC Generalization & Excess Risk Bound for Affine Halfspaces in `ℝ^d`**
+(Wasserman, Theorems 22.19 & 22.26):
+For the uncountable class `H = linearHalfspaceClassifiers d` in `ℝ^d` (`vcDim = d + 1`),
+with ZERO countability or measurability assumptions on `ĥₙ` or supremum events:
+1. `P(∃ h ∈ H, |L̂ₙ(h) - L(h)| ≥ ε) ≤ 4 (2n + 1)^(d + 1) exp(-n ε² / 8)`,
+2. for `δ ∈ (0, 1)`, `P(|L̂ₙ(ĥₙ) - L(ĥₙ)| ≥ η) ≤ δ`, and
+3. for any ERM classifier `ĥₙ`, `P(∃ h ∈ H, 2 η < L(ĥₙ) - L(h)) ≤ δ`. -/
+theorem linearHalfspaceClassifiers_vc_generalization_bound {Ω : Type*}
+    [MeasurableSpace Ω] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {d : ℕ} {P : Measure ((Fin d → ℝ) × Bool)} [IsProbabilityMeasure P]
+    {n : ℕ} (hn : 0 < n) {S : Fin n → Ω → (Fin d → ℝ) × Bool}
+    (hS : ∀ i, HasLaw (S i) P μ) (h_indep : iIndepFun S μ) :
+    let H := linearHalfspaceClassifiers d
+    (∀ {ε : ℝ}, 0 < ε →
+      μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ≤
+        4 * ((2 * n + 1 : ℕ) ^ (d + 1) : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8)) ∧
+    (∀ (h_hat : Ω → (Fin d → ℝ) → Bool), (∀ ω, h_hat ω ∈ H) →
+      ∀ {δ : ℝ}, δ ∈ Set.Ioo (0 : ℝ) 1 →
+        let η : ℝ :=
+          Real.sqrt (8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ (d + 1) : ℝ) / δ) / (n : ℝ))
+        μ.real {ω | η ≤ |empiricalClassRisk S (h_hat ω) ω - classRisk P (h_hat ω)|} ≤ δ) ∧
+    (∀ (h_hat : Ω → (Fin d → ℝ) → Bool), (∀ ω, h_hat ω ∈ H) →
+      (∀ ω, ∀ h ∈ H, empiricalClassRisk S (h_hat ω) ω ≤ empiricalClassRisk S h ω) →
+      ∀ {δ : ℝ}, δ ∈ Set.Ioo (0 : ℝ) 1 →
+        let η : ℝ :=
+          Real.sqrt (8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ (d + 1) : ℝ) / δ) / (n : ℝ))
+        μ.real {ω | ∃ h ∈ H, 2 * η < classRisk P (h_hat ω) - classRisk P h} ≤ δ) := by
+  have hvc : vcDim (classGraphSets (linearHalfspaceClassifiers d)) ≤ ((d + 1 : ℕ) : ℕ∞) := by
+    rw [classGraphSets_linearHalfspaceClassifiers, vcDim_linearClassifiers]
+    norm_cast
+  have hmeas : ∀ h ∈ linearHalfspaceClassifiers d, Measurable h := by
+    rintro h ⟨w, b, rfl⟩
+    exact measurable_linearHalfspaceClassifier w b
+  exact vc_generalization_bound_of_separable hn hS h_indep
+    (linearHalfspaceClassifiers d)
+    (hasCountableSampleApproximant_linearHalfspaceClassifiers d P) hmeas hvc
+
+private lemma measureReal_iSup_ge_le {Ω ι : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {f : ι → Ω → ℝ}
+    (hf_bd : ∀ i ω, |f i ω| ≤ 1) {C : ℝ → ℝ} (hC_cont : Continuous C)
+    (hC_nonneg : ∀ r, 0 ≤ C r)
+    (hbound : ∀ r : ℝ, 0 < r → μ.real {ω | ∃ i : ι, r ≤ f i ω} ≤ C r)
+    {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ε ≤ ⨆ i : ι, f i ω} ≤ C ε := by
+  by_cases hne : Nonempty ι
+  · let εSeq : ℕ → ℝ := fun m ↦ ε * ((m : ℝ) + 1) / ((m : ℝ) + 2)
+    have hstep (m : ℕ) : μ.real {ω | ε ≤ ⨆ i : ι, f i ω} ≤ C (εSeq m) := by
+      have hεm_pos : 0 < εSeq m := by positivity
+      have hεm_lt : εSeq m < ε := by
+        dsimp only [εSeq]
+        rw [div_lt_iff₀ (by positivity)]
+        nlinarith
+      have hsub : {ω | ε ≤ ⨆ i : ι, f i ω} ⊆ {ω | ∃ i : ι, εSeq m ≤ f i ω} := by
+        intro ω hω
+        have hlt : εSeq m < ⨆ i : ι, f i ω := hεm_lt.trans_le hω
+        have hbdd : BddAbove (Set.range (fun i : ι ↦ f i ω)) := by
+          refine ⟨1, ?_⟩
+          rintro _ ⟨i, rfl⟩
+          exact (abs_le.mp (hf_bd i ω)).2
+        obtain ⟨i, hi⟩ := (lt_ciSup_iff hbdd).mp hlt
+        exact ⟨i, hi.le⟩
+      exact (measureReal_mono hsub (measure_ne_top _ _)).trans (hbound (εSeq m) hεm_pos)
+    have hε_tend : Filter.Tendsto εSeq Filter.atTop (nhds ε) := by
+      have heq : εSeq = fun m : ℕ ↦ ε - ε * ((m : ℝ) + 2)⁻¹ := by
+        ext m
+        dsimp only [εSeq]
+        have hm2 : (m : ℝ) + 2 ≠ 0 := by positivity
+        field_simp [hm2]
+        ring
+      rw [heq]
+      have hinv :
+          Filter.Tendsto (fun m : ℕ ↦ ((m : ℝ) + 2)⁻¹) Filter.atTop (nhds (0 : ℝ)) :=
+        tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds)
+      simpa using tendsto_const_nhds.sub (tendsto_const_nhds.mul hinv)
+    exact ge_of_tendsto ((hC_cont.tendsto ε).comp hε_tend) (Filter.Eventually.of_forall hstep)
+  · have : IsEmpty ι := not_nonempty_iff.mp hne
+    have hempty : {ω | ε ≤ ⨆ i : ι, f i ω} = ∅ := by
+      ext ω
+      simp [hε]
+    rw [hempty, measureReal_empty]
+    exact hC_nonneg ε
+
+/-- **VC Inequality (Literal Supremum Version)** (Wasserman, Theorem 22.18):
+Bounds the literal supremum event `P(⨆ h : H, |L̂ₙ(h) - L(h)| ≥ ε)` for any sample-separable
+hypothesis class `H` of measurable binary classifiers. -/
+theorem vc_inequality_iSup_of_separable {Ω X : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace X] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : Measure (X × Bool)} [IsProbabilityMeasure P] {n : ℕ} (hn : 0 < n)
+    {S : Fin n → Ω → X × Bool} (hS : ∀ i, HasLaw (S i) P μ) (h_indep : iIndepFun S μ)
+    (H : Set (X → Bool)) (hH_sep : HasCountableSampleApproximant P H)
+    (hH : ∀ h ∈ H, Measurable h) {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ε ≤ ⨆ h : H, |empiricalClassRisk S h.val ω - classRisk P h.val|} ≤
+      4 * (shatterCoeff (classGraphSets H) (2 * n) : ℝ) *
+        Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+  let C : ℝ → ℝ := fun r ↦
+    4 * (shatterCoeff (classGraphSets H) (2 * n) : ℝ) * Real.exp (-(n : ℝ) * r ^ 2 / 8)
+  have hf_bd (h : H) (ω : Ω) :
+      |(|empiricalClassRisk S h.val ω - classRisk P h.val|)| ≤ 1 := by
+    rw [abs_abs]
+    have hemp0 : 0 ≤ empiricalClassRisk S h.val ω := by
+      simp only [empiricalClassRisk]
+      refine mul_nonneg (by positivity) (Finset.sum_nonneg fun i _ ↦ ?_)
+      exact (classLoss_mem_Icc h.val (S i ω)).1
+    have hemp1 : empiricalClassRisk S h.val ω ≤ 1 := by
+      simp only [empiricalClassRisk]
+      calc (n : ℝ)⁻¹ * ∑ i : Fin n, classLoss h.val (S i ω)
+          ≤ (n : ℝ)⁻¹ * ∑ _i : Fin n, (1 : ℝ) := by
+            gcongr with i _
+            exact (classLoss_mem_Icc h.val (S i ω)).2
+        _ = (n : ℝ)⁻¹ * (n : ℝ) := by simp
+        _ = 1 := inv_mul_cancel₀ (Nat.cast_pos.mpr hn).ne'
+    have hrisk0 : 0 ≤ classRisk P h.val := measureReal_nonneg
+    have hrisk1 : classRisk P h.val ≤ 1 := measureReal_le_one
+    exact abs_le.mpr ⟨by linarith, by linarith⟩
+  refine measureReal_iSup_ge_le (C := C) hf_bd (by fun_prop) (fun r ↦ by positivity)
+    (fun r hr ↦ ?_) hε
+  have heq :
+      {ω | ∃ h : H, r ≤ |empiricalClassRisk S h.val ω - classRisk P h.val|} =
+        {ω | ∃ h ∈ H, r ≤ |empiricalClassRisk S h ω - classRisk P h|} := by
+    ext ω
+    simp [Subtype.exists]
+  rw [heq]
+  exact vc_inequality_of_separable hn hS h_indep H hH_sep hH hr
+
+/-- **VC Inequality for Set Systems (Literal Supremum Version)** (Wasserman, Theorem 22.18):
+Bounds the literal supremum event `P(⨆ A : 𝒜, |Q̂ₙ(A) - Q(A)| ≥ ε)` for any sample-separable
+collection `𝒜` of measurable sets. -/
+theorem vc_inequality_setSystem_iSup_of_separable {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {Q : Measure α} [IsProbabilityMeasure Q] {n : ℕ} (hn : 0 < n)
+    {X : Fin n → Ω → α} (hX : ∀ i, HasLaw (X i) Q μ) (h_indep : iIndepFun X μ)
+    (𝒜 : Set (Set α)) (h𝒜_sep : HasCountableSetApproximant Q 𝒜)
+    (h𝒜_meas : ∀ A ∈ 𝒜, MeasurableSet A) {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ε ≤ ⨆ A : 𝒜, |empiricalSetProb X A.val ω - Q.real A.val|} ≤
+      4 * (shatterCoeff 𝒜 (2 * n) : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+  let C : ℝ → ℝ := fun r ↦
+    4 * (shatterCoeff 𝒜 (2 * n) : ℝ) * Real.exp (-(n : ℝ) * r ^ 2 / 8)
+  have hf_bd (A : 𝒜) (ω : Ω) : |(|empiricalSetProb X A.val ω - Q.real A.val|)| ≤ 1 := by
+    rw [abs_abs]
+    have hemp0 : 0 ≤ empiricalSetProb X A.val ω := by
+      simp only [empiricalSetProb]
+      refine mul_nonneg (by positivity) (Finset.sum_nonneg fun i _ ↦ ?_)
+      exact Set.indicator_nonneg (fun _ _ ↦ zero_le_one) _
+    have hemp1 : empiricalSetProb X A.val ω ≤ 1 := by
+      simp only [empiricalSetProb]
+      calc (n : ℝ)⁻¹ * ∑ i : Fin n, A.val.indicator (fun _ ↦ (1 : ℝ)) (X i ω)
+          ≤ (n : ℝ)⁻¹ * ∑ _i : Fin n, (1 : ℝ) := by
+            gcongr with i _
+            exact Set.indicator_le' (fun _ _ ↦ le_rfl) (fun _ _ ↦ zero_le_one) _
+        _ = (n : ℝ)⁻¹ * (n : ℝ) := by simp
+        _ = 1 := inv_mul_cancel₀ (Nat.cast_pos.mpr hn).ne'
+    have hq0 : 0 ≤ Q.real A.val := measureReal_nonneg
+    have hq1 : Q.real A.val ≤ 1 := measureReal_le_one
+    exact abs_le.mpr ⟨by linarith, by linarith⟩
+  refine measureReal_iSup_ge_le (C := C) hf_bd (by fun_prop) (fun r ↦ by positivity)
+    (fun r hr ↦ ?_) hε
+  have heq :
+      {ω | ∃ A : 𝒜, r ≤ |empiricalSetProb X A.val ω - Q.real A.val|} =
+        {ω | ∃ A ∈ 𝒜, r ≤ |empiricalSetProb X A ω - Q.real A|} := by
+    ext ω
+    simp [Subtype.exists]
+  rw [heq]
+  exact vc_inequality_setSystem_of_separable hn hX h_indep 𝒜 h𝒜_sep h𝒜_meas hr
+
+private lemma sum_two_pow_lt (m : ℕ) : ∑ i : Fin m, 2 ^ i.val < 2 ^ m := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [Fin.sum_univ_castSucc, Fin.val_last, pow_succ']
+    have hsum : (∑ i : Fin m, 2 ^ i.castSucc.val) = ∑ i : Fin m, 2 ^ i.val := rfl
+    omega
+
+private lemma binary_weights_eq_imp :
+    ∀ {n : ℕ} (a b : Fin n → Bool),
+      (∑ i : Fin n, (if a i then 2 ^ i.val else 0)) =
+        (∑ i : Fin n, (if b i then 2 ^ i.val else 0)) →
+      ∀ i : Fin n, a i = b i
+  | 0, _, _, _, i => Fin.elim0 i
+  | m + 1, a, b, hsum, i => by
+    rw [Fin.sum_univ_castSucc, Fin.sum_univ_castSucc, Fin.val_last] at hsum
+    have hle (c : Fin (m + 1) → Bool) :
+        ∑ j : Fin m, (if c j.castSucc then 2 ^ j.val else 0) < 2 ^ m := by
+      have h1 :
+          ∑ j : Fin m, (if c j.castSucc then 2 ^ j.val else 0) ≤
+            ∑ j : Fin m, 2 ^ j.val :=
+        Finset.sum_le_sum fun j _ ↦ by
+          split_ifs <;> [exact le_rfl; exact Nat.zero_le _]
+      exact h1.trans_lt (sum_two_pow_lt m)
+    have ha := hle a
+    have hb := hle b
+    have hlast : a (Fin.last m) = b (Fin.last m) := by
+      cases ha_l : a (Fin.last m) <;> cases hb_l : b (Fin.last m)
+      · rfl
+      · simp [ha_l, hb_l] at hsum
+        omega
+      · simp [ha_l, hb_l] at hsum
+        omega
+      · rfl
+    have hrest :
+        (∑ j : Fin m, (if a j.castSucc then 2 ^ j.castSucc.val else 0)) =
+          (∑ j : Fin m, (if b j.castSucc then 2 ^ j.castSucc.val else 0)) := by
+      rw [hlast] at hsum
+      exact Nat.add_right_cancel hsum
+    have ih := binary_weights_eq_imp (fun j ↦ a j.castSucc) (fun j ↦ b j.castSucc) hrest
+    exact Fin.lastCases hlast ih i
+
+/-- The set system `linearHalfspaces d` admits a countable set approximant under every
+probability measure `Q` on `ℝ^d`, obtained by pushing `Q` forward along `x ↦ (x, false)` into
+`hasCountableSampleApproximant_linearHalfspaceClassifiers`. -/
+theorem hasCountableSetApproximant_linearHalfspaces (d : ℕ)
+    (Q : Measure (Fin d → ℝ)) [IsProbabilityMeasure Q] :
+    HasCountableSetApproximant Q (linearHalfspaces d) := by
+  let g : (Fin d → ℝ) → (Fin d → ℝ) × Bool := fun x ↦ (x, false)
+  have hg : Measurable g := measurable_id.prodMk measurable_const
+  let P : Measure ((Fin d → ℝ) × Bool) := Q.map g
+  have _ : IsProbabilityMeasure P :=
+    ⟨by rw [Measure.map_apply hg MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
+  obtain ⟨H₀, hH₀_sub, hH₀_cnt, happrox⟩ :=
+    hasCountableSampleApproximant_linearHalfspaceClassifiers d P
+  let toSet : ((Fin d → ℝ) → Bool) → Set (Fin d → ℝ) := fun h ↦ {x | h x = true}
+  have hrisk_eq {h : (Fin d → ℝ) → Bool} (hh : Measurable h) :
+      classRisk P h = Q.real (toSet h) := by
+    have hm_err : MeasurableSet {p : (Fin d → ℝ) × Bool | h p.1 ≠ p.2} := by
+      have hset :
+          {p : (Fin d → ℝ) × Bool | h p.1 ≠ p.2} =
+            ({x | h x = true} ×ˢ ({false} : Set Bool)) ∪
+              ({x | h x = false} ×ˢ ({true} : Set Bool)) := by
+        ext ⟨x, b⟩
+        cases b <;> cases h x <;> simp
+      rw [hset]
+      exact ((hh (MeasurableSet.singleton true)).prod (MeasurableSet.singleton false)).union
+        ((hh (MeasurableSet.singleton false)).prod (MeasurableSet.singleton true))
+    have hpre : g ⁻¹' {p : (Fin d → ℝ) × Bool | h p.1 ≠ p.2} = toSet h := by
+      ext x
+      simp [g, toSet]
+    rw [classRisk, measureReal_def, measureReal_def, Measure.map_apply hg hm_err, hpre]
+  have hmeas_of_mem {h : (Fin d → ℝ) → Bool} (hh : h ∈ linearHalfspaceClassifiers d) :
+      Measurable h := by
+    rcases hh with ⟨w, b, rfl⟩
+    exact measurable_linearHalfspaceClassifier w b
+  refine ⟨toSet '' H₀, ?_, hH₀_cnt.image toSet, fun n x A hA η hη ↦ ?_⟩
+  · rintro _ ⟨h, hh, rfl⟩
+    rw [← classGraphSets_linearHalfspaceClassifiers d]
+    exact ⟨h, hH₀_sub hh, rfl⟩
+  · rcases hA with ⟨w, b, rfl⟩
+    let h := linearHalfspaceClassifier w b
+    have hh_mem : h ∈ linearHalfspaceClassifiers d := ⟨w, b, rfl⟩
+    have htoSet_h : toSet h = halfspaceSet w b := by
+      ext y
+      simp [toSet, h, linearHalfspaceClassifier, halfspaceSet]
+    by_cases hn0 : n = 0
+    · subst hn0
+      obtain ⟨h₀, hh₀, _, hrisk_lt⟩ := happrox 0 Fin.elim0 h hh_mem η hη
+      refine ⟨toSet h₀, ⟨h₀, hh₀, rfl⟩, fun i ↦ Fin.elim0 i, ?_⟩
+      rw [← htoSet_h, ← hrisk_eq (hmeas_of_mem (hH₀_sub hh₀)), ← hrisk_eq (hmeas_of_mem hh_mem)]
+      exact hrisk_lt
+    · let K := Σ i : Fin n, Fin (2 ^ i.val)
+      have hK_pos : 0 < Fintype.card K :=
+        Fintype.card_pos_iff.mpr ⟨⟨⟨0, Nat.pos_of_ne_zero hn0⟩, ⟨0, by positivity⟩⟩⟩
+      let e : Fin (Fintype.card K) ≃ K := (Fintype.equivFin K).symm
+      let z : Fin (Fintype.card K) → (Fin d → ℝ) × Bool := fun m ↦ (x (e m).fst, false)
+      obtain ⟨h₀, hh₀, hemp_eq, hrisk_lt⟩ := happrox (Fintype.card K) z h hh_mem η hη
+      have hsum_eq :
+          (∑ m : Fin (Fintype.card K), classLoss h₀ (z m)) =
+            ∑ m : Fin (Fintype.card K), classLoss h (z m) := by
+        simp only [empRiskSample] at hemp_eq
+        have hcard_ne : ((Fintype.card K : ℕ) : ℝ)⁻¹ ≠ 0 := by positivity
+        exact mul_left_cancel₀ hcard_ne hemp_eq
+      have hsum_K :
+          (∑ p : K, classLoss h₀ (x p.fst, false)) =
+            ∑ p : K, classLoss h (x p.fst, false) := by
+        calc ∑ p : K, classLoss h₀ (x p.fst, false)
+            = ∑ m : Fin (Fintype.card K), classLoss h₀ (z m) :=
+              (Fintype.sum_equiv e _ (fun p ↦ classLoss h₀ (x p.fst, false)) fun _ ↦ rfl).symm
+          _ = ∑ m : Fin (Fintype.card K), classLoss h (z m) := hsum_eq
+          _ = ∑ p : K, classLoss h (x p.fst, false) :=
+              Fintype.sum_equiv e _ (fun p ↦ classLoss h (x p.fst, false)) fun _ ↦ rfl
+      have hsum_nat :
+          (∑ i : Fin n, (if h₀ (x i) then 2 ^ i.val else 0)) =
+            ∑ i : Fin n, (if h (x i) then 2 ^ i.val else 0) := by
+        have hcast :
+            ((∑ i : Fin n, (if h₀ (x i) then 2 ^ i.val else 0) : ℕ) : ℝ) =
+              ((∑ i : Fin n, (if h (x i) then 2 ^ i.val else 0) : ℕ) : ℝ) := by
+          have hreal (f : (Fin d → ℝ) → Bool) :
+              ((∑ i : Fin n, (if f (x i) then 2 ^ i.val else 0) : ℕ) : ℝ) =
+                ∑ p : K, classLoss f (x p.fst, false) := by
+            rw [Fintype.sum_sigma]
+            push_cast
+            refine Finset.sum_congr rfl fun i _ ↦ ?_
+            simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, classLoss]
+            by_cases hfx : f (x i) = true
+            · simp [hfx]
+            · simp [hfx]
+          rw [hreal h₀, hreal h, hsum_K]
+        exact Nat.cast_injective hcast
+      have hpt := binary_weights_eq_imp (fun i ↦ h₀ (x i)) (fun i ↦ h (x i)) hsum_nat
+      refine ⟨toSet h₀, ⟨h₀, hh₀, rfl⟩, fun i ↦ ?_, ?_⟩
+      · simp [toSet, ← htoSet_h, hpt i]
+      · rw [← htoSet_h, ← hrisk_eq (hmeas_of_mem (hH₀_sub hh₀)), ← hrisk_eq (hmeas_of_mem hh_mem)]
+        exact hrisk_lt
+
+/-- **Set-System VC Inequality for Affine Halfspaces in `ℝ^d`**
+(Wasserman, Theorems 22.18 & 22.26):
+For i.i.d. `Xᵢ ~ Q` on `ℝ^d` (`vcDim = d + 1`),
+`P(∃ A ∈ linearHalfspaces d, |Q̂ₙ(A) - Q(A)| ≥ ε) ≤ 4 (2n + 1)^(d + 1) exp(-n ε² / 8)`. -/
+theorem linearHalfspaces_vc_inequality_setSystem {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {d : ℕ}
+    {Q : Measure (Fin d → ℝ)} [IsProbabilityMeasure Q] {n : ℕ} (hn : 0 < n)
+    {X : Fin n → Ω → (Fin d → ℝ)} (hX : ∀ i, HasLaw (X i) Q μ)
+    (h_indep : iIndepFun X μ) {ε : ℝ} (hε : 0 < ε) :
+    μ.real {ω | ∃ A ∈ linearHalfspaces d, ε ≤ |empiricalSetProb X A ω - Q.real A|} ≤
+      4 * ((2 * n + 1 : ℕ) ^ (d + 1) : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8) := by
+  have hmeas : ∀ A ∈ linearHalfspaces d, MeasurableSet A := by
+    rintro A ⟨w, b, rfl⟩
+    have heq : halfspaceSet w b = {x | linearHalfspaceClassifier w b x = true} := by
+      ext x
+      simp [halfspaceSet, linearHalfspaceClassifier]
+    rw [heq]
+    exact (measurable_linearHalfspaceClassifier w b) (MeasurableSet.singleton true)
+  have hvc : vcDim (linearHalfspaces d) ≤ ((d + 1 : ℕ) : ℕ∞) := by
+    rw [vcDim_linearClassifiers]
+    norm_cast
+  exact vc_inequality_setSystem_of_vcDim hn hX h_indep (linearHalfspaces d)
+    (hasCountableSetApproximant_linearHalfspaces d Q) hmeas hvc hε
+
+/-- Affine halfspace binary classifier `x ↦ 1{⟪w, x⟫ + b ≥ 0}` in
+`EuclideanSpace ℝ (Fin d)`. -/
+noncomputable def euclideanHalfspaceClassifier {d : ℕ} (w : EuclideanSpace ℝ (Fin d))
+    (b : ℝ) (x : EuclideanSpace ℝ (Fin d)) : Bool :=
+  decide (0 ≤ inner ℝ w x + b)
+
+/-- The uncountable hypothesis class of all affine halfspace classifiers in
+`EuclideanSpace ℝ (Fin d)`. -/
+def euclideanHalfspaceClassifiers (d : ℕ) : Set (EuclideanSpace ℝ (Fin d) → Bool) :=
+  {h | ∃ w b, h = euclideanHalfspaceClassifier w b}
+
+/-- Every affine halfspace classifier in `EuclideanSpace ℝ (Fin d)` is measurable. -/
+lemma measurable_euclideanHalfspaceClassifier {d : ℕ} (w : EuclideanSpace ℝ (Fin d))
+    (b : ℝ) : Measurable (euclideanHalfspaceClassifier w b) := by
+  have hscore : Measurable (fun x : EuclideanSpace ℝ (Fin d) ↦ inner ℝ w x + b) :=
+    ((continuous_const.inner continuous_id).add continuous_const).measurable
+  have heq :
+      euclideanHalfspaceClassifier w b =
+        fun x ↦ if (0 : ℝ) ≤ inner ℝ w x + b then true else false := by
+    ext x
+    simp [euclideanHalfspaceClassifier]
+  rw [heq]
+  exact Measurable.ite (hscore measurableSet_Ici) measurable_const measurable_const
+
+/-- Positive prediction sets of `euclideanHalfspaceClassifiers d` equal
+`euclideanHalfspaces d`. -/
+lemma classGraphSets_euclideanHalfspaceClassifiers (d : ℕ) :
+    classGraphSets (euclideanHalfspaceClassifiers d) = euclideanHalfspaces d := by
+  ext A
+  constructor
+  · rintro ⟨_, ⟨w, b, rfl⟩, rfl⟩
+    exact ⟨w, b, by ext x; simp [euclideanHalfspaceClassifier]⟩
+  · rintro ⟨w, b, rfl⟩
+    exact ⟨euclideanHalfspaceClassifier w b, ⟨w, b, rfl⟩,
+      by ext x; simp [euclideanHalfspaceClassifier]⟩
+
+/-- The uncountable class `euclideanHalfspaceClassifiers d` admits a countable sample
+approximant under every probability measure `P` on `EuclideanSpace ℝ (Fin d) × Bool`. -/
+theorem hasCountableSampleApproximant_euclideanHalfspaceClassifiers (d : ℕ)
+    (P : Measure (EuclideanSpace ℝ (Fin d) × Bool)) [IsProbabilityMeasure P] :
+    HasCountableSampleApproximant P (euclideanHalfspaceClassifiers d) := by
+  let φ_inv : (EuclideanSpace ℝ (Fin d) × Bool) → (Fin d → ℝ) × Bool :=
+    fun p ↦ (WithLp.ofLp p.1, p.2)
+  have hφ_inv : Measurable φ_inv :=
+    ((WithLp.measurable_ofLp 2 (Fin d → ℝ)).comp measurable_fst).prodMk measurable_snd
+  let P' : Measure ((Fin d → ℝ) × Bool) := P.map φ_inv
+  have _ : IsProbabilityMeasure P' :=
+    ⟨by rw [Measure.map_apply hφ_inv MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
+  obtain ⟨H₀', hH₀'_sub, hH₀'_cnt, happrox'⟩ :=
+    hasCountableSampleApproximant_linearHalfspaceClassifiers d P'
+  let lift : ((Fin d → ℝ) → Bool) → EuclideanSpace ℝ (Fin d) → Bool :=
+    fun h' x ↦ h' (WithLp.ofLp x)
+  have hinner (w : EuclideanSpace ℝ (Fin d)) (x : EuclideanSpace ℝ (Fin d)) :
+      inner ℝ w x = w.ofLp ⬝ᵥ x.ofLp := by
+    simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, dotProduct]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [mul_comm]
+  have hrisk_eq {h' : (Fin d → ℝ) → Bool} (hh' : Measurable h') :
+      classRisk P (lift h') = classRisk P' h' := by
+    have hm_err : MeasurableSet {q : (Fin d → ℝ) × Bool | h' q.1 ≠ q.2} := by
+      have hset :
+          {q : (Fin d → ℝ) × Bool | h' q.1 ≠ q.2} =
+            ({x | h' x = true} ×ˢ ({false} : Set Bool)) ∪
+              ({x | h' x = false} ×ˢ ({true} : Set Bool)) := by
+        ext ⟨x, b⟩
+        cases b <;> cases h' x <;> simp
+      rw [hset]
+      exact ((hh' (MeasurableSet.singleton true)).prod (MeasurableSet.singleton false)).union
+        ((hh' (MeasurableSet.singleton false)).prod (MeasurableSet.singleton true))
+    have hpre : φ_inv ⁻¹' {q : (Fin d → ℝ) × Bool | h' q.1 ≠ q.2} =
+        {p : EuclideanSpace ℝ (Fin d) × Bool | lift h' p.1 ≠ p.2} := by
+      ext p
+      simp [φ_inv, lift]
+    rw [classRisk, classRisk, measureReal_def, measureReal_def,
+      Measure.map_apply hφ_inv hm_err, hpre]
+  have hmeas_of_mem {h' : (Fin d → ℝ) → Bool} (hh' : h' ∈ linearHalfspaceClassifiers d) :
+      Measurable h' := by
+    rcases hh' with ⟨w, b, rfl⟩
+    exact measurable_linearHalfspaceClassifier w b
+  refine ⟨lift '' H₀', ?_, hH₀'_cnt.image lift, fun n z h hh η hη ↦ ?_⟩
+  · rintro _ ⟨h', hh', rfl⟩
+    rcases hH₀'_sub hh' with ⟨w', b', rfl⟩
+    refine ⟨WithLp.toLp 2 w', b', ?_⟩
+    ext x
+    simp only [lift, linearHalfspaceClassifier, euclideanHalfspaceClassifier, hinner]
+  · rcases hh with ⟨w, b, rfl⟩
+    let h' := linearHalfspaceClassifier w.ofLp b
+    have hh'_mem : h' ∈ linearHalfspaceClassifiers d := ⟨w.ofLp, b, rfl⟩
+    have hlift_eq : lift h' = euclideanHalfspaceClassifier w b := by
+      ext x
+      simp only [lift, h', linearHalfspaceClassifier, euclideanHalfspaceClassifier, hinner]
+    let z' : Fin n → (Fin d → ℝ) × Bool := fun i ↦ φ_inv (z i)
+    obtain ⟨h₀', hh₀', hemp_eq, hrisk_lt⟩ := happrox' n z' h' hh'_mem η hη
+    refine ⟨lift h₀', ⟨h₀', hh₀', rfl⟩, ?_, ?_⟩
+    · have hrisk_samp : empRiskSample z (lift h₀') = empRiskSample z' h₀' := rfl
+      have hrisk_orig :
+          empRiskSample z (euclideanHalfspaceClassifier w b) = empRiskSample z' h' := by
+        rw [← hlift_eq]
+        rfl
+      rw [hrisk_samp, hrisk_orig, hemp_eq]
+    · rw [← hlift_eq, hrisk_eq (hmeas_of_mem (hH₀'_sub hh₀')), hrisk_eq (hmeas_of_mem hh'_mem)]
+      exact hrisk_lt
+
+/-- **VC Generalization & Excess Risk Bound for Euclidean Halfspaces**
+(Wasserman, Theorems 22.19 & 22.26):
+For the uncountable class `H = euclideanHalfspaceClassifiers d` in `EuclideanSpace ℝ (Fin d)`
+(`vcDim = d + 1`), with ZERO countability or measurability assumptions on `ĥₙ` or supremum
+events:
+1. `P(∃ h ∈ H, |L̂ₙ(h) - L(h)| ≥ ε) ≤ 4 (2n + 1)^(d + 1) exp(-n ε² / 8)`,
+2. for `δ ∈ (0, 1)`, `P(|L̂ₙ(ĥₙ) - L(ĥₙ)| ≥ η) ≤ δ`, and
+3. for any ERM classifier `ĥₙ`, `P(∃ h ∈ H, 2 η < L(ĥₙ) - L(h)) ≤ δ`. -/
+theorem euclideanHalfspaceClassifiers_vc_generalization_bound {Ω : Type*}
+    [MeasurableSpace Ω] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {d : ℕ} {P : Measure (EuclideanSpace ℝ (Fin d) × Bool)} [IsProbabilityMeasure P]
+    {n : ℕ} (hn : 0 < n) {S : Fin n → Ω → EuclideanSpace ℝ (Fin d) × Bool}
+    (hS : ∀ i, HasLaw (S i) P μ) (h_indep : iIndepFun S μ) :
+    let H := euclideanHalfspaceClassifiers d
+    (∀ {ε : ℝ}, 0 < ε →
+      μ.real {ω | ∃ h ∈ H, ε ≤ |empiricalClassRisk S h ω - classRisk P h|} ≤
+        4 * ((2 * n + 1 : ℕ) ^ (d + 1) : ℝ) * Real.exp (-(n : ℝ) * ε ^ 2 / 8)) ∧
+    (∀ (h_hat : Ω → EuclideanSpace ℝ (Fin d) → Bool), (∀ ω, h_hat ω ∈ H) →
+      ∀ {δ : ℝ}, δ ∈ Set.Ioo (0 : ℝ) 1 →
+        let η : ℝ :=
+          Real.sqrt (8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ (d + 1) : ℝ) / δ) / (n : ℝ))
+        μ.real {ω | η ≤ |empiricalClassRisk S (h_hat ω) ω - classRisk P (h_hat ω)|} ≤ δ) ∧
+    (∀ (h_hat : Ω → EuclideanSpace ℝ (Fin d) → Bool), (∀ ω, h_hat ω ∈ H) →
+      (∀ ω, ∀ h ∈ H, empiricalClassRisk S (h_hat ω) ω ≤ empiricalClassRisk S h ω) →
+      ∀ {δ : ℝ}, δ ∈ Set.Ioo (0 : ℝ) 1 →
+        let η : ℝ :=
+          Real.sqrt (8 * Real.log (4 * ((2 * n + 1 : ℕ) ^ (d + 1) : ℝ) / δ) / (n : ℝ))
+        μ.real {ω | ∃ h ∈ H, 2 * η < classRisk P (h_hat ω) - classRisk P h} ≤ δ) := by
+  have hvc :
+      vcDim (classGraphSets (euclideanHalfspaceClassifiers d)) ≤ ((d + 1 : ℕ) : ℕ∞) := by
+    rw [classGraphSets_euclideanHalfspaceClassifiers, vcDim_euclideanHalfspaces]
+    norm_cast
+  have hmeas : ∀ h ∈ euclideanHalfspaceClassifiers d, Measurable h := by
+    rintro h ⟨w, b, rfl⟩
+    exact measurable_euclideanHalfspaceClassifier w b
+  exact vc_generalization_bound_of_separable hn hS h_indep
+    (euclideanHalfspaceClassifiers d)
+    (hasCountableSampleApproximant_euclideanHalfspaceClassifiers d P) hmeas hvc
+
+end VCInequalityGeneral
 
 section MaxMarginSVM
 
