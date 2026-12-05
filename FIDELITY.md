@@ -1,316 +1,304 @@
 # Textbook Fidelity & Partial-Status Notes
 
-Under this project's strict textbook-fidelity standard, an entry in [`README.md`](README.md) is marked `✅ Proved` only when the Lean statement matches Larry Wasserman's *All of Statistics: A Concise Course in Statistical Inference* without substantive gaps, scope reductions, or definition mismatches.
+Under this project's strict textbook-fidelity standard, an entry in [`README.md`](README.md) (generated from [`docs/index.json`](docs/index.json)) is marked `✅ Proved` only when the Lean statement matches Larry Wasserman's *All of Statistics: A Concise Course in Statistical Inference* without substantive gaps, scope reductions, or definition mismatches.
 
-Any item with a **Major**, **Moderate**, or **Minor** caveat is marked `🚧 Partial` and documented below with its severity, Lean declarations, what is currently proved, why it is marked partial, and what remains to reach `✅ Proved`.
+Any item with a **Major**, **Moderate**, or **Minor** caveat is documented below with its severity, Lean declarations, what is currently proved, the textbook gap or scope restriction, and what remains (or which open PR closes it).
 
-> **Scope:** This audit covers **Wave 2** ([`Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean), [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean), [`Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean), [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean), [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean), [`Ch24_Simulation.lean`](AllOfStatistics/Ch24_Simulation.lean), plus cross-referenced Chapter 2 items implemented in [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean)). Pre-existing Wave 1 partials in other chapters retain their inline notes in [`README.md`](README.md) and will be audited and consolidated in subsequent passes.
+## Repository Snapshot (`main` @ `8be544b`, PRs #1–#24 Merged)
 
-## Summary of Wave 2 Partial Items
-
-| Ref | Chapter | Topic | Severity | Notes |
-| --- | --- | --- | --- | --- |
-| [2.43](#ref-243) | Ch. 2 / Ch. 14 | MVN affine representation & standardization | Moderate | Forward representation only; no $\Sigma^{-1/2}(X-\mu) \sim N(0,I)$ or $\chi^2_k$ |
-| [2.44](#ref-244) | Ch. 2 / Ch. 14 | MVN marginal, conditional & linear transforms | Pre-existing Partial | Conditional MVN distribution pending |
-| [6.12](#ref-612) | Ch. 6 | Asymptotic Normality definition | Minor | Fixed `(Ω, μ)` rather than `ℕ`-indexed sample spaces |
-| [6.16](#ref-616) | Ch. 6 | Normal-based asymptotic confidence interval | Minor | Plugged-in `se n` assumed instead of Slutsky via $\widehat{\mathrm{se}}_n/\mathrm{se}_n \xrightarrow{P} 1$ |
-| [10.1](#ref-101) | Ch. 10 | Power function, size & level of a test | Minor | `⨆` in `ℝ` defaults to `0` on empty `H₀`; no `HasTestLevel ↔ testSize ≤ α` bridge |
-| [10.4](#ref-104) | Ch. 10 | Asymptotic size of the Wald test | Minor | Plugged-in `se n` assumed without Slutsky; fixed `(Ω, μ)` |
-| [10.6](#ref-106) | Ch. 10 | Power of the Wald test at $\theta_* \neq \theta_0$ | Moderate | Exact finite-sample Normal only; no local asymptotic power or consistency |
-| [10.11](#ref-1011) | Ch. 10 | Definition of p-value as infimum rejection level | Major | Defines super-uniform validity rather than $\inf\{\alpha : X^n \in R_\alpha\}$ |
-| [10.12](#ref-1012) | Ch. 10 | p-value formula for nested rejection regions | Pre-existing Partial | Proves level-`α` test from validity; `sup_θ P_θ(T ≥ t)` formula pending |
-| [10.13](#ref-1013) | Ch. 10 | Two-sided Wald p-value $2\Phi(-\|w\|)$ | Minor | Defined directly rather than derived as $\inf\{\alpha : x \in R_\alpha\}$ |
-| [10.26](#ref-1026) | Ch. 10 | Benjamini–Hochberg FDR control theorem | Moderate | Independent case proved; Benjamini–Yekutieli ($C_m$) dependent case omitted |
-| [12.1](#ref-121) | Ch. 12 | Frequentist risk definition & MSE bridge | Minor | `README.md` links `maxRisk` (Def. 12.4) instead of a `Ch12` `TauCeti.risk` alias |
-| [12.7](#ref-127) | Ch. 12 | Posterior risk characterization of Bayes rules | Major | Bridges prior-averaged risk only (`IsArgminEstimator` posterior characterization unused) |
-| [12.8](#ref-128) | Ch. 12 / Ch. 11 | Bayes estimators under $L^2$, $L^1$, and 0–1 loss | Pre-existing Partial | Squared-error posterior mean proved; $L^1$ median & 0–1 mode pending |
-| [14.1](#ref-141) | Ch. 14 | Mean and covariance of affine transforms | Minor | Covers $a^T X$ and $AX$ without additive shift $+ b$ |
-| [14.2](#ref-142) | Ch. 14 | MVN affine, whitening & linear functionals | Pre-existing Partial | Conditional MVN and inverse whitening pending |
-| [14.3](#ref-143) | Ch. 14 | MVN MLE $(\bar X, S)$ | Minor | Global `≤` optimality proved; uniqueness proved for $\bar X$ only, not $S$ |
-| [14.5](#ref-145) | Ch. 14 | Multinomial MLE $\hat p = X/n$ | Minor | Global `≤` optimality proved; uniqueness $q = \hat p$ omitted |
-| [14.6](#ref-146) | Ch. 14 | Asymptotic Normality of Multinomial MLE | Minor | Stated for i.i.d. one-hot sums without `Multinomial(n, p)` convolution bridge |
-| [23.5](#ref-235) | Ch. 23 | Markov chain definition via Markov property | Minor | Proves property on `markovChainLaw ν κ` instead of a predicate on arbitrary processes |
-| [23.19](#ref-2319) | Ch. 23 | Null recurrence implies $p_{ii}^n \to 0$ | Pre-existing Partial | Proved for irreducible aperiodic chains; periodic case pending |
-| [23.23](#ref-2323) | Ch. 23 | Stationary distribution $\pi = \pi P$ | Major | Omits `IsProbabilityMeasure π`, allowing `π = 0` or unnormalized measures |
-| [23.24](#ref-2324) | Ch. 23 | Limiting distribution of a Markov chain | Major | Omits `IsProbabilityMeasure π`, allowing `π = 0` on transient/null chains |
-| [23.25](#ref-2325) | Ch. 23 | Ergodic theorem & convergence to stationary law | Moderate | Restricted to bounded $g$ rather than $L^1(\pi)$; omits $\pi_j = 1/m_j$ in conclusion |
-| [23.26](#ref-2326) | Ch. 23 | Detailed balance implies stationarity | Major | Concludes `κ.Invariant π` without `IsProbabilityMeasure π` (tied to Def. 23.23) |
-| [23.32](#ref-2332) | Ch. 23 | Inhomogeneous Poisson process axioms | Major | Assumes Poisson random measure counts directly instead of infinitesimal axioms |
-| [23.33](#ref-2333) | Ch. 23 | Poisson increments & moments from axioms | Pre-existing Partial | Unwraps `IsPoissonRandomMeasure`; derivation from infinitesimal axioms pending |
-| [23.34](#ref-2334) | Ch. 23 | Homogeneous Poisson process with rate $\lambda$ | Major | Characterized via `Exp(r)` renewal process instead of Def. 23.32 constant-rate axioms |
-| [23.35](#ref-2335) | Ch. 23 | Exponential sojourn & Gamma waiting times | Minor | Permits `r = 0`; `gammaMeasure` is shape-rate vs. Wasserman's shape-scale notation |
-| [§24.4](#section-244) | Ch. 24 | Metropolis–Hastings algorithm & stationarity | Moderate | Concrete construction finite-state only; continuous $\mathbb{R}^d$ & ergodicity link pending |
+- **Index progress on `main`:** **`241 / 244`** numbered results `✅ Proved` (`99%`), **`3`** `🚧 Partial` (`15.12`, `22.18`, `22.19`), **`0`** `⬜ Not yet formalized`, plus **`29 / 29`** unnumbered supporting results `✅ Proved` (`25` in Chapters 1–24 + `4` in `AllOfStatistics/Foundations`).
+- **Open PR awaiting merge:** [**PR #25**](https://github.com/pwelliott/all-of-statistics-lean/pull/25) (`wave-6/ch15-ch22-complete`, all CI checks green, cleanly mergeable onto `main` @ `8be544b`) closes the last **`3`** `🚧 Partial` entries (`15.12`, `22.18`, `22.19`), bringing [`docs/index.json`](docs/index.json) to **`244 / 244` (`100%`)**.
+- **Resolved fidelity closures on `main`:** **`77`** audited items are closed and merged on `main` across PRs #9–#24, including **`30 / 30`** historical Wave 2 `FIDELITY.md` partials ([Section 3](#section-3-resolved-historical-wave-2-fidelitymd-register-30--30-closed-on-main)) and all **`10 / 10` Major** items (`10.11`, `12.7`, `13.18`, `16.4`, `20.16`, `23.23`, `23.24`, `23.26`, `23.32`, `23.34`). **`0` Major open caveats remain on `main`.**
+- **Audit status:** Independent strict-fidelity audits are complete for Wave 2 (PR #4), Wave 3 (`Ch13`, `Ch15`–`Ch19`), and Wave 4 (`Ch07`–`Ch09`, `Ch11`, `Ch20`–`Ch22`); a full-repo Wave 6A audit across Waves 1, 5, and 6 (`Foundations` + `Ch01`–`Ch24`) is in progress.
+- **Line-link policy:** Active open entries in Sections 1–2 cite exact `origin/main` (`8be544b`) `#Lnnn` line anchors; resolved archive tables in Sections 3–4 cite module links and verified Lean declaration names so historical entries remain valid as files evolve.
 
 ---
 
-## Detailed Notes
+## Section 1: Active `🚧 Partial` Items in `docs/index.json` on `main` (3 Items — Closed in CI-Green PR #25)
 
-### Ref 2.43
+| Ref | Chapter | Topic | Severity | Status on `main` | Closing PR |
+| --- | :---: | --- | :---: | :---: | :---: |
+| [15.12](#ref-1512) | Ch. 15 | Two-sample Kolmogorov–Smirnov limiting distribution | Moderate | `🚧 Partial` | [PR #25](https://github.com/pwelliott/all-of-statistics-lean/pull/25) (CI green) |
+| [22.18](#ref-2218) | Ch. 22 | Vapnik–Chervonenkis (VC) inequality for set systems | Moderate | `🚧 Partial` | [PR #25](https://github.com/pwelliott/all-of-statistics-lean/pull/25) (CI green) |
+| [22.19](#ref-2219) | Ch. 22 | VC generalization error bound and CI for classifiers | Moderate | `🚧 Partial` | [PR #25](https://github.com/pwelliott/all-of-statistics-lean/pull/25) (CI green) |
 
-- **Topic:** Multivariate Normal affine representation $X = \mu + \Sigma^{1/2} Z$ & standardization (Theorem 2.43)
+### Ref 15.12
+
+- **Topic:** Two-sample Kolmogorov–Smirnov test limiting distribution (Theorem 15.12)
+- **Severity:** Moderate (`🚧 Partial` on `main`; closed in CI-green [PR #25](https://github.com/pwelliott/all-of-statistics-lean/pull/25))
+- **Lean Declarations on `main`:** [`ksTwoSampleDist`](AllOfStatistics/Ch15_ContingencyTables.lean#L1958), [`ksTwoSampleDist_eq_iSup`](AllOfStatistics/Ch15_ContingencyTables.lean#L1965), [`ksTwoSampleDist_le_add_kolmogorovDist`](AllOfStatistics/Ch15_ContingencyTables.lean#L1994), [`measurable_ksTwoSampleDist`](AllOfStatistics/Ch15_ContingencyTables.lean#L2027)
+- **What Is Proved on `main`:** Defines the two-sample KS distance `ksTwoSampleDist`, proves its supremum characterization, triangle bounds to the true CDF, and measurability.
+- **Why Partial on `main`:** Does not yet prove the weak-convergence limit $\sqrt{\frac{n_1 n_2}{n_1 + n_2}} D_{n_1,n_2} \xrightarrow{d} \sup_{t \in [0, 1]} |B(t)| \sim H(t)$ or asymptotic level-$\alpha$ test calibration.
+- **Closing Work (PR #25):** Adds `kolmogorovCDF`, `brownianBridgeSup`, `ksTwoSampleScaled`, `ksOneSampleScaled`, `empiricalBridgePath`, `ksTwoSampleScaled_equal_tendsto_kolmogorovCDF`, `empiricalBridgePath_tendstoInDistribution_brownianBridge`, `brownianBridgeSup_cdf_eq_kolmogorovCDF`, `ksTwoSampleScaled_tendstoInDistribution_brownianBridgeSup`, `ksTwoSampleScaled_tendsto_kolmogorovCDF`, `ksTwoSample_asymptotic_tail`, `ksTwoSample_asymptotic_level`, and `ksOneSampleScaled_tendsto_kolmogorovCDF` (equal-sample lattice path limit, functional Donsker Brownian-bridge convergence, alternating Kolmogorov series CDF for $\|B\|_\infty$, arbitrary unbalanced $(n_1, n_2 \to \infty)$ convergence for continuous atomless distributions, and one-sample KS limit).
+
+### Ref 22.18
+
+- **Topic:** Vapnik–Chervonenkis (VC) inequality for set systems (Theorem 22.18)
+- **Severity:** Moderate (`🚧 Partial` on `main`; closed in CI-green [PR #25](https://github.com/pwelliott/all-of-statistics-lean/pull/25))
+- **Lean Declarations on `main`:** [`vc_inequality_of_measurable`](AllOfStatistics/Ch22_Classification.lean#L1778), [`vc_inequality_countable`](AllOfStatistics/Ch22_Classification.lean#L1931)
+- **What Is Proved on `main`:** Full Rademacher symmetrization VC bound `8 S(A, n) exp(-n ε² / 32)` for countable collections `H` and for general collections under an explicit ghost-supremum measurability assumption.
+- **Why Partial on `main`:** Uncountable function/set classes without ghost-sample measurability (such as linear halfspaces over $\mathbb{R}^d$) are not handled via outer measure / separable approximation on `main`.
+- **Closing Work (PR #25):** Adds `HasCountableSetApproximant`, `vc_symmetrization_outer`, `vc_inequality_setSystem_of_separable`, `vc_inequality_setSystem_countable`, `vc_inequality_setSystem_of_vcDim`, `vc_inequality_setSystem_iSup_of_separable`, `hasCountableSetApproximant_linearHalfspaces`, and `linearHalfspaces_vc_inequality_setSystem` (outer-measure symmetrization, separable & uncountable-supremum VC bounds, and uncountable $\mathbb{R}^d$ linear-halfspace instantiation).
+
+### Ref 22.19
+
+- **Topic:** VC generalization error bound and confidence interval for classifiers (Theorem 22.19)
+- **Severity:** Moderate (`🚧 Partial` on `main`; closed in CI-green [PR #25](https://github.com/pwelliott/all-of-statistics-lean/pull/25))
+- **Lean Declarations on `main`:** [`vc_generalization_bound`](AllOfStatistics/Ch22_Classification.lean#L1978)
+- **What Is Proved on `main`:** Uniform polynomial VC generalization CI and empirical risk minimization (ERM) oracle bound for countable classifier classes `H`.
+- **Why Partial on `main`:** Restricted to countable classifier classes `H` on `main`; uncountable separable/outer-measure classifier classes and concrete linear halfspaces are pending.
+- **Closing Work (PR #25):** Adds `HasCountableSampleApproximant`, `vc_inequality_of_separable`, `vc_inequality_iSup_of_separable`, `vc_generalization_bound_of_separable`, `linearHalfspaceClassifiers`, `euclideanHalfspaceClassifiers`, `linearHalfspaceClassifiers_vc_generalization_bound`, and `euclideanHalfspaceClassifiers_vc_generalization_bound`.
+
+---
+
+## Section 2: Remaining Open Audited Caveats on `main` (13 Items: 0 Major, 6 Moderate, 7 Minor)
+
+The 13 items below are currently marked `✅ Proved` in [`docs/index.json`](docs/index.json) on `main` (`8be544b`) and were flagged by the independent Wave 3/4 strict-fidelity audit or explicit index notes. Their status in `docs/index.json` is left untouched in this PR so `FIDELITY.md` can merge cleanly alongside PR #25 and the pending Wave 6A full-repo audit consolidation.
+
+| Ref | Chapter | Source Wave | Topic | Severity | Core Caveat |
+| --- | :---: | :---: | --- | :---: | --- |
+| [10.17](#ref-1017) | Ch. 10 | Wave 5B | Pearson $\chi^2$ goodness-of-fit test ($T \rightsquigarrow \chi^2_{k-1}$) | Minor | One-hot `Multinomial(1, p)` sums on fixed `(Ω, μ)`; no `Multinomial(n, p)` bridge |
+| [15.3](#ref-153) | Ch. 15 | Wave 3 | $2 \times 2$ LRT for independence ($G^2 \rightsquigarrow \chi^2_1$) | Minor | Omits level-$\alpha$ rule/size, LRT derivation, `Multinomial(n, p)` bridge & docstring ref |
+| [15.4](#ref-154) | Ch. 15 | Wave 3 | $2 \times 2$ Pearson $\chi^2$ test for independence | Minor | Omits level-$\alpha$ rule/size, `Multinomial(n, p)` bridge & docstring ref |
+| [15.6](#ref-156) | Ch. 15 | Wave 3 | MLEs & delta-method SEs for $\psi$ and $\gamma$ | Minor | Omits MLE proof, plug-in SEs + Slutsky, and `Multinomial(n, p)` bridge |
+| [17.1](#ref-171) | Ch. 17 | Wave 3 | Conditional independence $X \perp\!\!\!\perp Y \mid Z$ | Moderate | Finite-alphabet discrete coordinate tables only; unnormalized `p`; no `Ch17` alias |
+| [17.2](#ref-172) | Ch. 17 | Wave 3 | Graphoid / conditional independence axioms | Moderate | Coordinate projections only in parts (2)–(3); finite-state discrete tables only |
+| [17.3](#ref-173) | Ch. 17 | Wave 3 | Distribution Markov (factorizes) over a DAG $G$ | Moderate | Finite-alphabet discrete PMFs only; omits continuous PDFs / Markov kernels |
+| [17.6](#ref-176) | Ch. 17 | Wave 3 | Local Markov condition ↔ DAG factorization | Moderate | Finite-alphabet discrete tables only; omits continuous densities / Markov kernels |
+| [17.10](#ref-1710) | Ch. 17 | Wave 3 / 6B | d-separation soundness, completeness & faithfulness | Moderate | Completeness/faithfulness closed in PR #15, but finite-alphabet discrete tables only |
+| [17.13](#ref-1713) | Ch. 17 | Wave 3 | Markov equivalence via skeleton & unshielded colliders | Moderate | `MarkovEquivalent` quantifies only over finite-alphabet discrete `FactorsOverDAG` |
+| [19.13](#ref-1913) | Ch. 19 | Wave 3 | Deviance of a log-linear submodel | Minor | Empty `sSup` when `∅ ∉ M`; `IsSubmodelMLE` excludes zero-count boundary MLEs |
+| [20.9](#ref-209) | Ch. 20 | Wave 4 | Confidence band / envelope for density estimation | Minor | Fixes single `(Ω, P)` and static `f : ℝ → ℝ`; bundles Thm. 20.10 constructors |
+| [22.10](#ref-2210) | Ch. 22 | Wave 4 | Fisher's LDA direction $w = S_W^{-1}(\bar X_0 - \bar X_1)$ | Minor | Abstract Rayleigh-quotient `≤` only; omits sample scatter bridge & scaling uniqueness |
+
+### Ref 10.17
+
+- **Topic:** Pearson's $\chi^2$ goodness-of-fit test (Theorem 10.17)
+- **Severity:** Minor
+- **Lean Declarations:** [`pearsonGoF_tendstoInDistribution`](AllOfStatistics/Ch10_Testing.lean#L847), [`pearsonGoFRejectionRegion`](AllOfStatistics/Ch10_Testing.lean#L874), [`pearsonGoFTest`](AllOfStatistics/Ch10_Testing.lean#L880), [`pearsonGoFTest_asymptotic_size`](AllOfStatistics/Ch10_Testing.lean#L887)
+- **What Is Proved:** $\chi^2_{k-1}$ limiting distribution of `pearsonGoFStat`, the rejection region, and asymptotic level-$\alpha$ size of `pearsonGoFTest`.
+- **Why Partial:** Already flagged in [`docs/index.json`](docs/index.json): stated for i.i.d. one-hot `Multinomial(1, p)` draws on a fixed probability space `(Ω, μ)` rather than arbitrary sample-size-indexed cell count vectors `N_n ~ Multinomial(n, p)` (compare `Ch14.multinomial_mle_asymptotically_normal_of_hasLaw`).
+- **What Remains:** Add an indexed-space corollary taking `HasLaw (N n) (multinomialMeasure n p) (P n)`.
+
+### Ref 15.3
+
+- **Topic:** $2 \times 2$ Likelihood ratio test for independence ($G^2 \rightsquigarrow \chi^2_1$) (Theorem 15.3)
+- **Severity:** Minor
+- **Lean Declarations:** [`lrtStatistic`](AllOfStatistics/Ch15_ContingencyTables.lean#L196), [`chiSq_lrt_nonneg`](AllOfStatistics/Ch15_ContingencyTables.lean#L314), [`lrt_eq_zero_iff_indep`](AllOfStatistics/Ch15_ContingencyTables.lean#L347), [`lrtStatistic_asymptotically_chiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L1498)
+- **What Is Proved:** Exact nonnegativity, zero-iff-independence, and `n * lrtStatistic (pHatTable Y n) →ᵈ chiSquaredMeasure 1` for i.i.d. one-hot `Multinomial(1, p)` draws from a positive independent $2 \times 2$ distribution.
+- **Why Partial:** (1) Omits an explicit $2 \times 2$ level-$\alpha$ rejection rule $T > \chi^2_{1,\alpha}$ and asymptotic size $\to \alpha$ theorem; (2) defines `lrtStatistic` directly by formula rather than deriving it as the multinomial likelihood ratio $2(\ell(\hat p) - \ell(\hat p_0))$; (3) uses fixed `(Ω, μ)` one-hot `Multinomial(1, p)` draws (though `15.9`'s `lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw` covers general finite `I × J` `Multinomial(n, p)`); (4) the docstring above [`lrtStatistic_asymptotically_chiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L1498) mis-cites `15.4` & `15.9`.
+- **What Remains:** Derive `lrtStatistic` from the multinomial likelihood ratio, expose the $2 \times 2$ $\chi^2_{1,\alpha}$ test and asymptotic size, bridge directly to `multinomialMeasure n p`, and fix the docstring citation.
+
+### Ref 15.4
+
+- **Topic:** Pearson's $\chi^2$ test for independence in $2 \times 2$ tables (Theorem 15.4)
+- **Severity:** Minor
+- **Lean Declarations:** [`pearsonChiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L190), [`chiSq_lrt_nonneg`](AllOfStatistics/Ch15_ContingencyTables.lean#L314), [`chiSq_eq_zero_iff_indep`](AllOfStatistics/Ch15_ContingencyTables.lean#L327), [`pearsonChiSq_asymptotically_chiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L1176)
+- **What Is Proved:** Exact nonnegativity, zero-iff-independence, and `n * pearsonChiSq (pHatTable Y n) →ᵈ chiSquaredMeasure 1` under $2 \times 2$ independence.
+- **Why Partial:** (1) Omits the explicit $2 \times 2$ $\chi^2_{1,\alpha}$ rejection rule and asymptotic size $\to \alpha$ theorem; (2) uses fixed `(Ω, μ)` one-hot `Multinomial(1, p)` draws; (3) the docstring above [`pearsonChiSq_asymptotically_chiSq`](AllOfStatistics/Ch15_ContingencyTables.lean#L1176) mis-cites `15.3` & `15.9`.
+- **What Remains:** Define the $2 \times 2$ $\chi^2_{1,\alpha}$ test with asymptotic size, bridge to `multinomialMeasure n p`, and fix the docstring citation.
+
+### Ref 15.6
+
+- **Topic:** MLEs and delta-method standard errors for $\psi$ and $\gamma$ (Theorem 15.6)
+- **Severity:** Minor
+- **Lean Declarations:** [`logOddsRatio_mle_asymptotically_normal`](AllOfStatistics/Ch15_ContingencyTables.lean#L721), [`oddsRatio_mle_asymptotically_normal`](AllOfStatistics/Ch15_ContingencyTables.lean#L864)
+- **What Is Proved:** Delta-method asymptotic Normality $\sqrt{n}(\hat\gamma_n - \gamma) \xrightarrow{d} N(0, \sum p_i^{-1})$ and $\sqrt{n}(\hat\psi_n - \psi) \xrightarrow{d} N(0, \psi^2 \sum p_i^{-1})$ for i.i.d. one-hot draws.
+- **Why Partial:** (1) Does not formally link $(\hat\psi, \hat\gamma)$ to `Ch14.multinomial_mle_maximizes_logLik` as MLEs; (2) omits the plug-in estimated standard errors $\widehat{\mathrm{se}}(\hat\gamma) = \sqrt{\sum X_{ij}^{-1}}$ and $\widehat{\mathrm{se}}(\hat\psi) = \hat\psi\,\widehat{\mathrm{se}}(\hat\gamma)$ and Slutsky studentized convergence / CIs; (3) uses fixed `(Ω, μ)` one-hot `Multinomial(1, p)` draws.
+- **What Remains:** Prove the MLE equivariance property, define $\widehat{\mathrm{se}}(\hat\gamma)$ and $\widehat{\mathrm{se}}(\hat\psi)$ with Slutsky studentization, and bridge to `multinomialMeasure n p`.
+
+### Ref 17.1
+
+- **Topic:** Conditional independence $X \perp\!\!\!\perp Y \mid Z$ (Definition 17.1)
 - **Severity:** Moderate
-- **Lean Declarations:** [`mvn_eq_add_sqrt_stdGaussian`](AllOfStatistics/Ch14_Multivariate.lean#L152)
-- **What Is Proved:** Forward representation `multivariateGaussian m S = (stdGaussian ...).map (fun z ↦ m + (CFC.sqrt S) z)` for positive semidefinite `S`.
-- **Why Partial:** Does not prove the converse standardization $\Sigma^{-1/2}(X - \mu) \sim N(0, I)$ or the Mahalanobis quadratic form $(X - \mu)^T \Sigma^{-1}(X - \mu) \sim \chi^2_k$.
-- **What Remains:** Add the standardization corollary from `mvn_affine` for positive definite `S`, plus the $\chi^2_k$ law of the squared norm of standard Gaussian vectors.
+- **Lean Declarations:** [`condIndep_symmetry`](AllOfStatistics/Ch17_GraphicalModels.lean#L340), [`condIndep_graphoid_axioms`](AllOfStatistics/Ch17_GraphicalModels.lean#L381) (underlying: `TauCeti.GraphicalModel.CondIndep`)
+- **What Is Proved:** Cleared-denominator finite-table conditional independence `margin p S * margin p (A ∪ B ∪ S) = margin p (A ∪ S) * margin p (B ∪ S)` for `p : (∀ v, X v) → ℝ≥0` on `[Fintype V]` and `[∀ v, Fintype (X v)]`.
+- **Why Partial:** Restricted to finite-alphabet discrete coordinate tables (omits continuous PDFs and general measurable random variables via `CondIndepFun`); `p` is unnormalized; no dedicated `Ch17` general-RV definition is exported.
+- **What Remains:** Export a general `Ch17` conditional independence definition for arbitrary discrete/continuous random variables (`CondIndepFun` / density factorization) and bridge to `TauCeti.GraphicalModel.CondIndep`.
 
-### Ref 2.44
+### Ref 17.2
 
-- **Topic:** Multivariate Normal marginal, conditional & linear-transform distributions (Theorem 2.44)
-- **Severity:** Pre-existing Partial
-- **Lean Declarations:** [`mvn_affine`](AllOfStatistics/Ch14_Multivariate.lean#L134), [`mvn_linear`](AllOfStatistics/Ch14_Multivariate.lean#L143), [`mvn_marginal_coord`](AllOfStatistics/Ch14_Multivariate.lean#L178), [`mvn_indep_block_iff`](AllOfStatistics/Ch14_Multivariate.lean#L186)
-- **What Is Proved:** Affine/linear transforms, coordinate marginals, and block independence iff zero cross-covariance.
-- **Why Partial:** Conditional MVN distribution $X_a \mid X_b = x_b \sim N(\mu_a + \Sigma_{ab}\Sigma_{bb}^{-1}(x_b - \mu_b),\, \Sigma_{aa} - \Sigma_{ab}\Sigma_{bb}^{-1}\Sigma_{ba})$ is not yet formalized.
-- **What Remains:** Formalize the Schur-complement conditional MVN kernel/distribution.
-
-### Ref 6.12
-
-- **Topic:** Asymptotic Normality of an estimator (Definition 6.12)
-- **Severity:** Minor
-- **Lean Declarations:** [`IsAsymptoticallyNormal`](AllOfStatistics/Ch06_Models.lean#L195)
-- **What Is Proved:** Defines $(\hat\theta_n - \theta)/\mathrm{se}_n \xrightarrow{d} N(0, 1)$ on a fixed probability space `(Ω, μ)`.
-- **Why Partial:** Fixes a single probability space `(Ω, μ)` for all `n`, so it cannot directly take sample-size-indexed observation spaces `X : ℕ → Type*` / `P : ∀ n, Measure (X n)` without lifting to an infinite sequence space (unlike `HasAsymptoticCoverage` and `hasAsymptoticCoverage_normalConfidenceInterval`).
-- **What Remains:** Generalize `IsAsymptoticallyNormal` (or add an indexed variant) over `X : ℕ → Type*` and `μ : ∀ n, Measure (X n)`.
-
-### Ref 6.16
-
-- **Topic:** Normal-based asymptotic confidence interval (Theorem 6.16)
-- **Severity:** Minor
-- **Lean Declarations:** [`normalConfidenceInterval`](AllOfStatistics/Ch06_Models.lean#L206), [`normalConfidenceInterval_asymptotic_coverage`](AllOfStatistics/Ch06_Models.lean#L271), [`hasAsymptoticCoverage_normalConfidenceInterval`](AllOfStatistics/Ch06_Models.lean#L292)
-- **What Is Proved:** Asymptotic coverage $1 - \alpha$ of $(\hat\theta - z_{\alpha/2}\,\mathrm{se},\, \hat\theta + z_{\alpha/2}\,\mathrm{se})$ given $(\hat\theta_n - \theta)/\mathrm{se}_n \xrightarrow{d} N(0, 1)$.
-- **Why Partial:** Assumes asymptotic Normality directly with the plugged-in standard error `se n` rather than deriving it via Slutsky's theorem from deterministic $\mathrm{se}_n$ and a consistent estimator $\widehat{\mathrm{se}}_n / \mathrm{se}_n \xrightarrow{P} 1$.
-- **What Remains:** Add a Slutsky-based corollary taking `(θ_hat n - θ) / se n →ᵈ N(0, 1)` and `se_hat n / se n →ᵖ 1`.
-
-### Ref 10.1
-
-- **Topic:** Power function $\beta(\theta)$, size $\alpha$, and level $\alpha$ of a hypothesis test (Definition 10.1)
-- **Severity:** Minor
-- **Lean Declarations:** [`testSize`](AllOfStatistics/Ch10_Testing.lean#L147) (building on `TauCeti.testPower`, `TauCeti.HasTestLevel`, `TauCeti.IsStatisticalTest`)
-- **What Is Proved:** Defines `testSize P H₀ φ := ⨆ θ : H₀, TauCeti.testPower P φ θ.val`.
-- **Why Partial:** Uses `⨆` in `ℝ` (which defaults to `0` if `H₀` is empty), does not expose/re-export `testPower` or `HasTestLevel` directly in `AllOfStatistics.Ch10`, and omits the equivalence lemma `HasTestLevel P H₀ α φ ↔ IsStatisticalTest φ ∧ testSize P H₀ φ ≤ α` (for nonempty `H₀`).
-- **What Remains:** Add explicit `Ch10` aliases for power/level and prove the `HasTestLevel ↔ testSize ≤ α` bridge lemma under `H₀.Nonempty`.
-
-### Ref 10.4
-
-- **Topic:** Asymptotic size $\alpha$ of the Wald test (Theorem 10.4)
-- **Severity:** Minor
-- **Lean Declarations:** [`waldTest_asymptotic_size`](AllOfStatistics/Ch10_Testing.lean#L205)
-- **What Is Proved:** Under `IsAsymptoticallyNormal μ θ_hat se θ₀` and `α ∈ (0, 1)`, rejection probability converges to `α`.
-- **Why Partial:** Assumes asymptotic Normality directly with the plugged-in `se n` rather than deriving it via Slutsky's theorem from consistent $\widehat{\mathrm{se}}_n / \mathrm{se}_n \xrightarrow{P} 1$, and inherits `IsAsymptoticallyNormal`'s fixed `(Ω, μ)`.
-- **What Remains:** Add a Slutsky-based corollary and indexed-space version.
-
-### Ref 10.6
-
-- **Topic:** Approximate power of the Wald test at $\theta_* \neq \theta_0$ (Theorem 10.6)
+- **Topic:** Graphoid / conditional independence axioms (Theorem 17.2)
 - **Severity:** Moderate
-- **Lean Declarations:** [`waldTest_exact_normal_power`](AllOfStatistics/Ch10_Testing.lean#L227)
-- **What Is Proved:** Exact power identity $1 - \Phi((\theta_0 - \theta_*)/\mathrm{se} + z_{\alpha/2}) + \Phi((\theta_0 - \theta_*)/\mathrm{se} - z_{\alpha/2})$ for exact finite-sample Normal $\hat\theta \sim N(\theta_*, \mathrm{se}^2)$ with fixed known `se > 0`.
-- **Why Partial:** Covers the exact Normal case only; does not prove the asymptotic power approximation for asymptotically Normal $\hat\theta_n$ (or local alternatives) or consistency $\beta_n(\theta_*) \to 1$ as $\mathrm{se}_n \to 0$.
-- **What Remains:** Prove asymptotic power under local alternatives and test consistency as $\mathrm{se}_n \to 0$.
+- **Lean Declarations:** [`IsSemiGraphoid`](AllOfStatistics/Ch17_GraphicalModels.lean#L311), [`IsGraphoid`](AllOfStatistics/Ch17_GraphicalModels.lean#L327), [`condIndep_semigraphoid`](AllOfStatistics/Ch17_GraphicalModels.lean#L362), [`condIndep_intersection_pos`](AllOfStatistics/Ch17_GraphicalModels.lean#L372), [`condIndep_graphoid_axioms`](AllOfStatistics/Ch17_GraphicalModels.lean#L381)
+- **What Is Proved:** All five coordinate-subset graphoid properties on finite-alphabet discrete tables (with intersection assuming disjoint blocks and strictly positive PMFs).
+- **Why Partial:** Parts (2)–(3) (`condIndep_decomposition`, `condIndep_weakUnion`) only cover coordinate subsets `B ⊆ B ∪ D`, not arbitrary measurable transforms $U = h(X)$ as in Wasserman Theorem 17.2, and the scope is restricted to finite-alphabet discrete tables.
+- **What Remains:** Prove all five implications for general discrete/continuous random variables, including arbitrary measurable functions $U = h(X)$ in decomposition and weak union.
 
-### Ref 10.11
+### Ref 17.3
 
-- **Topic:** Definition of p-value as infimum rejection level (Definition 10.11)
-- **Severity:** Major
-- **Lean Declarations:** [`IsValidPValue`](AllOfStatistics/Ch10_Testing.lean#L57)
-- **What Is Proved:** Defines super-uniform validity `(P θ).real {x | p x ≤ α} ≤ α` for all `θ ∈ H₀` and `α ∈ [0, 1]`.
-- **Why Partial:** Wasserman Def. 10.11 defines the p-value of a nested family of rejection regions $\{R_\alpha\}$ as $p(X^n) = \inf\{\alpha : X^n \in R_\alpha\}$. `IsValidPValue` instead encodes super-uniform validity, which is a derived property rather than the infimum definition (making [`hasTestLevel_of_isValidPValue`](AllOfStatistics/Ch10_Testing.lean#L65) a 4-line unfolding).
-- **What Remains:** Define `pValueFromNested R x := sInf {α ∈ Set.Ioo 0 1 | x ∈ R α}` and prove its validity and equivalence to `IsValidPValue` for right-continuous nested test families.
-
-### Ref 10.12
-
-- **Topic:** p-value formula for nested rejection regions $T(X^n) \ge c_\alpha$ (Theorem 10.12)
-- **Severity:** Pre-existing Partial
-- **Lean Declarations:** [`hasTestLevel_of_isValidPValue`](AllOfStatistics/Ch10_Testing.lean#L65)
-- **What Is Proved:** A valid p-value yields a level-`α` test `{x | p x ≤ α}`.
-- **Why Partial:** Does not prove Wasserman's formula $p(x^n) = \sup_{\theta \in \Theta_0} \mathbb{P}_\theta(T(X^n) \ge T(x^n))$ from the infimum definition (Def. 10.11).
-- **What Remains:** Prove the `sup_θ P_θ(T ≥ t)` identity once Def. 10.11 is defined via `sInf`.
-
-### Ref 10.13
-
-- **Topic:** Two-sided Wald p-value $2\Phi(-|w|)$ (Theorem 10.13)
-- **Severity:** Minor
-- **Lean Declarations:** [`waldPValue`](AllOfStatistics/Ch10_Testing.lean#L300), [`waldPValue_eq_tail_prob`](AllOfStatistics/Ch10_Testing.lean#L305), [`waldPValue_le_iff`](AllOfStatistics/Ch10_Testing.lean#L318)
-- **What Is Proved:** Defines `waldPValue w = 2 * Φ(-|w|)`, equals $\mathbb{P}(|Z| > |w|)$, and satisfies `waldPValue w ≤ α ↔ z_{α/2} ≤ |w|`.
-- **Why Partial:** Defined directly rather than derived as $\inf\{\alpha : x \in R_\alpha\}$ from an explicit Def. 10.11 `sInf` definition.
-- **What Remains:** Prove `waldPValue (waldStat ...) = pValueFromNested (waldRejectionRegion ...)` once Def. 10.11 is formalized.
-
-### Ref 10.26
-
-- **Topic:** Benjamini–Hochberg (BH) FDR control theorem (Theorem 10.26)
+- **Topic:** Distribution Markov (factorizes) over a DAG $G$ (Definition 17.3)
 - **Severity:** Moderate
-- **Lean Declarations:** [`bhRejected`](AllOfStatistics/Ch10_Testing.lean#L394), [`bhFDP`](AllOfStatistics/Ch10_Testing.lean#L399), [`bhFDR`](AllOfStatistics/Ch10_Testing.lean#L405), [`benjamini_hochberg_card_eq`](AllOfStatistics/Ch10_Testing.lean#L120), [`benjamini_hochberg_fdr_control`](AllOfStatistics/Ch10_Testing.lean#L535)
-- **What Is Proved:** Full leave-one-out decoupling proof of $\mathrm{FDR} \le (|H_0|/m)\alpha \le \alpha$ for mutually independent valid p-values (with verified equivalence between `Nat.findGreatest` and Wasserman's order-statistic formulation).
-- **Why Partial:** Omits the second half of Wasserman Theorem 10.26 (Benjamini–Yekutieli FDR control under arbitrary dependence using $C_m = \sum_{j=1}^m 1/j$).
-- **What Remains:** Prove the Benjamini–Yekutieli ($C_m = \sum_{j=1}^m 1/j$) bound under arbitrary dependence.
+- **Lean Declarations:** [`DAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L48), [`FactorsOverDAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L88), [`factorsOverDAG_sum_eq_one`](AllOfStatistics/Ch17_GraphicalModels.lean#L639)
+- **What Is Proved:** Ranked finite DAG structure, normalized CPT factorization `FactorsOverDAG`, and automatic normalization `∑ x, p x = 1`.
+- **Why Partial:** Restricted to finite-alphabet discrete tables `[∀ v, Fintype (X v)]`; omits continuous joint densities $f(x) = \prod_i f(x_i \mid x_{\mathrm{pa}(i)})$ and general Markov kernels (by contrast, `Ch18` was extended to general positive product-measure densities in PR #13).
+- **What Remains:** Define recursive DAG density/kernel factorization on general product measure spaces and bridge to `FactorsOverDAG`.
 
-### Ref 12.1
+### Ref 17.6
 
-- **Topic:** Frequentist risk $R(\theta, \hat\theta) = \mathbb{E}_\theta[L(\theta, \hat\theta)]$ & MSE decomposition (Definition 12.1)
-- **Severity:** Minor
-- **Lean Declarations:** [`maxRisk`](AllOfStatistics/Ch12_DecisionTheory.lean#L43), [`mse_eq_tauceti_risk`](AllOfStatistics/Ch06_Models.lean#L70)
-- **What Is Proved:** `TauCeti.risk` defines frequentist risk and `mse_eq_tauceti_risk` bridges squared-error risk to `Ch06.mse`.
-- **Why Partial:** [`README.md`](README.md) links Def. 12.1 to `maxRisk` (which is Def. 12.4) rather than a dedicated `Ch12` frequentist-risk alias/wrapper for `TauCeti.risk`.
-- **What Remains:** Add an explicit `Ch12.frequentistRisk` alias for `TauCeti.risk` and link it in [`README.md`](README.md).
-
-### Ref 12.7
-
-- **Topic:** Posterior risk minimization characterization of Bayes rules (Theorem 12.7)
-- **Severity:** Major
-- **Lean Declarations:** [`isBayesRule_risk_iff_isBayesEstimator`](AllOfStatistics/Ch12_DecisionTheory.lean#L56)
-- **What Is Proved:** Equivalence between `TauCeti.IsBayesRule` (prior-averaged real risk) and Mathlib's `IsBayesEstimator` (prior-averaged `ℝ≥0∞` risk) for bounded nonnegative measurable loss `L θ a ≤ C`.
-- **Why Partial:** Neither side of `isBayesRule_risk_iff_isBayesEstimator` involves the posterior distribution `(P†π) x` or conditional posterior expected loss; Mathlib's `IsBayesEstimator` is itself defined via prior-averaged risk (`avgRisk = bayesRisk`). Also restricted to bounded loss `L θ a ≤ C`, excluding unbounded squared-error loss on `ℝ`.
-- **What Remains:** Compose Mathlib's `ProbabilityTheory.IsArgminEstimator.isBayesEstimator` (which genuinely minimizes posterior expected loss `∫⁻ θ, ℓ θ (f x) ∂(P†π) x` a.e.) with `TauCeti.IsBayesRule`, and relax boundedness where integrable.
-
-### Ref 12.8
-
-- **Topic:** Bayes estimators under squared error (posterior mean), $L^1$, and 0–1 loss (Theorem 12.8)
-- **Severity:** Pre-existing Partial
-- **Lean Declarations:** [`integral_risk_posteriorMean_le`](AllOfStatistics/Ch11_Bayes.lean#L255)
-- **What Is Proved:** Squared-error Bayes optimality of the posterior mean in `Ch11_Bayes.lean`.
-- **Why Partial:** Posterior median under $L^1$ loss and posterior mode under 0–1 loss are pending.
-- **What Remains:** Prove Bayes optimality of the posterior median ($L^1$) and posterior mode (0–1 loss).
-
-### Ref 14.1
-
-- **Topic:** Mean and variance of affine transforms $a^T X$ and $AX$ (Theorem 14.1 / Lemma 3.21)
-- **Severity:** Minor
-- **Lean Declarations:** [`rvMeanVec`](AllOfStatistics/Ch14_Multivariate.lean#L50), [`rvCovMatrix`](AllOfStatistics/Ch14_Multivariate.lean#L55), [`expectation_dotProduct_rv`](AllOfStatistics/Ch14_Multivariate.lean#L61), [`variance_dotProduct_rv`](AllOfStatistics/Ch14_Multivariate.lean#L71), [`expectation_mulVec_rv`](AllOfStatistics/Ch14_Multivariate.lean#L96), [`covMatrix_mulVec_rv`](AllOfStatistics/Ch14_Multivariate.lean#L104)
-- **What Is Proved:** Mean and variance/covariance formulas for linear forms $a^T X$ and matrix products $AX$.
-- **Why Partial:** Omits the additive shift $+ b$ for general affine transforms $AX + b$ (mean $A\mu + b$, covariance $A\Sigma A^T$).
-- **What Remains:** Add the affine-shift corollaries for `fun ω ↦ A *ᵥ X ω + b`.
-
-### Ref 14.2
-
-- **Topic:** Multivariate Normal affine representation, whitening & linear functionals (Theorem 14.2)
-- **Severity:** Pre-existing Partial
-- **Lean Declarations:** [`mvn_affine`](AllOfStatistics/Ch14_Multivariate.lean#L134), [`mvn_linear`](AllOfStatistics/Ch14_Multivariate.lean#L143), [`mvn_eq_add_sqrt_stdGaussian`](AllOfStatistics/Ch14_Multivariate.lean#L152), [`mvn_mean_eq`](AllOfStatistics/Ch14_Multivariate.lean#L165), [`mvn_covMatrix_eq`](AllOfStatistics/Ch14_Multivariate.lean#L171), [`mvn_marginal_coord`](AllOfStatistics/Ch14_Multivariate.lean#L178), [`mvn_indep_block_iff`](AllOfStatistics/Ch14_Multivariate.lean#L186)
-- **What Is Proved:** Affine/linear transforms, forward square-root representation $X = \mu + \Sigma^{1/2} Z$, mean, covariance, coordinate marginals, and block independence.
-- **Why Partial:** Conditional MVN distribution is pending, and inverse whitening $\Sigma^{-1/2}(X - \mu) \sim N(0, I)$ / Mahalanobis $\chi^2_k$ (see [`Ref 2.43`](#ref-243)) are not yet stated.
-- **What Remains:** Add inverse whitening corollary and conditional MVN distribution.
-
-### Ref 14.3
-
-- **Topic:** MLE of Multivariate Normal mean $\bar X$ and covariance $S$ (MLE scaling) (Theorem 14.3)
-- **Severity:** Minor
-- **Lean Declarations:** [`mvnSampleMean`](AllOfStatistics/Ch14_Multivariate.lean#L199), [`mvnSampleCov`](AllOfStatistics/Ch14_Multivariate.lean#L204), [`mvnLogLik`](AllOfStatistics/Ch14_Multivariate.lean#L211), [`mvn_mle_mean_unique_minimizer`](AllOfStatistics/Ch14_Multivariate.lean#L266), [`mvn_mle_joint_le`](AllOfStatistics/Ch14_Multivariate.lean#L329)
-- **What Is Proved:** Global joint log-likelihood optimality `≤` via spectral KL divergence and uniqueness of the mean minimizer $\hat\mu = \bar X$.
-- **Why Partial:** Uniqueness of the covariance maximizer $\hat\Sigma = S$ (strict inequality when $(\mu, V) \neq (\bar X, S)$) is not yet proved.
-- **What Remains:** Prove the equality condition in `trace_sub_card_sub_log_det_nonneg` (`log λ = λ - 1 ↔ λ = 1`) to yield joint uniqueness.
-
-### Ref 14.5
-
-- **Topic:** MLE of Multinomial cell probabilities $\hat p = X / n$ (Theorem 14.5)
-- **Severity:** Minor
-- **Lean Declarations:** [`multinomialMLE`](AllOfStatistics/Ch14_Multivariate.lean#L446), [`multinomial_mle_maximizes_logLik`](AllOfStatistics/Ch14_Multivariate.lean#L468)
-- **What Is Proved:** Nonnegativity, simplex sum-to-1, and global log-likelihood maximization `≤` via Gibbs' inequality (handling zero counts cleanly).
-- **Why Partial:** Uniqueness of the maximizer ($q = \hat p$ when equality holds) is not yet proved.
-- **What Remains:** Add the equality-case uniqueness lemma from strictness of `log t ≤ t - 1`.
-
-### Ref 14.6
-
-- **Topic:** Asymptotic Normality of the Multinomial MLE (Theorem 14.6)
-- **Severity:** Minor
-- **Lean Declarations:** [`multinomial_mle_asymptotically_normal`](AllOfStatistics/Ch14_Multivariate.lean#L515)
-- **What Is Proved:** $\sqrt{n}(\hat p_n - p) \xrightarrow{d} N(0, \mathrm{diag}(p) - pp^T)$ for $\hat p_n = n^{-1}\sum_{i<n} Y_i$ with i.i.d. one-hot `Multinomial(1, p)` draws $Y_i$.
-- **Why Partial:** Stated directly for sums of i.i.d. `Multinomial(1, p)` draws without explicitly stating the convolution equivalence $\sum_{i<n} Y_i \sim \mathrm{Multinomial}(n, p)$.
-- **What Remains:** Add the convolution lemma linking sums of i.i.d. `Multinomial(1, p)` draws to `multinomialMeasure n p`.
-
-### Ref 23.5
-
-- **Topic:** Markov chain definition via Markov property (Definition 23.5)
-- **Severity:** Minor
-- **Lean Declarations:** [`markov_property_condExp`](AllOfStatistics/Ch23_StochasticProcesses.lean#L60), [`markov_property_event`](AllOfStatistics/Ch23_StochasticProcesses.lean#L71)
-- **What Is Proved:** Conditional-expectation and event-level Markov properties for the canonical path law `markovChainLaw ν κ`.
-- **Why Partial:** Proves the Markov property as theorems about the canonical constructed law `markovChainLaw ν κ` rather than defining a predicate `IsMarkovChain` on arbitrary stochastic processes `X : ℕ → Ω → α`.
-- **What Remains:** Define a general `IsMarkovChain` predicate on arbitrary processes `(X_n)` and show canonical coordinate projections under `markovChainLaw ν κ` satisfy it.
-
-### Ref 23.19
-
-- **Topic:** Null recurrence implies $p_{ii}^n \to 0$ (Lemma 23.19)
-- **Severity:** Pre-existing Partial
-- **Lean Declarations:** [`tendsto_zero_of_isNullRecurrent`](AllOfStatistics/Ch23_StochasticProcesses.lean#L228), [`state_recurrence_trichotomy`](AllOfStatistics/Ch23_StochasticProcesses.lean#L219)
-- **What Is Proved:** $p_{ij}(n) \to 0$ for irreducible aperiodic null-recurrent chains, plus the transient / null-recurrent / positive-recurrent trichotomy.
-- **Why Partial:** Periodic chains (without aperiodicity) are not yet covered.
-- **What Remains:** Extend `tendsto_zero_of_isNullRecurrent` to periodic null-recurrent chains.
-
-### Ref 23.23
-
-- **Topic:** Stationary (invariant) distribution $\pi = \pi P$ (Definition 23.23)
-- **Severity:** Major
-- **Lean Declarations:** [`IsStationaryDistribution`](AllOfStatistics/Ch23_StochasticProcesses.lean#L278), [`stationary_iff_shift_measurePreserving`](AllOfStatistics/Ch23_StochasticProcesses.lean#L284)
-- **What Is Proved:** Aliases `κ.Invariant π` and proves equivalence with measure-preservation of the path shift.
-- **Why Partial:** Omits `IsProbabilityMeasure π`. Because `Invariant.zero` and `Invariant.smul` hold for kernels, the zero measure `π = 0` and arbitrary unnormalized multiples satisfy `IsStationaryDistribution κ π` vacuously (whereas Wasserman requires $\pi_i \ge 0$ and $\sum_i \pi_i = 1$). Note: Theorem 23.25 (`ergodic_markov_chain_convergence`) explicitly requires `IsProbabilityMeasure π` in its conclusion, so Theorem 23.25 itself is not vacuous.
-- **What Remains:** Conjoin `IsProbabilityMeasure π` into `IsStationaryDistribution κ π`.
-
-### Ref 23.24
-
-- **Topic:** Limiting distribution of a Markov chain (Definition 23.24)
-- **Severity:** Major
-- **Lean Declarations:** [`HasLimitingDistribution`](AllOfStatistics/Ch23_StochasticProcesses.lean#L294)
-- **What Is Proved:** Defines `∀ i j, ((κ ^ n) i).real {j} → π.real {j}` independently of starting state `i`.
-- **Why Partial:** Omits `IsProbabilityMeasure π`, so every transient or null-recurrent chain vacuously satisfies `HasLimitingDistribution κ 0` with the zero measure `π = 0`.
-- **What Remains:** Conjoin `IsProbabilityMeasure π` into `HasLimitingDistribution κ π`.
-
-### Ref 23.25
-
-- **Topic:** Ergodic theorem & convergence to unique stationary distribution (Theorem 23.25)
+- **Topic:** Local Markov condition equivalence to DAG factorization (Theorem 17.6)
 - **Severity:** Moderate
-- **Lean Declarations:** [`ergodic_markov_chain_convergence`](AllOfStatistics/Ch23_StochasticProcesses.lean#L372)
-- **What Is Proved:** Existence/uniqueness of a stationary probability distribution `π`, convergence `((κ ^ n) i).real {j} → π.real {j}`, total variation convergence, and a.s. ergodic average convergence $\frac{1}{N}\sum_{n=1}^N g(X_n) \to \int g\,d\pi$ on countable state spaces for **bounded** observables `g` (`∀ x, |g x| ≤ M`).
-- **Why Partial:** Wasserman Theorem 23.25 states the ergodic theorem for all $g \in L^1(\pi)$ ($\sum |g(j)|\pi_j < \infty$), which is strictly more general on countably infinite state spaces; also $\pi_j = 1 / m_j$ (used internally at [`L321`](AllOfStatistics/Ch23_StochasticProcesses.lean#L321)) is not exposed in the public conclusion.
-- **What Remains:** Extend the ergodic average from bounded `g` to `Integrable g π` (e.g., via $L^1$ truncation / Birkhoff) and expose `π.real {j} = (meanReturnTime κ j)⁻¹` in the conclusion.
+- **Lean Declarations:** [`IsLocalMarkovDAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L516), [`factorsOverDAG_iff_localMarkov`](AllOfStatistics/Ch17_GraphicalModels.lean#L851)
+- **What Is Proved:** Exact equivalence `FactorsOverDAG G p ↔ IsLocalMarkovDAG G p` for normalized finite-alphabet discrete distributions without requiring positivity.
+- **Why Partial:** Restricted to finite-alphabet discrete tables `[∀ v, Fintype (X v)]`; omits continuous densities and general probability kernels.
+- **What Remains:** Extend the DAG factorization ↔ local Markov equivalence to continuous densities / Markov kernels.
 
-### Ref 23.26
+### Ref 17.10
 
-- **Topic:** Detailed balance (reversibility) implies stationarity (Theorem 23.26)
-- **Severity:** Major
-- **Lean Declarations:** [`invariant_of_detailed_balance`](AllOfStatistics/Ch23_StochasticProcesses.lean#L301)
-- **What Is Proved:** On countable discrete spaces, `∀ x y, π {x} * κ x {y} = π {y} * κ y {x}` implies `κ.Invariant π`.
-- **Why Partial:** Tied to [`Ref 23.23`](#ref-2323) — proves kernel measure invariance `κ.Invariant π` without requiring `IsProbabilityMeasure π`, so probability normalization is not enforced by the statement.
-- **What Remains:** State a probability-measure version concluding `IsStationaryDistribution κ π` once `IsProbabilityMeasure π` is added to Def. 23.23.
+- **Topic:** d-separation theorem (soundness, completeness & faithfulness) (Theorem 17.10)
+- **Severity:** Moderate (completeness & faithfulness closed in [PR #15](https://github.com/pwelliott/all-of-statistics-lean/pull/15); finite-alphabet scope caveat remains)
+- **Lean Declarations:** [`IsDSeparated`](AllOfStatistics/Ch17_GraphicalModels.lean#L898), [`isDSeparated_iff_isMoralSeparated`](AllOfStatistics/Ch17_GraphicalModels.lean#L1834), [`d_separation_sound`](AllOfStatistics/Ch17_GraphicalModels.lean#L2180), [`d_separation_complete`](AllOfStatistics/Ch17_GraphicalModels.lean#L4532), [`d_separation_iff_forall_factorsOverDAG`](AllOfStatistics/Ch17_GraphicalModels.lean#L4564), [`IsFaithful`](AllOfStatistics/Ch17_GraphicalModels.lean#L4598), [`d_separation_iff_condIndep_of_faithful`](AllOfStatistics/Ch17_GraphicalModels.lean#L4622)
+- **What Is Proved:** Active-trail d-separation, ancestral moralization equivalence, finite-state soundness, active-trail completeness over non-degenerate finite alphabets, exact `d_separation_iff_forall_factorsOverDAG`, and faithfulness characterization `IsFaithful` / `d_separation_iff_condIndep_of_faithful`.
+- **Why Partial:** Completeness and faithfulness were resolved in PR #15, but all Markov/CI statements in `Ch17` still quantify only over finite-alphabet discrete `FactorsOverDAG` tables rather than continuous densities / general probability distributions.
+- **What Remains:** Extend d-separation soundness (and completeness/faithfulness bridges) to continuous densities / general probability kernels.
 
-### Ref 23.32
+### Ref 17.13
 
-- **Topic:** Inhomogeneous Poisson process axioms (Definition 23.32)
-- **Severity:** Major
-- **Lean Declarations:** [`poisson_random_measure_increments_and_moments`](AllOfStatistics/Ch23_StochasticProcesses.lean#L558), [`homogeneous_poisson_process_of_exp_sojourn`](AllOfStatistics/Ch23_StochasticProcesses.lean#L588)
-- **What Is Proved:** Works via `TauCeti.Probability.IsPoissonRandomMeasure P N Λ`, which assumes independent `poissonMeasure (Λ A)` counts on disjoint measurable sets.
-- **Why Partial:** Wasserman Def. 23.32 defines an inhomogeneous Poisson process via the **infinitesimal/orderly axioms** ($X(0)=0$, independent increments, $\mathbb{P}(\Delta X = 1) = \lambda(t)h + o(h)$, $\mathbb{P}(\Delta X \ge 2) = o(h)$). Using `IsPoissonRandomMeasure` bakes the Poisson increment distribution directly into the definition, and no explicit intensity-function wrapper $\Lambda = \mathrm{volume.withDensity}(\lambda)$ is defined.
-- **What Remains:** Define an explicit infinitesimal-axiom predicate for counting processes with intensity $\lambda(t)$ and connect it to `IsPoissonRandomMeasure`.
-
-### Ref 23.33
-
-- **Topic:** Poisson distribution of increments & moments via integrated intensity (Theorem 23.33)
-- **Severity:** Pre-existing Partial
-- **Lean Declarations:** [`poisson_random_measure_increments_and_moments`](AllOfStatistics/Ch23_StochasticProcesses.lean#L558)
-- **What Is Proved:** Unwraps `IsPoissonRandomMeasure` to obtain independent `poissonMeasure (Λ A)` counts with mean and variance equal to `(Λ A).toReal`.
-- **Why Partial:** Does not derive the Poisson increment law from Wasserman's infinitesimal/orderly axioms (Def. 23.32); it assumes `IsPoissonRandomMeasure`.
-- **What Remains:** Prove Poisson increments from the infinitesimal axioms (ODE / Kolmogorov forward equations or thinning/subdivision limit).
-
-### Ref 23.34
-
-- **Topic:** Homogeneous Poisson process with constant rate $\lambda$ (Definition 23.34)
-- **Severity:** Major
-- **Lean Declarations:** [`homogeneous_poisson_process_of_exp_sojourn`](AllOfStatistics/Ch23_StochasticProcesses.lean#L588)
-- **What Is Proved:** Constructs a homogeneous Poisson process of rate `r` from i.i.d. `Exp(r)` sojourn times via `renewalCountNat` and `IsPoissonRandomMeasure` with intensity `r • nnvolume`.
-- **Why Partial:** Characterizes homogeneous Poisson processes via an exponential renewal construction rather than defining them as the constant-intensity $\lambda(t) \equiv \lambda$ special case of Def. 23.32's infinitesimal axioms (and does not provide a standalone `IsHomogeneousPoissonProcess` definition).
-- **What Remains:** Define `IsHomogeneousPoissonProcess` as the constant-rate specialization of Def. 23.32 and link it to `homogeneous_poisson_process_of_exp_sojourn`.
-
-### Ref 23.35
-
-- **Topic:** Exponential sojourn times $S_k$ and Gamma waiting times $W_n$ (Theorem 23.35)
-- **Severity:** Minor
-- **Lean Declarations:** [`homogeneous_poisson_process_of_exp_sojourn`](AllOfStatistics/Ch23_StochasticProcesses.lean#L588), [`occurrence_times_and_gaps_identDistrib`](AllOfStatistics/Ch23_StochasticProcesses.lean#L613)
-- **What Is Proved:** Both directions — i.i.d. `Exp(r)` sojourn times yield `renewalCountNat` with `Gamma(n, r)` arrivals, and any homogeneous Poisson random measure of rate `r` has ordered occurrence times and gaps identically distributed to those Gamma arrivals and exponential sojourns.
-- **Why Partial:** Two minor caveats: (1) `r : ℝ≥0` permits `r = 0` whereas Wasserman assumes strictly positive rate $\lambda > 0$; (2) `gammaMeasure n r` uses the **shape-rate** parameterization $(n, \lambda)$ rather than Wasserman's **shape-scale** notation $\mathrm{Gamma}(n, 1/\lambda)$ (mathematically identical distribution with mean $n/\lambda$ and variance $n/\lambda^2$, documented here to prevent confusion).
-- **What Remains:** Restrict (or note) `0 < r` and document the shape-rate vs. shape-scale equivalence explicitly in the Lean docstring.
-
-### Section 24.4
-
-- **Topic:** Metropolis–Hastings Markovicity, detailed balance & stationarity (Section 24.4, unnumbered)
+- **Topic:** Markov equivalence of DAGs via skeleton & unshielded colliders (Theorem 17.13)
 - **Severity:** Moderate
-- **Lean Declarations:** [`metropolisHastings_isMarkovKernel`](AllOfStatistics/Ch24_Simulation.lean#L377), [`metropolisHastings_isReversible_iff`](AllOfStatistics/Ch24_Simulation.lean#L385), [`metropolisHastings_invariant_of_reversible`](AllOfStatistics/Ch24_Simulation.lean#L394), [`mh_acceptance_bounds`](AllOfStatistics/Ch24_Simulation.lean#L405), [`mh_detailed_balance`](AllOfStatistics/Ch24_Simulation.lean#L414), [`mh_kernel_isMarkov`](AllOfStatistics/Ch24_Simulation.lean#L422), [`mh_kernel_isReversible`](AllOfStatistics/Ch24_Simulation.lean#L432), [`mh_kernel_invariant`](AllOfStatistics/Ch24_Simulation.lean#L443)
-- **What Is Proved:** Concrete MH acceptance ratio $\min(1, \frac{\pi(y)q(y,x)}{\pi(x)q(x,y)})$, Markovicity, detailed balance, and stationarity on **finite state spaces** (`[Fintype ι]`), plus abstract `Kernel.metropolisHastings` invariance assuming reversibility of the accepted part `Q.withDensity a`.
-- **Why Partial:** Continuous-density MH on $\mathbb{R}^d$ (proving reversibility of `Q.withDensity a` from target/proposal densities $f, q$ w.r.t. Lebesgue measure — Wasserman's primary §24.4 setting) is not yet proved, and MH stationarity is not yet chained with Chapter 23's ergodic theorem to conclude MCMC convergence.
-- **What Remains:** Prove reversibility/detailed balance for continuous densities on measurable spaces and compose with Chapter 23's ergodic theorem for MCMC convergence.
+- **Lean Declarations:** [`IsUnshieldedCollider`](AllOfStatistics/Ch17_GraphicalModels.lean#L2195), [`MarkovEquivalent`](AllOfStatistics/Ch17_GraphicalModels.lean#L3243), [`markovEquivalent_iff_sameSkeletonAndColliders`](AllOfStatistics/Ch17_GraphicalModels.lean#L3768), [`sameDSeparations_iff_sameSkeletonAndColliders`](AllOfStatistics/Ch17_GraphicalModels.lean#L3783)
+- **What Is Proved:** Full three-way equivalence between `MarkovEquivalent G₁ G₂`, `SameDSeparations G₁ G₂`, and `SameSkeletonAndUnshieldedColliders G₁ G₂` (quantifying genuinely over `FactorsOverDAG` distributions, with explicit Boolean necessity witnesses).
+- **Why Partial:** Inherited from `Ref 17.3` / `17.6`: [`MarkovEquivalent`](AllOfStatistics/Ch17_GraphicalModels.lean#L3243) quantifies only over finite-alphabet discrete `FactorsOverDAG` laws, omitting continuous-density DAG Markov families for the sufficiency direction.
+- **What Remains:** Extend the `SameDSeparations → MarkovEquivalent` sufficiency direction to continuous densities once `17.3`, `17.6`, and `17.10` support them.
+
+### Ref 19.13
+
+- **Topic:** Deviance of a log-linear submodel (Definition 19.13)
+- **Severity:** Minor
+- **Lean Declarations:** [`InLogLinearModel`](AllOfStatistics/Ch19_LogLinearModels.lean#L652), [`tableLogLik`](AllOfStatistics/Ch19_LogLinearModels.lean#L795), [`saturatedLogLik`](AllOfStatistics/Ch19_LogLinearModels.lean#L804), [`submodelLogLik`](AllOfStatistics/Ch19_LogLinearModels.lean#L874), [`deviance`](AllOfStatistics/Ch19_LogLinearModels.lean#L881), [`deviance_nonneg`](AllOfStatistics/Ch19_LogLinearModels.lean#L896), [`deviance_antitone_in_model`](AllOfStatistics/Ch19_LogLinearModels.lean#L910), [`IsSubmodelMLE`](AllOfStatistics/Ch19_LogLinearModels.lean#L1023), [`deviance_eq_two_sum_log_ratio`](AllOfStatistics/Ch19_LogLinearModels.lean#L1032)
+- **What Is Proved:** Multinomial table log-likelihood, Gibbs-optimal saturated likelihood, submodel supremum log-likelihood, deviance, nonnegativity/antitonicity (under `∅ ∈ M`), and `2 ∑ n log(n/(N q̂))` at interior submodel MLEs.
+- **Why Partial:** (1) Because normalized PMFs require $\sum_x p(x) = 1$, leaving `∅ ∉ M` on $\ge 2$ cells forces the intercept $\psi_\emptyset$ to vanish, making `InLogLinearModel x₀ M q` empty so `submodelLogLik` returns `sSup ∅ = 0` (can yield negative deviance; `deviance_nonneg` guards with `∅ ∈ M`); (2) [`IsSubmodelMLE`](AllOfStatistics/Ch19_LogLinearModels.lean#L1023) requires strictly positive `∀ x, 0 < qHat x`, excluding boundary MLEs forced by zero cell counts.
+- **What Remains:** Exempt `∅` from the zero-interaction constraint in `InLogLinearModel` (so normalization fixes $\psi_\emptyset$ automatically), and extend `IsSubmodelMLE` / `deviance_eq_two_sum_log_ratio` to boundary MLEs (`0 ≤ qHat` with `0 < qHat x` when `n x ≠ 0`).
+
+### Ref 20.9
+
+- **Topic:** Confidence band / envelope for density estimation (Definition 20.9)
+- **Severity:** Minor
+- **Lean Declarations:** [`IsDensityConfidenceBand`](AllOfStatistics/Ch20_Nonparametric.lean#L1688), [`HasAsymptoticDensityConfidenceBand`](AllOfStatistics/Ch20_Nonparametric.lean#L1699), [`histConfidenceHalfWidth`](AllOfStatistics/Ch20_Nonparametric.lean#L1708), [`histBandLower`](AllOfStatistics/Ch20_Nonparametric.lean#L1713), [`histBandUpper`](AllOfStatistics/Ch20_Nonparametric.lean#L1718)
+- **What Is Proved:** Finite-sample and asymptotic simultaneous density confidence band predicates (including `IsProbabilityMeasure P` and measurability) plus the variance-stabilized square-root histogram band constructors.
+- **Why Partial:** [`HasAsymptoticDensityConfidenceBand`](AllOfStatistics/Ch20_Nonparametric.lean#L1699) fixes a single `(Ω, P)` (rather than `ℕ`-indexed `(Ω n, P n)`) and takes a static `f : ℝ → ℝ` (so growing-bin surrogates `histMeanDensity ν (m n)` require separate statements); [`docs/index.json`](docs/index.json) also bundles Theorem 20.10's histogram band constructors under `20.9`.
+- **What Remains:** Add an `ℕ`-indexed `(Ω n, P n)` and sequence-indexed `f : ℕ → ℝ → ℝ` variant, and group `histConfidenceHalfWidth` / `histBandLower` / `histBandUpper` with Theorem `20.10`.
+
+### Ref 22.10
+
+- **Topic:** Fisher's linear discriminant direction $w = S_W^{-1}(\bar X_0 - \bar X_1)$ (Theorem 22.10)
+- **Severity:** Minor
+- **Lean Declarations:** [`binaryLdaLinear`](AllOfStatistics/Ch22_Classification.lean#L841), [`fisherRayleighQuotient`](AllOfStatistics/Ch22_Classification.lean#L855), [`fisher_lda_maximizer`](AllOfStatistics/Ch22_Classification.lean#L863)
+- **What Is Proved:** Global `≤` optimality of `S_W⁻¹ δ` for the abstract Rayleigh quotient `⟪w, δ⟫² / ⟪w, S_W w⟫`, plus the binary LDA affine discriminant boundary [`binaryLdaLinear`](AllOfStatistics/Ch22_Classification.lean#L841) (Theorem 22.9).
+- **Why Partial:** (1) Takes abstract `(S_W, δ)` without defining empirical class means $\bar X_0, \bar X_1$ / within-class sample scatter $S_W = S_0 + S_1$ or bridging the 1D projected ratio $(\bar Z_0 - \bar Z_1)^2 / (s_0^2 + s_1^2)$; (2) proves `≤` optimality without equality-case uniqueness up to nonzero scalar multiplication (`J(w) = J(w_*) ↔ ∃ c ≠ 0, w = c • w_*`); (3) `binaryLdaLinear` is grouped in [`docs/index.json`](docs/index.json) under `22.10` rather than `22.9`.
+- **What Remains:** Define empirical scatter $S_W, S_B$, bridge the 1D projected ratio, prove equality-case uniqueness up to nonzero scaling, and move `binaryLdaLinear` to `22.9`.
+
+### Documented Conventions & Minor Residual Notes
+
+- **Ref 20.15** ([`Ch20_Nonparametric.lean`](AllOfStatistics/Ch20_Nonparametric.lean)): [PR #20](https://github.com/pwelliott/all-of-statistics-lean/pull/20) closed the Moderate caveat by defining [`kernelSelfConv`](AllOfStatistics/Ch20_Nonparametric.lean#L7266) and proving the exact pairwise convolution shortcut [`kdeCV_eq_double_sum`](AllOfStatistics/Ch20_Nonparametric.lean#L7273) alongside [`kdeCV_unbiased`](AllOfStatistics/Ch20_Nonparametric.lean#L2987); only Wasserman's approximate $K^* = K^{(2)} - 2K$ form (replacing $n(n-1)$ by $n^2$ plus $2K(0)/(nh)$) and Gaussian-kernel $\phi_{0,2}$ specialization are omitted as minor algebraic corollaries.
+- **Ref 23.35** ([`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean)): [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) added strictly positive rate (`0 < r`) versions (`homogeneous_poisson_process_of_exp_sojourn_pos`, `occurrence_times_and_gaps_identDistrib_pos`) and explicitly documented that Mathlib/Tau Ceti's `gammaMeasure n r` uses the **shape-rate** parameterization $(n, \lambda)$ corresponding to Wasserman's **shape-scale** $\mathrm{Gamma}(n, 1/\lambda)$ (`arrival_mean_var_gamma`).
+
+---
+
+## Section 3: Resolved Historical Wave 2 `FIDELITY.md` Register (30 / 30 Closed on `main`)
+
+Every item originally flagged in the Wave 2 strict-fidelity audit ([PR #4](https://github.com/pwelliott/all-of-statistics-lean/pull/4), `30` total including **`7` Major**) has been closed and merged into `main`.
+
+| Ref | Original Severity | Closing PR | Module | Verified Closing Declarations on `main` |
+| --- | :---: | :---: | --- | --- |
+| 2.43 | Moderate | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | `mvn_eq_add_sqrt_stdGaussian`, `mvn_whitening`, `mvn_mahalanobis_chiSquared` |
+| 2.44 | Pre-existing | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | `mvn_affine`, `mvn_linear`, `mvn_marginal_coord`, `mvn_indep_block_iff`, `mvn_condDistrib`, `mvn_condDistrib_of_posDef` |
+| 6.12 | Minor | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean) | `IsAsymptoticallyNormal`, `IsAsymptoticallyNormalIndexed`, `isAsymptoticallyNormal_iff_indexed` |
+| 6.16 | Minor | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch06_Models.lean`](AllOfStatistics/Ch06_Models.lean) | `normalConfidenceInterval_asymptotic_coverage_indexed`, `isAsymptoticallyNormalIndexed_of_slutsky`, `normalConfidenceInterval_asymptotic_coverage_of_slutsky`, `hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky` |
+| 10.1 | Minor | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `IsStatisticalTest`, `testPower`, `HasTestLevel`, `testSize`, `hasTestLevel_iff_testSize_le` |
+| 10.4 | Minor | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `waldTest_asymptotic_size`, `waldTest_asymptotic_size_indexed`, `waldTest_asymptotic_size_of_slutsky`, `waldTest_asymptotic_size_indexed_of_slutsky` |
+| 10.6 | Moderate | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `waldTest_exact_normal_power`, `waldTest_asymptotic_power_local`, `waldTest_consistent` |
+| 10.11 | **Major** | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `IsValidPValue`, `IsNestedRejectionRegions`, `pValueFromNested`, `isValidPValue_pValueFromNested`, `isValidPValue_iff_exists_nested` |
+| 10.12 | Pre-existing | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `hasTestLevel_of_isValidPValue`, `tailSupPValue`, `isValidPValue_tailSupPValue`, `pValueFromNested_ge_threshold_eq_tailSup` |
+| 10.13 | Minor | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `waldPValue`, `waldPValue_eq_tail_prob`, `waldPValue_le_iff`, `waldPValue_eq_pValueFromNested` |
+| 10.26 | Moderate | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `benjamini_hochberg_card_eq`, `benjamini_hochberg_fdr_control`, `harmonicSum`, `benjamini_yekutieli_fdr_control` |
+| 12.1 | Minor | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean) | `frequentistRisk`, `frequentistRisk_sq_eq_mse`, `frequentistRisk_sq_eq_bias_sq_add_variance`, `mse_eq_tauceti_risk` |
+| 12.7 | **Major** | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean) | `posteriorExpectedLoss`, `IsPosteriorRiskMinimizer`, `isBayesRule_of_isArgminEstimator`, `bayesRisk_eq_integral_posteriorExpectedLoss`, `isBayesRule_of_isPosteriorRiskMinimizer`, `ae_isPosteriorRiskMinimizer_of_isBayesRule` |
+| 12.8 | Pre-existing | [PR #18](https://github.com/pwelliott/all-of-statistics-lean/pull/18) | [`Ch12_DecisionTheory.lean`](AllOfStatistics/Ch12_DecisionTheory.lean) | `posteriorMean_isBayesRule_sqLoss`, `IsMedian`, `exists_isMedian`, `posteriorMedian_isBayesRule_absLoss`, `zeroOneLoss`, `posteriorMode_isBayesRule_zeroOneLoss`, `posteriorMode_isBayesRule_zeroOneLoss_of_countable` |
+| 14.1 | Minor | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | `expectation_dotProduct_add_rv`, `variance_dotProduct_add_rv`, `expectation_affine_rv`, `covMatrix_affine_rv` |
+| 14.2 | Pre-existing | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | `multivariateGaussian_zero_one_eq_stdGaussian`, `mvn_whitening`, `mvn_mahalanobis_chiSquared`, `mvn_condDistrib`, `mvn_condDistrib_of_posDef` |
+| 14.3 | Minor | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | `mvnSampleMean`, `mvnSampleCov`, `mvnLogLik`, `mvn_mle_mean_unique_minimizer`, `mvn_mle_joint_le`, `mvn_mle_joint_unique` |
+| 14.5 | Minor | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | `multinomialMLE`, `multinomial_mle_maximizes_logLik`, `multinomial_mle_unique` |
+| 14.6 | Minor | [PR #9](https://github.com/pwelliott/all-of-statistics-lean/pull/9) | [`Ch14_Multivariate.lean`](AllOfStatistics/Ch14_Multivariate.lean) | `multinomial_mle_asymptotically_normal`, `hasLaw_sum_multinomialMeasure_one`, `multinomial_mle_asymptotically_normal_of_hasLaw` |
+| 23.5 | Minor | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `IsMarkovChain`, `isMarkovChain_iff_hasLaw_markovChainLaw`, `isMarkovChain_of_hasLaw`, `isMarkovChain_coord`, `isMarkovChain_iff_finite_path_product` |
+| 23.19 | Pre-existing | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `tendsto_zero_of_isNullRecurrent`, `state_recurrence_trichotomy`, `tendsto_zero_of_isNullRecurrent_general`, `tendsto_zero_mul_period_of_isNullRecurrent` |
+| 23.23 | **Major** | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `IsStationaryDistribution`, `not_isStationaryDistribution_zero`, `isStationaryDistribution_iff_shift_measurePreserving` |
+| 23.24 | **Major** | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `HasLimitingDistribution`, `not_hasLimitingDistribution_zero`, `ergodic_markov_chain_convergence` |
+| 23.25 | Moderate | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `ergodic_markov_chain_convergence`, `stationary_prob_eq_inv_meanReturnTime`, `ergodic_average_tendsto_ae_of_integrable`, `ergodic_markov_chain_convergence_integrable` |
+| 23.26 | **Major** | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `invariant_of_detailed_balance`, `isStationaryDistribution_of_detailed_balance`, `isStationaryDistribution_of_detailed_balance_real` |
+| 23.32 | **Major** | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `intensityMeasure`, `integratedIntensity`, `intensityMeasure_Ioc_eq`, `IsInhomogeneousPoissonProcess`, `IsInhomogeneousPoissonProcess.isPoissonRandomMeasure_of_count` |
+| 23.33 | Pre-existing | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `IsInhomogeneousPoissonProcess.hasLaw_sub_poissonMeasure`, `IsInhomogeneousPoissonProcess.hasLaw_and_moments_sub`, `isInhomogeneousPoissonProcess_of_isPoissonRandomMeasure` |
+| 23.34 | **Major** | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `IsHomogeneousPoissonProcess`, `IsHomogeneousPoissonProcess.hasLaw_sub_poissonMeasure`, `isHomogeneousPoissonProcess_iff_stationary_small_time`, `isHomogeneousPoissonProcess_renewalCountNat` |
+| 23.35 | Minor | [PR #19](https://github.com/pwelliott/all-of-statistics-lean/pull/19) | [`Ch23_StochasticProcesses.lean`](AllOfStatistics/Ch23_StochasticProcesses.lean) | `homogeneous_poisson_process_of_exp_sojourn`, `occurrence_times_and_gaps_identDistrib`, `arrival_mean_var_gamma`, `homogeneous_poisson_process_of_exp_sojourn_pos`, `occurrence_times_and_gaps_identDistrib_pos` |
+| §24.4 | Moderate | [PR #10](https://github.com/pwelliott/all-of-statistics-lean/pull/10) | [`Ch24_Simulation.lean`](AllOfStatistics/Ch24_Simulation.lean) | `mhDensityAcceptance`, `mhDensityProposalKernel`, `mhDensityKernel`, `mhDensityKernel_isMarkov`, `mhDensityKernel_isReversible`, `mhDensityKernel_invariant`, `mh_ergodic_convergence` |
+
+*Note: PRs #9 and #10 were Lean-only merges whose `docs/index.json` entries were synced in [PR #17](https://github.com/pwelliott/all-of-statistics-lean/pull/17).*
+
+---
+
+## Section 4: Resolved Wave 3, Wave 4 & Wave 5 Audited Items (47 Closed on `main`)
+
+The 47 audited items below (including **`3` Major** items: `13.18`, `16.4`, `20.16`) were flagged as pre-existing partials or newly identified caveats during Wave 3, Wave 4, and Wave 5 and have since been closed and merged into `main`.
+
+| Ref | Wave | Prior Severity | Closing PR | Module | Verified Closing Declarations on `main` |
+| --- | :---: | :---: | :---: | --- | --- |
+| 7.5 | Wave 4 | Pre-existing | [PR #23](https://github.com/pwelliott/all-of-statistics-lean/pull/23) | [`Ch07_EmpiricalCDF.lean`](AllOfStatistics/Ch07_EmpiricalCDF.lean) | `dkw_massart_finite`, `dkw_massart`, `dkw_one_sided_upper_finite`, `dkw_one_sided_lower_finite`, `dkw_massart_confidence_band` |
+| 8.3 | Wave 4 | Pre-existing | [PR #21](https://github.com/pwelliott/all-of-statistics-lean/pull/21) | [`Ch08_Bootstrap.lean`](AllOfStatistics/Ch08_Bootstrap.lean) | `pivotalBootstrapCI`, `bootstrap_sampleMean_kolmogorov_tendsto_zero_ae`, `pivotalBootstrapCI_sampleMean_asymptotic_coverage`, `bootstrap_smooth_sampleMean_kolmogorov_tendsto_zero_ae`, `pivotalBootstrapCI_smooth_sampleMean_asymptotic_coverage`, `hasAsymptoticCoverage_pivotalBootstrapCI_sampleMean` |
+| 9.6 | Wave 4 | Pre-existing | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `methodOfMoments_weakly_consistent`, `methodOfMoments_asymptotically_normal`, `methodOfMoments_asymptotically_normal_of_jacobian`, `methodOfMoments_exists_consistent_and_asymptotically_normal` |
+| 9.13 | Wave 4 | Moderate | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `mle_weakly_consistent_klDiv`, `uniform_lln_of_compact`, `mle_weakly_consistent_of_compact`, `mle_weakly_consistent_of_compactSpace` |
+| 9.14 | Wave 4 | Minor | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `isMLE_comp_of_equiv`, `profileLikelihood`, `isMLE_profileLikelihood_on_range`, `isMLE_profileLikelihood_of_surjective`, `isMLE_profileLikelihood_of_nonneg` |
+| 9.18 | Wave 4 | Moderate | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `sampleScore_eq_zero_of_isMLE`, `uniform_hessian_tendstoInMeasure_of_lipschitz`, `uniform_hessian_tendstoInMeasure_of_third_deriv`, `mle_asymptotically_normal_of_third_deriv`, `mle_studentized_of_continuousAt_fisherInfo` |
+| 9.19 | Wave 4 | Minor | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed`, `mle_studentized_asymptotically_normal_indexed`, `mle_asymptotic_ci_coverage_indexed`, `mle_asymptotic_ci_coverage_plugin`, `hasAsymptoticCoverage_mle_ci_indexed_plugin` |
+| 9.23 | Wave 4 | Pre-existing | [PR #23](https://github.com/pwelliott/all-of-statistics-lean/pull/23) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `SmoothRegularModelOn`, `van_trees_inequality_iid`, `hajek_leCam_local_asymptotic_minimax`, `are_le_one_of_regular_estimator`, `leCam_superefficiency_ae`, `hajek_convolution_second_moment_le_real` |
+| 9.24 | Wave 4 | Moderate | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `mle_delta_method`, `mleDeltaStdErr`, `mle_delta_method_studentized`, `mle_delta_method_ci_coverage`, `mle_delta_method_ci_coverage_plugin` |
+| 9.27 | Wave 4 | Pre-existing | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `vecScore_eq_zero_of_isMLE`, `mle_multiparameter_asymptotically_normal_of_hessian_lipschitz`, `mle_multiparameter_asymptotically_normal_of_isMLE_and_third_deriv`, `mleMarginalStdErr`, `mle_multiparameter_marginal_studentized`, `mle_multiparameter_marginal_ci_coverage` |
+| 9.28 | Wave 4 | Moderate | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `mleMultiparameterDeltaStdErr`, `mle_multiparameter_delta_method_studentized`, `mle_multiparameter_delta_method_ci_coverage`, `mle_multiparameter_delta_method_fisherInfo_ci_coverage` |
+| 9.32 | Wave 4 | Minor | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `IsSufficientStatistic`, `LikelihoodEquiv`, `RefinesLikelihoodPartition`, `refinesLikelihoodPartition_of_factorization`, `isSufficientStatistic_iff_refinesLikelihoodPartition_of_countable` |
+| 9.35 | Wave 4 | Pre-existing | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `IsMinimalSufficientStatistic`, `likelihoodRatio_isMinimalSufficient`, `isMinimalSufficientStatistic_of_likelihoodEquiv_of_countable` |
+| 9.36 | Wave 4 | Pre-existing | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `IsLikelihoodPartition`, `minimalSufficient_likelihoodRatio`, `isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable`, `minimalSufficient_iff_likelihoodRatio_factorization` |
+| 9.42 | Wave 4 | Pre-existing | [PR #16](https://github.com/pwelliott/all-of-statistics-lean/pull/16) | [`Ch09_Parametric.lean`](AllOfStatistics/Ch09_Parametric.lean) | `raoBlackwellMap`, `raoBlackwellEstimator`, `rao_blackwell_of_condExp`, `rao_blackwell`, `rao_blackwell_general` |
+| 10.22 | Wave 5B | Pre-existing | [PR #22](https://github.com/pwelliott/all-of-statistics-lean/pull/22) | [`Ch10_Testing.lean`](AllOfStatistics/Ch10_Testing.lean) | `vecScore_starProjection_eq_zero_of_isConstrainedMLE`, `wilks_theorem_multiparameter_of_hessian_lipschitz`, `wilks_theorem_multiparameter_of_isMLE_and_third_deriv`, `wilks_lrt_test_asymptotic_size_of_hessian_lipschitz` |
+| 11.5 | Wave 4 | Pre-existing | [PR #22](https://github.com/pwelliott/all-of-statistics-lean/pull/22) | [`Ch11_Bayes.lean`](AllOfStatistics/Ch11_Bayes.lean) | `laplace_bernstein_von_mises_local_tail`, `bayesPosteriorDensityMeasure`, `rescaled_bayesPosterior_eq`, `bernstein_von_mises_of_hessian_lipschitz_ae`, `bernstein_von_mises_of_third_deriv_ae` |
+| 13.1 | Wave 3 | Moderate | [PR #24](https://github.com/pwelliott/all-of-statistics-lean/pull/24) | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | `IsSimpleLinearRegression`, `IsSimpleLinearRegression.condExp_response`, `IsSimpleLinearRegression.unconditional_moments`, `IsSimpleLinearRegression.of_fixedDesign` |
+| 13.7 | Wave 3 | Minor | [PR #24](https://github.com/pwelliott/all-of-statistics-lean/pull/24) | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | `slr_ols_eq_mle_joint_unique`, `slrGaussianDensity`, `slrGaussianLogLik_eq_logLikelihoodSum`, `slr_ols_isMLE_gaussian` |
+| 13.8 | Wave 3 | Minor | [PR #24](https://github.com/pwelliott/all-of-statistics-lean/pull/24) | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | `slrBeta0StdErrHat`, `slrBeta1StdErrHat`, `slr_ols_covMatrix`, `slr_ols_condMean_and_condCov` |
+| 13.9 | Wave 3 | Pre-existing | [PR #15](https://github.com/pwelliott/all-of-statistics-lean/pull/15) | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | `slr_ols_weakly_consistent_of_model`, `slr_beta1_asymptotically_normal`, `slr_beta0_asymptotically_normal`, `slr_sigmaSqHat_weakly_consistent`, `slr_beta1_ci_asymptotic_coverage`, `slr_beta0_ci_asymptotic_coverage` |
+| 13.11 | Wave 3 | Pre-existing | [PR #15](https://github.com/pwelliott/all-of-statistics-lean/pull/15) | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | `slrPredHat`, `slrPredStdErr`, `slrPredictionInterval`, `slr_prediction_interval_exact_coverage`, `slr_prediction_interval_asymptotic_coverage_of_model` |
+| 13.13 | Wave 3 | Moderate | [PR #24](https://github.com/pwelliott/all-of-statistics-lean/pull/24) | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | `hatMatrix`, `multipleRSS`, `multipleSigmaSqHat`, `multipleOLS_sigmaSqHat_unbiased`, `multipleOLS_hasLaw_multivariateGaussian`, `multipleOLS_asymptotically_normal` |
+| 13.18 | Wave 3 | **Major** | [PR #24](https://github.com/pwelliott/all-of-statistics-lean/pull/24) | [`Ch13_Regression.lean`](AllOfStatistics/Ch13_Regression.lean) | `aicScore`, `expectedLogLik`, `expectedLogLik_sub_eq_klDiv`, `aic_optimism_tendstoInDistribution_chiSquared`, `aic_asymptotically_unbiased_of_hessian_lipschitz`, `aic_klDiv_asymptotically_unbiased`, `gaussianLinearModelAIC`, `gaussianLinearModelAIC_eq_sub_cp`, `gaussianLinearModelAIC_unbiased_kl_predictive` |
+| 15.9 | Wave 3 | Pre-existing | [PR #15](https://github.com/pwelliott/all-of-statistics-lean/pull/15) | [`Ch15_ContingencyTables.lean`](AllOfStatistics/Ch15_ContingencyTables.lean) | `indepLogLinearSubspace`, `finrank_indepLogLinearSubspace`, `pearsonChiSq_IJ_asymptotically_chiSq`, `lrtStatistic_IJ_asymptotically_chiSq`, `pearsonChiSq_IJ_asymptotically_chiSq_of_hasLaw`, `lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw` |
+| 16.3 | Wave 3 | Moderate | [PR #10](https://github.com/pwelliott/all-of-statistics-lean/pull/10) | [`Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) | `ate_eq_condMeanDiff_of_indep`, `diffInMeansEst`, `diffInMeansEst_tendsto_ae`, `diffInMeansEst_weakly_consistent` |
+| 16.4 | Wave 3 | **Major** | [PR #10](https://github.com/pwelliott/all-of-statistics-lean/pull/10) | [`Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) | `causalRegression`, `obsOutcomeGen`, `obsRegressionAtom`, `randomization_causalRegression_eq_condExp`, `randomization_causalRegression_eq_atom`, `causalRegression_ne_obsRegression_without_randomization` |
+| 16.6 | Wave 3 | Moderate | [PR #10](https://github.com/pwelliott/all-of-statistics-lean/pull/10) | [`Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) | `backdoor_adjustment_general`, `backdoorPlugInEst`, `backdoor_plugIn_consistent`, `backdoor_plugIn_consistent_of_uniform` |
+| §16.4 | Wave 3 | Minor | [PR #10](https://github.com/pwelliott/all-of-statistics-lean/pull/10) | [`Ch16_CausalInference.lean`](AllOfStatistics/Ch16_CausalInference.lean) | `aipw_double_robustness_bridge`, `aipw_causal_mean_eq`, `aipw_ate_double_robustness`, `simpsons_paradox` |
+| 18.1 | Wave 3 | Moderate | [PR #13](https://github.com/pwelliott/all-of-statistics-lean/pull/13) | [`Ch18_UndirectedGraphs.lean`](AllOfStatistics/Ch18_UndirectedGraphs.lean) | `DensityIsPairwiseMarkov`, `DensityIsGlobalMarkov`, `DensityIsPairwiseMarkov.isGlobalMarkov_of_pos`, `densityCondIndep_imp_condIndepFun` |
+| 18.3 | Wave 3 | Moderate | [PR #13](https://github.com/pwelliott/all-of-statistics-lean/pull/13) | [`Ch18_UndirectedGraphs.lean`](AllOfStatistics/Ch18_UndirectedGraphs.lean) | `pairwiseMarkov_iff_globalMarkov_of_pos`, `localMarkov_iff_globalMarkov_of_pos`, `densityPairwiseMarkov_iff_globalMarkov_of_pos`, `densityLocalMarkov_iff_globalMarkov_of_pos` |
+| §18.3 | Wave 3 | Moderate | [PR #13](https://github.com/pwelliott/all-of-statistics-lean/pull/13) | [`Ch18_UndirectedGraphs.lean`](AllOfStatistics/Ch18_UndirectedGraphs.lean) | `hammersley_clifford`, `MeasurableGibbsFactorizes`, `density_hammersley_clifford`, `density_gibbsFactorizes_iff_globalMarkov_of_pos`, `ggm_gibbsFactorizes_and_globalMarkov` |
+| 19.14 | Wave 3 | Pre-existing | [PR #15](https://github.com/pwelliott/all-of-statistics-lean/pull/15) | [`Ch19_LogLinearModels.lean`](AllOfStatistics/Ch19_LogLinearModels.lean) | `birch_orthogonality_of_submodel_mle`, `submodel_mle_exists_of_pos`, `submodel_mle_consistent_of_pos`, `finrank_orth_whitenedModelSpace`, `deviance_submodel_tendstoInDistribution`, `hierarchical_deviance_tendstoInDistribution` |
+| 20.4 | Wave 4 | Pre-existing | [PR #20](https://github.com/pwelliott/all-of-statistics-lean/pull/20) | [`Ch20_Nonparametric.lean`](AllOfStatistics/Ch20_Nonparametric.lean) | `histogram_asymp_bias_of_lipschitz_deriv`, `histogram_variance_sub_inv_le`, `histogram_mise_expansion`, `histogram_mise_asymptotic`, `histogram_mise_optimal_rate` |
+| 20.10 | Wave 4 | Pre-existing | [PR #20](https://github.com/pwelliott/all-of-statistics-lean/pull/20) | [`Ch20_Nonparametric.lean`](AllOfStatistics/Ch20_Nonparametric.lean) | `histTrueBandLower`, `histTrueBandUpper`, `histogram_confidence_band_growing_asymptotic`, `histogram_confidence_band_true_density_asymptotic`, `histogram_confidence_band_true_density_finite` |
+| 20.14 | Wave 4 | Pre-existing | [PR #20](https://github.com/pwelliott/all-of-statistics-lean/pull/20) | [`Ch20_Nonparametric.lean`](AllOfStatistics/Ch20_Nonparametric.lean) | `kde_mise_decomp`, `kde_mise_optimal_bandwidth`, `kde_integrated_bias_sq_asymptotic`, `kde_mise_asymptotic`, `kde_mise_optimal_rate` |
+| 20.15 | Wave 4 | Moderate | [PR #20](https://github.com/pwelliott/all-of-statistics-lean/pull/20) | [`Ch20_Nonparametric.lean`](AllOfStatistics/Ch20_Nonparametric.lean) | `kdeLOO`, `kdeCV`, `kernelSelfConv`, `kdeCV_unbiased`, `kdeCV_eq_double_sum` |
+| 20.16 | Wave 4 | **Major** | [PR #20](https://github.com/pwelliott/all-of-statistics-lean/pull/20) | [`Ch20_Nonparametric.lean`](AllOfStatistics/Ch20_Nonparametric.lean) | `stone_oracle_ratio_bound`, `stone_cv_optimality`, `stone_kde_cv_optimality`, `stone_kde_cv_optimality_geometric_grid` |
+| 20.21 | Wave 4 | Pre-existing | [PR #20](https://github.com/pwelliott/all-of-statistics-lean/pull/20) | [`Ch20_Nonparametric.lean`](AllOfStatistics/Ch20_Nonparametric.lean) | `nwQuantileGrid`, `nwAsympBiasCoeff`, `nwAsympMISE`, `nadarayaWatson_asymptotic_mse`, `nadarayaWatson_asymptotic_mise`, `nadarayaWatson_optimal_rate`, `nadarayaWatson_mise_eq_integral_mse` |
+| 21.6 | Wave 4 | Pre-existing | [PR #21](https://github.com/pwelliott/all-of-statistics-lean/pull/21) | [`Ch21_OrthogonalFunctions.lean`](AllOfStatistics/Ch21_OrthogonalFunctions.lean) | `seriesDensity_coeff_vec_clt`, `seriesDensity_mahalanobis_tendsto_chiSquared`, `seriesDensity_simultaneous_asymptotic_band`, `seriesDensity_simultaneous_asymptotic_band_true`, `seriesDensity_simultaneous_asymptotic_band_plugin` |
+| 21.8 | Wave 4 | Pre-existing | [PR #14](https://github.com/pwelliott/all-of-statistics-lean/pull/14) | [`Ch21_OrthogonalFunctions.lean`](AllOfStatistics/Ch21_OrthogonalFunctions.lean) | `IsDiscreteOrthonormalOn`, `seriesReg_coeff_fixedDesign_clt_of_lindeberg`, `seriesReg_coeff_fixedDesign_clt`, `seriesReg_coeff_fixedDesign_clt_of_orthonormal` |
+| 21.9 | Wave 4 | Pre-existing | [PR #14](https://github.com/pwelliott/all-of-statistics-lean/pull/14) | [`Ch21_OrthogonalFunctions.lean`](AllOfStatistics/Ch21_OrthogonalFunctions.lean) | `seriesReg_coeff_mean_var_cov`, `seriesReg_risk_formula`, `seriesReg_risk_formula_general`, `seriesReg_risk_formula_complete` |
+| 21.11 | Wave 4 | Pre-existing | [PR #21](https://github.com/pwelliott/all-of-statistics-lean/pull/21) | [`Ch21_OrthogonalFunctions.lean`](AllOfStatistics/Ch21_OrthogonalFunctions.lean) | `seriesReg_gaussian_simultaneous_band`, `seriesReg_fixedDesign_l2_tendsto_chiSquared`, `seriesReg_simultaneous_asymptotic_band`, `seriesReg_simultaneous_asymptotic_band_studentized`, `seriesReg_simultaneous_asymptotic_band_true` |
+| 21.13 | Wave 4 | Pre-existing | [PR #14](https://github.com/pwelliott/all-of-statistics-lean/pull/14) | [`Ch21_OrthogonalFunctions.lean`](AllOfStatistics/Ch21_OrthogonalFunctions.lean) | `haarHilbertBasis`, `orthonormal_haarBasisFun`, `haar_span_orthogonal_eq_bot`, `haar_dense_span`, `haar_parseval`, `haar_hasSum_expansion` |
+| §21.2 | Wave 4 | Minor | [PR #21](https://github.com/pwelliott/all-of-statistics-lean/pull/21) | [`Ch21_OrthogonalFunctions.lean`](AllOfStatistics/Ch21_OrthogonalFunctions.lean) | `gaussSeqRisk_truncation`, `gaussSeqMinimax_ellipsoid_le`, `gaussSeqMinimax_sobolev_ellipsoid_le`, `gaussSeqMinimax_sobolev_rate_sampleSize` |
+| 22.28 | Wave 4 | Pre-existing | [PR #14](https://github.com/pwelliott/all-of-statistics-lean/pull/14) | [`Ch22_Classification.lean`](AllOfStatistics/Ch22_Classification.lean) | `exists_maxMargin_minimizer`, `maxMargin_unique`, `maxMargin_bias_unique`, `exists_svm_kkt_multipliers`, `svm_strong_duality` |
+| 22.29 | Wave 4 | Pre-existing | [PR #14](https://github.com/pwelliott/all-of-statistics-lean/pull/14) | [`Ch22_Classification.lean`](AllOfStatistics/Ch22_Classification.lean) | `svm_weak_duality`, `svm_kkt_dual_optimal`, `exists_svm_kkt_multipliers`, `svm_strong_duality`, `svm_support_vector_bias`, `svm_dual_classifier_eq` |
+
+---
+
+## Section 5: Full-Book Audit Coverage Matrix (Waves 1–6)
+
+| Wave | Modules Covered | Strict-Fidelity Audit Status | Outcome Summary |
+| --- | --- | --- | --- |
+| **Wave 1** | [`Foundations`](AllOfStatistics/Foundations/StochasticOrder.lean), `Ch01`–`Ch05` | In progress (Wave 6A full-repo audit) | Completed in PR #8 (`0` pending); awaiting Wave 6A final report |
+| **Wave 2** | `Ch06`, `Ch10`, `Ch12`, `Ch14`, `Ch23`, `Ch24` (+ `2.43`–`2.44`) | Complete ([PR #4](https://github.com/pwelliott/all-of-statistics-lean/pull/4)) | **`30 / 30`** flagged items closed on `main` (PRs #9, #10, #18, #19) |
+| **Wave 3** | `Ch13`, `Ch15`–`Ch19` | Complete (independent audit) | `16` items closed (PRs #10/#17, #13, #15, #24); `15.12` closed in PR #25; `10` Mod/Min open |
+| **Wave 4** | `Ch07`–`Ch09`, `Ch11`, `Ch20`–`Ch22` | Complete (independent audit) | `30` items closed (PRs #14, #16, #20–#23); `22.18`–`22.19` in PR #25; `2` Min open |
+| **Wave 5** | `Ch02`–`Ch05`, `Ch10`, `Ch12`, `Ch23` | In progress (Wave 6A full-repo audit) | `10.22` closed in PR #22; `10.17` Minor note documented in Section 2 |
+| **Wave 6** | All 25 modules (PRs #9–#25 closures) | In progress (Wave 6A full-repo audit) | Full-repo independent audit across `25` modules / `268` items on `main` running |
