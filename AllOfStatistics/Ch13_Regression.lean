@@ -6,6 +6,7 @@ Authors: All of Statistics Formalization Contributors
 module
 
 public import AllOfStatistics.Ch06_Models
+public import AllOfStatistics.Ch09_Parametric
 public import AllOfStatistics.Ch14_Multivariate
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.LinearAlgebra.Matrix.PosDef
@@ -15,7 +16,10 @@ public import TauCeti.Probability.Distributions.Gaussian.ChiSquared
 public import TauCeti.Probability.Distributions.Gaussian.Isotropic
 public import TauCeti.Probability.Distributions.Gaussian.Projection
 
+import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.MeasureTheory.Measure.Portmanteau
 import TauCeti.MeasureTheory.Function.LpSeminorm.Truncation
+import TauCeti.Probability.Distributions.ChiSquared.Basic
 
 /-!
 # Chapter 13: Linear Regression
@@ -26,26 +30,42 @@ of Larry Wasserman's *All of Statistics*.
 ## Main definitions
 
 * `AllOfStatistics.Ch13.olsObjective`: the residual sum of squares `‖y - X β‖₂²`.
+* `AllOfStatistics.Ch13.IsSimpleLinearRegression`: random-design simple linear regression
+  conditional moment model (Def. 13.1).
 * `AllOfStatistics.Ch13.slrObjective`, `AllOfStatistics.Ch13.slrBeta0`,
   `AllOfStatistics.Ch13.slrBeta1`, `AllOfStatistics.Ch13.slrRSS`,
   `AllOfStatistics.Ch13.slrSigmaSqHat`, `AllOfStatistics.Ch13.slrBeta0StdErr`,
-  `AllOfStatistics.Ch13.slrBeta1StdErr`, `AllOfStatistics.Ch13.slrPredHat`,
+  `AllOfStatistics.Ch13.slrBeta1StdErr`, `AllOfStatistics.Ch13.slrBeta0StdErrHat`,
+  `AllOfStatistics.Ch13.slrBeta1StdErrHat`, `AllOfStatistics.Ch13.slrPredHat`,
   `AllOfStatistics.Ch13.slrPredStdErr`, `AllOfStatistics.Ch13.slrPredictionInterval`:
   simple linear regression estimators, standard errors, and prediction intervals.
-* `AllOfStatistics.Ch13.slrGaussianLogLik`: Gaussian simple linear regression log-likelihood.
-* `AllOfStatistics.Ch13.multipleOLS`: closed-form multiple OLS estimator `(Xᵀ X)⁻¹ Xᵀ Y`.
+* `AllOfStatistics.Ch13.slrGaussianLogLik`, `AllOfStatistics.Ch13.slrGaussianDensity`:
+  Gaussian simple linear regression log-likelihood and conditional density.
+* `AllOfStatistics.Ch13.multipleOLS`, `AllOfStatistics.Ch13.hatMatrix`,
+  `AllOfStatistics.Ch13.multipleRSS`, `AllOfStatistics.Ch13.multipleSigmaSqHat`:
+  closed-form multiple OLS estimator `(Xᵀ X)⁻¹ Xᵀ Y`, projection matrix, RSS, and `σ̂²`.
 * `AllOfStatistics.Ch13.linearSmootherCp`: Mallows' `C_p` / Gaussian AIC risk estimator
   for a linear smoother `Ŷ(y) = L y`.
+* `AllOfStatistics.Ch13.aicScore`, `AllOfStatistics.Ch13.expectedLogLik`,
+  `AllOfStatistics.Ch13.gaussianLinearModelAIC`: parametric Akaike Information Criterion,
+  out-of-sample expected log-likelihood, and Gaussian linear-model AIC.
 
 ## Main results
 
+* `AllOfStatistics.Ch13.IsSimpleLinearRegression.condExp_response`,
+  `AllOfStatistics.Ch13.IsSimpleLinearRegression.unconditional_moments`: conditional and
+  unconditional moments for random-design simple linear regression (Def. 13.1).
 * `AllOfStatistics.Ch13.ols_minimizer_iff_normal_eq`: **OLS Normal Equations Characterization** —
   `β_hat` minimizes `olsObjective X y` over `EuclideanSpace ℝ (Fin p)` if and only if
   `Xᵀ *ᵥ (X *ᵥ β_hat.ofLp) = Xᵀ *ᵥ y.ofLp`.
 * `AllOfStatistics.Ch13.slr_ols_unique_minimizer`: closed-form simple OLS minimizer (Thm 13.4).
-* `AllOfStatistics.Ch13.slr_ols_mean_and_cov`: unbiasedness & exact covariance of SLR (Thm 13.8).
+* `AllOfStatistics.Ch13.slr_ols_mean_and_cov`, `AllOfStatistics.Ch13.slr_ols_covMatrix`,
+  `AllOfStatistics.Ch13.slr_ols_condMean_and_condCov`: unbiasedness, `2×2` covariance, and
+  random-design conditional moments of SLR (Thm 13.8).
 * `AllOfStatistics.Ch13.slr_sigmaSqHat_unbiased`: unbiasedness of `RSS / (n - 2)` (Thm 13.4).
-* `AllOfStatistics.Ch13.slr_ols_eq_mle`: equivalence of OLS and Gaussian MLE (Thm 13.7).
+* `AllOfStatistics.Ch13.slr_ols_eq_mle`, `AllOfStatistics.Ch13.slr_ols_eq_mle_joint_unique`,
+  `AllOfStatistics.Ch13.slr_ols_isMLE_gaussian`: joint equivalence and uniqueness of OLS and
+  Gaussian MLE + `Ch09.IsMLE` bridge (Thm 13.7).
 * `AllOfStatistics.Ch13.slr_prediction_variance`,
   `AllOfStatistics.Ch13.slr_prediction_error_hasLaw_gaussian`,
   `AllOfStatistics.Ch13.slr_prediction_interval_exact_coverage`,
@@ -72,12 +92,21 @@ of Larry Wasserman's *All of Statistics*.
   and studentized `1 - α` confidence intervals for simple OLS (Thm 13.9).
 * `AllOfStatistics.Ch13.multipleOLS_unique_minimizer`,
   `AllOfStatistics.Ch13.multipleOLS_mean_and_covMatrix`,
+  `AllOfStatistics.Ch13.multipleOLS_sigmaSqHat_unbiased`,
+  `AllOfStatistics.Ch13.multipleOLS_hasLaw_multivariateGaussian`,
+  `AllOfStatistics.Ch13.multipleOLS_asymptotically_normal`,
   `AllOfStatistics.Ch13.gauss_markov_blue`: multiple OLS optimality, unbiasedness, covariance,
-  and the Gauss–Markov BLUE theorem (Thm 13.13 / Ch. 13).
+  `σ̂²` unbiasedness, MVN law, Lindeberg CLT, and Gauss–Markov BLUE theorem (Thm 13.13 / Ch. 13).
 * `AllOfStatistics.Ch13.training_error_optimism_and_bias`: exact optimism identity and downward
   bias of training error (Thm 13.15).
-* `AllOfStatistics.Ch13.linearSmoother_cp_unbiased`: exact unbiasedness of Mallows' `C_p` /
-  Gaussian AIC effective-degrees-of-freedom risk estimator (Thm 13.18).
+* `AllOfStatistics.Ch13.linearSmoother_cp_unbiased`,
+  `AllOfStatistics.Ch13.aic_optimism_tendstoInDistribution_chiSquared`,
+  `AllOfStatistics.Ch13.aic_asymptotically_unbiased_of_hessian_lipschitz`,
+  `AllOfStatistics.Ch13.aic_klDiv_asymptotically_unbiased`,
+  `AllOfStatistics.Ch13.gaussianLinearModelAIC_eq_sub_cp`,
+  `AllOfStatistics.Ch13.gaussianLinearModelAIC_unbiased_kl_predictive`:
+  parametric AIC asymptotic unbiasedness for expected KL predictive risk, `χ²_p` optimism limit,
+  and exact Gaussian linear-model AIC / `C_p` equivalence (Thm 13.18).
 -/
 
 @[expose] public section
@@ -3449,5 +3478,2582 @@ theorem linearSmoother_cp_unbiased {Ω : Type*} [MeasurableSpace Ω] {μ : Measu
   linarith
 
 end PredictionRiskAndOptimism
+
+section FidelityExtensions
+
+open MeasureTheory ProbabilityTheory Filter
+open scoped Topology MatrixOrder RealInnerProductSpace NNReal
+
+/-! ### Ref 13.1 & Ref 13.8: Random-Design Simple Linear Regression Model & Conditional Moments -/
+
+/-- **Random-Design Simple Linear Regression Model** (Wasserman, Definition 13.1):
+`Y_i = β₀ + β₁ X_i + ε_i` where `σ ≥ 0`, `X` is measurable, each residual `ε_i ∈ L²(μ)`,
+`𝔼[ε_i | X] = 0` a.s., and `𝔼[ε_i ε_j | X] = σ² δ_{ij}` a.s. -/
+structure IsSimpleLinearRegression {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) {n : ℕ}
+    (X Y : Ω → Fin n → ℝ) (β₀ β₁ σ : ℝ) : Prop where
+  hσ : 0 ≤ σ
+  hX_meas : ∀ i, Measurable (fun ω ↦ X ω i)
+  hε_L2 : ∀ i, MemLp (fun ω ↦ Y ω i - (β₀ + β₁ * X ω i)) 2 μ
+  hcond_mean : ∀ i,
+    μ[fun ω ↦ Y ω i - (β₀ + β₁ * X ω i) | MeasurableSpace.comap X inferInstance] =ᵐ[μ] 0
+  hcond_cov : ∀ i j,
+    μ[fun ω ↦ (Y ω i - (β₀ + β₁ * X ω i)) * (Y ω j - (β₀ + β₁ * X ω j)) |
+      MeasurableSpace.comap X inferInstance] =ᵐ[μ] fun _ ↦ if i = j then σ ^ 2 else 0
+
+/-- Under `IsSimpleLinearRegression`, the regression function satisfies
+`𝔼[Y_i | X] = β₀ + β₁ X_i` a.s. (Wasserman, Definition 13.1). -/
+theorem IsSimpleLinearRegression.condExp_response {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {n : ℕ} {X Y : Ω → Fin n → ℝ} {β₀ β₁ σ : ℝ}
+    (hslr : IsSimpleLinearRegression μ X Y β₀ β₁ σ)
+    (hX_int : ∀ i, Integrable (fun ω ↦ X ω i) μ) (i : Fin n) :
+    μ[fun ω ↦ Y ω i | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+      fun ω ↦ β₀ + β₁ * X ω i := by
+  have hmX : MeasurableSpace.comap X inferInstance ≤ _ :=
+    (measurable_pi_iff.mpr hslr.hX_meas).comap_le
+  have hm_reg : Measurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ β₀ + β₁ * X ω i) :=
+    measurable_const.add (measurable_const.mul ((measurable_pi_apply i).comp (comap_measurable X)))
+  have hint_reg : Integrable (fun ω ↦ β₀ + β₁ * X ω i) μ :=
+    (integrable_const β₀).add ((hX_int i).const_mul β₁)
+  have hint_ε : Integrable (fun ω ↦ Y ω i - (β₀ + β₁ * X ω i)) μ :=
+    (hslr.hε_L2 i).integrable one_le_two
+  have hsplit : (fun ω ↦ Y ω i) = (fun ω ↦ β₀ + β₁ * X ω i) +
+      fun ω ↦ Y ω i - (β₀ + β₁ * X ω i) := by
+    ext ω
+    change Y ω i = (β₀ + β₁ * X ω i) + (Y ω i - (β₀ + β₁ * X ω i))
+    ring
+  rw [hsplit]
+  refine (condExp_add hint_reg hint_ε (MeasurableSpace.comap X inferInstance)).trans ?_
+  have h1 : μ[fun ω ↦ β₀ + β₁ * X ω i | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+      fun ω ↦ β₀ + β₁ * X ω i :=
+    .of_forall (congrFun (condExp_of_stronglyMeasurable hmX hm_reg.stronglyMeasurable hint_reg))
+  filter_upwards [h1, hslr.hcond_mean i] with ω hω1 hω2
+  simp only [Pi.add_apply, Pi.zero_apply] at hω1 hω2 ⊢
+  rw [hω1, hω2, add_zero]
+
+/-- `IsSimpleLinearRegression` implies the unconditional zero-mean and uncorrelated homoscedastic
+error moment conditions `𝔼[ε_i] = 0` and `Cov(ε_i, ε_j) = σ² δ_{ij}`. -/
+theorem IsSimpleLinearRegression.unconditional_moments {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {n : ℕ} {X Y : Ω → Fin n → ℝ} {β₀ β₁ σ : ℝ}
+    (hslr : IsSimpleLinearRegression μ X Y β₀ β₁ σ) :
+    let ε : Ω → Fin n → ℝ := fun ω i ↦ Y ω i - (β₀ + β₁ * X ω i)
+    (∀ i, μ[fun ω ↦ ε ω i] = 0) ∧
+      ∀ i j, cov[fun ω ↦ ε ω i, fun ω ↦ ε ω j; μ] = if i = j then σ ^ 2 else 0 := by
+  intro ε
+  have hmX : MeasurableSpace.comap X inferInstance ≤ _ :=
+    (measurable_pi_iff.mpr hslr.hX_meas).comap_le
+  have hmean : ∀ i, μ[fun ω ↦ ε ω i] = 0 := fun i ↦ by
+    rw [← integral_condExp hmX, integral_congr_ae (hslr.hcond_mean i)]
+    simp
+  refine ⟨hmean, fun i j ↦ ?_⟩
+  rw [Ch03.covariance_eq_sub (hslr.hε_L2 i) (hslr.hε_L2 j), hmean i, hmean j, mul_zero, sub_zero,
+    ← integral_condExp hmX, integral_congr_ae (hslr.hcond_cov i j), integral_const,
+    probReal_univ, smul_eq_mul, one_mul]
+
+/-- Fixed deterministic design `x` embeds cleanly into `IsSimpleLinearRegression`
+with trivial covariate `σ`-algebra `⊥`. -/
+theorem IsSimpleLinearRegression.of_fixedDesign {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {n : ℕ} (x : Fin n → ℝ) (β₀ β₁ σ : ℝ)
+    (hσ : 0 ≤ σ) {ε : Ω → Fin n → ℝ}
+    (hmem : ∀ i, MemLp (fun ω ↦ ε ω i) 2 μ)
+    (hzero : ∀ i, μ[fun ω ↦ ε ω i] = 0)
+    (hcov : ∀ i j, cov[fun ω ↦ ε ω i, fun ω ↦ ε ω j; μ] = if i = j then σ ^ 2 else 0) :
+    IsSimpleLinearRegression μ (fun _ ↦ x) (fun ω i ↦ β₀ + β₁ * x i + ε ω i) β₀ β₁ σ := by
+  have heq_ε : ∀ i, (fun ω ↦ (β₀ + β₁ * x i + ε ω i) - (β₀ + β₁ * x i)) = fun ω ↦ ε ω i :=
+    fun i ↦ by ext ω; ring
+  have heq_prod : ∀ i j, (fun ω ↦ ((β₀ + β₁ * x i + ε ω i) - (β₀ + β₁ * x i)) *
+      ((β₀ + β₁ * x j + ε ω j) - (β₀ + β₁ * x j))) = fun ω ↦ ε ω i * ε ω j := fun i j ↦ by
+    ext ω; ring
+  refine ⟨hσ, fun _ ↦ measurable_const, fun i ↦ ?_, fun i ↦ ?_, fun i j ↦ ?_⟩
+  · simpa only [heq_ε i] using hmem i
+  · rw [heq_ε i, MeasurableSpace.comap_const, condExp_bot, hzero i]
+    exact .of_forall fun _ ↦ rfl
+  · rw [heq_prod i j, MeasurableSpace.comap_const, condExp_bot]
+    refine .of_forall fun _ ↦ ?_
+    have hc := hcov i j
+    rw [Ch03.covariance_eq_sub (hmem i) (hmem j), hzero i, hzero j, mul_zero, sub_zero] at hc
+    exact hc
+
+/-- **Plug-In Estimated Standard Error for Simple OLS Intercept `β̂₀`**
+(Wasserman, Theorem 13.8): `slrBeta0StdErr x √(slrSigmaSqHat x y)`. -/
+noncomputable def slrBeta0StdErrHat {n : ℕ} (x y : Fin n → ℝ) : ℝ :=
+  slrBeta0StdErr x (Real.sqrt (slrSigmaSqHat x y))
+
+/-- **Plug-In Estimated Standard Error for Simple OLS Slope `β̂₁`**
+(Wasserman, Theorem 13.8): `slrBeta1StdErr x √(slrSigmaSqHat x y)`. -/
+noncomputable def slrBeta1StdErrHat {n : ℕ} (x y : Fin n → ℝ) : ℝ :=
+  slrBeta1StdErr x (Real.sqrt (slrSigmaSqHat x y))
+
+/-- **2 × 2 Covariance Matrix of `(β̂₀, β̂₁)`** (Wasserman, Theorem 13.8):
+exact matrix form matching `slr_ols_mean_and_cov`. -/
+theorem slr_ols_covMatrix {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {n : ℕ} (x : Fin n → ℝ) (hx : 0 < slrSxx x)
+    (β₀ β₁ σ : ℝ) {ε : Ω → Fin n → ℝ}
+    (hmem : ∀ i, MemLp (fun ω ↦ ε ω i) 2 μ)
+    (hzero : ∀ i, μ[fun ω ↦ ε ω i] = 0)
+    (hcov : ∀ i j, cov[fun ω ↦ ε ω i, fun ω ↦ ε ω j; μ] = if i = j then σ ^ 2 else 0) :
+    let Y : Ω → Fin n → ℝ := fun ω i ↦ β₀ + β₁ * x i + ε ω i
+    Ch14.rvCovMatrix μ (fun ω ↦ ![slrBeta0 x (Y ω), slrBeta1 x (Y ω)]) =
+      σ ^ 2 • ![![(n : ℝ)⁻¹ + (sampleMeanVec x) ^ 2 / slrSxx x, -(sampleMeanVec x) / slrSxx x],
+        ![-(sampleMeanVec x) / slrSxx x, (slrSxx x)⁻¹]] := by
+  intro Y
+  have hmc := (slr_ols_mean_and_cov x hx β₀ β₁ σ hmem hzero hcov).2
+  have hmeas_b1 : AEMeasurable (fun ω ↦ slrBeta1 x (Y ω)) μ := by
+    have heq : (fun ω ↦ slrBeta1 x (Y ω)) = fun ω ↦ β₁ +
+        ∑ i : Fin n, ((x i - sampleMeanVec x) / slrSxx x) * ε ω i := funext fun ω ↦
+      slrBeta1_eq_beta_add_sum x hx β₀ β₁ (ε ω)
+    rw [heq]
+    exact (Finset.aemeasurable_fun_sum Finset.univ fun i _ ↦
+      (hmem i).aemeasurable.const_mul _).const_add _
+  have hmeas_b0 : AEMeasurable (fun ω ↦ slrBeta0 x (Y ω)) μ := by
+    have heq : (fun ω ↦ slrBeta0 x (Y ω)) = fun ω ↦ β₀ + ∑ i : Fin n,
+        ((n : ℝ)⁻¹ - sampleMeanVec x * ((x i - sampleMeanVec x) / slrSxx x)) * ε ω i :=
+      funext fun ω ↦ slrBeta0_eq_beta_add_sum x hx β₀ β₁ (ε ω)
+    rw [heq]
+    exact (Finset.aemeasurable_fun_sum Finset.univ fun i _ ↦
+      (hmem i).aemeasurable.const_mul _).const_add _
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp only [Ch14.rvCovMatrix, Matrix.of_apply]
+  · change cov[fun ω ↦ slrBeta0 x (Y ω), fun ω ↦ slrBeta0 x (Y ω); μ] =
+      σ ^ 2 * ((n : ℝ)⁻¹ + (sampleMeanVec x) ^ 2 / slrSxx x)
+    rw [covariance_self hmeas_b0, hmc.2.1]
+  · change cov[fun ω ↦ slrBeta0 x (Y ω), fun ω ↦ slrBeta1 x (Y ω); μ] =
+      σ ^ 2 * (-(sampleMeanVec x) / slrSxx x)
+    rw [hmc.2.2]
+    ring
+  · change cov[fun ω ↦ slrBeta1 x (Y ω), fun ω ↦ slrBeta0 x (Y ω); μ] =
+      σ ^ 2 * (-(sampleMeanVec x) / slrSxx x)
+    rw [covariance_comm, hmc.2.2]
+    ring
+  · change cov[fun ω ↦ slrBeta1 x (Y ω), fun ω ↦ slrBeta1 x (Y ω); μ] =
+      σ ^ 2 * (slrSxx x)⁻¹
+    rw [covariance_self hmeas_b1, hmc.1]
+    ring
+
+private lemma slr_weight1_measurable {n : ℕ} (i : Fin n) :
+    Measurable fun x : Fin n → ℝ ↦ (x i - sampleMeanVec x) / slrSxx x := by
+  have hmean : Measurable (sampleMeanVec (n := n)) :=
+    measurable_const.mul (Finset.measurable_sum Finset.univ fun j _ ↦ measurable_pi_apply j)
+  have hsxx : Measurable (slrSxx (n := n)) :=
+    Finset.measurable_sum Finset.univ fun j _ ↦ ((measurable_pi_apply j).sub hmean).pow_const 2
+  exact ((measurable_pi_apply i).sub hmean).div hsxx
+
+private lemma slr_weight0_measurable {n : ℕ} (i : Fin n) :
+    Measurable fun x : Fin n → ℝ ↦
+      (n : ℝ)⁻¹ - sampleMeanVec x * ((x i - sampleMeanVec x) / slrSxx x) := by
+  have hmean : Measurable (sampleMeanVec (n := n)) :=
+    measurable_const.mul (Finset.measurable_sum Finset.univ fun j _ ↦ measurable_pi_apply j)
+  exact measurable_const.sub (hmean.mul (slr_weight1_measurable i))
+
+/-- **Random-Design Conditional Mean and Conditional Covariance of Simple OLS**
+(Wasserman, Theorem 13.8): under `IsSimpleLinearRegression μ X Y β₀ β₁ σ` with
+`0 < slrSxx (X ω)` everywhere and square-integrable weighted errors `wₖ(X) εᵢ ∈ L²(μ)`,
+`𝔼[β̂ | X] = (β₀, β₁)` a.s., `𝔼[(β̂₁ - β₁)² | X] = σ² / S_xx(X)` a.s.,
+`𝔼[(β̂₀ - β₀)² | X] = σ² (n⁻¹ + X̄² / S_xx(X))` a.s., and
+`𝔼[(β̂₀ - β₀)(β̂₁ - β₁) | X] = -X̄ σ² / S_xx(X)` a.s. -/
+theorem slr_ols_condMean_and_condCov {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {n : ℕ} {X Y : Ω → Fin n → ℝ} {β₀ β₁ σ : ℝ}
+    (hslr : IsSimpleLinearRegression μ X Y β₀ β₁ σ)
+    (hx_pos : ∀ ω, 0 < slrSxx (X ω))
+    (hmem_w0 : ∀ i, MemLp (fun ω ↦
+      ((n : ℝ)⁻¹ - sampleMeanVec (X ω) * ((X ω i - sampleMeanVec (X ω)) / slrSxx (X ω))) *
+        (Y ω i - (β₀ + β₁ * X ω i))) 2 μ)
+    (hmem_w1 : ∀ i, MemLp (fun ω ↦
+      ((X ω i - sampleMeanVec (X ω)) / slrSxx (X ω)) * (Y ω i - (β₀ + β₁ * X ω i))) 2 μ) :
+    (μ[fun ω ↦ slrBeta1 (X ω) (Y ω) | MeasurableSpace.comap X inferInstance] =ᵐ[μ] fun _ ↦ β₁) ∧
+      (μ[fun ω ↦ slrBeta0 (X ω) (Y ω) | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+        fun _ ↦ β₀) ∧
+      (μ[fun ω ↦ (slrBeta1 (X ω) (Y ω) - β₁) ^ 2 | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+        fun ω ↦ σ ^ 2 / slrSxx (X ω)) ∧
+      (μ[fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) ^ 2 | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+        fun ω ↦ σ ^ 2 * ((n : ℝ)⁻¹ + (sampleMeanVec (X ω)) ^ 2 / slrSxx (X ω))) ∧
+      (μ[fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) * (slrBeta1 (X ω) (Y ω) - β₁) |
+        MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+        fun ω ↦ -(sampleMeanVec (X ω)) * σ ^ 2 / slrSxx (X ω)) := by
+  have hmX : MeasurableSpace.comap X inferInstance ≤ _ :=
+    (measurable_pi_iff.mpr hslr.hX_meas).comap_le
+  let ε : Ω → Fin n → ℝ := fun ω i ↦ Y ω i - (β₀ + β₁ * X ω i)
+  let w₁ : Ω → Fin n → ℝ := fun ω i ↦ (X ω i - sampleMeanVec (X ω)) / slrSxx (X ω)
+  let w₀ : Ω → Fin n → ℝ := fun ω i ↦ (n : ℝ)⁻¹ - sampleMeanVec (X ω) * w₁ ω i
+  have hw₁_sm : ∀ i, StronglyMeasurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ w₁ ω i) :=
+    fun i ↦ ((slr_weight1_measurable i).comp (comap_measurable X)).stronglyMeasurable
+  have hw₀_sm : ∀ i, StronglyMeasurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ w₀ ω i) :=
+    fun i ↦ ((slr_weight0_measurable i).comp (comap_measurable X)).stronglyMeasurable
+  have hε_int : ∀ i, Integrable (fun ω ↦ ε ω i) μ := fun i ↦
+    (hslr.hε_L2 i).integrable one_le_two
+  have hε_prod_int : ∀ i j, Integrable (fun ω ↦ ε ω i * ε ω j) μ := fun i j ↦
+    (hslr.hε_L2 i).integrable_mul (hslr.hε_L2 j)
+  have hb1_eq (ω : Ω) : slrBeta1 (X ω) (Y ω) = β₁ + ∑ i : Fin n, w₁ ω i * ε ω i := by
+    have hy : Y ω = fun i ↦ β₀ + β₁ * X ω i + ε ω i := by
+      ext i; simp only [ε]; ring
+    rw [hy, slrBeta1_linear (X ω) (hx_pos ω)]
+    congr 1
+    simp only [slrBeta1, slrSxy_eq_sum_dev_mul (pos_of_slrSxx_pos (hx_pos ω)), w₁,
+      Finset.sum_div]
+    refine Finset.sum_congr rfl fun i _ ↦ by ring
+  have hb0_eq (ω : Ω) : slrBeta0 (X ω) (Y ω) = β₀ + ∑ i : Fin n, w₀ ω i * ε ω i := by
+    have hy : Y ω = fun i ↦ β₀ + β₁ * X ω i + ε ω i := by
+      ext i; simp only [ε]; ring
+    rw [hy, slrBeta0_linear (X ω) (hx_pos ω)]
+    congr 1
+    simp only [slrBeta0, sampleMeanVec, slrBeta1,
+      slrSxy_eq_sum_dev_mul (pos_of_slrSxx_pos (hx_pos ω)), w₀, w₁]
+    rw [Finset.sum_div, Finset.mul_sum, Finset.sum_mul, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun i _ ↦ by ring
+  have hw1ε_cond : ∀ i,
+      μ[fun ω ↦ w₁ ω i * ε ω i | MeasurableSpace.comap X inferInstance] =ᵐ[μ] 0 := fun i ↦ by
+    have hp := condExp_mul_of_stronglyMeasurable_left (hw₁_sm i)
+      ((hmem_w1 i).integrable one_le_two) (hε_int i)
+    filter_upwards [hp, hslr.hcond_mean i] with ω hω1 hω2
+    simp only [Pi.mul_apply, Pi.zero_apply] at hω1 hω2 ⊢
+    exact (hω1.trans (congrArg (w₁ ω i * ·) hω2)).trans (mul_zero _)
+  have hw0ε_cond : ∀ i,
+      μ[fun ω ↦ w₀ ω i * ε ω i | MeasurableSpace.comap X inferInstance] =ᵐ[μ] 0 := fun i ↦ by
+    have hp := condExp_mul_of_stronglyMeasurable_left (hw₀_sm i)
+      ((hmem_w0 i).integrable one_le_two) (hε_int i)
+    filter_upwards [hp, hslr.hcond_mean i] with ω hω1 hω2
+    simp only [Pi.mul_apply, Pi.zero_apply] at hω1 hω2 ⊢
+    exact (hω1.trans (congrArg (w₀ ω i * ·) hω2)).trans (mul_zero _)
+  have hw1_sum_cond :
+      μ[fun ω ↦ ∑ i : Fin n, w₁ ω i * ε ω i | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+        0 := by
+    have hc := condExp_finsetSum (s := Finset.univ)
+      (fun i _ ↦ (hmem_w1 i).integrable one_le_two) (MeasurableSpace.comap X inferInstance)
+    have hall : ∀ᵐ ω ∂μ, ∀ i ∈ (Finset.univ : Finset (Fin n)),
+        μ[fun ω' ↦ w₁ ω' i * ε ω' i | MeasurableSpace.comap X inferInstance] ω = 0 :=
+      (ae_ball_iff Finset.univ.countable_toSet).mpr fun i _ ↦ hw1ε_cond i
+    filter_upwards [hc, hall] with ω hωc hωa
+    simp only [Finset.sum_apply, Pi.zero_apply] at hωc ⊢
+    have hfun : (fun ω' ↦ ∑ i : Fin n, w₁ ω' i * ε ω' i) =
+        ∑ i : Fin n, fun ω' ↦ w₁ ω' i * ε ω' i :=
+      funext fun ω' ↦ by simp only [Finset.sum_apply]
+    rw [hfun]
+    exact hωc.trans (Finset.sum_eq_zero fun i hi ↦ hωa i hi)
+  have hw0_sum_cond :
+      μ[fun ω ↦ ∑ i : Fin n, w₀ ω i * ε ω i | MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+        0 := by
+    have hc := condExp_finsetSum (s := Finset.univ)
+      (fun i _ ↦ (hmem_w0 i).integrable one_le_two) (MeasurableSpace.comap X inferInstance)
+    have hall : ∀ᵐ ω ∂μ, ∀ i ∈ (Finset.univ : Finset (Fin n)),
+        μ[fun ω' ↦ w₀ ω' i * ε ω' i | MeasurableSpace.comap X inferInstance] ω = 0 :=
+      (ae_ball_iff Finset.univ.countable_toSet).mpr fun i _ ↦ hw0ε_cond i
+    filter_upwards [hc, hall] with ω hωc hωa
+    simp only [Finset.sum_apply, Pi.zero_apply] at hωc ⊢
+    have hfun : (fun ω' ↦ ∑ i : Fin n, w₀ ω' i * ε ω' i) =
+        ∑ i : Fin n, fun ω' ↦ w₀ ω' i * ε ω' i :=
+      funext fun ω' ↦ by simp only [Finset.sum_apply]
+    rw [hfun]
+    exact hωc.trans (Finset.sum_eq_zero fun i hi ↦ hωa i hi)
+  have hsum_w1 (ω : Ω) : ∑ i : Fin n, w₁ ω i = 0 := by
+    simp only [w₁, ← Finset.sum_div, sum_sub_sampleMeanVec (pos_of_slrSxx_pos (hx_pos ω)),
+      zero_div]
+  have hdot11 (ω : Ω) : ∑ i : Fin n, w₁ ω i * w₁ ω i = (slrSxx (X ω))⁻¹ := by
+    have hx := hx_pos ω
+    have hs : ∑ i : Fin n, w₁ ω i * w₁ ω i =
+        (∑ i : Fin n, (X ω i - sampleMeanVec (X ω)) ^ 2) / (slrSxx (X ω)) ^ 2 := by
+      simp only [w₁, Finset.sum_div]
+      refine Finset.sum_congr rfl fun i _ ↦ by ring
+    rw [hs]
+    change slrSxx (X ω) / (slrSxx (X ω)) ^ 2 = (slrSxx (X ω))⁻¹
+    field_simp [hx.ne']
+  have hdot01 (ω : Ω) : ∑ i : Fin n, w₀ ω i * w₁ ω i = -(sampleMeanVec (X ω)) / slrSxx (X ω) := by
+    have hpt : ∀ i : Fin n, w₀ ω i * w₁ ω i =
+        (n : ℝ)⁻¹ * w₁ ω i - sampleMeanVec (X ω) * (w₁ ω i * w₁ ω i) := fun i ↦ by
+      simp only [w₀]; ring
+    rw [Finset.sum_congr rfl fun i _ ↦ hpt i, Finset.sum_sub_distrib, ← Finset.mul_sum,
+      ← Finset.mul_sum, hsum_w1 ω, mul_zero, zero_sub, hdot11 ω]
+    ring
+  have hdot00 (ω : Ω) :
+      ∑ i : Fin n, w₀ ω i * w₀ ω i = (n : ℝ)⁻¹ + (sampleMeanVec (X ω)) ^ 2 / slrSxx (X ω) := by
+    have hn := pos_of_slrSxx_pos (hx_pos ω)
+    have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+    have hpt : ∀ i : Fin n, w₀ ω i * w₀ ω i =
+        (n : ℝ)⁻¹ ^ 2 - 2 * ((n : ℝ)⁻¹ * sampleMeanVec (X ω)) * w₁ ω i +
+          (sampleMeanVec (X ω)) ^ 2 * (w₁ ω i * w₁ ω i) := fun i ↦ by
+      simp only [w₀]; ring
+    rw [Finset.sum_congr rfl fun i _ ↦ hpt i, Finset.sum_add_distrib, Finset.sum_sub_distrib,
+      Finset.sum_const, Finset.card_fin, nsmul_eq_mul, ← Finset.mul_sum, ← Finset.mul_sum,
+      hsum_w1 ω, mul_zero, sub_zero, hdot11 ω]
+    field_simp [hn_ne, (hx_pos ω).ne']
+  have hcov_pull (wa wb : Ω → Fin n → ℝ)
+      (hwa : ∀ i, StronglyMeasurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ wa ω i))
+      (hwb : ∀ i, StronglyMeasurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ wb ω i))
+      (hma : ∀ i, MemLp (fun ω ↦ wa ω i * ε ω i) 2 μ)
+      (hmb : ∀ i, MemLp (fun ω ↦ wb ω i * ε ω i) 2 μ) :
+      μ[fun ω ↦ (∑ i : Fin n, wa ω i * ε ω i) * (∑ j : Fin n, wb ω j * ε ω j) |
+        MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+        fun ω ↦ σ ^ 2 * ∑ i : Fin n, wa ω i * wb ω i := by
+    have hexp (ω : Ω) : (∑ i : Fin n, wa ω i * ε ω i) * (∑ j : Fin n, wb ω j * ε ω j) =
+        ∑ p : Fin n × Fin n, (wa ω p.1 * wb ω p.2) * (ε ω p.1 * ε ω p.2) := by
+      rw [Finset.sum_mul]
+      simp_rw [Finset.mul_sum]
+      rw [← Finset.sum_product']
+      refine Finset.sum_congr rfl fun p _ ↦ by ring
+    simp_rw [hexp]
+    have hint_p : ∀ p : Fin n × Fin n,
+        Integrable (fun ω ↦ (wa ω p.1 * wb ω p.2) * (ε ω p.1 * ε ω p.2)) μ := fun p ↦ by
+      have heq : (fun ω ↦ (wa ω p.1 * wb ω p.2) * (ε ω p.1 * ε ω p.2)) =
+          fun ω ↦ (wa ω p.1 * ε ω p.1) * (wb ω p.2 * ε ω p.2) := by ext ω; ring
+      rw [heq]
+      exact (hma p.1).integrable_mul (hmb p.2)
+    have hsum_c := condExp_finsetSum (s := Finset.univ) (fun p _ ↦ hint_p p)
+      (MeasurableSpace.comap X inferInstance)
+    have hterm_c : ∀ p : Fin n × Fin n,
+        μ[fun ω ↦ (wa ω p.1 * wb ω p.2) * (ε ω p.1 * ε ω p.2) |
+          MeasurableSpace.comap X inferInstance] =ᵐ[μ]
+          fun ω ↦ (wa ω p.1 * wb ω p.2) * (if p.1 = p.2 then σ ^ 2 else 0) := fun p ↦ by
+      have hp := condExp_mul_of_stronglyMeasurable_left ((hwa p.1).mul (hwb p.2))
+        (hint_p p) (hε_prod_int p.1 p.2)
+      filter_upwards [hp, hslr.hcond_cov p.1 p.2] with ω hω1 hω2
+      simp only [Pi.mul_apply] at hω1 ⊢
+      exact hω1.trans (congrArg ((wa ω p.1 * wb ω p.2) * ·) hω2)
+    have hall : ∀ᵐ ω ∂μ, ∀ p ∈ (Finset.univ : Finset (Fin n × Fin n)),
+        μ[fun ω' ↦ (wa ω' p.1 * wb ω' p.2) * (ε ω' p.1 * ε ω' p.2) |
+          MeasurableSpace.comap X inferInstance] ω =
+          (wa ω p.1 * wb ω p.2) * (if p.1 = p.2 then σ ^ 2 else 0) :=
+      (ae_ball_iff Finset.univ.countable_toSet).mpr fun p _ ↦ hterm_c p
+    filter_upwards [hsum_c, hall] with ω hωc hωa
+    simp only [Finset.sum_apply] at hωc
+    have hfun : (fun ω' ↦ ∑ p : Fin n × Fin n,
+          (wa ω' p.1 * wb ω' p.2) * (ε ω' p.1 * ε ω' p.2)) =
+        ∑ p : Fin n × Fin n, fun ω' ↦
+          (wa ω' p.1 * wb ω' p.2) * (ε ω' p.1 * ε ω' p.2) :=
+      funext fun ω' ↦ by simp only [Finset.sum_apply]
+    rw [hfun]
+    refine hωc.trans ?_
+    have hrew : ∑ p : Fin n × Fin n,
+        μ[fun ω' ↦ (wa ω' p.1 * wb ω' p.2) * (ε ω' p.1 * ε ω' p.2) |
+          MeasurableSpace.comap X inferInstance] ω =
+        ∑ i : Fin n, ∑ j : Fin n, (wa ω i * wb ω j) * (if i = j then σ ^ 2 else 0) := by
+      rw [← Fintype.sum_prod_type']
+      exact Finset.sum_congr rfl fun p hp ↦ hωa p hp
+    rw [hrew]
+    simp only [mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun i _ ↦ mul_comm _ _
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have hb1_sum_int : Integrable (fun ω ↦ ∑ i : Fin n, w₁ ω i * ε ω i) μ :=
+      integrable_finset_sum' fun i _ ↦ (hmem_w1 i).integrable one_le_two
+    have heq : (fun ω ↦ slrBeta1 (X ω) (Y ω)) = (fun _ ↦ β₁) +
+        fun ω ↦ ∑ i : Fin n, w₁ ω i * ε ω i := funext fun ω ↦ hb1_eq ω
+    have hc1 : μ[fun _ : Ω ↦ β₁ | MeasurableSpace.comap X inferInstance] =ᵐ[μ] fun _ ↦ β₁ :=
+      .of_forall (congrFun (condExp_const hmX β₁))
+    rw [heq]
+    filter_upwards [condExp_add (integrable_const β₁) hb1_sum_int
+      (MeasurableSpace.comap X inferInstance), hc1, hw1_sum_cond] with ω h1 h2 h3
+    simp only [Pi.add_apply, Pi.zero_apply] at h1 h2 h3 ⊢
+    rw [h1, h2, h3, add_zero]
+  · have hb0_sum_int : Integrable (fun ω ↦ ∑ i : Fin n, w₀ ω i * ε ω i) μ :=
+      integrable_finset_sum' fun i _ ↦ (hmem_w0 i).integrable one_le_two
+    have heq : (fun ω ↦ slrBeta0 (X ω) (Y ω)) = (fun _ ↦ β₀) +
+        fun ω ↦ ∑ i : Fin n, w₀ ω i * ε ω i := funext fun ω ↦ hb0_eq ω
+    have hc0 : μ[fun _ : Ω ↦ β₀ | MeasurableSpace.comap X inferInstance] =ᵐ[μ] fun _ ↦ β₀ :=
+      .of_forall (congrFun (condExp_const hmX β₀))
+    rw [heq]
+    filter_upwards [condExp_add (integrable_const β₀) hb0_sum_int
+      (MeasurableSpace.comap X inferInstance), hc0, hw0_sum_cond] with ω h1 h2 h3
+    simp only [Pi.add_apply, Pi.zero_apply] at h1 h2 h3 ⊢
+    rw [h1, h2, h3, add_zero]
+  · have heq : (fun ω ↦ (slrBeta1 (X ω) (Y ω) - β₁) ^ 2) =
+        fun ω ↦ (∑ i : Fin n, w₁ ω i * ε ω i) * (∑ j : Fin n, w₁ ω j * ε ω j) := by
+      ext ω; rw [hb1_eq ω]; ring
+    rw [heq]
+    filter_upwards [hcov_pull w₁ w₁ hw₁_sm hw₁_sm hmem_w1 hmem_w1] with ω hω
+    rw [hω, hdot11 ω, div_eq_mul_inv]
+  · have heq : (fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) ^ 2) =
+        fun ω ↦ (∑ i : Fin n, w₀ ω i * ε ω i) * (∑ j : Fin n, w₀ ω j * ε ω j) := by
+      ext ω; rw [hb0_eq ω]; ring
+    rw [heq]
+    filter_upwards [hcov_pull w₀ w₀ hw₀_sm hw₀_sm hmem_w0 hmem_w0] with ω hω
+    rw [hω, hdot00 ω]
+  · have heq : (fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) * (slrBeta1 (X ω) (Y ω) - β₁)) =
+        fun ω ↦ (∑ i : Fin n, w₀ ω i * ε ω i) * (∑ j : Fin n, w₁ ω j * ε ω j) := by
+      ext ω; rw [hb0_eq ω, hb1_eq ω]; ring
+    rw [heq]
+    filter_upwards [hcov_pull w₀ w₁ hw₀_sm hw₁_sm hmem_w0 hmem_w1] with ω hω
+    rw [hω, hdot01 ω]
+    ring
+
+/-! ### Ref 13.7: Joint Gaussian OLS/MLE Uniqueness and `Ch09.IsMLE` Bridge -/
+
+/-- **Joint Equivalence and Uniqueness of Simple OLS and Gaussian MLE** (Wasserman, Theorem 13.7):
+under `0 < slrSxx x`, `0 < slrRSS x y`, and `0 < σsq`, `(β̂₀, β̂₁, slrRSS x y / n)` uniquely
+maximizes `slrGaussianLogLik x y` jointly over all `(β₀, β₁, σsq)` with `σsq > 0`. -/
+theorem slr_ols_eq_mle_joint_unique {n : ℕ} (x y : Fin n → ℝ) (hx : 0 < slrSxx x)
+    (hrss : 0 < slrRSS x y) {β₀ β₁ σsq : ℝ} (hσ : 0 < σsq) :
+    slrGaussianLogLik x y β₀ β₁ σsq ≤
+        slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) (slrRSS x y / n) ∧
+      (slrGaussianLogLik x y β₀ β₁ σsq =
+          slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) (slrRSS x y / n) ↔
+        β₀ = slrBeta0 x y ∧ β₁ = slrBeta1 x y ∧ σsq = slrRSS x y / n) := by
+  have hstep := slr_ols_eq_mle x y hx hσ
+  have h1 := hstep.1 β₀ β₁
+  have h2 := hstep.2 hrss
+  refine ⟨h1.trans h2, ⟨fun heq ↦ ?_, ?_⟩⟩
+  · have heq1 : slrGaussianLogLik x y β₀ β₁ σsq =
+        slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) σsq := le_antisymm h1 (heq.symm ▸ h2)
+    have heq2 : slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) σsq =
+        slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) (slrRSS x y / n) :=
+      le_antisymm h2 (heq ▸ h1)
+    have hobj_eq : slrRSS x y = slrObjective x y β₀ β₁ := by
+      simp only [slrGaussianLogLik] at heq1
+      have hc : 0 < (2 * σsq)⁻¹ := by positivity
+      have hmul : (2 * σsq)⁻¹ * slrObjective x y (slrBeta0 x y) (slrBeta1 x y) =
+          (2 * σsq)⁻¹ * slrObjective x y β₀ β₁ := by linarith
+      exact mul_left_cancel₀ hc.ne' hmul
+    have hbeta := (slr_ols_unique_minimizer x y hx β₀ β₁).2.mp hobj_eq
+    refine ⟨hbeta.1, hbeta.2, ?_⟩
+    by_contra hsig_ne
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (pos_of_slrSxx_pos hx)
+    set vhat : ℝ := slrRSS x y / n
+    have hvhat : 0 < vhat := div_pos hrss hn_pos
+    have hratio_ne : vhat / σsq ≠ 1 := by
+      intro hdiv
+      exact hsig_ne ((div_eq_one_iff_eq hσ.ne').mp hdiv).symm
+    have hlog := Real.log_lt_sub_one_of_pos (div_pos hvhat hσ) hratio_ne
+    rw [Real.log_div hvhat.ne' hσ.ne'] at hlog
+    have halg : slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) vhat -
+        slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) σsq =
+        (n : ℝ) / 2 * ((vhat / σsq - 1) - (Real.log vhat - Real.log σsq)) := by
+      simp only [slrGaussianLogLik]
+      change (-(n : ℝ) / 2 * Real.log (2 * Real.pi * vhat) - (2 * vhat)⁻¹ * slrRSS x y) -
+          (-(n : ℝ) / 2 * Real.log (2 * Real.pi * σsq) - (2 * σsq)⁻¹ * slrRSS x y) = _
+      rw [Real.log_mul (by positivity) hvhat.ne', Real.log_mul (by positivity) hσ.ne']
+      simp only [vhat]
+      field_simp [hn_pos.ne', hσ.ne', hrss.ne']
+      ring
+    have hstrict : 0 < slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) vhat -
+        slrGaussianLogLik x y (slrBeta0 x y) (slrBeta1 x y) σsq := by
+      rw [halg]
+      exact mul_pos (by positivity) (by linarith)
+    linarith [heq2]
+  · rintro ⟨rfl, rfl, rfl⟩
+    rfl
+
+/-- Conditional Gaussian density `f(y | x; β₀, β₁, σ²) = N(β₀ + β₁ x, σ²)` for simple linear
+regression parameterized by `(β₀, β₁, ⟨σ², hσ⟩)`. -/
+noncomputable def slrGaussianDensity (θ : ℝ × ℝ × {v : ℝ // 0 < v}) (xy : ℝ × ℝ) : ℝ :=
+  ProbabilityTheory.gaussianPDFReal (θ.1 + θ.2.1 * xy.1) (NNReal.mk θ.2.2.val θ.2.2.prop.le) xy.2
+
+lemma slrGaussianDensity_pos (θ : ℝ × ℝ × {v : ℝ // 0 < v}) (xy : ℝ × ℝ) :
+    0 < slrGaussianDensity θ xy := by
+  refine ProbabilityTheory.gaussianPDFReal_pos _ (NNReal.mk θ.2.2.val θ.2.2.prop.le) _ ?_
+  intro h
+  exact θ.2.2.prop.ne' (congrArg NNReal.toReal h)
+
+/-- Exact identity between `slrGaussianLogLik` and `Ch09.logLikelihoodSum slrGaussianDensity`. -/
+theorem slrGaussianLogLik_eq_logLikelihoodSum {n : ℕ} (x y : Fin n → ℝ) (β₀ β₁ : ℝ)
+    {v : ℝ} (hv : 0 < v) :
+    slrGaussianLogLik x y β₀ β₁ v =
+      Ch09.logLikelihoodSum slrGaussianDensity (β₀, β₁, ⟨v, hv⟩) (fun i ↦ (x i, y i)) := by
+  have hlog : ∀ i : Fin n, Real.log (slrGaussianDensity (β₀, β₁, ⟨v, hv⟩) (x i, y i)) =
+      -(1 / 2 : ℝ) * Real.log (2 * Real.pi * v) -
+        (2 * v)⁻¹ * (y i - (β₀ + β₁ * x i)) ^ 2 := fun i ↦ by
+    dsimp only [slrGaussianDensity]
+    rw [ProbabilityTheory.gaussianPDFReal_def]
+    dsimp only
+    change Real.log
+      ((√(2 * Real.pi * v))⁻¹ * Real.exp (-(y i - (β₀ + β₁ * x i)) ^ 2 / (2 * v))) = _
+    have hsqrt_pos : 0 < Real.sqrt (2 * Real.pi * v) := Real.sqrt_pos.mpr (by positivity)
+    rw [Real.log_mul (inv_ne_zero hsqrt_pos.ne') (Real.exp_pos _).ne', Real.log_inv,
+      Real.log_sqrt (by positivity), Real.log_exp]
+    ring
+  simp only [Ch09.logLikelihoodSum, hlog, Finset.sum_sub_distrib, Finset.sum_const,
+    Finset.card_fin, nsmul_eq_mul, ← Finset.mul_sum, slrGaussianLogLik, slrObjective]
+  ring
+
+/-- **MLE Bridge via `Ch09.IsMLE`** (Wasserman, Theorem 13.7):
+on nondegenerate samples `{z : Fin n → ℝ × ℝ // 0 < S_xx ∧ 0 < RSS}`, the OLS + plug-in variance
+triple `(β̂₀, β̂₁, RSS / n)` satisfies `Ch09.IsMLE` for `Ch09.likelihoodProd slrGaussianDensity`. -/
+theorem slr_ols_isMLE_gaussian (n : ℕ) :
+    Ch09.IsMLE
+      (fun θ (z : {z : Fin n → ℝ × ℝ //
+          0 < slrSxx (fun i ↦ (z i).1) ∧
+            0 < slrRSS (fun i ↦ (z i).1) (fun i ↦ (z i).2)}) ↦
+        Ch09.likelihoodProd slrGaussianDensity θ z.val)
+      (fun z ↦
+        let x : Fin n → ℝ := fun i ↦ (z.val i).1
+        let y : Fin n → ℝ := fun i ↦ (z.val i).2
+        (slrBeta0 x y, slrBeta1 x y,
+          ⟨slrRSS x y / n,
+            div_pos z.prop.2 (Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun hn0 ↦ by
+              have : IsEmpty (Fin n) := by simp [hn0]
+              have hs := z.prop.1
+              simp [slrSxx] at hs))⟩)) := by
+  intro ⟨z, hx, hrss⟩ ⟨β₀, β₁, ⟨v, hv⟩⟩
+  let x : Fin n → ℝ := fun i ↦ (z i).1
+  let y : Fin n → ℝ := fun i ↦ (z i).2
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (pos_of_slrSxx_pos hx)
+  change Ch09.likelihoodProd slrGaussianDensity (β₀, β₁, ⟨v, hv⟩) (fun i ↦ (x i, y i)) ≤
+    Ch09.likelihoodProd slrGaussianDensity
+      (slrBeta0 x y, slrBeta1 x y, ⟨slrRSS x y / n, div_pos hrss hn_pos⟩) (fun i ↦ (x i, y i))
+  rw [Ch09.likelihoodProd_eq_exp_logLikelihoodSum fun i ↦ slrGaussianDensity_pos _ _,
+    Ch09.likelihoodProd_eq_exp_logLikelihoodSum fun i ↦ slrGaussianDensity_pos _ _,
+    Real.exp_le_exp, ← slrGaussianLogLik_eq_logLikelihoodSum x y β₀ β₁ hv,
+    ← slrGaussianLogLik_eq_logLikelihoodSum x y (slrBeta0 x y) (slrBeta1 x y)
+      (div_pos hrss hn_pos)]
+  exact (slr_ols_eq_mle_joint_unique x y hx hrss hv).1
+
+/-! ### Ref 13.13: Multiple Regression Unbiased `σ̂²`, Gaussian MVN Law & Lindeberg CLT -/
+
+/-- **Hat (Projection) Matrix** `H = X (Xᵀ X)⁻¹ Xᵀ` (Wasserman, §13.3 / Theorem 13.13). -/
+noncomputable def hatMatrix {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ) :
+    Matrix (Fin n) (Fin n) ℝ :=
+  X * (Xᵀ * X)⁻¹ * Xᵀ
+
+/-- **Multiple Regression Residual Sum of Squares** `RSS = ‖y - X β̂‖₂²`
+(Wasserman, Theorem 13.13). -/
+noncomputable def multipleRSS {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ)
+    (y : Fin n → ℝ) : ℝ :=
+  olsObjective X (WithLp.toLp 2 y) (WithLp.toLp 2 (multipleOLS X y))
+
+/-- **Unbiased Variance Estimator for Multiple Regression** `σ̂² = RSS / (n - p)`
+(Wasserman, Theorem 13.13). -/
+noncomputable def multipleSigmaSqHat {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ)
+    (y : Fin n → ℝ) : ℝ :=
+  multipleRSS X y / ((n : ℝ) - p)
+
+theorem hatMatrix_isSymm {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ) :
+    (hatMatrix X)ᵀ = hatMatrix X := by
+  have hinv_symm : ((Xᵀ * X)⁻¹)ᵀ = (Xᵀ * X)⁻¹ := by
+    rw [Matrix.transpose_nonsing_inv, Matrix.transpose_mul, Matrix.transpose_transpose]
+  simp only [hatMatrix, Matrix.transpose_mul, Matrix.transpose_transpose, hinv_symm,
+    Matrix.mul_assoc]
+
+theorem hatMatrix_mul_self {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ)
+    (hpd : (Xᵀ * X).PosDef) :
+    hatMatrix X * hatMatrix X = hatMatrix X := by
+  have hdet : IsUnit (Xᵀ * X).det := isUnit_iff_ne_zero.mpr hpd.det_pos.ne'
+  have hinv : (Xᵀ * X)⁻¹ * (Xᵀ * X) = 1 := Matrix.nonsing_inv_mul _ hdet
+  calc hatMatrix X * hatMatrix X
+      = (X * (Xᵀ * X)⁻¹) * (Xᵀ * X) * (Xᵀ * X)⁻¹ * Xᵀ := by
+        simp only [hatMatrix, Matrix.mul_assoc]
+    _ = X * ((Xᵀ * X)⁻¹ * (Xᵀ * X)) * (Xᵀ * X)⁻¹ * Xᵀ := by simp only [Matrix.mul_assoc]
+    _ = X * (Xᵀ * X)⁻¹ * Xᵀ := by rw [hinv, Matrix.mul_one]
+
+theorem hatMatrix_mul_design {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ)
+    (hpd : (Xᵀ * X).PosDef) :
+    hatMatrix X * X = X := by
+  have hdet : IsUnit (Xᵀ * X).det := isUnit_iff_ne_zero.mpr hpd.det_pos.ne'
+  have hinv : (Xᵀ * X)⁻¹ * (Xᵀ * X) = 1 := Matrix.nonsing_inv_mul _ hdet
+  calc hatMatrix X * X
+      = X * ((Xᵀ * X)⁻¹ * (Xᵀ * X)) := by simp only [hatMatrix, Matrix.mul_assoc]
+    _ = X := by rw [hinv, Matrix.mul_one]
+
+theorem hatMatrix_trace {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ) (hpd : (Xᵀ * X).PosDef) :
+    (hatMatrix X).trace = p := by
+  have hdet : IsUnit (Xᵀ * X).det := isUnit_iff_ne_zero.mpr hpd.det_pos.ne'
+  have hinv : (Xᵀ * X) * (Xᵀ * X)⁻¹ = 1 := Matrix.mul_nonsing_inv _ hdet
+  calc (hatMatrix X).trace
+      = ((X * (Xᵀ * X)⁻¹) * Xᵀ).trace := rfl
+    _ = (Xᵀ * (X * (Xᵀ * X)⁻¹)).trace := Matrix.trace_mul_comm _ _
+    _ = ((Xᵀ * X) * (Xᵀ * X)⁻¹).trace := by rw [Matrix.mul_assoc]
+    _ = (1 : Matrix (Fin p) (Fin p) ℝ).trace := by rw [hinv]
+    _ = p := by simp
+
+/-- **Unbiasedness of `σ̂² = RSS / (n - p)` in Multiple Regression** (Wasserman, Theorem 13.13):
+for `p < n`, `(Xᵀ X).PosDef`, `𝔼[ε] = 0`, and `Cov(ε) = σ² I_n`,
+`𝔼[RSS] = (n - p) σ²` and `𝔼[σ̂²] = σ²`. -/
+theorem multipleOLS_sigmaSqHat_unbiased {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {n p : ℕ} (hp : p < n) (X : Matrix (Fin n) (Fin p) ℝ)
+    (hpd : (Xᵀ * X).PosDef) (β : Fin p → ℝ) (σ : ℝ) {ε : Ω → Fin n → ℝ}
+    (hmem : ∀ i, MemLp (fun ω ↦ ε ω i) 2 μ)
+    (hzero : ∀ i, μ[fun ω ↦ ε ω i] = 0)
+    (hcov : Ch14.rvCovMatrix μ ε = σ ^ 2 • (1 : Matrix (Fin n) (Fin n) ℝ)) :
+    let Y : Ω → Fin n → ℝ := fun ω ↦ X *ᵥ β + ε ω
+    μ[fun ω ↦ multipleRSS X (Y ω)] = ((n : ℝ) - p) * σ ^ 2 ∧
+      μ[fun ω ↦ multipleSigmaSqHat X (Y ω)] = σ ^ 2 := by
+  intro Y
+  let M : Matrix (Fin n) (Fin n) ℝ := 1 - hatMatrix X
+  have hH_symm : (hatMatrix X)ᵀ = hatMatrix X := hatMatrix_isSymm X
+  have hH_idem : hatMatrix X * hatMatrix X = hatMatrix X := hatMatrix_mul_self X hpd
+  have hM_symm : Mᵀ = M := by simp only [M, Matrix.transpose_sub, Matrix.transpose_one, hH_symm]
+  have hM_idem : M * M = M := by
+    calc M * M = 1 - hatMatrix X - hatMatrix X + hatMatrix X * hatMatrix X := by
+          simp only [M, Matrix.sub_mul, Matrix.mul_sub, Matrix.one_mul, Matrix.mul_one]
+          noncomm_ring
+      _ = M := by rw [hH_idem]; simp only [M]; noncomm_ring
+  have hres_eq (ω : Ω) :
+      Y ω - X *ᵥ multipleOLS X (Y ω) = M *ᵥ ε ω := by
+    have hHX : hatMatrix X *ᵥ (X *ᵥ β) = X *ᵥ β := by
+      rw [Matrix.mulVec_mulVec, hatMatrix_mul_design X hpd]
+    have hMY : Y ω - X *ᵥ multipleOLS X (Y ω) = M *ᵥ Y ω := by
+      simp only [M, Matrix.sub_mulVec, Matrix.one_mulVec, multipleOLS, hatMatrix,
+        Matrix.mulVec_mulVec, Matrix.mul_assoc]
+    have hMβ : M *ᵥ (X *ᵥ β) = 0 := by
+      simp only [M, Matrix.sub_mulVec, Matrix.one_mulVec, hHX, sub_self]
+    rw [hMY]
+    change M *ᵥ (X *ᵥ β + ε ω) = M *ᵥ ε ω
+    rw [Matrix.mulVec_add, hMβ, zero_add]
+  have hrss_eq (ω : Ω) :
+      multipleRSS X (Y ω) = ∑ i : Fin n, ∑ j : Fin n, M i j * (ε ω i * ε ω j) := by
+    have hnorm : multipleRSS X (Y ω) = (M *ᵥ ε ω) ⬝ᵥ (M *ᵥ ε ω) := by
+      dsimp only [multipleRSS, olsObjective]
+      rw [EuclideanSpace.norm_sq_eq]
+      simp only [WithLp.ofLp_sub, Real.norm_eq_abs, sq_abs, dotProduct]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      have hi : (Y ω - X *ᵥ multipleOLS X (Y ω)) i = (M *ᵥ ε ω) i := congrFun (hres_eq ω) i
+      rw [sq, hi]
+    have hquad : (M *ᵥ ε ω) ⬝ᵥ (M *ᵥ ε ω) = ε ω ⬝ᵥ (M *ᵥ ε ω) := by
+      rw [dotProduct_mulVec, ← Matrix.mulVec_transpose, hM_symm, Matrix.mulVec_mulVec, hM_idem,
+        dotProduct_comm]
+    rw [hnorm, hquad]
+    simp only [dotProduct, Matrix.mulVec, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ ?_
+    ring
+  have hcov_ij : ∀ i j : Fin n, μ[fun ω ↦ ε ω i * ε ω j] = if i = j then σ ^ 2 else 0 := by
+    intro i j
+    have hc := congrFun (congrFun hcov i) j
+    simp only [Ch14.rvCovMatrix, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul,
+      Matrix.one_apply] at hc
+    rw [Ch03.covariance_eq_sub (hmem i) (hmem j), hzero i, hzero j, mul_zero, sub_zero] at hc
+    linarith [hc, show (if i = j then (1 : ℝ) else 0) * σ ^ 2 =
+      if i = j then σ ^ 2 else 0 by split_ifs <;> ring]
+  have hrss_exp : μ[fun ω ↦ multipleRSS X (Y ω)] = ((n : ℝ) - p) * σ ^ 2 := by
+    simp_rw [hrss_eq]
+    rw [integral_finset_sum' (f := fun i ω ↦ ∑ j : Fin n, M i j * (ε ω i * ε ω j))
+      fun i _ ↦ integrable_finset_sum' fun j _ ↦
+        ((hmem i).integrable_mul (hmem j)).const_mul _]
+    have hinner : ∀ i : Fin n,
+        μ[fun ω ↦ ∑ j : Fin n, M i j * (ε ω i * ε ω j)] =
+          M i i * σ ^ 2 := fun i ↦ by
+      rw [integral_finset_sum' (f := fun j ω ↦ M i j * (ε ω i * ε ω j))
+        fun j _ ↦ ((hmem i).integrable_mul (hmem j)).const_mul _]
+      simp_rw [integral_const_mul, hcov_ij]
+      simp only [mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+    simp_rw [hinner, ← Finset.sum_mul]
+    have htr : ∑ i : Fin n, M i i = (n : ℝ) - p := by
+      change M.trace = (n : ℝ) - p
+      simp only [M, Matrix.trace_sub, Matrix.trace_one, Fintype.card_fin, hatMatrix_trace X hpd]
+    rw [htr]
+  have hnp : (0 : ℝ) < (n : ℝ) - p := by
+    have : (p : ℝ) < n := Nat.cast_lt.mpr hp
+    linarith
+  refine ⟨hrss_exp, ?_⟩
+  simp only [multipleSigmaSqHat, integral_div, hrss_exp]
+  field_simp [hnp.ne']
+
+/-- **Exact Gaussian Distribution of Multiple OLS** (Wasserman, Theorem 13.13):
+if `ε ~ N(0, σ² I_n)` and `(Xᵀ X).PosDef`, then `β̂ ~ N(β, σ² (Xᵀ X)⁻¹)`. -/
+theorem multipleOLS_hasLaw_multivariateGaussian {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    [IsProbabilityMeasure μ] {n p : ℕ} (X : Matrix (Fin n) (Fin p) ℝ) (hpd : (Xᵀ * X).PosDef)
+    (β : Fin p → ℝ) (σ : ℝ) {ε : Ω → Fin n → ℝ}
+    (hε : HasLaw (fun ω ↦ WithLp.toLp 2 (ε ω))
+      (multivariateGaussian 0 (σ ^ 2 • (1 : Matrix (Fin n) (Fin n) ℝ))) μ) :
+    HasLaw (fun ω ↦ WithLp.toLp 2 (multipleOLS X (X *ᵥ β + ε ω)))
+      (multivariateGaussian (WithLp.toLp 2 β) (σ ^ 2 • (Xᵀ * X)⁻¹)) μ := by
+  have hdet : IsUnit (Xᵀ * X).det := isUnit_iff_ne_zero.mpr hpd.det_pos.ne'
+  have hinv_l : (Xᵀ * X)⁻¹ * (Xᵀ * X) = 1 := Matrix.nonsing_inv_mul _ hdet
+  have hinv_symm : ((Xᵀ * X)⁻¹)ᵀ = (Xᵀ * X)⁻¹ := by
+    rw [Matrix.transpose_nonsing_inv, Matrix.transpose_mul, Matrix.transpose_transpose]
+  let A : Matrix (Fin p) (Fin n) ℝ := (Xᵀ * X)⁻¹ * Xᵀ
+  have hS_psd : (σ ^ 2 • (1 : Matrix (Fin n) (Fin n) ℝ)).PosSemidef :=
+    Matrix.PosSemidef.one.smul (sq_nonneg σ)
+  have haff := Ch14.mvn_affine hε hS_psd A (WithLp.toLp 2 β)
+  have hfun : (fun ω ↦ A.toEuclideanLin (WithLp.toLp 2 (ε ω)) + WithLp.toLp 2 β) =
+      fun ω ↦ WithLp.toLp 2 (multipleOLS X (X *ᵥ β + ε ω)) := by
+    ext ω j
+    simp only [WithLp.ofLp_add, Matrix.toLpLin_apply, multipleOLS, Matrix.mulVec_add, Pi.add_apply,
+      A]
+    have hβ : ((Xᵀ * X)⁻¹ *ᵥ (Xᵀ *ᵥ (X *ᵥ β))) j = β j := by
+      rw [Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, Matrix.mul_assoc, hinv_l, Matrix.one_mulVec]
+    rw [hβ, Matrix.mulVec_mulVec]
+    ring
+  have hmean : A.toEuclideanLin 0 + WithLp.toLp 2 β = WithLp.toLp 2 β := by
+    rw [map_zero, zero_add]
+  have hcov_eq : A * (σ ^ 2 • (1 : Matrix (Fin n) (Fin n) ℝ)) * Aᵀ = σ ^ 2 • (Xᵀ * X)⁻¹ := by
+    have hAT : Aᵀ = X * (Xᵀ * X)⁻¹ := by
+      simp only [A, Matrix.transpose_mul, Matrix.transpose_transpose, hinv_symm]
+    calc A * (σ ^ 2 • (1 : Matrix (Fin n) (Fin n) ℝ)) * Aᵀ
+        = σ ^ 2 • (A * (1 : Matrix (Fin n) (Fin n) ℝ) * Aᵀ) := by
+          simp [Matrix.mul_smul, Matrix.smul_mul]
+      _ = σ ^ 2 • (((Xᵀ * X)⁻¹ * (Xᵀ * X)) * (Xᵀ * X)⁻¹) := by
+          rw [Matrix.mul_one, hAT]
+          simp only [A, Matrix.mul_assoc]
+      _ = σ ^ 2 • (Xᵀ * X)⁻¹ := by rw [hinv_l, Matrix.one_mul]
+  rwa [hfun, hmean, hcov_eq] at haff
+
+private lemma tendstoInDistribution_matrix_comp_of_tendsto {Ω : ℕ → Type*} {Ω' : Type*} {p : ℕ}
+    [∀ k, MeasurableSpace (Ω k)] [MeasurableSpace Ω']
+    {P : ∀ k, Measure (Ω k)} [∀ k, IsProbabilityMeasure (P k)]
+    {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    {A : ℕ → Matrix (Fin p) (Fin p) ℝ} {A₀ : Matrix (Fin p) (Fin p) ℝ}
+    {U : ∀ k, Ω k → EuclideanSpace ℝ (Fin p)} {Z : Ω' → EuclideanSpace ℝ (Fin p)}
+    (hU : TendstoInDistribution U atTop Z P μ') (hA : Tendsto A atTop (𝓝 A₀)) :
+    TendstoInDistribution (fun k ω ↦ (A k).toEuclideanLin (U k ω)) atTop
+      (fun ω ↦ A₀.toEuclideanLin (Z ω)) P μ' := by
+  let L : ℕ → EuclideanSpace ℝ (Fin p) →L[ℝ] EuclideanSpace ℝ (Fin p) := fun k ↦
+    (A k).toEuclideanLin.toContinuousLinearMap
+  let L₀ : EuclideanSpace ℝ (Fin p) →L[ℝ] EuclideanSpace ℝ (Fin p) :=
+    A₀.toEuclideanLin.toContinuousLinearMap
+  have hmeas_k : ∀ k, AEMeasurable (fun ω ↦ L k (U k ω)) (P k) := fun k ↦
+    (L k).continuous.measurable.comp_aemeasurable (hU.forall_aemeasurable k)
+  have hmeas_0 : AEMeasurable (fun ω ↦ L₀ (Z ω)) μ' :=
+    L₀.continuous.measurable.comp_aemeasurable hU.aemeasurable_limit
+  refine ⟨hmeas_k, hmeas_0, ?_⟩
+  refine tendsto_iff_forall_lipschitz_integral_tendsto.mpr ?_
+  rintro F ⟨M, hF_bd⟩ ⟨K, hF_lip⟩
+  have hM_nn : 0 ≤ M := (dist_nonneg (x := F 0) (y := F 0)).trans (hF_bd 0 0)
+  have hbase : TendstoInDistribution (fun k ω ↦ L₀ (U k ω)) atTop (fun ω ↦ L₀ (Z ω)) P μ' :=
+    hU.continuous_comp L₀.continuous
+  have hbase_lip : Tendsto
+      (fun k ↦ ∫ x, F x ∂((⟨(P k).map (fun ω ↦ L₀ (U k ω)), inferInstance⟩ :
+        ProbabilityMeasure (EuclideanSpace ℝ (Fin p))) : Measure _))
+      atTop (𝓝 (∫ x, F x ∂((⟨μ'.map (fun ω ↦ L₀ (Z ω)), inferInstance⟩ :
+        ProbabilityMeasure (EuclideanSpace ℝ (Fin p))) : Measure _))) :=
+    (tendsto_iff_forall_lipschitz_integral_tendsto.mp hbase.tendsto)
+      F ⟨M, hF_bd⟩ ⟨K, hF_lip⟩
+  have hF_bd_0 : ∀ x, |F x - F 0| ≤ M := fun x ↦ by
+    rw [← Real.dist_eq]
+    exact hF_bd x 0
+  have hF_int_k : ∀ k A', Integrable (fun ω ↦ F ((A' : Matrix (Fin p) (Fin p) ℝ).toEuclideanLin
+      (U k ω))) (P k) := fun k A' ↦ by
+    refine Integrable.of_bound
+      ((hF_lip.continuous.comp
+        A'.toEuclideanLin.continuous_of_finiteDimensional).measurable.comp_aemeasurable
+        (hU.forall_aemeasurable k)).aestronglyMeasurable (‖F 0‖ + M)
+      (ae_of_all _ fun ω ↦ ?_)
+    have htri :=
+      (abs_sub_abs_le_abs_sub (F (A'.toEuclideanLin (U k ω))) (F 0)).trans (hF_bd _ 0)
+    rw [Real.norm_eq_abs, Real.norm_eq_abs]
+    linarith [htri]
+  rw [Metric.tendsto_atTop] at hbase_lip ⊢
+  intro ε hε
+  obtain rfl | hK_pos := eq_zero_or_pos K
+  · have hF_const : ∀ x, F x = F 0 := fun x ↦ by
+      have hd := hF_lip.dist_le_mul x 0
+      simp only [NNReal.coe_zero, zero_mul] at hd
+      exact dist_eq_zero.mp (le_antisymm hd dist_nonneg)
+    have heq_map (k : ℕ) (B : Matrix (Fin p) (Fin p) ℝ) :
+        ∫ x, F x ∂(P k).map (fun ω ↦ B.toEuclideanLin (U k ω)) = F 0 := by
+      have hae : AEMeasurable (fun ω ↦ B.toEuclideanLin (U k ω)) (P k) :=
+        B.toEuclideanLin.continuous_of_finiteDimensional.measurable.comp_aemeasurable
+          (hU.forall_aemeasurable k)
+      rw [integral_map hae hF_lip.continuous.aestronglyMeasurable]
+      simp [hF_const, probReal_univ]
+    have heq_0 : ∫ x, F x ∂μ'.map (fun ω ↦ L₀ (Z ω)) = F 0 := by
+      rw [integral_map hmeas_0 hF_lip.continuous.aestronglyMeasurable]
+      simp [hF_const, probReal_univ]
+    refine ⟨0, fun k _ ↦ ?_⟩
+    change dist (∫ x, F x ∂(P k).map (fun ω ↦ (A k).toEuclideanLin (U k ω)))
+      (∫ x, F x ∂μ'.map (fun ω ↦ L₀ (Z ω))) < ε
+    rwa [heq_map k (A k), heq_0, dist_self]
+  have hZnorm : AEMeasurable (fun ω ↦ ‖Z ω‖) μ' :=
+    continuous_norm.measurable.comp_aemeasurable hU.aemeasurable_limit
+  have h_inter : (⋂ R : ℕ, {ω : Ω' | (R : ℝ) < ‖Z ω‖}) = ∅ := by
+    ext ω
+    simp only [Set.mem_iInter, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_forall,
+      not_lt]
+    exact exists_nat_ge ‖Z ω‖
+  have h_tendsto_zero : Tendsto (fun R : ℕ ↦ μ' {ω : Ω' | (R : ℝ) < ‖Z ω‖}) atTop (𝓝 0) := by
+    rw [← measure_empty (μ := μ'), ← h_inter]
+    exact tendsto_measure_iInter_atTop (fun R ↦ nullMeasurableSet_lt aemeasurable_const hZnorm)
+      (fun k m hkm ω (hω : (m : ℝ) < ‖Z ω‖) ↦
+        show (k : ℝ) < ‖Z ω‖ from lt_of_le_of_lt (Nat.cast_le.mpr hkm) hω)
+      ⟨0, measure_ne_top _ _⟩
+  let η : ℝ := ε / (4 * (M + 1))
+  have hη_pos : 0 < η := by positivity
+  obtain ⟨R, hR⟩ :=
+    (h_tendsto_zero.eventually (Iio_mem_nhds (ENNReal.ofReal_pos.mpr hη_pos))).exists
+  let φ : BoundedContinuousFunction (EuclideanSpace ℝ (Fin p)) ℝ :=
+    BoundedContinuousFunction.mkOfBound
+      ⟨fun x ↦ max 0 (min 1 (‖x‖ - (R : ℝ))), by fun_prop⟩ 1
+      fun x y ↦ by
+        rw [Real.dist_eq, abs_le]
+        dsimp only [ContinuousMap.coe_mk]
+        have hx0 : 0 ≤ max (0 : ℝ) (min 1 (‖x‖ - (R : ℝ))) := le_max_left _ _
+        have hx1 : max (0 : ℝ) (min 1 (‖x‖ - (R : ℝ))) ≤ 1 :=
+          max_le zero_le_one (min_le_left _ _)
+        have hy0 : 0 ≤ max (0 : ℝ) (min 1 (‖y‖ - (R : ℝ))) := le_max_left _ _
+        have hy1 : max (0 : ℝ) (min 1 (‖y‖ - (R : ℝ))) ≤ 1 :=
+          max_le zero_le_one (min_le_left _ _)
+        constructor <;> linarith
+  have hφ_nn : ∀ x, 0 ≤ φ x := fun x ↦ le_max_left _ _
+  have hφ_le1 : ∀ x, φ x ≤ 1 := fun x ↦ max_le zero_le_one (min_le_left _ _)
+  have h_intZ_lt : ∫ ω, φ (Z ω) ∂μ' < η := by
+    have hsZ : NullMeasurableSet {ω : Ω' | (R : ℝ) < ‖Z ω‖} μ' :=
+      nullMeasurableSet_lt aemeasurable_const hZnorm
+    have hint_φ : Integrable (fun ω ↦ φ (Z ω)) μ' :=
+      Integrable.of_bound
+        (φ.continuous.measurable.comp_aemeasurable hU.aemeasurable_limit).aestronglyMeasurable 1
+        (ae_of_all _ fun ω ↦ by rw [Real.norm_of_nonneg (hφ_nn _)]; exact hφ_le1 _)
+    have hle_ind : ∫ ω, φ (Z ω) ∂μ' ≤
+        ∫ ω, Set.indicator {ω' : Ω' | (R : ℝ) < ‖Z ω'‖} (fun _ ↦ (1 : ℝ)) ω ∂μ' := by
+      refine integral_mono hint_φ ((integrable_const (1 : ℝ)).indicator₀ hsZ) fun ω ↦ ?_
+      rw [Set.indicator_apply]
+      split_ifs with hω
+      · exact hφ_le1 _
+      · have hle : ‖Z ω‖ ≤ (R : ℝ) := not_lt.mp (show ¬((R : ℝ) < ‖Z ω‖) from hω)
+        exact max_le le_rfl (min_le_of_right_le (by linarith))
+    have heq_real : ∫ ω, Set.indicator {ω' : Ω' | (R : ℝ) < ‖Z ω'‖} (fun _ ↦ (1 : ℝ)) ω ∂μ' =
+        μ'.real {ω' : Ω' | (R : ℝ) < ‖Z ω'‖} := by
+      rw [integral_indicator₀ hsZ, setIntegral_const, smul_eq_mul, mul_one]
+    have hreal : μ'.real {ω' : Ω' | (R : ℝ) < ‖Z ω'‖} < η := by
+      rw [measureReal_def]
+      have hlt := (ENNReal.toReal_lt_toReal (measure_ne_top _ _) ENNReal.ofReal_ne_top).mpr hR
+      exact hlt.trans_eq (ENNReal.toReal_ofReal hη_pos.le)
+    exact hle_ind.trans_lt (heq_real ▸ hreal)
+  have hφ_tend : Tendsto (fun k ↦ ∫ ω, φ (U k ω) ∂(P k)) atTop (𝓝 (∫ ω, φ (Z ω) ∂μ')) :=
+    (tendstoInDistribution_iff_forall_integral_rclike_tendsto ℝ
+      hU.forall_aemeasurable hU.aemeasurable_limit).mp hU φ
+  obtain ⟨N₁, hN₁⟩ := (hφ_tend.eventually (Iio_mem_nhds h_intZ_lt)).exists_forall_of_atTop
+  obtain ⟨N₂, hN₂⟩ := hbase_lip (ε / 2) (half_pos hε)
+  have hA_ent : Tendsto (fun k ↦ ∑ i : Fin p, ∑ j : Fin p, |(A k - A₀) i j|) atTop (𝓝 0) := by
+    have hsum_tend : ∀ (s : Finset (Fin p)) (f : Fin p → ℕ → ℝ),
+        (∀ i ∈ s, Tendsto (f i) atTop (𝓝 0)) →
+        Tendsto (fun k ↦ ∑ i ∈ s, f i k) atTop (𝓝 0) := fun s ↦ by
+      induction s using Finset.induction_on with
+      | empty => intro _ _; simp
+      | @insert i s hi ih =>
+        intro f hf
+        have h1 := (hf i (Finset.mem_insert_self i s)).add
+          (ih f fun j hj ↦ hf j (Finset.mem_insert_of_mem hj))
+        simpa only [Finset.sum_insert hi, add_zero] using h1
+    refine hsum_tend Finset.univ _ fun i _ ↦ hsum_tend Finset.univ _ fun j _ ↦ ?_
+    have h1 := ((continuous_apply j).comp (continuous_apply i)).continuousAt.tendsto.comp hA
+    have h2 : Continuous fun x : ℝ ↦ |x - A₀ i j| := (continuous_id.sub continuous_const).abs
+    have ht := h2.continuousAt.tendsto.comp h1
+    change Tendsto (fun k ↦ |(A k - A₀) i j|) atTop (𝓝 |A₀ i j - A₀ i j|) at ht
+    simpa only [sub_self, abs_zero] using ht
+  let δA : ℝ := ε / (4 * (K : ℝ) * ((R : ℝ) + 2))
+  have hδA_pos : 0 < δA := by positivity
+  obtain ⟨N₃, hN₃⟩ :=
+    (hA_ent.eventually (Iio_mem_nhds hδA_pos)).exists_forall_of_atTop
+  refine ⟨max N₁ (max N₂ N₃), fun k hk ↦ ?_⟩
+  have hk1 : N₁ ≤ k := le_trans (le_max_left _ _) hk
+  have hk2 : N₂ ≤ k := le_trans (le_max_left _ _) (le_trans (le_max_right _ _) hk)
+  have hk3 : N₃ ≤ k := le_trans (le_max_right _ _) (le_trans (le_max_right _ _) hk)
+  have hop : ∀ u : EuclideanSpace ℝ (Fin p),
+      ‖(A k).toEuclideanLin u - A₀.toEuclideanLin u‖ ≤
+        (∑ i : Fin p, ∑ j : Fin p, |(A k - A₀) i j|) * ‖u‖ := fun u ↦ by
+    have hsub : (A k).toEuclideanLin u - A₀.toEuclideanLin u =
+        (A k - A₀).toEuclideanLin u := by
+      ext i
+      simp only [PiLp.sub_apply, Matrix.toLpLin_apply, WithLp.ofLp_toLp, Matrix.sub_mulVec,
+        Pi.sub_apply]
+    rw [hsub]
+    calc ‖(A k - A₀).toEuclideanLin u‖
+        = ‖∑ i : Fin p, (((A k - A₀) *ᵥ u.ofLp) i) •
+            WithLp.toLp 2 (Pi.single i (1 : ℝ))‖ := by
+          congr 1
+          ext m
+          rw [WithLp.ofLp_sum, Finset.sum_apply, Finset.sum_eq_single m]
+          · simp [Matrix.toLpLin_apply, Matrix.sub_mulVec]
+          · intro i _ hi
+            simp [hi.symm]
+          · intro hm; exact absurd (Finset.mem_univ m) hm
+      _ ≤ ∑ i : Fin p, ‖(((A k - A₀) *ᵥ u.ofLp) i) •
+            (WithLp.toLp 2 (Pi.single i (1 : ℝ)) : EuclideanSpace ℝ (Fin p))‖ :=
+          norm_sum_le _ _
+      _ = ∑ i : Fin p, |(A k - A₀) *ᵥ u.ofLp| i := by
+          refine Finset.sum_congr rfl fun i _ ↦ ?_
+          have h1 : ‖(WithLp.toLp 2 (Pi.single i (1 : ℝ)) : EuclideanSpace ℝ (Fin p))‖ = 1 := by
+            rw [EuclideanSpace.norm_eq, Finset.sum_eq_single i] <;> simp
+          rw [norm_smul, Real.norm_eq_abs, h1, mul_one]
+          rfl
+      _ ≤ ∑ i : Fin p, ∑ j : Fin p, |(A k - A₀) i j| * ‖u‖ := by
+          refine Finset.sum_le_sum fun i _ ↦ ?_
+          calc |∑ j : Fin p, (A k - A₀) i j * u j|
+              ≤ ∑ j : Fin p, |(A k - A₀) i j * u j| := Finset.abs_sum_le_sum_abs _ _
+            _ ≤ ∑ j : Fin p, |(A k - A₀) i j| * ‖u‖ := by
+                refine Finset.sum_le_sum fun j _ ↦ ?_
+                rw [abs_mul]
+                exact mul_le_mul_of_nonneg_left
+                  (by simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le u j) (abs_nonneg _)
+      _ = (∑ i : Fin p, ∑ j : Fin p, |(A k - A₀) i j|) * ‖u‖ := by
+          simp_rw [← Finset.sum_mul]
+  let S_big : Set (Ω k) := {ω | ((R : ℝ) + 1) < ‖U k ω‖}
+  have hS_meas : NullMeasurableSet S_big (P k) := nullMeasurableSet_lt aemeasurable_const
+    (continuous_norm.measurable.comp_aemeasurable (hU.forall_aemeasurable k))
+  have hP_tail : (P k).real S_big ≤ η := by
+    have hint_φk : Integrable (fun ω ↦ φ (U k ω)) (P k) :=
+      Integrable.of_bound
+        (φ.continuous.measurable.comp_aemeasurable
+          (hU.forall_aemeasurable k)).aestronglyMeasurable
+        1 (ae_of_all _ fun ω ↦ by rw [Real.norm_of_nonneg (hφ_nn _)]; exact hφ_le1 _)
+    have hind_le : ∫ ω, Set.indicator S_big (fun _ ↦ (1 : ℝ)) ω ∂(P k) ≤
+        ∫ ω, φ (U k ω) ∂(P k) := by
+      refine integral_mono ((integrable_const (1 : ℝ)).indicator₀ hS_meas) hint_φk fun ω ↦ ?_
+      rw [Set.indicator_apply]
+      split_ifs with hω
+      · change 1 ≤ max (0 : ℝ) (min 1 (‖U k ω‖ - (R : ℝ)))
+        have hgt : (R : ℝ) + 1 < ‖U k ω‖ := hω
+        exact le_max_of_le_right (le_min le_rfl (by linarith))
+      · exact hφ_nn _
+    have heq_ind : ∫ ω, Set.indicator S_big (fun _ ↦ (1 : ℝ)) ω ∂(P k) = (P k).real S_big := by
+      rw [integral_indicator₀ hS_meas, setIntegral_const, smul_eq_mul, mul_one]
+    exact (heq_ind ▸ hind_le).trans (hN₁ k hk1).le
+  have hdiff_int : |∫ ω, F ((A k).toEuclideanLin (U k ω)) ∂(P k) -
+      ∫ ω, F (A₀.toEuclideanLin (U k ω)) ∂(P k)| ≤ ε / 2 := by
+    have h1 := hF_int_k k (A k)
+    have h2 := hF_int_k k A₀
+    have h_abs_int : Integrable (fun ω ↦ |F ((A k).toEuclideanLin (U k ω)) -
+        F (A₀.toEuclideanLin (U k ω))|) (P k) := (h1.sub h2).norm
+    rw [← integral_sub h1 h2]
+    calc |∫ ω, F ((A k).toEuclideanLin (U k ω)) - F (A₀.toEuclideanLin (U k ω)) ∂(P k)|
+        ≤ ∫ ω, |F ((A k).toEuclideanLin (U k ω)) - F (A₀.toEuclideanLin (U k ω))| ∂(P k) := by
+          simp_rw [← Real.norm_eq_abs]
+          exact norm_integral_le_integral_norm _
+      _ = ∫ ω in S_bigᶜ, |F ((A k).toEuclideanLin (U k ω)) -
+            F (A₀.toEuclideanLin (U k ω))| ∂(P k) +
+          ∫ ω in S_big, |F ((A k).toEuclideanLin (U k ω)) -
+            F (A₀.toEuclideanLin (U k ω))| ∂(P k) := by
+          rw [add_comm]
+          exact (integral_add_compl₀ hS_meas h_abs_int).symm
+      _ ≤ ∫ _ in S_bigᶜ, ε / 4 ∂(P k) + ∫ _ in S_big, M ∂(P k) := by
+          gcongr ?_ + ?_
+          · refine setIntegral_mono_on₀ h_abs_int.integrableOn integrableOn_const hS_meas.compl
+              fun ω hω ↦ ?_
+            have hleR : ‖U k ω‖ ≤ (R : ℝ) + 1 := not_lt.mp hω
+            have hL := hF_lip.norm_sub_le ((A k).toEuclideanLin (U k ω))
+              (A₀.toEuclideanLin (U k ω))
+            rw [Real.norm_eq_abs] at hL
+            calc |F ((A k).toEuclideanLin (U k ω)) - F (A₀.toEuclideanLin (U k ω))|
+                ≤ (K : ℝ) * ‖(A k).toEuclideanLin (U k ω) - A₀.toEuclideanLin (U k ω)‖ := hL
+              _ ≤ (K : ℝ) * ((∑ i : Fin p, ∑ j : Fin p, |(A k - A₀) i j|) * ‖U k ω‖) :=
+                  mul_le_mul_of_nonneg_left (hop (U k ω)) (NNReal.coe_nonneg K)
+              _ ≤ (K : ℝ) * (δA * ((R : ℝ) + 2)) := by
+                  refine mul_le_mul_of_nonneg_left (mul_le_mul (hN₃ k hk3).le (by linarith)
+                    (norm_nonneg _) hδA_pos.le) (NNReal.coe_nonneg K)
+              _ = ε / 4 := by
+                  dsimp only [δA]
+                  have hK_ne : (K : ℝ) ≠ 0 := NNReal.coe_ne_zero.mpr hK_pos.ne'
+                  field_simp [hK_ne]
+          · refine setIntegral_mono h_abs_int.integrableOn integrableOn_const fun ω ↦ ?_
+            rw [← Real.dist_eq]
+            exact hF_bd _ _
+      _ = (ε / 4) * (P k).real S_bigᶜ + M * (P k).real S_big := by
+          simp only [integral_const, MeasurableSet.univ, measureReal_restrict_apply, Set.univ_inter,
+            smul_eq_mul]
+          ring
+      _ ≤ (ε / 4) * 1 + M * η := by
+          gcongr
+          exact measureReal_le_one
+      _ ≤ ε / 2 := by
+          have hM_le : M * η ≤ ε / 4 := by
+            dsimp only [η]
+            rw [mul_div_assoc', div_le_iff₀ (by positivity)]
+            nlinarith [hε, hM_nn]
+          linarith
+  have hmap_k : ∫ x, F x ∂(P k).map (fun ω ↦ (A k).toEuclideanLin (U k ω)) =
+      ∫ ω, F ((A k).toEuclideanLin (U k ω)) ∂(P k) :=
+    integral_map (hmeas_k k) hF_lip.continuous.aestronglyMeasurable
+  have hmap_0 : ∫ x, F x ∂(P k).map (fun ω ↦ L₀ (U k ω)) =
+      ∫ ω, F (A₀.toEuclideanLin (U k ω)) ∂(P k) :=
+    integral_map (L₀.continuous.measurable.comp_aemeasurable (hU.forall_aemeasurable k))
+      hF_lip.continuous.aestronglyMeasurable
+  change dist (∫ x, F x ∂(P k).map (fun ω ↦ (A k).toEuclideanLin (U k ω)))
+    (∫ x, F x ∂μ'.map (fun ω ↦ L₀ (Z ω))) < ε
+  rw [hmap_k]
+  have hbase_k := hN₂ k hk2
+  change dist (∫ x, F x ∂(P k).map (fun ω ↦ L₀ (U k ω)))
+    (∫ x, F x ∂μ'.map (fun ω ↦ L₀ (Z ω))) < ε / 2 at hbase_k
+  rw [hmap_0, Real.dist_eq] at hbase_k
+  rw [Real.dist_eq]
+  linarith [abs_sub_le (∫ ω, F ((A k).toEuclideanLin (U k ω)) ∂(P k))
+    (∫ ω, F (A₀.toEuclideanLin (U k ω)) ∂(P k)) (∫ x, F x ∂μ'.map (fun ω ↦ L₀ (Z ω)))]
+
+/-- **Multivariate Asymptotic Normality of Multiple OLS** (Wasserman, Theorem 13.13):
+under triangular-array design `X_k` satisfying `n_k⁻¹ X_kᵀ X_k → Q` (`Q` positive definite),
+max row leverage `maxᵢ ‖(√n_k)⁻¹ rowᵢ(X_k)‖ → 0`, `0 < n_k` eventually, and rowwise i.i.d.
+mean-zero `L²` errors `ε_{k,i} ~ ν` with variance `σ²`,
+`√n_k (β̂_k - β) →ᵈ N(0, σ² Q⁻¹)`. -/
+theorem multipleOLS_asymptotically_normal {Ω : ℕ → Type*} {p : ℕ}
+    [∀ k, MeasurableSpace (Ω k)]
+    (P : ∀ k, Measure (Ω k)) [∀ k, IsProbabilityMeasure (P k)]
+    (n : ℕ → ℕ) (hn_pos : ∀ᶠ k in atTop, 0 < n k)
+    (X : ∀ k, Matrix (Fin (n k)) (Fin p) ℝ) {Q : Matrix (Fin p) (Fin p) ℝ} (hQ : Q.PosDef)
+    (hX_gram : Tendsto (fun k ↦ (n k : ℝ)⁻¹ • ((X k)ᵀ * X k)) atTop (𝓝 Q))
+    (hlev : Tendsto (fun k ↦
+      ⨆ i : Fin (n k), ‖WithLp.toLp 2 fun j : Fin p ↦ (√(n k : ℝ))⁻¹ * X k i j‖)
+      atTop (𝓝 0))
+    (β : Fin p → ℝ) {ν : Measure ℝ} [IsProbabilityMeasure ν] {σ : ℝ}
+    (ε : ∀ k, Fin (n k) → Ω k → ℝ)
+    (hε_indep : ∀ k, iIndepFun (ε k) (P k))
+    (hε_law : ∀ k i, HasLaw (ε k i) ν (P k))
+    (hν_L2 : MemLp (id : ℝ → ℝ) 2 ν)
+    (hν_zero : ∫ z : ℝ, z ∂ν = 0)
+    (hν_var : Var[(id : ℝ → ℝ); ν] = σ ^ 2) :
+    TendstoInDistribution
+      (fun k ω ↦ √(n k : ℝ) •
+        WithLp.toLp 2 (multipleOLS (X k) (fun i ↦ (X k *ᵥ β) i + ε k i ω) - β))
+      atTop (id : EuclideanSpace ℝ (Fin p) → EuclideanSpace ℝ (Fin p)) P
+      (multivariateGaussian 0 (σ ^ 2 • Q⁻¹)) := by
+  let S : ℕ → Matrix (Fin p) (Fin p) ℝ := fun k ↦ (n k : ℝ)⁻¹ • ((X k)ᵀ * X k)
+  let w : ∀ k, Fin (n k) → EuclideanSpace ℝ (Fin p) := fun k i ↦
+    WithLp.toLp 2 fun j : Fin p ↦ (√(n k : ℝ))⁻¹ * X k i j
+  let Z_sc : ∀ k, Ω k → EuclideanSpace ℝ (Fin p) := fun k ω ↦ ∑ i : Fin (n k), ε k i ω • w k i
+  have hS_det : Tendsto (fun k ↦ (S k).det) atTop (𝓝 Q.det) :=
+    continuous_id.matrix_det.continuousAt.tendsto.comp hX_gram
+  have hS_det_pos : ∀ᶠ k in atTop, 0 < (S k).det := hS_det.eventually (lt_mem_nhds hQ.det_pos)
+  have hgram_ev : Tendsto (fun k ↦ ∑ i : Fin (n k), Matrix.vecMulVec (w k i) (w k i))
+      atTop (𝓝 Q) := by
+    refine hX_gram.congr' ?_
+    filter_upwards [hn_pos] with k hk
+    ext j l
+    have hnn : (0 : ℝ) ≤ (n k : ℝ) := Nat.cast_nonneg _
+    simp only [Matrix.smul_apply, Matrix.mul_apply, Matrix.transpose_apply, smul_eq_mul,
+      Matrix.sum_apply, Matrix.vecMulVec_apply, w]
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [show ((√(n k : ℝ))⁻¹ * X k i j) * ((√(n k : ℝ))⁻¹ * X k i l) =
+        ((√(n k : ℝ)) ^ 2)⁻¹ * (X k i j * X k i l) by ring, Real.sq_sqrt hnn]
+  have hmax : ∀ δ > 0, ∀ᶠ k in atTop, ∀ i : Fin (n k), ‖w k i‖ ≤ δ := by
+    intro δ hδ
+    have hsup_lt := hlev.eventually (gt_mem_nhds hδ)
+    filter_upwards [hn_pos, hsup_lt] with k hk hsup i
+    exact (le_ciSup (Finite.bddAbove_range _) i).trans hsup.le
+  have hZ₀_law : HasLaw (id : EuclideanSpace ℝ (Fin p) → EuclideanSpace ℝ (Fin p))
+      (multivariateGaussian 0 (Var[(id : ℝ → ℝ); ν] • Q)) (multivariateGaussian 0 (σ ^ 2 • Q)) := by
+    rw [hν_var]
+    exact ⟨aemeasurable_id, Measure.map_id⟩
+  have hclt_sc : TendstoInDistribution Z_sc atTop
+      (id : EuclideanSpace ℝ (Fin p) → EuclideanSpace ℝ (Fin p)) P
+      (multivariateGaussian 0 (σ ^ 2 • Q)) :=
+    TauCeti.tendstoInDistribution_sum_smul_of_tendsto_vecMulVec hε_indep hε_law hν_L2 hν_zero
+      hgram_ev hmax hZ₀_law
+  have hQ_inv_cont : ContinuousAt Ring.inverse Q.det := by
+    rw [Ring.inverse_eq_inv']
+    exact continuousAt_inv₀ hQ.det_pos.ne'
+  have hS_inv : Tendsto (fun k ↦ (S k)⁻¹) atTop (𝓝 Q⁻¹) :=
+    (continuousAt_matrix_inv Q hQ_inv_cont).tendsto.comp hX_gram
+  have hclt_lin := tendstoInDistribution_matrix_comp_of_tendsto hclt_sc hS_inv
+  have hZ_lim_law : HasLaw (fun z : EuclideanSpace ℝ (Fin p) ↦ Q⁻¹.toEuclideanLin z)
+      (multivariateGaussian 0 (σ ^ 2 • Q⁻¹)) (multivariateGaussian 0 (σ ^ 2 • Q)) := by
+    have hQ_unit : IsUnit Q.det := isUnit_iff_ne_zero.mpr hQ.det_pos.ne'
+    have hQ_inv : Q⁻¹ * Q = 1 := Matrix.nonsing_inv_mul _ hQ_unit
+    have hQ_symm : (Q⁻¹)ᵀ = Q⁻¹ := by
+      rw [Matrix.transpose_nonsing_inv, hQ.isHermitian.isSymm]
+    have hS_psd : (σ ^ 2 • Q).PosSemidef := hQ.posSemidef.smul (sq_nonneg σ)
+    have hlin := Ch14.mvn_linear (⟨aemeasurable_id, Measure.map_id⟩ :
+      HasLaw id (multivariateGaussian 0 (σ ^ 2 • Q)) (multivariateGaussian 0 (σ ^ 2 • Q)))
+      hS_psd Q⁻¹
+    have hcov_eq : Q⁻¹ * (σ ^ 2 • Q) * (Q⁻¹)ᵀ = σ ^ 2 • Q⁻¹ := by
+      rw [hQ_symm, Matrix.mul_smul, Matrix.smul_mul, hQ_inv, Matrix.one_mul]
+    simpa only [Function.id_def, map_zero, hcov_eq] using hlin
+  have htarget_eq : ∀ᶠ k in atTop, ∀ ω,
+      √(n k : ℝ) • WithLp.toLp 2 (multipleOLS (X k) (fun i ↦ (X k *ᵥ β) i + ε k i ω) - β) =
+        (S k)⁻¹.toEuclideanLin (Z_sc k ω) := by
+    filter_upwards [hn_pos, hS_det_pos] with k hk hSk_det ω
+    have hnk_pos : (0 : ℝ) < (n k : ℝ) := Nat.cast_pos.mpr hk
+    have hGram_det : ((X k)ᵀ * X k).det ≠ 0 := by
+      intro h0
+      simp [S, h0] at hSk_det
+    have hGram_unit : IsUnit ((X k)ᵀ * X k).det := isUnit_iff_ne_zero.mpr hGram_det
+    have hGram_inv : ((X k)ᵀ * X k)⁻¹ * ((X k)ᵀ * X k) = 1 := Matrix.nonsing_inv_mul _ hGram_unit
+    have hS_inv_eq : (S k)⁻¹ = (n k : ℝ) • ((X k)ᵀ * X k)⁻¹ := by
+      refine Matrix.inv_eq_left_inv ?_
+      dsimp only [S]
+      rw [Matrix.smul_mul, Matrix.mul_smul, hGram_inv, smul_smul,
+        mul_inv_cancel₀ hnk_pos.ne', one_smul]
+    have hε_eq : (fun i ↦ (X k *ᵥ β) i + ε k i ω) = X k *ᵥ β + (fun i ↦ ε k i ω) := rfl
+    have hols : multipleOLS (X k) (fun i ↦ (X k *ᵥ β) i + ε k i ω) - β =
+        ((X k)ᵀ * X k)⁻¹ *ᵥ ((X k)ᵀ *ᵥ (fun i ↦ ε k i ω)) := by
+      simp only [multipleOLS, hε_eq, Matrix.mulVec_add]
+      rw [Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, Matrix.mul_assoc, hGram_inv,
+        Matrix.one_mulVec, add_sub_cancel_left]
+    ext j
+    simp only [PiLp.smul_apply, WithLp.ofLp_toLp, hols, smul_eq_mul, Matrix.toLpLin_apply]
+    rw [hS_inv_eq]
+    have hZ_coord : ∀ l : Fin p, Z_sc k ω l =
+        (√(n k : ℝ))⁻¹ * ((X k)ᵀ *ᵥ (fun i ↦ ε k i ω)) l := fun l ↦ by
+      simp only [Z_sc, WithLp.ofLp_sum, Finset.sum_apply, PiLp.smul_apply, smul_eq_mul, w,
+        Matrix.mulVec, dotProduct, Matrix.transpose_apply, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      ring
+    change √(n k : ℝ) * (((X k)ᵀ * X k)⁻¹ *ᵥ ((X k)ᵀ *ᵥ (fun i ↦ ε k i ω))) j =
+      (((n k : ℝ) • ((X k)ᵀ * X k)⁻¹) *ᵥ (Z_sc k ω).ofLp) j
+    rw [Matrix.smul_mulVec]
+    simp only [Matrix.mulVec, dotProduct, Pi.smul_apply, smul_eq_mul, hZ_coord]
+    have hfac : (n k : ℝ) * (√(n k : ℝ))⁻¹ = √(n k : ℝ) := by
+      have hs : √(n k : ℝ) ^ 2 = (n k : ℝ) := Real.sq_sqrt hnk_pos.le
+      field_simp [(Real.sqrt_pos.mpr hnk_pos).ne']
+      exact hs.symm
+    rw [Finset.mul_sum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun l _ ↦ ?_
+    calc √(n k : ℝ) * (((X k)ᵀ * X k)⁻¹ j l * ∑ i, (X k)ᵀ l i * ε k i ω)
+        = ((n k : ℝ) * (√(n k : ℝ))⁻¹) *
+            (((X k)ᵀ * X k)⁻¹ j l * ∑ i, (X k)ᵀ l i * ε k i ω) := by rw [hfac]
+      _ = _ := by ring
+  have hmeas_lhs : ∀ k, AEMeasurable (fun ω ↦ √(n k : ℝ) •
+      WithLp.toLp 2 (multipleOLS (X k) (fun i ↦ (X k *ᵥ β) i + ε k i ω) - β)) (P k) := by
+    intro k
+    have hcoord : ∀ j : Fin p, AEMeasurable (fun ω ↦
+        multipleOLS (X k) (fun i ↦ (X k *ᵥ β) i + ε k i ω) j - β j) (P k) := fun j ↦ by
+      simp only [multipleOLS, Matrix.mulVec, dotProduct]
+      have hterm : ∀ i : Fin p, AEMeasurable
+          (fun ω ↦ ((X k)ᵀ * X k)⁻¹ j i *
+            ∑ l : Fin (n k), (X k)ᵀ i l * ((X k *ᵥ β) l + ε k l ω)) (P k) := fun i ↦ by
+        refine (Finset.aemeasurable_fun_sum Finset.univ fun l _ ↦ ?_).const_mul _
+        exact (aemeasurable_const.add (hε_law k l).aemeasurable).const_mul _
+      exact (Finset.aemeasurable_fun_sum Finset.univ fun i _ ↦ hterm i).sub_const _
+    exact ((PiLp.continuous_toLp 2 (fun _ : Fin p ↦ ℝ)).measurable.comp_aemeasurable
+      (aemeasurable_pi_iff.mpr hcoord)).const_smul (√(n k : ℝ))
+  have hlim_eq :
+      (⟨(multivariateGaussian 0 (σ ^ 2 • Q)).map (fun z ↦ Q⁻¹.toEuclideanLin z),
+          (Measure.isProbabilityMeasure_map_iff hclt_lin.aemeasurable_limit).mpr
+            inferInstance⟩ : ProbabilityMeasure (EuclideanSpace ℝ (Fin p))) =
+      ⟨(multivariateGaussian 0 (σ ^ 2 • Q⁻¹)).map id, inferInstance⟩ :=
+    Subtype.ext (hZ_lim_law.map_eq.trans Measure.map_id.symm)
+  refine ⟨hmeas_lhs, aemeasurable_id, ?_⟩
+  have hten := hclt_lin.tendsto
+  dsimp only [Function.id_def] at hten
+  rw [hlim_eq] at hten
+  refine hten.congr' ?_
+  filter_upwards [htarget_eq] with k hk
+  exact Subtype.ext (congrArg (fun g ↦ (P k).map g) (funext hk).symm)
+
+/-! ### Ref 13.18: Parametric AIC, Expected KL Risk, and Gaussian AIC / `C_p` Bridge -/
+
+private lemma tendstoInDistribution_transfer_hasLaw {Ω Ω' Ω'' E : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace Ω'] [MeasurableSpace Ω'']
+    [TopologicalSpace E] [MeasurableSpace E] [OpensMeasurableSpace E]
+    {μ : Measure Ω} {μ' : Measure Ω'} {μ'' : Measure Ω''}
+    [IsProbabilityMeasure μ] [IsProbabilityMeasure μ'] [IsProbabilityMeasure μ'']
+    {X : ℕ → Ω → E} {Z₁ : Ω' → E} {Z₂ : Ω'' → E} {m : Measure E}
+    (hX : TendstoInDistribution X atTop Z₁ (fun _ ↦ μ) μ')
+    (hZ₁ : HasLaw Z₁ m μ') (hZ₂ : HasLaw Z₂ m μ'') :
+    TendstoInDistribution X atTop Z₂ (fun _ ↦ μ) μ'' := by
+  refine ⟨hX.forall_aemeasurable, hZ₂.aemeasurable, ?_⟩
+  have h_eq : (⟨μ'.map Z₁, inferInstance⟩ : ProbabilityMeasure E) =
+      ⟨μ''.map Z₂, inferInstance⟩ := Subtype.ext (hZ₁.map_eq.trans hZ₂.map_eq.symm)
+  exact h_eq ▸ hX.tendsto
+
+private lemma isBigOP_norm {Ω ι E : Type*} [MeasurableSpace Ω] [SeminormedAddCommGroup E]
+    {μ : Measure Ω} {X : ι → Ω → E} {l : Filter ι} {r : ι → ℝ}
+    (hX : IsBigOP μ X l r) :
+    IsBigOP μ (fun i ω ↦ ‖X i ω‖) l r := by
+  intro ε hε
+  obtain ⟨M, hM, hFM⟩ := hX ε hε
+  refine ⟨M, hM, ?_⟩
+  filter_upwards [hFM] with i hi
+  simpa only [Real.norm_eq_abs, abs_of_nonneg (norm_nonneg _)] using hi
+
+private lemma isLittleOP_norm {Ω ι E : Type*} [MeasurableSpace Ω] [SeminormedAddCommGroup E]
+    {μ : Measure Ω} {X : ι → Ω → E} {l : Filter ι} {r : ι → ℝ}
+    (hX : IsLittleOP μ X l r) :
+    IsLittleOP μ (fun i ω ↦ ‖X i ω‖) l r := by
+  intro δ hδ
+  simpa only [Real.norm_eq_abs, abs_of_nonneg (norm_nonneg _)] using hX δ hδ
+
+private lemma isLittleOP_neg {Ω ι E : Type*} [MeasurableSpace Ω] [SeminormedAddCommGroup E]
+    {μ : Measure Ω} {X : ι → Ω → E} {l : Filter ι} {r : ι → ℝ} (hX : IsLittleOP μ X l r) :
+    IsLittleOP μ (fun i ω ↦ -X i ω) l r := by
+  intro δ hδ
+  simpa only [norm_neg] using hX δ hδ
+
+private lemma isLittleOP_sub {Ω ι E : Type*} [MeasurableSpace Ω] [SeminormedAddCommGroup E]
+    {μ : Measure Ω} {X Y : ι → Ω → E} {l : Filter ι} {r : ι → ℝ}
+    (hX : IsLittleOP μ X l r) (hY : IsLittleOP μ Y l r) :
+    IsLittleOP μ (fun i ω ↦ X i ω - Y i ω) l r := by
+  simpa only [sub_eq_add_neg] using hX.add (isLittleOP_neg hY)
+
+private lemma isLittleOP_const_mul {Ω ι : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} {X : ι → Ω → ℝ} {l : Filter ι} (c : ℝ)
+    (hX : IsLittleOP μ X l (fun _ ↦ 1)) :
+    IsLittleOP μ (fun i ω ↦ c * X i ω) l (fun _ ↦ 1) := by
+  by_cases hc : c = 0
+  · subst hc
+    intro δ hδ
+    have hempty : ∀ i, {ω : Ω | δ * |(1 : ℝ)| < ‖(0 : ℝ) * X i ω‖} = ∅ := fun i ↦ by
+      ext ω
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_lt, zero_mul,
+        norm_zero]
+      exact mul_nonneg hδ.le (abs_nonneg _)
+    simp only [hempty, measure_empty]
+    exact tendsto_const_nhds
+  · intro δ hδ
+    have hc_pos : 0 < |c| := abs_pos.mpr hc
+    refine (hX (δ / |c|) (div_pos hδ hc_pos)).congr fun i ↦ ?_
+    congr 1
+    ext ω
+    simp only [Set.mem_ofPred_eq, abs_one, mul_one, Real.norm_eq_abs, abs_mul,
+      div_lt_iff₀' hc_pos]
+
+private lemma isLittleOP_of_norm_le {Ω ι E : Type*} [MeasurableSpace Ω]
+    [SeminormedAddCommGroup E] {μ : Measure Ω} {X : ι → Ω → E} {Y : ι → Ω → ℝ}
+    {l : Filter ι} (hle : ∀ᶠ i in l, ∀ ω, ‖X i ω‖ ≤ Y i ω)
+    (hY : IsLittleOP μ Y l (fun _ ↦ 1)) :
+    IsLittleOP μ X l (fun _ ↦ 1) := by
+  intro δ hδ
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds (hY δ hδ)
+    (Eventually.of_forall fun _ ↦ bot_le) ?_
+  filter_upwards [hle] with i hi
+  refine measure_mono fun ω hω ↦ ?_
+  simp only [Set.mem_ofPred_eq, abs_one, mul_one] at hω ⊢
+  calc δ < ‖X i ω‖ := hω
+    _ ≤ Y i ω := hi ω
+    _ ≤ ‖Y i ω‖ := Real.le_norm_self _
+
+private lemma isLittleOP_of_eventually_zero {Ω ι E : Type*} [MeasurableSpace Ω]
+    [SeminormedAddCommGroup E] {μ : Measure Ω} {X : ι → Ω → E} {l : Filter ι}
+    (hzero : Tendsto (fun i ↦ μ {ω | X i ω ≠ 0}) l (𝓝 0)) :
+    IsLittleOP μ X l (fun _ ↦ 1) := by
+  intro δ hδ
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hzero
+    (fun _ ↦ bot_le) fun i ↦ measure_mono fun ω hω ↦ ?_
+  simp only [Set.mem_ofPred_eq, abs_one, mul_one] at hω ⊢
+  intro hx0
+  rw [hx0, norm_zero] at hω
+  exact hδ.not_ge hω.le
+
+private lemma isLittleOP_inner {Ω ι E : Type*} [MeasurableSpace Ω]
+    [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {μ : Measure Ω} {X Y : ι → Ω → E} {l : Filter ι}
+    (hX : IsLittleOP μ X l (fun _ ↦ 1)) (hY : IsBigOP μ Y l (fun _ ↦ 1)) :
+    IsLittleOP μ (fun i ω ↦ ⟪X i ω, Y i ω⟫) l (fun _ ↦ 1) := by
+  have hmul : IsLittleOP μ (fun i ω ↦ ‖Y i ω‖ * ‖X i ω‖) l (fun _ ↦ 1) := by
+    simpa only [one_mul] using (isBigOP_norm hY).mul_isLittleOP (isLittleOP_norm hX)
+  refine isLittleOP_of_norm_le (.of_forall fun i ω ↦ ?_) hmul
+  calc ‖⟪X i ω, Y i ω⟫‖ = |⟪X i ω, Y i ω⟫| := rfl
+    _ ≤ ‖X i ω‖ * ‖Y i ω‖ := abs_real_inner_le_norm (X i ω) (Y i ω)
+    _ = ‖Y i ω‖ * ‖X i ω‖ := mul_comm _ _
+
+private lemma isLittleOP_congr_fun {Ω ι E : Type*} [MeasurableSpace Ω] [SeminormedAddCommGroup E]
+    {μ : Measure Ω} {X Y : ι → Ω → E} {l : Filter ι} {r : ι → ℝ}
+    (hXY : ∀ i ω, X i ω = Y i ω) (hX : IsLittleOP μ X l r) :
+    IsLittleOP μ Y l r := by
+  have heq : Y = X := funext fun i ↦ funext fun ω ↦ (hXY i ω).symm
+  exact heq ▸ hX
+
+private lemma isLittleOP_finsetSum {Ω ι α E : Type*} [MeasurableSpace Ω]
+    [NormedAddCommGroup E] {μ : Measure Ω} {s : Finset α} {X : α → ι → Ω → E}
+    {l : Filter ι} {r : ι → ℝ} (hX : ∀ a ∈ s, IsLittleOP μ (X a) l r) :
+    IsLittleOP μ (fun i ω ↦ ∑ a ∈ s, X a i ω) l r := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+      intro δ hδ
+      simp only [Finset.sum_empty, norm_zero]
+      have hempty : ∀ i, {ω : Ω | δ * |r i| < (0 : ℝ)} = ∅ := fun i ↦ by
+        ext ω
+        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_lt]
+        exact mul_nonneg hδ.le (abs_nonneg _)
+      simp only [hempty, measure_empty]
+      exact tendsto_const_nhds
+  | insert a s ha ih =>
+      have ha' : IsLittleOP μ (X a) l r := hX a (Finset.mem_insert_self a s)
+      have hs' : IsLittleOP μ (fun i ω ↦ ∑ b ∈ s, X b i ω) l r :=
+        ih fun b hb ↦ hX b (Finset.mem_insert_of_mem hb)
+      refine isLittleOP_congr_fun (fun i ω ↦ (Finset.sum_insert ha).symm) (ha'.add hs')
+
+private lemma matrix_toEuclideanCLM_opNorm_le {m n : ℕ} (M : Matrix (Fin m) (Fin n) ℝ) :
+    ‖M.toEuclideanLin.toContinuousLinearMap‖ ≤ ∑ i : Fin m, ∑ j : Fin n, |M i j| := by
+  refine ContinuousLinearMap.opNorm_le_bound _
+    (Finset.sum_nonneg fun i _ ↦ Finset.sum_nonneg fun j _ ↦ abs_nonneg _) fun x ↦ ?_
+  have hdecomp : M.toEuclideanLin x =
+      ∑ i : Fin m, ((M *ᵥ x.ofLp) i) • WithLp.toLp 2 (Pi.single i (1 : ℝ)) := by
+    ext k
+    rw [Matrix.toLpLin_apply, WithLp.ofLp_toLp, WithLp.ofLp_sum, Finset.sum_apply,
+      Finset.sum_eq_single k]
+    · simp only [PiLp.smul_apply, smul_eq_mul, Pi.single_eq_same, mul_one]
+    · intro i _ hi
+      simp only [PiLp.smul_apply, smul_eq_mul, Pi.single_eq_of_ne hi.symm, mul_zero]
+    · intro hk
+      exact absurd (Finset.mem_univ k) hk
+  have hunit : ∀ i : Fin m,
+      ‖(WithLp.toLp 2 (Pi.single i (1 : ℝ)) : EuclideanSpace ℝ (Fin m))‖ = 1 := fun i ↦ by
+    rw [EuclideanSpace.norm_eq, Finset.sum_eq_single i]
+    · simp [Pi.single_eq_same]
+    · intro k _ hk
+      simp [Pi.single_eq_of_ne hk]
+    · intro hi
+      exact absurd (Finset.mem_univ i) hi
+  calc ‖M.toEuclideanLin.toContinuousLinearMap x‖
+      = ‖M.toEuclideanLin x‖ := rfl
+    _ = ‖∑ i : Fin m, ((M *ᵥ x.ofLp) i) • WithLp.toLp 2 (Pi.single i (1 : ℝ))‖ := by
+        rw [hdecomp]
+    _ ≤ ∑ i : Fin m, ‖((M *ᵥ x.ofLp) i) •
+          (WithLp.toLp 2 (Pi.single i (1 : ℝ)) : EuclideanSpace ℝ (Fin m))‖ := norm_sum_le _ _
+    _ = ∑ i : Fin m, |(M *ᵥ x.ofLp) i| := by
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        rw [norm_smul, Real.norm_eq_abs, hunit i, mul_one]
+    _ ≤ ∑ i : Fin m, ∑ j : Fin n, |M i j| * ‖x‖ := by
+        refine Finset.sum_le_sum fun i _ ↦ ?_
+        calc |(M *ᵥ x.ofLp) i| = |∑ j : Fin n, M i j * x j| := rfl
+          _ ≤ ∑ j : Fin n, |M i j * x j| := Finset.abs_sum_le_sum_abs _ _
+          _ ≤ ∑ j : Fin n, |M i j| * ‖x‖ := by
+              refine Finset.sum_le_sum fun j _ ↦ ?_
+              rw [abs_mul]
+              exact mul_le_mul_of_nonneg_left (PiLp.norm_apply_le x j) (abs_nonneg _)
+    _ = (∑ i : Fin m, ∑ j : Fin n, |M i j|) * ‖x‖ := by
+        simp only [← Finset.sum_mul]
+
+private lemma isLittleOP_matrix_sub_of_tendstoInMeasure {Ω : Type*} {r : ℕ} [MeasurableSpace Ω]
+    {μ : Measure Ω} {H : ℕ → Ω → Matrix (Fin r) (Fin r) ℝ} {I₀ : Matrix (Fin r) (Fin r) ℝ}
+    (hH_prob : ∀ i j, TendstoInMeasure μ (fun n ω ↦ H n ω i j) atTop (fun _ ↦ I₀ i j)) :
+    IsLittleOP μ (fun n ω ↦ (H n ω - I₀).toEuclideanLin.toContinuousLinearMap)
+      atTop (fun _ ↦ 1) := by
+  have hsum_o1 : IsLittleOP μ (fun n ω ↦ ∑ i : Fin r, ∑ j : Fin r, |H n ω i j - I₀ i j|)
+      atTop (fun _ ↦ 1) := by
+    refine isLittleOP_finsetSum fun i _ ↦ isLittleOP_finsetSum fun j _ ↦ ?_
+    rw [isLittleOP_one_iff_tendstoInMeasure, tendstoInMeasure_iff_norm]
+    intro ε hε
+    have ht := tendstoInMeasure_iff_dist.mp (hH_prob i j) ε hε
+    simp only [Real.dist_eq] at ht
+    simpa only [Pi.zero_apply, sub_zero, Real.norm_eq_abs, abs_abs] using ht
+  refine isLittleOP_of_norm_le (.of_forall fun n ω ↦ ?_) hsum_o1
+  exact (matrix_toEuclideanCLM_opNorm_le (H n ω - I₀)).trans_eq
+    (Finset.sum_congr rfl fun i _ ↦ Finset.sum_congr rfl fun j _ ↦ rfl)
+
+private lemma euclideanSpace_norm_le_sum_abs {r : ℕ} (v : EuclideanSpace ℝ (Fin r)) :
+    ‖v‖ ≤ ∑ k : Fin r, |v k| := by
+  have hv : v = ∑ k : Fin r, v k • EuclideanSpace.single k (1 : ℝ) := by
+    ext m
+    simp [EuclideanSpace.single, Pi.single_apply]
+  calc ‖v‖ = ‖∑ k : Fin r, v k • EuclideanSpace.single k (1 : ℝ)‖ := congrArg norm hv
+    _ ≤ ∑ k : Fin r, ‖v k • EuclideanSpace.single k (1 : ℝ)‖ := norm_sum_le _ _
+    _ = ∑ k : Fin r, |v k| := by
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        rw [norm_smul, Real.norm_eq_abs, PiLp.norm_single, norm_one, mul_one]
+
+private lemma isLittleOP_of_norm_le_on_ball {Ω E Θ : Type*} [MeasurableSpace Ω]
+    [SeminormedAddCommGroup E] [PseudoMetricSpace Θ]
+    {μ : Measure Ω} {θ : ℕ → Ω → Θ} {θ₀ : Θ} {r_ball : ℝ} (hr : 0 < r_ball)
+    (hcons : Ch06.IsWeaklyConsistent μ θ θ₀)
+    {X : ℕ → Ω → E} {Y : ℕ → Ω → ℝ}
+    (hle : ∀ᶠ n in atTop, ∀ ω, dist (θ n ω) θ₀ < r_ball → ‖X n ω‖ ≤ Y n ω)
+    (hY : IsLittleOP μ Y atTop (fun _ ↦ 1)) :
+    IsLittleOP μ X atTop (fun _ ↦ 1) := by
+  intro δ hδ
+  rw [ENNReal.tendsto_nhds_zero]
+  intro γ hγ
+  by_cases hγ_top : γ = ⊤
+  · exact Eventually.of_forall fun _ ↦ hγ_top ▸ le_top
+  have hγ_pos : 0 < γ.toReal := ENNReal.toReal_pos hγ.ne' hγ_top
+  have hF_cons := ((tendstoInMeasure_iff_dist.mp hcons) r_ball hr).eventually
+    (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (half_pos hγ_pos)))
+  have hF_Y := (hY δ hδ).eventually
+    (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (half_pos hγ_pos)))
+  filter_upwards [hle, hF_cons, hF_Y] with n hle_n hcons_n hY_n
+  have hsub : {ω | δ * |(1 : ℝ)| < ‖X n ω‖} ⊆
+      {ω | r_ball ≤ dist (θ n ω) θ₀} ∪ {ω | δ * |(1 : ℝ)| < ‖Y n ω‖} := by
+    intro ω hω
+    simp only [Set.mem_union, Set.mem_ofPred_eq, abs_one, mul_one] at hω ⊢
+    by_contra! hnot
+    have h1 := hle_n ω hnot.1
+    have h2 : Y n ω ≤ ‖Y n ω‖ := Real.le_norm_self _
+    linarith
+  calc μ {ω | δ * |(1 : ℝ)| < ‖X n ω‖}
+      ≤ μ ({ω | r_ball ≤ dist (θ n ω) θ₀} ∪ {ω | δ * |(1 : ℝ)| < ‖Y n ω‖}) :=
+        measure_mono hsub
+    _ ≤ μ {ω | r_ball ≤ dist (θ n ω) θ₀} + μ {ω | δ * |(1 : ℝ)| < ‖Y n ω‖} :=
+        measure_union_le _ _
+    _ ≤ ENNReal.ofReal (γ.toReal / 2) + ENNReal.ofReal (γ.toReal / 2) :=
+        add_le_add hcons_n.le hY_n.le
+    _ = γ := by
+        rw [← ENNReal.ofReal_add (half_pos hγ_pos).le (half_pos hγ_pos).le, add_halves,
+          ENNReal.ofReal_toReal hγ_top]
+
+private lemma wlln_average_tendstoInMeasure {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {P₀ : Measure α}
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) P₀ μ)
+    {ψ : α → ℝ} (hψ_int : Integrable ψ P₀) :
+    TendstoInMeasure μ (fun (n : ℕ) ω ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, ψ (X i ω))
+      atTop (fun _ ↦ ∫ a, ψ a ∂P₀) := by
+  have hXψ_int : Integrable (fun ω ↦ ψ (X 0 ω)) μ := (hX 0).integrable_comp hψ_int
+  have hmean : μ[fun ω ↦ ψ (X 0 ω)] = ∫ a, ψ a ∂P₀ := by
+    have hm : AEStronglyMeasurable ψ (μ.map (X 0)) := by
+      rw [(hX 0).map_eq]
+      exact hψ_int.aestronglyMeasurable
+    rw [← integral_map (hX 0).aemeasurable hm, (hX 0).map_eq]
+  let ψm : α → ℝ := hψ_int.aemeasurable.mk ψ
+  have hψm_meas : Measurable ψm := hψ_int.aemeasurable.measurable_mk
+  have hψ_ae : ψ =ᵐ[P₀] ψm := hψ_int.aemeasurable.ae_eq_mk
+  have hqmp : ∀ i, QuasiMeasurePreserving (X i) μ P₀ := fun i ↦
+    ⟨(hX i).aemeasurable, (hX i).map_eq ▸ Measure.AbsolutelyContinuous.rfl⟩
+  have hXψ_ae : ∀ i, (fun ω ↦ ψ (X i ω)) =ᵐ[μ] fun ω ↦ ψm (X i ω) := fun i ↦
+    (hqmp i).ae hψ_ae
+  have hXψ_indep : Pairwise fun i₁ i₂ ↦
+      IndepFun (fun ω ↦ ψ (X i₁ ω)) (fun ω ↦ ψ (X i₂ ω)) μ := fun i₁ i₂ hij ↦
+    ((hindep.indepFun hij).comp hψm_meas hψm_meas).congr (hXψ_ae i₁).symm (hXψ_ae i₂).symm
+  have hψm_map : ∀ i, AEMeasurable ψm (μ.map (X i)) := fun i ↦ by
+    rw [(hX i).map_eq]
+    exact hψm_meas.aemeasurable
+  have hXψ_ident : ∀ i, IdentDistrib (fun ω ↦ ψ (X i ω)) (fun ω ↦ ψ (X 0 ω)) μ μ := fun i ↦ by
+    have hae_i : AEMeasurable (fun ω ↦ ψ (X i ω)) μ :=
+      (hψm_meas.comp_aemeasurable (hX i).aemeasurable).congr (hXψ_ae i).symm
+    have hae_0 : AEMeasurable (fun ω ↦ ψ (X 0 ω)) μ :=
+      (hψm_meas.comp_aemeasurable (hX 0).aemeasurable).congr (hXψ_ae 0).symm
+    refine ⟨hae_i, hae_0, ?_⟩
+    rw [Measure.map_congr (hXψ_ae i), Measure.map_congr (hXψ_ae 0)]
+    change Measure.map (ψm ∘ X i) μ = Measure.map (ψm ∘ X 0) μ
+    rw [← AEMeasurable.map_map_of_aemeasurable (hψm_map i) (hX i).aemeasurable,
+      ← AEMeasurable.map_map_of_aemeasurable (hψm_map 0) (hX 0).aemeasurable,
+      (hX i).map_eq, (hX 0).map_eq]
+  have hwlln := Ch05.weak_law_of_large_numbers hXψ_int hXψ_indep hXψ_ident
+  rw [tendstoInMeasure_iff_dist] at hwlln ⊢
+  intro ε hε
+  refine (hwlln ε hε).congr fun n ↦ ?_
+  congr 1
+  ext ω
+  simp only [Set.mem_ofPred_eq, Real.dist_eq, div_eq_mul_inv, mul_comm _ (n : ℝ)⁻¹]
+  rw [hmean]
+
+private lemma taylor_second_order_lagrange {f f' f'' : ℝ → ℝ} {a b : ℝ} (hab : a ≠ b)
+    (hf : ∀ u ∈ Set.uIcc a b, HasDerivAt f (f' u) u)
+    (hf' : ∀ u ∈ Set.uIcc a b, HasDerivAt f' (f'' u) u) :
+    ∃ ξ ∈ Set.uIoo a b,
+      f b - f a - f' a * (b - a) = (1 / 2) * f'' ξ * (b - a) ^ 2 := by
+  let φ : ℝ → ℝ := fun t ↦ f b - f t - f' t * (b - t)
+  let ψ : ℝ → ℝ := fun t ↦ (b - t) ^ 2
+  have hφ_cont : ContinuousOn φ (Set.uIcc a b) := fun t ht ↦ by
+    have hc1 := (hf t ht).continuousAt
+    have hc2 := (hf' t ht).continuousAt
+    exact (continuousAt_const.sub hc1 |>.sub (hc2.mul (continuousAt_const.sub continuousAt_id)))
+      |>.continuousWithinAt
+  have hψ_cont : ContinuousOn ψ (Set.uIcc a b) := by fun_prop
+  have hφ_deriv : ∀ t ∈ Set.uIoo a b, HasDerivAt φ (-f'' t * (b - t)) t := fun t ht ↦ by
+    have ht' : t ∈ Set.uIcc a b := Set.uIoo_subset_uIcc_self ht
+    have hb_sub : HasDerivAt (fun u ↦ b - u) (-1) t :=
+      ((hasDerivAt_const t b).sub (hasDerivAt_id t)).congr_deriv (by ring)
+    have hd_prod : HasDerivAt (fun u ↦ f' u * (b - u))
+        (f'' t * (b - t) + f' t * (-1)) t :=
+      (hf' t ht').mul hb_sub
+    have hd := ((hasDerivAt_const t (f b)).sub (hf t ht')).sub hd_prod
+    refine hd.congr_deriv ?_
+    ring
+  have hψ_deriv : ∀ t ∈ Set.uIoo a b, HasDerivAt ψ (-2 * (b - t)) t := fun t _ ↦ by
+    have hb_sub : HasDerivAt (fun u ↦ b - u) (-1) t :=
+      ((hasDerivAt_const t b).sub (hasDerivAt_id t)).congr_deriv (by ring)
+    have hd := hb_sub.pow 2
+    refine hd.congr_deriv ?_
+    ring
+  let m : ℝ := min a b
+  let M : ℝ := max a b
+  have hmM : m < M := min_lt_max.mpr hab
+  have huIcc : Set.Icc m M = Set.uIcc a b := rfl
+  have huIoo : Set.Ioo m M = Set.uIoo a b := rfl
+  obtain ⟨ξ, hξ, hratio⟩ := exists_ratio_hasDerivAt_eq_ratio_slope φ (fun t ↦ -f'' t * (b - t))
+    hmM (huIcc ▸ hφ_cont) (fun t ht ↦ hφ_deriv t (huIoo ▸ ht))
+    ψ (fun t ↦ -2 * (b - t)) (huIcc ▸ hψ_cont) (fun t ht ↦ hψ_deriv t (huIoo ▸ ht))
+  have hξ' : ξ ∈ Set.uIoo a b := huIoo ▸ hξ
+  have hne : b - ξ ≠ 0 := by
+    intro h0
+    have hxb : b = ξ := sub_eq_zero.mp h0
+    rw [← hxb] at hξ
+    rcases le_or_gt a b with hle | hgt
+    · simp [m, M, min_eq_left hle, max_eq_right hle] at hξ
+    · simp [m, M, min_eq_right hgt.le, max_eq_left hgt.le] at hξ
+  have h2ne : -2 * (b - ξ) ≠ 0 := mul_ne_zero (by norm_num) hne
+  refine ⟨ξ, hξ', ?_⟩
+  rcases lt_or_gt_of_ne hab with hlt | hgt
+  · have hm : m = a := min_eq_left hlt.le
+    have hM : M = b := max_eq_right hlt.le
+    rw [hm, hM] at hratio
+    have hφb : φ b = 0 := by simp [φ]
+    have hψb : ψ b = 0 := by simp [ψ]
+    rw [hφb, hψb] at hratio
+    have hmul : (f b - f a - f' a * (b - a)) * (-2 * (b - ξ)) =
+        ((1 / 2) * f'' ξ * (b - a) ^ 2) * (-2 * (b - ξ)) := by
+      dsimp only [φ, ψ] at hratio
+      linarith
+    exact mul_right_cancel₀ h2ne hmul
+  · have hm : m = b := min_eq_right hgt.le
+    have hM : M = a := max_eq_left hgt.le
+    rw [hm, hM] at hratio
+    have hφb : φ b = 0 := by simp [φ]
+    have hψb : ψ b = 0 := by simp [ψ]
+    rw [hφb, hψb] at hratio
+    have hmul : (f b - f a - f' a * (b - a)) * (-2 * (b - ξ)) =
+        ((1 / 2) * f'' ξ * (b - a) ^ 2) * (-2 * (b - ξ)) := by
+      dsimp only [φ, ψ] at hratio
+      linarith
+    exact mul_right_cancel₀ h2ne hmul
+
+private lemma local_log_second_order_taylor {α : Type*} {p : ℕ}
+    {f : EuclideanSpace ℝ (Fin p) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    {r_ball : ℝ}
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin p),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    {M : α → ℝ}
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k l : Fin p),
+      |Ch09.vecHessianEntry f u a k l - Ch09.vecHessianEntry f θ₀ a k l| ≤ M a * dist u θ₀)
+    {u : EuclideanSpace ℝ (Fin p)} (hu : u ∈ Metric.ball θ₀ r_ball) (a : α) :
+    let d : EuclideanSpace ℝ (Fin p) := u - θ₀
+    |Real.log (f u a) - Real.log (f θ₀ a) - ⟪Ch09.vecScore f θ₀ a, d⟫ -
+        (1 / 2) * ∑ k : Fin p, ∑ l : Fin p,
+          Ch09.vecHessianEntry f θ₀ a k l * d l * d k| ≤
+      (1 / 2) * (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3 := by
+  intro d
+  by_cases hd0 : d = 0
+  · have hu_eq : u = θ₀ := sub_eq_zero.mp hd0
+    simp [hd0, hu_eq]
+  · have hu_ball : dist u θ₀ < r_ball := Metric.mem_ball.mp hu
+    have hpt_ball : ∀ t ∈ Set.Icc (0 : ℝ) 1, θ₀ + t • d ∈ Metric.ball θ₀ r_ball := fun t ht ↦ by
+      rw [Metric.mem_ball, dist_eq_norm, add_sub_cancel_left, norm_smul, Real.norm_of_nonneg ht.1]
+      calc t * ‖d‖ ≤ 1 * ‖d‖ := mul_le_mul_of_nonneg_right ht.2 (norm_nonneg d)
+        _ = ‖d‖ := one_mul _
+        _ < r_ball := by simpa only [d, ← dist_eq_norm] using hu_ball
+    have hγ : ∀ t : ℝ, HasDerivAt (fun s : ℝ ↦ θ₀ + s • d) d t := fun t ↦ by
+      simpa only [id_eq, one_smul] using ((hasDerivAt_id t).smul_const d).const_add θ₀
+    have hd_exp : d = ∑ l : Fin p, d l • EuclideanSpace.single l (1 : ℝ) := by
+      ext m
+      simp [EuclideanSpace.single, Pi.single_apply]
+    have h_sc_deriv : ∀ k : Fin p, ∀ t ∈ Set.Icc (0 : ℝ) 1,
+        HasDerivAt (fun s : ℝ ↦ (Ch09.vecScore f (θ₀ + s • d) a) k)
+          (∑ l : Fin p, Ch09.vecHessianEntry f (θ₀ + t • d) a k l * d l) t := fun k t ht ↦ by
+      have hfd := (hdiff_score (θ₀ + t • d) (hpt_ball t ht) a k).hasFDerivAt
+      have hc := hfd.comp_hasDerivAt t (hγ t)
+      have hlin : fderiv ℝ (fun w ↦ (Ch09.vecScore f w a) k) (θ₀ + t • d) d =
+          ∑ l : Fin p, Ch09.vecHessianEntry f (θ₀ + t • d) a k l * d l := by
+        conv_lhs => arg 2; rw [hd_exp]
+        rw [map_sum]
+        refine Finset.sum_congr rfl fun l _ ↦ ?_
+        rw [map_smul, smul_eq_mul, mul_comm]
+        rfl
+      rw [hlin] at hc
+      exact hc
+    let φ : ℝ → ℝ := fun t ↦ Real.log (f (θ₀ + t • d) a)
+    let φ' : ℝ → ℝ := fun t ↦ ∑ k : Fin p, (Ch09.vecScore f (θ₀ + t • d) a) k * d k
+    let φ'' : ℝ → ℝ := fun t ↦ ∑ k : Fin p, ∑ l : Fin p,
+      Ch09.vecHessianEntry f (θ₀ + t • d) a k l * d l * d k
+    have hφ_deriv : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt φ (φ' t) t := fun t ht ↦ by
+      have hfd := (hdiff_log (θ₀ + t • d) (hpt_ball t ht) a).hasFDerivAt
+      have hc := hfd.comp_hasDerivAt t (hγ t)
+      have hlin : fderiv ℝ (fun w ↦ Real.log (f w a)) (θ₀ + t • d) d =
+          ∑ k : Fin p, (Ch09.vecScore f (θ₀ + t • d) a) k * d k := by
+        conv_lhs => arg 2; rw [hd_exp]
+        rw [map_sum]
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        rw [map_smul, smul_eq_mul, mul_comm]
+        rfl
+      rw [hlin] at hc
+      exact hc
+    have hφ'_deriv : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt φ' (φ'' t) t := fun t ht ↦ by
+      refine HasDerivAt.fun_sum fun k _ ↦ ?_
+      have hhd := (h_sc_deriv k t ht).mul_const (d k)
+      simpa only [Finset.sum_mul] using hhd
+    obtain ⟨ξ, hξ_mem, hξ_eq⟩ := taylor_second_order_lagrange zero_ne_one
+      (fun t ht ↦ hφ_deriv t (Set.uIcc_of_le (by norm_num : (0 : ℝ) ≤ 1) ▸ ht))
+      (fun t ht ↦ hφ'_deriv t (Set.uIcc_of_le (by norm_num : (0 : ℝ) ≤ 1) ▸ ht))
+    have hξ_Ioo : ξ ∈ Set.Ioo (0 : ℝ) 1 := by
+      rwa [Set.uIoo_of_lt (by norm_num : (0 : ℝ) < 1)] at hξ_mem
+    have hφ1 : φ 1 = Real.log (f u a) := by
+      simp only [φ, one_smul, d, add_sub_cancel]
+    have hφ0 : φ 0 = Real.log (f θ₀ a) := by
+      simp only [φ, zero_smul, add_zero]
+    have hφ'0 : φ' 0 = ⟪Ch09.vecScore f θ₀ a, d⟫ := by
+      simp only [φ', zero_smul, add_zero]
+      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+      exact Finset.sum_congr rfl fun k _ ↦ mul_comm _ _
+    have hrem : Real.log (f u a) - Real.log (f θ₀ a) - ⟪Ch09.vecScore f θ₀ a, d⟫ -
+        (1 / 2) * ∑ k : Fin p, ∑ l : Fin p, Ch09.vecHessianEntry f θ₀ a k l * d l * d k =
+        (1 / 2) * (φ'' ξ - φ'' 0) := by
+      rw [← hφ1, ← hφ0, ← hφ'0]
+      have hφ''0 : φ'' 0 = ∑ k : Fin p, ∑ l : Fin p,
+          Ch09.vecHessianEntry f θ₀ a k l * d l * d k := by
+        simp only [φ'', zero_smul, add_zero]
+      rw [← hφ''0]
+      linarith [hξ_eq]
+    have h_ξ_dist : dist (θ₀ + ξ • d) θ₀ ≤ ‖d‖ := by
+      rw [dist_eq_norm, add_sub_cancel_left, norm_smul, Real.norm_of_nonneg hξ_Ioo.1.le]
+      calc ξ * ‖d‖ ≤ 1 * ‖d‖ := mul_le_mul_of_nonneg_right hξ_Ioo.2.le (norm_nonneg d)
+        _ = ‖d‖ := one_mul _
+    rw [hrem, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2),
+      mul_assoc (1 / 2 : ℝ), mul_assoc (1 / 2 : ℝ)]
+    refine mul_le_mul_of_nonneg_left ?_ (by norm_num : (0 : ℝ) ≤ 1 / 2)
+    have hsub : φ'' ξ - φ'' 0 = ∑ k : Fin p, ∑ l : Fin p,
+        (Ch09.vecHessianEntry f (θ₀ + ξ • d) a k l -
+          Ch09.vecHessianEntry f θ₀ a k l) * d l * d k := by
+      simp only [φ'', zero_smul, add_zero, ← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun k _ ↦ Finset.sum_congr rfl fun l _ ↦ by ring
+    rw [hsub]
+    calc |∑ k : Fin p, ∑ l : Fin p,
+          (Ch09.vecHessianEntry f (θ₀ + ξ • d) a k l -
+            Ch09.vecHessianEntry f θ₀ a k l) * d l * d k|
+        ≤ ∑ k : Fin p, ∑ l : Fin p,
+          |(Ch09.vecHessianEntry f (θ₀ + ξ • d) a k l -
+            Ch09.vecHessianEntry f θ₀ a k l) * d l * d k| :=
+          (Finset.abs_sum_le_sum_abs _ _).trans
+            (Finset.sum_le_sum fun k _ ↦ Finset.abs_sum_le_sum_abs _ _)
+      _ ≤ ∑ _k : Fin p, ∑ _l : Fin p, |M a| * ‖d‖ ^ 3 := by
+          refine Finset.sum_le_sum fun k _ ↦ Finset.sum_le_sum fun l _ ↦ ?_
+          rw [abs_mul, abs_mul]
+          have hM_i := (hM_lip (θ₀ + ξ • d) (hpt_ball ξ (Set.Ioo_subset_Icc_self hξ_Ioo))
+            a k l).trans (mul_le_mul (le_abs_self _) h_ξ_dist dist_nonneg (abs_nonneg _))
+          have hdl : |d l| ≤ ‖d‖ := by
+            simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le d l
+          have hdk : |d k| ≤ ‖d‖ := by
+            simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le d k
+          calc |Ch09.vecHessianEntry f (θ₀ + ξ • d) a k l -
+                  Ch09.vecHessianEntry f θ₀ a k l| * |d l| * |d k|
+              ≤ (|M a| * ‖d‖) * ‖d‖ * ‖d‖ := by gcongr
+            _ = |M a| * ‖d‖ ^ 3 := by ring
+      _ = (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3 := by
+          simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+          ring
+
+private lemma emp_score_first_order_taylor {α : Type*} {p : ℕ}
+    {f : EuclideanSpace ℝ (Fin p) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    {r_ball : ℝ}
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin p),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    {M : α → ℝ}
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k l : Fin p),
+      |Ch09.vecHessianEntry f u a k l - Ch09.vecHessianEntry f θ₀ a k l| ≤ M a * dist u θ₀)
+    {n : ℕ} (hn : 1 ≤ n) (x : ℕ → α) {θ_hat : EuclideanSpace ℝ (Fin p)}
+    (hd_ball : dist θ_hat θ₀ < r_ball) :
+    let d : EuclideanSpace ℝ (Fin p) := θ_hat - θ₀
+    let δ : EuclideanSpace ℝ (Fin p) := √(n : ℝ) • d
+    let S_n : EuclideanSpace ℝ (Fin p) :=
+      √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (x i))
+    let H_emp : Matrix (Fin p) (Fin p) ℝ := Matrix.of fun k j ↦
+      -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (x i) k j
+    let absM : ℝ := (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |M (x i)|
+    ‖H_emp.toEuclideanLin δ +
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ_hat (x i)) - S_n‖ ≤
+      (p : ℝ) ^ 2 * absM * ‖d‖ * ‖δ‖ := by
+  intro d δ S_n H_emp absM
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
+  have hpt_ball : ∀ t ∈ Set.Icc (0 : ℝ) 1, θ₀ + t • d ∈ Metric.ball θ₀ r_ball := fun t ht ↦ by
+    rw [Metric.mem_ball, dist_eq_norm, add_sub_cancel_left, norm_smul, Real.norm_of_nonneg ht.1]
+    calc t * ‖d‖ ≤ 1 * ‖d‖ := mul_le_mul_of_nonneg_right ht.2 (norm_nonneg d)
+      _ = ‖d‖ := one_mul _
+      _ < r_ball := by simpa only [d, ← dist_eq_norm] using hd_ball
+  have hγ : ∀ t : ℝ, HasDerivAt (fun s : ℝ ↦ θ₀ + s • d) d t := fun t ↦ by
+    simpa only [id_eq, one_smul] using ((hasDerivAt_id t).smul_const d).const_add θ₀
+  have hd_exp : d = ∑ l : Fin p, d l • EuclideanSpace.single l (1 : ℝ) := by
+    ext m
+    simp [EuclideanSpace.single, Pi.single_apply]
+  have h_sc_deriv : ∀ a (k : Fin p) t, t ∈ Set.Icc (0 : ℝ) 1 →
+      HasDerivAt (fun s : ℝ ↦ (Ch09.vecScore f (θ₀ + s • d) a) k)
+        (∑ l : Fin p, Ch09.vecHessianEntry f (θ₀ + t • d) a k l * d l) t := fun a k t ht ↦ by
+    have hfd := (hdiff_score (θ₀ + t • d) (hpt_ball t ht) a k).hasFDerivAt
+    have hc := hfd.comp_hasDerivAt t (hγ t)
+    have hlin : fderiv ℝ (fun w ↦ (Ch09.vecScore f w a) k) (θ₀ + t • d) d =
+        ∑ l : Fin p, Ch09.vecHessianEntry f (θ₀ + t • d) a k l * d l := by
+      conv_lhs => arg 2; rw [hd_exp]
+      rw [map_sum]
+      refine Finset.sum_congr rfl fun l _ ↦ ?_
+      rw [map_smul, smul_eq_mul, mul_comm]
+      rfl
+    rwa [← hlin]
+  let u₀ : EuclideanSpace ℝ (Fin p) := (n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (x i)
+  let u₁ : EuclideanSpace ℝ (Fin p) :=
+    (n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ_hat (x i)
+  have hcoord : ∀ k : Fin p, |H_emp.toEuclideanLin d k + u₁ k - u₀ k| ≤
+      (p : ℝ) * absM * ‖d‖ ^ 2 := fun k ↦ by
+    let Φ : ℝ → ℝ := fun t ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+      (Ch09.vecScore f (θ₀ + t • d) (x i)) k
+    have hΦ_deriv : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt Φ ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+        ∑ l : Fin p, Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l * d l) t :=
+      fun t ht ↦ (HasDerivAt.fun_sum fun i _ ↦ h_sc_deriv (x i) k t ht).const_mul (n : ℝ)⁻¹
+    have hΦ_cont : ContinuousOn Φ (Set.Icc 0 1) := fun t ht ↦
+      (hΦ_deriv t ht).continuousAt.continuousWithinAt
+    obtain ⟨t, ht_mem, ht_eq⟩ := exists_hasDerivAt_eq_slope Φ _ zero_lt_one hΦ_cont
+      fun t ht ↦ hΦ_deriv t (Set.Ioo_subset_Icc_self ht)
+    have hΦ1 : Φ 1 = u₁ k := by
+      simp only [Φ, one_smul, u₁, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum,
+        Finset.sum_apply, show θ₀ + d = θ_hat by dsimp only [d]; abel]
+    have hΦ0 : Φ 0 = u₀ k := by
+      simp only [Φ, zero_smul, add_zero, u₀, PiLp.smul_apply, smul_eq_mul,
+        WithLp.ofLp_sum, Finset.sum_apply]
+    have hu_diff : u₁ k - u₀ k = ∑ l : Fin p, ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+        Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l) * d l := by
+      rw [← hΦ1, ← hΦ0]
+      rw [sub_zero, div_one, Finset.sum_comm, Finset.mul_sum] at ht_eq
+      rw [← ht_eq]
+      refine Finset.sum_congr rfl fun l _ ↦ ?_
+      rw [← Finset.sum_mul, mul_assoc]
+    have hH_coord : H_emp.toEuclideanLin d k = ∑ l : Fin p,
+        (-(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (x i) k l) * d l := by
+      rfl
+    have hsum_eq : H_emp.toEuclideanLin d k + (u₁ k - u₀ k) = ∑ l : Fin p,
+        ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+          (Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l -
+            Ch09.vecHessianEntry f θ₀ (x i) k l)) * d l := by
+      rw [hH_coord, hu_diff, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun l _ ↦ ?_
+      rw [Finset.sum_sub_distrib]
+      ring
+    have h_t_dist : dist (θ₀ + t • d) θ₀ ≤ ‖d‖ := by
+      rw [dist_eq_norm, add_sub_cancel_left, norm_smul, Real.norm_of_nonneg ht_mem.1.le]
+      calc t * ‖d‖ ≤ 1 * ‖d‖ := mul_le_mul_of_nonneg_right ht_mem.2.le (norm_nonneg d)
+        _ = ‖d‖ := one_mul _
+    rw [show H_emp.toEuclideanLin d k + u₁ k - u₀ k = H_emp.toEuclideanLin d k + (u₁ k - u₀ k)
+      by ring, hsum_eq]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+    calc ∑ l : Fin p, |((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
+          (Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l -
+            Ch09.vecHessianEntry f θ₀ (x i) k l)) * d l|
+        ≤ ∑ l : Fin p, (absM * ‖d‖) * ‖d‖ := by
+          refine Finset.sum_le_sum fun l _ ↦ ?_
+          rw [abs_mul, abs_mul, abs_of_pos (inv_pos.mpr hn_pos)]
+          refine mul_le_mul ?_ (by simpa only [Real.norm_eq_abs] using PiLp.norm_apply_le d l)
+            (abs_nonneg _) (mul_nonneg (mul_nonneg (inv_nonneg.mpr hn_pos.le)
+              (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _)) (norm_nonneg d))
+          calc (n : ℝ)⁻¹ * |∑ i ∈ Finset.range n,
+                (Ch09.vecHessianEntry f (θ₀ + t • d) (x i) k l -
+                  Ch09.vecHessianEntry f θ₀ (x i) k l)|
+              ≤ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |M (x i)| * ‖d‖ := by
+                refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr hn_pos.le)
+                refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ ↦ ?_)
+                have hbd := hM_lip (θ₀ + t • d) (hpt_ball t (Set.Ioo_subset_Icc_self ht_mem))
+                  (x i) k l
+                exact hbd.trans (mul_le_mul (le_abs_self _) h_t_dist dist_nonneg (abs_nonneg _))
+            _ = absM * ‖d‖ := by rw [← Finset.sum_mul, mul_assoc]
+      _ = (p : ℝ) * absM * ‖d‖ ^ 2 := by
+          simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+          ring
+  have hnorm_d : ‖H_emp.toEuclideanLin d + u₁ - u₀‖ ≤ (p : ℝ) ^ 2 * absM * ‖d‖ ^ 2 := by
+    calc ‖H_emp.toEuclideanLin d + u₁ - u₀‖
+        ≤ ∑ k : Fin p, |(H_emp.toEuclideanLin d + u₁ - u₀) k| :=
+          euclideanSpace_norm_le_sum_abs _
+      _ ≤ ∑ _k : Fin p, (p : ℝ) * absM * ‖d‖ ^ 2 := Finset.sum_le_sum fun k _ ↦ hcoord k
+      _ = (p : ℝ) ^ 2 * absM * ‖d‖ ^ 2 := by
+          simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+          ring
+  have hsm : H_emp.toEuclideanLin δ +
+        √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ_hat (x i)) - S_n =
+      √(n : ℝ) • (H_emp.toEuclideanLin d + u₁ - u₀) := by
+    dsimp only [δ, S_n, u₀, u₁]
+    rw [map_smul, smul_sub, smul_add]
+  rw [hsm, norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg n)]
+  calc √(n : ℝ) * ‖H_emp.toEuclideanLin d + u₁ - u₀‖
+      ≤ √(n : ℝ) * ((p : ℝ) ^ 2 * absM * ‖d‖ ^ 2) :=
+        mul_le_mul_of_nonneg_left hnorm_d (Real.sqrt_nonneg n)
+    _ = (p : ℝ) ^ 2 * absM * ‖d‖ * (√(n : ℝ) * ‖d‖) := by ring
+    _ = (p : ℝ) ^ 2 * absM * ‖d‖ * ‖δ‖ := by
+        rw [show ‖δ‖ = √(n : ℝ) * ‖d‖ by rw [norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg n)]]
+
+/-- **Akaike Information Criterion (AIC)** (Wasserman, Theorem 13.18 / Eq. (13.19)):
+`aicScore f p θ_hat x = ℓ_n(θ_hat; x) - p`. -/
+noncomputable def aicScore {Θ α : Type*} {n : ℕ} (f : Θ → α → ℝ) (p : ℕ) (θ_hat : Θ)
+    (x : Fin n → α) : ℝ :=
+  Ch09.logLikelihoodSum f θ_hat x - (p : ℝ)
+
+/-- **Expected Out-of-Sample Single-Observation Log-Likelihood** (Wasserman, Theorem 13.18):
+`g(θ) = 𝔼_{θ₀}[log f(X*; θ)]`. -/
+noncomputable def expectedLogLik {Θ α : Type*} [MeasurableSpace α] (P : Θ → Measure α)
+    (f : Θ → α → ℝ) (θ₀ θ : Θ) : ℝ :=
+  ∫ a, Real.log (f θ a) ∂(P θ₀)
+
+/-- **KL Risk Identity for Expected Log-Likelihood** (Wasserman, §13.4 / Eq. (13.19)):
+`KL(P_{θ₀} ‖ P_θ) = 𝔼_{θ₀}[log f(X*; θ₀)] - 𝔼_{θ₀}[log f(X*; θ)]`. -/
+theorem expectedLogLik_sub_eq_klDiv {Θ α : Type*} [MeasurableSpace α]
+    {P : Θ → Measure α} {ν : Measure α} {f : Θ → α → ℝ} {θ₀ θ : Θ}
+    [IsProbabilityMeasure (P θ₀)] [IsProbabilityMeasure (P θ)] [SigmaFinite ν]
+    (h₀ : TauCeti.HasDensity (P θ₀) ν (f θ₀)) (h₁ : TauCeti.HasDensity (P θ) ν (f θ))
+    (hpos₀ : ∀ᵐ a ∂ν, 0 < f θ₀ a) (hpos₁ : ∀ᵐ a ∂ν, 0 < f θ a)
+    (hint₀ : Integrable (fun a ↦ Real.log (f θ₀ a)) (P θ₀))
+    (hint₁ : Integrable (fun a ↦ Real.log (f θ a)) (P θ₀)) :
+    InformationTheory.klDiv (P θ₀) (P θ) =
+        ENNReal.ofReal (expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ θ) ∧
+      (InformationTheory.klDiv (P θ₀) (P θ)).toReal =
+        expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ θ := by
+  have hpos₀_P : ∀ᵐ a ∂(P θ₀), 0 < f θ₀ a := h₀.absolutelyContinuous.ae_le hpos₀
+  have hpos₁_P : ∀ᵐ a ∂(P θ₀), 0 < f θ a := h₀.absolutelyContinuous.ae_le hpos₁
+  have hlog_div : (fun a ↦ Real.log (f θ₀ a / f θ a)) =ᵐ[P θ₀]
+      fun a ↦ Real.log (f θ₀ a) - Real.log (f θ a) := by
+    filter_upwards [hpos₀_P, hpos₁_P] with a ha0 ha1
+    exact Real.log_div ha0.ne' ha1.ne'
+  have hint_div : Integrable (fun a ↦ Real.log (f θ₀ a / f θ a)) (P θ₀) :=
+    (hint₀.sub hint₁).congr hlog_div.symm
+  have hkl := Ch09.klDiv_eq_ofReal_integral_log_div h₀ h₁ hpos₁ hint_div
+  have hnn := Ch09.integral_log_div_nonneg h₀ h₁ hpos₁ hint_div
+  have hint_eq : ∫ a, Real.log (f θ₀ a / f θ a) ∂(P θ₀) =
+      expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ θ := by
+    rw [integral_congr_ae hlog_div, integral_sub hint₀ hint₁]
+    rfl
+  rw [hint_eq] at hkl hnn
+  exact ⟨hkl, by rw [hkl, ENNReal.toReal_ofReal hnn]⟩
+
+private lemma expectedLogLik_second_order_taylor {α : Type*} {p : ℕ} [MeasurableSpace α]
+    {P : EuclideanSpace ℝ (Fin p) → Measure α} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    [IsProbabilityMeasure (P θ₀)] {f : EuclideanSpace ℝ (Fin p) → α → ℝ}
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ a, Ch09.vecScore f θ₀ a ∂(P θ₀) = 0)
+    {r_ball : ℝ}
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin p),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hlog0_int : Integrable (fun a ↦ Real.log (f θ₀ a)) (P θ₀))
+    (hlog_meas : ∀ u ∈ Metric.ball θ₀ r_ball,
+      AEStronglyMeasurable (fun a ↦ Real.log (f u a)) (P θ₀))
+    (hhess_int : ∀ k l : Fin p, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k l) (P θ₀))
+    (hhess_mean : ∀ k l : Fin p,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k l ∂(P θ₀) = -Ch09.fisherInfoMatrix P f θ₀ k l)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k l : Fin p),
+      |Ch09.vecHessianEntry f u a k l - Ch09.vecHessianEntry f θ₀ a k l| ≤ M a * dist u θ₀)
+    {u : EuclideanSpace ℝ (Fin p)} (hu : u ∈ Metric.ball θ₀ r_ball) :
+    let d : EuclideanSpace ℝ (Fin p) := u - θ₀
+    |expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ u -
+        (1 / 2) * ⟪(Ch09.fisherInfoMatrix P f θ₀).toEuclideanLin d, d⟫| ≤
+      (1 / 2) * (p : ℝ) ^ 2 * (∫ a, |M a| ∂(P θ₀)) * ‖d‖ ^ 3 := by
+  intro d
+  let I₀ : Matrix (Fin p) (Fin p) ℝ := Ch09.fisherInfoMatrix P f θ₀
+  have hscore_int : Integrable (Ch09.vecScore f θ₀) (P θ₀) := hmem.integrable one_le_two
+  have hsc_coord_int : ∀ k : Fin p, Integrable (fun a ↦ (Ch09.vecScore f θ₀ a) k) (P θ₀) :=
+    fun k ↦ (EuclideanSpace.proj (𝕜 := ℝ) k).integrable_comp hscore_int
+  have hsc_coord_zero : ∀ k : Fin p, ∫ a, (Ch09.vecScore f θ₀ a) k ∂(P θ₀) = 0 := fun k ↦ by
+    have hcomm := (EuclideanSpace.proj (𝕜 := ℝ) k).integral_comp_comm hscore_int
+    rw [hzero, map_zero] at hcomm
+    exact hcomm
+  have hinner_int : Integrable (fun a ↦ ⟪Ch09.vecScore f θ₀ a, d⟫) (P θ₀) := by
+    have heq : (fun a ↦ ⟪Ch09.vecScore f θ₀ a, d⟫) =
+        fun a ↦ ∑ k : Fin p, d k * (Ch09.vecScore f θ₀ a) k := by
+      ext a
+      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+    rw [heq]
+    exact integrable_finset_sum' fun k _ ↦ (hsc_coord_int k).const_mul (d k)
+  have hinner_mean : ∫ a, ⟪Ch09.vecScore f θ₀ a, d⟫ ∂(P θ₀) = 0 := by
+    have heq : (fun a ↦ ⟪Ch09.vecScore f θ₀ a, d⟫) =
+        fun a ↦ ∑ k : Fin p, d k * (Ch09.vecScore f θ₀ a) k := by
+      ext a
+      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+    rw [heq, integral_finset_sum' fun k _ ↦ (hsc_coord_int k).const_mul (d k)]
+    simp_rw [integral_const_mul, hsc_coord_zero, mul_zero, Finset.sum_const_zero]
+  have hquad_int : Integrable (fun a ↦ (1 / 2) * ∑ k : Fin p, ∑ l : Fin p,
+      Ch09.vecHessianEntry f θ₀ a k l * d l * d k) (P θ₀) := by
+    refine (integrable_finset_sum' fun k _ ↦ integrable_finset_sum' fun l _ ↦ ?_).const_mul _
+    exact ((hhess_int k l).mul_const (d l)).mul_const (d k)
+  have hquad_mean : (∫ a, (1 / 2) * ∑ k : Fin p, ∑ l : Fin p,
+      Ch09.vecHessianEntry f θ₀ a k l * d l * d k ∂(P θ₀)) =
+      -(1 / 2) * ⟪I₀.toEuclideanLin d, d⟫ := by
+    rw [integral_const_mul, integral_finset_sum' fun k _ ↦ integrable_finset_sum' fun l _ ↦
+      ((hhess_int k l).mul_const (d l)).mul_const (d k)]
+    have hrow : ∀ k : Fin p,
+        (∫ a, ∑ l : Fin p, Ch09.vecHessianEntry f θ₀ a k l * d l * d k ∂(P θ₀)) =
+          ∑ l : Fin p, (-I₀ k l) * d l * d k := fun k ↦ by
+      rw [integral_finset_sum' fun l _ ↦ ((hhess_int k l).mul_const (d l)).mul_const (d k)]
+      refine Finset.sum_congr rfl fun l _ ↦ ?_
+      rw [integral_mul_const, integral_mul_const, hhess_mean k l]
+    simp_rw [hrow]
+    have hqf : ⟪I₀.toEuclideanLin d, d⟫ = ∑ k : Fin p, ∑ l : Fin p, I₀ k l * d l * d k := by
+      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+      refine Finset.sum_congr rfl fun k _ ↦ ?_
+      change d k * ∑ l : Fin p, I₀ k l * d l = _
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun l _ ↦ by ring
+    rw [hqf]
+    simp_rw [neg_mul, Finset.sum_neg_distrib]
+    ring
+  have hbound_int : Integrable (fun a ↦ (1 / 2) * (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3) (P θ₀) := by
+    have heq : (fun a ↦ (1 / 2) * (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3) =
+        fun a ↦ ((1 / 2) * (p : ℝ) ^ 2 * ‖d‖ ^ 3) * |M a| := by ext a; ring
+    rw [heq]
+    exact hM_int.abs.const_mul _
+  have hlog_u_int : Integrable (fun a ↦ Real.log (f u a)) (P θ₀) := by
+    let linApprox : α → ℝ := fun a ↦ Real.log (f θ₀ a) + ⟪Ch09.vecScore f θ₀ a, d⟫ +
+      (1 / 2) * ∑ k : Fin p, ∑ l : Fin p, Ch09.vecHessianEntry f θ₀ a k l * d l * d k
+    have hlin_int : Integrable linApprox (P θ₀) := (hlog0_int.add hinner_int).add hquad_int
+    refine (hlin_int.norm.add hbound_int).mono' (hlog_meas u hu) (.of_forall fun a ↦ ?_)
+    have hpt := local_log_second_order_taylor hdiff_log hdiff_score hM_lip hu a
+    have hsplit : Real.log (f u a) = (Real.log (f u a) - linApprox a) + linApprox a := by
+      dsimp only [linApprox]; ring
+    have hlin_eq : Real.log (f u a) - linApprox a =
+        Real.log (f u a) - Real.log (f θ₀ a) - ⟪Ch09.vecScore f θ₀ a, d⟫ -
+          (1 / 2) * ∑ k : Fin p, ∑ l : Fin p, Ch09.vecHessianEntry f θ₀ a k l * d l * d k := by
+      dsimp only [linApprox]; ring
+    rw [Real.norm_eq_abs]
+    calc |Real.log (f u a)|
+        = |(Real.log (f u a) - linApprox a) + linApprox a| := congrArg abs hsplit
+      _ ≤ |Real.log (f u a) - linApprox a| + |linApprox a| := abs_add_le _ _
+      _ ≤ (1 / 2) * (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3 + |linApprox a| := by
+          gcongr
+          simpa only [hlin_eq] using hpt
+      _ = ‖linApprox a‖ + (1 / 2) * (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3 := by
+          rw [Real.norm_eq_abs, add_comm]
+  let rem : α → ℝ := fun a ↦ Real.log (f u a) - Real.log (f θ₀ a) -
+    ⟪Ch09.vecScore f θ₀ a, d⟫ - (1 / 2) * ∑ k : Fin p, ∑ l : Fin p,
+      Ch09.vecHessianEntry f θ₀ a k l * d l * d k
+  have hrem_int : Integrable rem (P θ₀) :=
+    ((hlog_u_int.sub hlog0_int).sub hinner_int).sub hquad_int
+  have hrem_mean : ∫ a, rem a ∂(P θ₀) = -(expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ u -
+      (1 / 2) * ⟪I₀.toEuclideanLin d, d⟫) := by
+    dsimp only [rem, expectedLogLik]
+    have hsub1 : Integrable (fun a ↦ Real.log (f u a) - Real.log (f θ₀ a)) (P θ₀) :=
+      hlog_u_int.sub hlog0_int
+    have hsub2 : Integrable (fun a ↦ Real.log (f u a) - Real.log (f θ₀ a) -
+        ⟪Ch09.vecScore f θ₀ a, d⟫) (P θ₀) := hsub1.sub hinner_int
+    rw [integral_sub hsub2 hquad_int, integral_sub hsub1 hinner_int,
+      integral_sub hlog_u_int hlog0_int, hinner_mean, hquad_mean]
+    ring
+  calc |expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ u -
+          (1 / 2) * ⟪I₀.toEuclideanLin d, d⟫|
+      = |-(expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ u -
+          (1 / 2) * ⟪I₀.toEuclideanLin d, d⟫)| := (abs_neg _).symm
+    _ = |∫ a, rem a ∂(P θ₀)| := by rw [hrem_mean]
+    _ ≤ ∫ a, |rem a| ∂(P θ₀) := by
+        simpa only [Real.norm_eq_abs] using norm_integral_le_integral_norm rem
+    _ ≤ ∫ a, (1 / 2) * (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3 ∂(P θ₀) :=
+        integral_mono hrem_int.abs hbound_int fun a ↦
+          local_log_second_order_taylor hdiff_log hdiff_score hM_lip hu a
+    _ = (1 / 2) * (p : ℝ) ^ 2 * (∫ a, |M a| ∂(P θ₀)) * ‖d‖ ^ 3 := by
+        have heq : (fun a ↦ (1 / 2) * (p : ℝ) ^ 2 * |M a| * ‖d‖ ^ 3) =
+            fun a ↦ ((1 / 2) * (p : ℝ) ^ 2 * ‖d‖ ^ 3) * |M a| := by ext a; ring
+        rw [heq, integral_const_mul]
+        ring
+
+/-- **Chi-Squared Convergence of In-Sample Optimism** (Wasserman, Theorem 13.18):
+under standard multiparameter MLE Hessian-Lipschitz regularity and local log-likelihood
+integrability, the centered optimism discrepancy
+`(ℓ_n(θ̂_n) - n · g(θ̂_n)) - (ℓ_n(θ₀) - n · g(θ₀)) →ᵈ χ²_p`,
+where `g(θ) = expectedLogLik P f θ₀ θ` is the expected out-of-sample log-likelihood. -/
+theorem aic_optimism_tendstoInDistribution_chiSquared {Ω Ω' α : Type*} {p : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace Ω'] [MeasurableSpace α]
+    {μ : Measure Ω} {μ' : Measure Ω'} [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    {P : EuclideanSpace ℝ (Fin p) → Measure α}
+    {f : EuclideanSpace ℝ (Fin p) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ a, Ch09.vecScore f θ₀ a ∂(P θ₀) = 0)
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    {θ_hat : ℕ → Ω → EuclideanSpace ℝ (Fin p)}
+    (hθ_meas : ∀ n, AEMeasurable (θ_hat n) μ)
+    (hll_hat_meas : ∀ n, AEMeasurable
+      (fun ω ↦ Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω)) μ)
+    (hg_hat_meas : ∀ n, AEMeasurable (fun ω ↦ expectedLogLik P f θ₀ (θ_hat n ω)) μ)
+    (hcons : Ch06.IsWeaklyConsistent μ θ_hat θ₀)
+    (hscore_eq : Tendsto
+      (fun n ↦ μ {ω | ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω) ≠ 0})
+      atTop (𝓝 0))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin p),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hlog0_int : Integrable (fun a ↦ Real.log (f θ₀ a)) (P θ₀))
+    (hlog_meas : ∀ u ∈ Metric.ball θ₀ r_ball,
+      AEStronglyMeasurable (fun a ↦ Real.log (f u a)) (P θ₀))
+    (hhess_int : ∀ k l : Fin p, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k l) (P θ₀))
+    (hhess_mean : ∀ k l : Fin p,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k l ∂(P θ₀) = -Ch09.fisherInfoMatrix P f θ₀ k l)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k l : Fin p),
+      |Ch09.vecHessianEntry f u a k l - Ch09.vecHessianEntry f θ₀ a k l| ≤ M a * dist u θ₀)
+    {W : Ω' → ℝ} (hW : HasLaw W (TauCeti.Probability.chiSquaredMeasure (p : ℝ)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦
+        (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+          (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) -
+        (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+          (n : ℝ) * expectedLogLik P f θ₀ θ₀))
+      atTop W (fun _ ↦ μ) μ' := by
+  let I₀ : Matrix (Fin p) (Fin p) ℝ := Ch09.fisherInfoMatrix P f θ₀
+  have hP0_prob : IsProbabilityMeasure (P θ₀) := by
+    rw [← (hX 0).map_eq]
+    exact (Measure.isProbabilityMeasure_map_iff (hX 0).aemeasurable).mpr inferInstance
+  let δ_n : ℕ → Ω → EuclideanSpace ℝ (Fin p) := fun n ω ↦ √(n : ℝ) • (θ_hat n ω - θ₀)
+  let S_n : ℕ → Ω → EuclideanSpace ℝ (Fin p) := fun n ω ↦
+    √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (X i ω))
+  let u_hat : ℕ → Ω → EuclideanSpace ℝ (Fin p) := fun n ω ↦
+    √(n : ℝ) • ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω))
+  let H_emp : ℕ → Ω → Matrix (Fin p) (Fin p) ℝ := fun n ω ↦ Matrix.of fun k l ↦
+    -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k l
+  let absM : ℕ → Ω → ℝ := fun n ω ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |M (X i ω)|
+  have hδ_mvn : TendstoInDistribution δ_n atTop (id : EuclideanSpace ℝ (Fin p) → _)
+      (fun _ ↦ μ) (multivariateGaussian 0 I₀⁻¹) :=
+    Ch09.mle_multiparameter_asymptotically_normal_of_hessian_lipschitz hI₀ hmem hzero hindep hX
+      hθ_meas hcons hscore_eq hr_ball hdiff_score hhess_int hhess_mean hM_int hM_lip
+      ⟨aemeasurable_id, Measure.map_id⟩
+  have hδ_BigO : IsBigOP μ δ_n atTop (fun _ ↦ 1) := IsBigOP.of_tendstoInDistribution hδ_mvn
+  have hδ_norm_BigO : IsBigOP μ (fun n ω ↦ ‖δ_n n ω‖) atTop (fun _ ↦ 1) :=
+    isBigOP_norm hδ_BigO
+  have hd_o1 : IsLittleOP μ (fun n ω ↦ ‖θ_hat n ω - θ₀‖) atTop (fun _ ↦ 1) := by
+    rw [isLittleOP_one_iff_tendstoInMeasure, tendstoInMeasure_iff_norm]
+    intro ε hε
+    refine ((tendstoInMeasure_iff_dist.mp hcons) ε hε).congr fun n ↦ ?_
+    congr 1
+    ext ω
+    simp only [Set.mem_ofPred_eq, Pi.zero_apply, sub_zero, Real.norm_eq_abs, abs_norm,
+      dist_eq_norm]
+  have hM_lim := wlln_average_tendstoInMeasure hindep hX hM_int.abs
+  have hM_BigO : IsBigOP μ absM atTop (fun _ ↦ 1) := by
+    let C_M : ℝ := (∫ a, |M a| ∂(P θ₀)) + 1
+    have hC_M_pos : 0 < C_M := by
+      have : 0 ≤ ∫ a, |M a| ∂(P θ₀) := integral_nonneg fun _ ↦ abs_nonneg _
+      linarith
+    intro ε hε
+    refine ⟨C_M, hC_M_pos, ?_⟩
+    have h1 := ((tendstoInMeasure_iff_dist.mp hM_lim) 1 zero_lt_one).eventually
+      (Iio_mem_nhds (ENNReal.ofReal_pos.mpr hε))
+    filter_upwards [h1] with n hn
+    refine le_trans (measure_mono fun ω hω ↦ ?_) hn.le
+    simp only [Set.mem_ofPred_eq, abs_one, mul_one, Real.norm_eq_abs, Real.dist_eq] at hω ⊢
+    rw [abs_of_nonneg (mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg n))
+      (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _))] at hω
+    have hdiff1 : (1 : ℝ) < absM n ω - ∫ a, |M a| ∂(P θ₀) := by dsimp only [C_M] at hω; linarith
+    exact (lt_of_lt_of_le hdiff1 (le_abs_self _)).le
+  have hconst_p2 : IsBigOP μ (fun (_ : ℕ) _ ↦ (p : ℝ) ^ 2) atTop (fun (_ : ℕ) ↦ (1 : ℝ)) := by
+    intro ε _
+    refine ⟨(p : ℝ) ^ 2 + 1, by positivity, .of_forall fun _ ↦ ?_⟩
+    have hempty : {ω : Ω | ((p : ℝ) ^ 2 + 1) * |(1 : ℝ)| < ‖(p : ℝ) ^ 2‖} = ∅ := by
+      ext ω
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_lt, abs_one,
+        mul_one, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg (p : ℝ))]
+      linarith
+    rw [hempty, measure_empty]
+    exact bot_le
+  have hCp_BigO : IsBigOP μ (fun n ω ↦ (p : ℝ) ^ 2 * absM n ω) atTop (fun _ ↦ 1) := by
+    simpa only [one_mul] using hconst_p2.mul_isBigOP hM_BigO
+  have hY1_o1 : IsLittleOP μ (fun n ω ↦ (p : ℝ) ^ 2 * absM n ω * ‖θ_hat n ω - θ₀‖ * ‖δ_n n ω‖)
+      atTop (fun _ ↦ 1) := by
+    have htmp := hCp_BigO.mul_isBigOP hδ_norm_BigO
+    simp only [one_mul] at htmp
+    have hm := htmp.mul_isLittleOP hd_o1
+    simp only [one_mul] at hm
+    exact isLittleOP_congr_fun (fun n ω ↦ by ring) hm
+  have hY2_o1 : IsLittleOP μ
+      (fun n ω ↦ (1 / 2 : ℝ) * (p : ℝ) ^ 2 * absM n ω * ‖θ_hat n ω - θ₀‖ * ‖δ_n n ω‖ ^ 2)
+      atTop (fun _ ↦ 1) := by
+    have hδ2 : IsBigOP μ (fun n ω ↦ ‖δ_n n ω‖ * ‖δ_n n ω‖) atTop (fun _ ↦ 1) := by
+      simpa only [one_mul] using hδ_norm_BigO.mul_isBigOP hδ_norm_BigO
+    have htmp := hCp_BigO.mul_isBigOP hδ2
+    simp only [one_mul] at htmp
+    have hm := htmp.mul_isLittleOP hd_o1
+    simp only [one_mul] at hm
+    exact isLittleOP_congr_fun (fun n ω ↦ by ring) (isLittleOP_const_mul (1 / 2 : ℝ) hm)
+  have hH_prob : ∀ k l, TendstoInMeasure μ (fun n ω ↦ H_emp n ω k l) atTop (fun _ ↦ I₀ k l) := by
+    intro k l
+    have hw := wlln_average_tendstoInMeasure hindep hX (hhess_int k l)
+    rw [tendstoInMeasure_iff_dist] at hw ⊢
+    intro ε hε
+    refine (hw ε hε).congr fun n ↦ ?_
+    congr 1
+    ext ω
+    simp only [Set.mem_ofPred_eq, H_emp, Matrix.of_apply, Real.dist_eq, hhess_mean k l]
+    rw [show -(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k l - I₀ k l =
+      -((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k l - (-I₀ k l))
+      by ring, abs_neg]
+  have hDH_o1 : IsLittleOP μ
+      (fun n ω ↦ (H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap) atTop (fun _ ↦ 1) :=
+    isLittleOP_matrix_sub_of_tendstoInMeasure hH_prob
+  have hDHδ_o1 : IsLittleOP μ (fun n ω ↦ (H_emp n ω - I₀).toEuclideanLin (δ_n n ω))
+      atTop (fun _ ↦ 1) := by
+    refine isLittleOP_of_norm_le (.of_forall fun n ω ↦ ?_)
+      (by simpa only [one_mul] using hδ_norm_BigO.mul_isLittleOP (isLittleOP_norm hDH_o1))
+    calc ‖(H_emp n ω - I₀).toEuclideanLin (δ_n n ω)‖
+        = ‖(H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap (δ_n n ω)‖ := rfl
+      _ ≤ ‖(H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap‖ * ‖δ_n n ω‖ :=
+          ContinuousLinearMap.le_opNorm _ _
+      _ = ‖δ_n n ω‖ * ‖(H_emp n ω - I₀).toEuclideanLin.toContinuousLinearMap‖ := mul_comm _ _
+  have hu_hat_o1 : IsLittleOP μ u_hat atTop (fun _ ↦ 1) := by
+    refine isLittleOP_of_eventually_zero ?_
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hscore_eq
+      (fun _ ↦ bot_le) fun n ↦ measure_mono fun ω hω ↦ ?_
+    simp only [Set.mem_ofPred_eq] at hω ⊢
+    intro h0
+    apply hω
+    dsimp only [u_hat]
+    rw [h0, smul_zero, smul_zero]
+  have hsc_o1 : IsLittleOP μ
+      (fun n ω ↦ (H_emp n ω).toEuclideanLin (δ_n n ω) + u_hat n ω - S_n n ω)
+      atTop (fun _ ↦ 1) := by
+    refine isLittleOP_of_norm_le_on_ball hr_ball hcons ?_ hY1_o1
+    filter_upwards [eventually_ge_atTop 1] with n hn1 ω hdist
+    exact emp_score_first_order_taylor hdiff_score hM_lip hn1 (fun i ↦ X i ω) hdist
+  have h_ll_rem_o1 : IsLittleOP μ (fun n ω ↦
+      (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω)) -
+      (⟪S_n n ω, δ_n n ω⟫ - (1 / 2 : ℝ) * ⟪(H_emp n ω).toEuclideanLin (δ_n n ω), δ_n n ω⟫))
+      atTop (fun _ ↦ 1) := by
+    refine isLittleOP_of_norm_le_on_ball hr_ball hcons ?_ hY2_o1
+    filter_upwards [eventually_ge_atTop 1] with n hn1 ω hdist
+    have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+    have hsqn : √(n : ℝ) * √(n : ℝ) = (n : ℝ) := Real.mul_self_sqrt hn_pos.le
+    let d : EuclideanSpace ℝ (Fin p) := θ_hat n ω - θ₀
+    have hll_eq : ∀ u : EuclideanSpace ℝ (Fin p),
+        Ch09.logLikelihoodSum f u (fun i : Fin n ↦ X i.val ω) =
+          ∑ i ∈ Finset.range n, Real.log (f u (X i ω)) := fun u ↦ by
+      simp only [Ch09.logLikelihoodSum]
+      exact Fin.sum_univ_eq_sum_range (fun i ↦ Real.log (f u (X i ω))) n
+    have hsc_sum : ⟪S_n n ω, δ_n n ω⟫ =
+        ∑ i ∈ Finset.range n, ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ := by
+      have hdot : ⟪∑ i ∈ Finset.range n, Ch09.vecScore f θ₀ (X i ω), d⟫ =
+          ∑ i ∈ Finset.range n, ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ := by
+        rw [sum_inner]
+      have hfac : √(n : ℝ) * (√(n : ℝ) * (n : ℝ)⁻¹) = 1 := by
+        calc √(n : ℝ) * (√(n : ℝ) * (n : ℝ)⁻¹) = (√(n : ℝ) * √(n : ℝ)) * (n : ℝ)⁻¹ := by ring
+          _ = (n : ℝ) * (n : ℝ)⁻¹ := by rw [hsqn]
+          _ = 1 := mul_inv_cancel₀ hn_pos.ne'
+      dsimp only [S_n, δ_n, d]
+      rw [real_inner_smul_left, real_inner_smul_left, real_inner_smul_right, hdot]
+      calc √(n : ℝ) *
+            ((n : ℝ)⁻¹ * (√(n : ℝ) * ∑ i ∈ Finset.range n, ⟪Ch09.vecScore f θ₀ (X i ω), d⟫))
+          = (√(n : ℝ) * (√(n : ℝ) * (n : ℝ)⁻¹)) *
+              ∑ i ∈ Finset.range n, ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ := by ring
+        _ = ∑ i ∈ Finset.range n, ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ := by rw [hfac, one_mul]
+    have hhess_sum : (1 / 2 : ℝ) * ⟪(H_emp n ω).toEuclideanLin (δ_n n ω), δ_n n ω⟫ =
+        -(1 / 2 : ℝ) * ∑ i ∈ Finset.range n, ∑ k : Fin p, ∑ l : Fin p,
+          Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k := by
+      have hinner_H : ⟪(H_emp n ω).toEuclideanLin (δ_n n ω), δ_n n ω⟫ =
+          -∑ i ∈ Finset.range n, ∑ k : Fin p, ∑ l : Fin p,
+            Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k := by
+        rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct]
+        have hk : ∀ k : Fin p, δ_n n ω k * (H_emp n ω).toEuclideanLin (δ_n n ω) k =
+            -∑ l : Fin p, ∑ i ∈ Finset.range n,
+              Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k := fun k ↦ by
+          change (√(n : ℝ) * d k) * (∑ l : Fin p, H_emp n ω k l * (√(n : ℝ) * d l)) = _
+          rw [Finset.mul_sum]
+          have hadd : ∑ l : Fin p, (√(n : ℝ) * d k) * (H_emp n ω k l * (√(n : ℝ) * d l)) =
+              ∑ l : Fin p, -∑ i ∈ Finset.range n,
+                Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k := by
+            refine Finset.sum_congr rfl fun l _ ↦ ?_
+            dsimp only [H_emp]
+            rw [Matrix.of_apply]
+            have hmul : (√(n : ℝ) * d k) *
+                ((-(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k l) *
+                  (√(n : ℝ) * d l)) =
+                -((n : ℝ)⁻¹ * (√(n : ℝ) * √(n : ℝ))) *
+                  ((∑ i ∈ Finset.range n, Ch09.vecHessianEntry f θ₀ (X i ω) k l) * d l * d k) := by
+              ring
+            rw [hmul, hsqn, inv_mul_cancel₀ hn_pos.ne', neg_one_mul, ← Finset.sum_mul,
+              ← Finset.sum_mul]
+          rw [hadd, Finset.sum_neg_distrib]
+        calc ∑ k : Fin p, δ_n n ω k * (H_emp n ω).toEuclideanLin (δ_n n ω) k
+            = ∑ k : Fin p, -∑ l : Fin p, ∑ i ∈ Finset.range n,
+                Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k :=
+              Finset.sum_congr rfl fun k _ ↦ hk k
+          _ = -∑ k : Fin p, ∑ l : Fin p, ∑ i ∈ Finset.range n,
+                Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k := by rw [Finset.sum_neg_distrib]
+          _ = -∑ i ∈ Finset.range n, ∑ k : Fin p, ∑ l : Fin p,
+                Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k := by
+              congr 1
+              calc ∑ k : Fin p, ∑ l : Fin p, ∑ i ∈ Finset.range n,
+                    Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k
+                  = ∑ k : Fin p, ∑ i ∈ Finset.range n, ∑ l : Fin p,
+                      Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k :=
+                    Finset.sum_congr rfl fun _ _ ↦ Finset.sum_comm
+                _ = ∑ i ∈ Finset.range n, ∑ k : Fin p, ∑ l : Fin p,
+                      Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k := Finset.sum_comm
+      rw [hinner_H]
+      ring
+    rw [hll_eq (θ_hat n ω), hll_eq θ₀, hsc_sum, hhess_sum, ← Finset.sum_sub_distrib,
+      neg_mul, sub_neg_eq_add]
+    have hpt_sum : ∑ i ∈ Finset.range n, (Real.log (f (θ_hat n ω) (X i ω)) -
+          Real.log (f θ₀ (X i ω))) -
+        (∑ i ∈ Finset.range n, ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ +
+          (1 / 2 : ℝ) * ∑ i ∈ Finset.range n, ∑ k : Fin p, ∑ l : Fin p,
+            Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k) =
+        ∑ i ∈ Finset.range n, (Real.log (f (θ_hat n ω) (X i ω)) - Real.log (f θ₀ (X i ω)) -
+          ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ -
+          (1 / 2 : ℝ) * ∑ k : Fin p, ∑ l : Fin p,
+            Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k) := by
+      simp only [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun i _ ↦ by ring
+    rw [hpt_sum, Real.norm_eq_abs]
+    calc |∑ i ∈ Finset.range n, (Real.log (f (θ_hat n ω) (X i ω)) - Real.log (f θ₀ (X i ω)) -
+            ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ -
+            (1 / 2 : ℝ) * ∑ k : Fin p, ∑ l : Fin p,
+              Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k)|
+        ≤ ∑ i ∈ Finset.range n, |Real.log (f (θ_hat n ω) (X i ω)) - Real.log (f θ₀ (X i ω)) -
+            ⟪Ch09.vecScore f θ₀ (X i ω), d⟫ -
+            (1 / 2 : ℝ) * ∑ k : Fin p, ∑ l : Fin p,
+              Ch09.vecHessianEntry f θ₀ (X i ω) k l * d l * d k| :=
+          Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ i ∈ Finset.range n, (1 / 2 : ℝ) * (p : ℝ) ^ 2 * |M (X i ω)| * ‖d‖ ^ 3 :=
+          Finset.sum_le_sum fun i _ ↦
+            local_log_second_order_taylor hdiff_log hdiff_score hM_lip
+              (Metric.mem_ball.mpr hdist) (X i ω)
+      _ = (1 / 2 : ℝ) * (p : ℝ) ^ 2 * absM n ω * ‖d‖ * ‖δ_n n ω‖ ^ 2 := by
+          have hsum_M : ∑ i ∈ Finset.range n, |M (X i ω)| = (n : ℝ) * absM n ω := by
+            dsimp only [absM]
+            rw [← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul]
+          have hδ_sq : ‖δ_n n ω‖ ^ 2 = (n : ℝ) * ‖d‖ ^ 2 := by
+            dsimp only [δ_n, d]
+            rw [norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg n), mul_pow,
+              Real.sq_sqrt hn_pos.le]
+          simp only [← Finset.sum_mul, ← Finset.mul_sum, hsum_M, hδ_sq]
+          ring
+  have hll_quad_o1 : IsLittleOP μ (fun n ω ↦
+      (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω)) -
+      (1 / 2 : ℝ) * ⟪I₀.toEuclideanLin (δ_n n ω), δ_n n ω⟫) atTop (fun _ ↦ 1) := by
+    have h_inner_DH : IsLittleOP μ
+        (fun n ω ↦ ⟪(H_emp n ω - I₀).toEuclideanLin (δ_n n ω), δ_n n ω⟫)
+        atTop (fun _ ↦ 1) := isLittleOP_inner hDHδ_o1 hδ_BigO
+    have h_inner_u : IsLittleOP μ (fun n ω ↦ ⟪u_hat n ω, δ_n n ω⟫) atTop (fun _ ↦ 1) :=
+      isLittleOP_inner hu_hat_o1 hδ_BigO
+    have h_inner_sc : IsLittleOP μ
+        (fun n ω ↦ ⟪(H_emp n ω).toEuclideanLin (δ_n n ω) + u_hat n ω - S_n n ω, δ_n n ω⟫)
+        atTop (fun _ ↦ 1) := isLittleOP_inner hsc_o1 hδ_BigO
+    have hcomb := h_ll_rem_o1.add ((isLittleOP_sub h_inner_u h_inner_sc).add
+      (isLittleOP_const_mul (1 / 2 : ℝ) h_inner_DH))
+    refine isLittleOP_congr_fun (fun n ω ↦ ?_) hcomb
+    have hlin_sub : (H_emp n ω - I₀).toEuclideanLin (δ_n n ω) =
+        (H_emp n ω).toEuclideanLin (δ_n n ω) - I₀.toEuclideanLin (δ_n n ω) := by
+      ext k
+      change (∑ l, (H_emp n ω k l - I₀ k l) * δ_n n ω l) =
+        (∑ l, H_emp n ω k l * δ_n n ω l) - (∑ l, I₀ k l * δ_n n ω l)
+      simp only [sub_mul, Finset.sum_sub_distrib]
+    simp_rw [hlin_sub, inner_sub_left, inner_add_left]
+    ring
+  have hg_quad_o1 : IsLittleOP μ (fun (n : ℕ) ω ↦
+      (n : ℝ) * (expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ (θ_hat n ω)) -
+      (1 / 2 : ℝ) * ⟪I₀.toEuclideanLin (δ_n n ω), δ_n n ω⟫) atTop (fun _ ↦ 1) := by
+    have hg_rem_o1 : IsLittleOP μ (fun n ω ↦ (1 / 2 : ℝ) * (p : ℝ) ^ 2 *
+        (∫ a, |M a| ∂(P θ₀)) * ‖θ_hat n ω - θ₀‖ * ‖δ_n n ω‖ ^ 2) atTop (fun _ ↦ 1) := by
+      have hC_int : IsBigOP μ (fun (_ : ℕ) _ ↦ (1 / 2 : ℝ) * (p : ℝ) ^ 2 * ∫ a, |M a| ∂(P θ₀))
+          atTop (fun (_ : ℕ) ↦ (1 : ℝ)) := by
+        let K : ℝ := (1 / 2 : ℝ) * (p : ℝ) ^ 2 * ∫ a, |M a| ∂(P θ₀)
+        intro ε _
+        refine ⟨|K| + 1, by positivity, .of_forall fun _ ↦ ?_⟩
+        have hempty : {ω : Ω | (|K| + 1) * |(1 : ℝ)| < ‖K‖} = ∅ := by
+          ext ω
+          simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_lt, abs_one,
+            mul_one, Real.norm_eq_abs]
+          linarith
+        rw [hempty, measure_empty]
+        exact bot_le
+      have hδ2 : IsBigOP μ (fun n ω ↦ ‖δ_n n ω‖ * ‖δ_n n ω‖) atTop (fun _ ↦ 1) := by
+        simpa only [one_mul] using hδ_norm_BigO.mul_isBigOP hδ_norm_BigO
+      have htmp := hC_int.mul_isBigOP hδ2
+      simp only [one_mul] at htmp
+      have hm := htmp.mul_isLittleOP hd_o1
+      simp only [one_mul] at hm
+      exact isLittleOP_congr_fun (fun n ω ↦ by ring) hm
+    refine isLittleOP_of_norm_le_on_ball hr_ball hcons ?_ hg_rem_o1
+    filter_upwards [eventually_ge_atTop 1] with n hn1 ω hdist
+    have hn_nn : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
+    let d : EuclideanSpace ℝ (Fin p) := θ_hat n ω - θ₀
+    have hpt := expectedLogLik_second_order_taylor hmem hzero hdiff_log hdiff_score hlog0_int
+      hlog_meas hhess_int hhess_mean hM_int hM_lip (Metric.mem_ball.mpr hdist)
+    have hqd : (n : ℝ) * ((1 / 2 : ℝ) * ⟪I₀.toEuclideanLin d, d⟫) =
+        (1 / 2 : ℝ) * ⟪I₀.toEuclideanLin (δ_n n ω), δ_n n ω⟫ := by
+      dsimp only [δ_n, d]
+      rw [map_smul, real_inner_smul_left, real_inner_smul_right, ← mul_assoc (√(n : ℝ)),
+        Real.mul_self_sqrt hn_nn]
+      ring
+    have heq_mul : (n : ℝ) * (expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ (θ_hat n ω)) -
+        (1 / 2 : ℝ) * ⟪I₀.toEuclideanLin (δ_n n ω), δ_n n ω⟫ =
+        (n : ℝ) * (expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ (θ_hat n ω) -
+          (1 / 2 : ℝ) * ⟪I₀.toEuclideanLin d, d⟫) := by
+      rw [← hqd]
+      ring
+    have hδ_sq : ‖δ_n n ω‖ ^ 2 = (n : ℝ) * ‖d‖ ^ 2 := by
+      dsimp only [δ_n, d]
+      rw [norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg n), mul_pow, Real.sq_sqrt hn_nn]
+    rw [Real.norm_eq_abs, heq_mul, abs_mul, abs_of_nonneg hn_nn]
+    calc (n : ℝ) * |expectedLogLik P f θ₀ θ₀ - expectedLogLik P f θ₀ (θ_hat n ω) -
+            (1 / 2 : ℝ) * ⟪I₀.toEuclideanLin d, d⟫|
+        ≤ (n : ℝ) * ((1 / 2 : ℝ) * (p : ℝ) ^ 2 * (∫ a, |M a| ∂(P θ₀)) * ‖d‖ ^ 3) :=
+          mul_le_mul_of_nonneg_left hpt hn_nn
+      _ = (1 / 2 : ℝ) * (p : ℝ) ^ 2 * (∫ a, |M a| ∂(P θ₀)) * ‖d‖ * ((n : ℝ) * ‖d‖ ^ 2) := by ring
+      _ = (1 / 2 : ℝ) * (p : ℝ) ^ 2 * (∫ a, |M a| ∂(P θ₀)) * ‖θ_hat n ω - θ₀‖ *
+            ‖δ_n n ω‖ ^ 2 := by rw [hδ_sq]
+  let D_n : ℕ → Ω → ℝ := fun n ω ↦
+    (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) -
+    (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ θ₀)
+  have hD_quad_o1 : IsLittleOP μ
+      (fun n ω ↦ D_n n ω - ⟪I₀.toEuclideanLin (δ_n n ω), δ_n n ω⟫) atTop (fun _ ↦ 1) := by
+    refine isLittleOP_congr_fun (fun n ω ↦ ?_) (hll_quad_o1.add hg_quad_o1)
+    dsimp only [D_n]
+    ring
+  have hD_meas : ∀ n, AEMeasurable (D_n n) μ := fun n ↦ by
+    have hlog0_meas : AEMeasurable (fun ω ↦
+        Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω)) μ := by
+      simp only [Ch09.logLikelihoodSum]
+      refine Finset.aemeasurable_fun_sum Finset.univ fun i _ ↦ ?_
+      have hm : AEMeasurable (fun a ↦ Real.log (f θ₀ a)) (μ.map (X i.val)) := by
+        rw [(hX i.val).map_eq]
+        exact hlog0_int.aestronglyMeasurable.aemeasurable
+      exact hm.comp_aemeasurable (hX i.val).aemeasurable
+    exact ((hll_hat_meas n).sub ((hg_hat_meas n).const_mul _)).sub (hlog0_meas.sub_const _)
+  let qf : EuclideanSpace ℝ (Fin p) → ℝ := fun w ↦ ⟪I₀.toEuclideanLin w, w⟫
+  have hqf_cont : Continuous qf := by
+    have hlin : Continuous I₀.toEuclideanLin := LinearMap.continuous_of_finiteDimensional _
+    exact continuous_iff_continuousAt.mpr fun x ↦
+      (hlin.continuousAt.inner continuousAt_id)
+  have hqf_dist : TendstoInDistribution (fun n ω ↦ qf (δ_n n ω)) atTop qf
+      (fun _ ↦ μ) (multivariateGaussian 0 I₀⁻¹) :=
+    Ch05.continuous_mapping_dist hδ_mvn hqf_cont
+  have hI₀_inv : I₀⁻¹.PosDef := Matrix.posDef_inv_iff.mpr hI₀
+  have hqf_law : HasLaw qf (TauCeti.Probability.chiSquaredMeasure (p : ℝ))
+      (multivariateGaussian 0 I₀⁻¹) := by
+    have hbase : HasLaw (id : EuclideanSpace ℝ (Fin p) → EuclideanSpace ℝ (Fin p))
+        (multivariateGaussian 0 I₀⁻¹) (multivariateGaussian 0 I₀⁻¹) :=
+      ⟨aemeasurable_id, Measure.map_id⟩
+    have hm := Ch14.mvn_mahalanobis_chiSquared hbase hI₀_inv
+    have hI₀_inv_inv : (I₀⁻¹)⁻¹ = I₀ :=
+      Matrix.nonsing_inv_nonsing_inv I₀ (isUnit_iff_ne_zero.mpr hI₀.det_pos.ne')
+    have hqf_eq : qf = fun w : EuclideanSpace ℝ (Fin p) ↦
+        WithLp.ofLp (w - 0) ⬝ᵥ ((I₀⁻¹)⁻¹ *ᵥ WithLp.ofLp (w - 0)) := by
+      ext w
+      dsimp only [qf]
+      rw [sub_zero, hI₀_inv_inv, EuclideanSpace.inner_eq_star_dotProduct, star_trivial]
+      rfl
+    simpa only [hqf_eq, Fintype.card_fin, id_eq] using hm
+  have hqf_W : TendstoInDistribution (fun n ω ↦ qf (δ_n n ω)) atTop W (fun _ ↦ μ) μ' :=
+    tendstoInDistribution_transfer_hasLaw hqf_dist hqf_law hW
+  exact tendstoInDistribution_of_tendstoInMeasure_sub D_n W hqf_W
+    (isLittleOP_one_iff_tendstoInMeasure.mp hD_quad_o1) hD_meas
+
+/-- **Asymptotic Unbiasedness of AIC for Expected Out-of-Sample Log-Likelihood**
+(Wasserman, Theorem 13.18 / Eq. (13.19)):
+under multiparameter MLE regularity and asymptotic uniform integrability of the centered optimism
+discrepancy `D_n`, `𝔼[aicScore f p (θ̂_n) X - n · expectedLogLik P f θ₀ (θ̂_n)] → 0` as `n → ∞`.
+-/
+theorem aic_asymptotically_unbiased_of_hessian_lipschitz {Ω α : Type*} {p : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : EuclideanSpace ℝ (Fin p) → Measure α}
+    {f : EuclideanSpace ℝ (Fin p) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ a, Ch09.vecScore f θ₀ a ∂(P θ₀) = 0)
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    {θ_hat : ℕ → Ω → EuclideanSpace ℝ (Fin p)}
+    (hθ_meas : ∀ n, AEMeasurable (θ_hat n) μ)
+    (hll_hat_meas : ∀ n, AEMeasurable
+      (fun ω ↦ Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω)) μ)
+    (hg_hat_meas : ∀ n, AEMeasurable (fun ω ↦ expectedLogLik P f θ₀ (θ_hat n ω)) μ)
+    (hcons : Ch06.IsWeaklyConsistent μ θ_hat θ₀)
+    (hscore_eq : Tendsto
+      (fun n ↦ μ {ω | ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω) ≠ 0})
+      atTop (𝓝 0))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin p),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hlog0_int : Integrable (fun a ↦ Real.log (f θ₀ a)) (P θ₀))
+    (hlog_meas : ∀ u ∈ Metric.ball θ₀ r_ball,
+      AEStronglyMeasurable (fun a ↦ Real.log (f u a)) (P θ₀))
+    (hhess_int : ∀ k l : Fin p, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k l) (P θ₀))
+    (hhess_mean : ∀ k l : Fin p,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k l ∂(P θ₀) = -Ch09.fisherInfoMatrix P f θ₀ k l)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k l : Fin p),
+      |Ch09.vecHessianEntry f u a k l - Ch09.vecHessianEntry f θ₀ a k l| ≤ M a * dist u θ₀)
+    (hUI : Ch05.AsympUnifIntegrable (fun (n : ℕ) ω ↦
+      (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) -
+      (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ θ₀)) atTop μ) :
+    Tendsto (fun (n : ℕ) ↦ ∫ ω, (aicScore f p (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) ∂μ) atTop (𝓝 0) := by
+  let D_n : ℕ → Ω → ℝ := fun n ω ↦
+    (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) -
+    (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ θ₀)
+  have hχ_prob : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure (p : ℝ)) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure (Nat.cast_nonneg p)
+  have hχ_law : HasLaw (id : ℝ → ℝ) (TauCeti.Probability.chiSquaredMeasure (p : ℝ))
+      (TauCeti.Probability.chiSquaredMeasure (p : ℝ)) := ⟨aemeasurable_id, Measure.map_id⟩
+  have hdist := aic_optimism_tendstoInDistribution_chiSquared hI₀ hmem hzero hindep hX hθ_meas
+    hll_hat_meas hg_hat_meas hcons hscore_eq hr_ball hdiff_log hdiff_score hlog0_int hlog_meas
+    hhess_int hhess_mean hM_int hM_lip hχ_law
+  have hint_lim : Tendsto (fun n ↦ ∫ ω, D_n n ω ∂μ) atTop (𝓝 (p : ℝ)) := by
+    have ht := Ch05.tendsto_integral_of_tendstoInDistribution_of_asympUnifIntegrable hdist hUI
+    simp only [Function.id_def] at ht
+    rwa [TauCeti.Probability.integral_id_chiSquaredMeasure (Nat.cast_nonneg p)] at ht
+  obtain ⟨M1, hM1_nn, hM1_ev⟩ := hUI 1 zero_lt_one
+  have hD_int : ∀ᶠ n in atTop, Integrable (D_n n) μ := by
+    filter_upwards [hM1_ev] with n hn
+    let s : Set Ω := {ω | M1 ≤ |D_n n ω|}
+    have hs_null : NullMeasurableSet s μ :=
+      nullMeasurableSet_le aemeasurable_const
+        (continuous_abs.measurable.comp_aemeasurable (hdist.forall_aemeasurable n))
+    have hpw : ∀ ω, ‖D_n n ω‖ₑ ≤
+        s.indicator (fun ω ↦ ENNReal.ofReal |D_n n ω|) ω + ENNReal.ofReal M1 := fun ω ↦ by
+      rw [Real.eNorm_eq_ofReal_abs, Set.indicator_apply]
+      split_ifs with hω
+      · exact le_self_add
+      · exact le_add_of_nonneg_of_le zero_le (ENNReal.ofReal_le_ofReal (not_le.mp hω).le)
+    have hfin : ∫⁻ ω, ‖D_n n ω‖ₑ ∂μ < ⊤ := by
+      have hle : ∫⁻ ω, ‖D_n n ω‖ₑ ∂μ ≤ ENNReal.ofReal (M1 + 1) := by
+        calc ∫⁻ ω, ‖D_n n ω‖ₑ ∂μ
+            ≤ ∫⁻ ω, s.indicator (fun ω ↦ ENNReal.ofReal |D_n n ω|) ω + ENNReal.ofReal M1 ∂μ :=
+              lintegral_mono hpw
+          _ = ∫⁻ ω, s.indicator (fun ω ↦ ENNReal.ofReal |D_n n ω|) ω ∂μ +
+                ∫⁻ _ : Ω, ENNReal.ofReal M1 ∂μ := lintegral_add_right _ measurable_const
+          _ = (∫⁻ ω in s, ENNReal.ofReal |D_n n ω| ∂μ) + ENNReal.ofReal M1 * μ Set.univ := by
+              rw [lintegral_indicator₀ hs_null, lintegral_const]
+          _ ≤ ENNReal.ofReal 1 + ENNReal.ofReal M1 := by
+              rw [measure_univ, mul_one]
+              exact add_le_add hn le_rfl
+          _ = ENNReal.ofReal (M1 + 1) := by
+              rw [← ENNReal.ofReal_add zero_le_one hM1_nn, add_comm 1 M1]
+      exact lt_of_le_of_lt hle ENNReal.ofReal_lt_top
+    exact ⟨(hdist.forall_aemeasurable n).aestronglyMeasurable, hfin⟩
+  have hlog0_X_int : ∀ n, Integrable
+      (fun ω ↦ Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω)) μ := fun n ↦ by
+    simp only [Ch09.logLikelihoodSum]
+    exact integrable_finset_sum' fun i _ ↦ (hX i.val).integrable_comp hlog0_int
+  have hlog0_X_mean : ∀ n,
+      (∫ ω, Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) ∂μ) =
+        (n : ℝ) * expectedLogLik P f θ₀ θ₀ := fun n ↦ by
+    simp only [Ch09.logLikelihoodSum]
+    rw [integral_finset_sum' fun i _ ↦ (hX i.val).integrable_comp hlog0_int]
+    have hterm : ∀ i : Fin n,
+        (∫ ω, Real.log (f θ₀ (X i.val ω)) ∂μ) = expectedLogLik P f θ₀ θ₀ := fun i ↦ by
+      have hm : AEStronglyMeasurable (fun a ↦ Real.log (f θ₀ a)) (μ.map (X i.val)) := by
+        rw [(hX i.val).map_eq]
+        exact hlog0_int.aestronglyMeasurable
+      rw [← integral_map (hX i.val).aemeasurable hm, (hX i.val).map_eq]
+      rfl
+    simp_rw [hterm, Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+  have hcen_int : ∀ n, Integrable (fun ω ↦
+      Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ θ₀) μ := fun n ↦
+    (hlog0_X_int n).sub (integrable_const _)
+  have hcen_mean : ∀ n, (∫ ω, (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ θ₀) ∂μ) = 0 := fun n ↦ by
+    rw [integral_sub (hlog0_X_int n) (integrable_const _), hlog0_X_mean n, integral_const,
+      probReal_univ, smul_eq_mul, one_mul, sub_self]
+  have haic_eq : ∀ n ω, aicScore f p (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω) =
+      (D_n n ω - (p : ℝ)) + (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ θ₀) := fun n ω ↦ by
+    dsimp only [aicScore, D_n]
+    ring
+  have hsub_lim : Tendsto (fun n ↦ ∫ ω, D_n n ω ∂μ - (p : ℝ)) atTop (𝓝 ((p : ℝ) - (p : ℝ))) :=
+    hint_lim.sub tendsto_const_nhds
+  rw [sub_self] at hsub_lim
+  refine hsub_lim.congr' ?_
+  filter_upwards [hD_int] with n hDn_int
+  simp_rw [haic_eq n]
+  have h1 : Integrable (fun ω ↦ D_n n ω - (p : ℝ)) μ := hDn_int.sub (integrable_const _)
+  rw [integral_add h1 (hcen_int n), integral_sub hDn_int (integrable_const _),
+    integral_const, probReal_univ, smul_eq_mul, one_mul, hcen_mean n, add_zero]
+
+/-- **KL Predictive Risk Form of AIC Asymptotic Unbiasedness** (Wasserman, Theorem 13.18 / Eq.
+(13.19)): rewriting `expectedLogLik P f θ₀ (θ̂_n)` via `expectedLogLik_sub_eq_klDiv`,
+`𝔼[aicScore f p (θ̂_n) X - n · (g(θ₀) - KL(P_{θ₀} ‖ P_{θ̂_n}))] → 0` as `n → ∞`. -/
+theorem aic_klDiv_asymptotically_unbiased {Ω α : Type*} {p : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : EuclideanSpace ℝ (Fin p) → Measure α} {ν : Measure α} [SigmaFinite ν]
+    {f : EuclideanSpace ℝ (Fin p) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ a, Ch09.vecScore f θ₀ a ∂(P θ₀) = 0)
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    {θ_hat : ℕ → Ω → EuclideanSpace ℝ (Fin p)}
+    (hP_hat : ∀ n ω, IsProbabilityMeasure (P (θ_hat n ω)))
+    (hν₀ : TauCeti.HasDensity (P θ₀) ν (f θ₀))
+    (hν_hat : ∀ n ω, TauCeti.HasDensity (P (θ_hat n ω)) ν (f (θ_hat n ω)))
+    (hpos₀ : ∀ᵐ a ∂ν, 0 < f θ₀ a)
+    (hpos_hat : ∀ n ω, ∀ᵐ a ∂ν, 0 < f (θ_hat n ω) a)
+    (hlog_hat_int : ∀ n ω, Integrable (fun a ↦ Real.log (f (θ_hat n ω) a)) (P θ₀))
+    (hθ_meas : ∀ n, AEMeasurable (θ_hat n) μ)
+    (hll_hat_meas : ∀ n, AEMeasurable
+      (fun ω ↦ Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω)) μ)
+    (hg_hat_meas : ∀ n, AEMeasurable (fun ω ↦ expectedLogLik P f θ₀ (θ_hat n ω)) μ)
+    (hcons : Ch06.IsWeaklyConsistent μ θ_hat θ₀)
+    (hscore_eq : Tendsto
+      (fun n ↦ μ {ω | ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω) ≠ 0})
+      atTop (𝓝 0))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin p),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hlog0_int : Integrable (fun a ↦ Real.log (f θ₀ a)) (P θ₀))
+    (hlog_meas : ∀ u ∈ Metric.ball θ₀ r_ball,
+      AEStronglyMeasurable (fun a ↦ Real.log (f u a)) (P θ₀))
+    (hhess_int : ∀ k l : Fin p, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k l) (P θ₀))
+    (hhess_mean : ∀ k l : Fin p,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k l ∂(P θ₀) = -Ch09.fisherInfoMatrix P f θ₀ k l)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k l : Fin p),
+      |Ch09.vecHessianEntry f u a k l - Ch09.vecHessianEntry f θ₀ a k l| ≤ M a * dist u θ₀)
+    (hUI : Ch05.AsympUnifIntegrable (fun (n : ℕ) ω ↦
+      (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) -
+      (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ θ₀)) atTop μ) :
+    Tendsto (fun (n : ℕ) ↦ ∫ ω,
+      (aicScore f p (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * (expectedLogLik P f θ₀ θ₀ -
+          (InformationTheory.klDiv (P θ₀) (P (θ_hat n ω))).toReal)) ∂μ) atTop (𝓝 0) := by
+  have hP0_prob : IsProbabilityMeasure (P θ₀) := by
+    rw [← (hX 0).map_eq]
+    exact (Measure.isProbabilityMeasure_map_iff (hX 0).aemeasurable).mpr inferInstance
+  have hbase := aic_asymptotically_unbiased_of_hessian_lipschitz hI₀ hmem hzero hindep hX hθ_meas
+    hll_hat_meas hg_hat_meas hcons hscore_eq hr_ball hdiff_log hdiff_score hlog0_int hlog_meas
+    hhess_int hhess_mean hM_int hM_lip hUI
+  refine hbase.congr fun n ↦ integral_congr_ae (.of_forall fun ω ↦ ?_)
+  dsimp only
+  have hkl := (expectedLogLik_sub_eq_klDiv (h₀ := hν₀) (h₁ := hν_hat n ω) hpos₀
+    (hpos_hat n ω) hlog0_int (hlog_hat_int n ω)).2
+  rw [hkl, sub_sub_cancel]
+
+/-- **Gaussian Linear-Model AIC** (Wasserman, Theorem 13.18 / Eq. (13.19)):
+`aic(L) = ℓ_n - tr(L) = -(n/2) log(2πσ²) - (2σ²)⁻¹ ∑ᵢ (Yᵢ - (L Y)ᵢ)² - L.trace`. -/
+noncomputable def gaussianLinearModelAIC {n : ℕ} (L : Matrix (Fin n) (Fin n) ℝ)
+    (σ : ℝ) (y : Fin n → ℝ) : ℝ :=
+  -(n : ℝ) / 2 * Real.log (2 * Real.pi * σ ^ 2) -
+    (2 * σ ^ 2)⁻¹ * ∑ i : Fin n, (y i - (L *ᵥ y) i) ^ 2 - L.trace
+
+/-- Exact affine equivalence between `gaussianLinearModelAIC` and Mallows' `linearSmootherCp`:
+`gaussianLinearModelAIC L σ y = -(n / 2) log(2πσ²) - (n / (2σ²)) C_p(L, σ, y)`. -/
+theorem gaussianLinearModelAIC_eq_sub_cp {n : ℕ} (hn : 0 < n) (L : Matrix (Fin n) (Fin n) ℝ)
+    {σ : ℝ} (hσ : σ ≠ 0) (y : Fin n → ℝ) :
+    gaussianLinearModelAIC L σ y =
+      -(n : ℝ) / 2 * Real.log (2 * Real.pi * σ ^ 2) -
+        (n : ℝ) / (2 * σ ^ 2) * linearSmootherCp L σ y := by
+  have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+  have hsum_sq : ∑ i : Fin n, ((L *ᵥ y) i - y i) ^ 2 = ∑ i : Fin n, (y i - (L *ᵥ y) i) ^ 2 :=
+    Finset.sum_congr rfl fun i _ ↦ by ring
+  dsimp only [gaussianLinearModelAIC, linearSmootherCp]
+  rw [hsum_sq]
+  field_simp [hn_ne, hσ]
+  ring
+
+/-- **Exact Unbiasedness of Gaussian Linear-Model AIC for Out-of-Sample Gaussian Log-Likelihood**
+(Wasserman, Theorem 13.18): for any linear smoother `Ŷ = L Y` applied to `Y` with
+`Cov(Y) = σ² I_n` and an independent out-of-sample copy `Y*` with the same marginal means and
+second moments, `𝔼[gaussianLinearModelAIC L σ Y] = 𝔼[∑ᵢ log φ(Yᵢ*; (L Y)ᵢ, σ²)]`. -/
+theorem gaussianLinearModelAIC_unbiased_kl_predictive {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {n : ℕ} (hn : 0 < n)
+    (L : Matrix (Fin n) (Fin n) ℝ) {σ : ℝ} (hσ : 0 < σ) (Y Y_star : Ω → Fin n → ℝ)
+    (hmem_Y : ∀ i, MemLp (fun ω ↦ Y ω i) 2 μ)
+    (hmem_Ys : ∀ i, MemLp (fun ω ↦ Y_star ω i) 2 μ)
+    (hcov : Ch14.rvCovMatrix μ Y = σ ^ 2 • (1 : Matrix (Fin n) (Fin n) ℝ))
+    (hmean_eq : ∀ i, μ[fun ω ↦ Y_star ω i] = μ[fun ω ↦ Y ω i])
+    (hmom2_eq : ∀ i, μ[fun ω ↦ Y_star ω i ^ 2] = μ[fun ω ↦ Y ω i ^ 2])
+    (hindep : ∀ i, IndepFun (fun ω ↦ (L *ᵥ Y ω) i) (fun ω ↦ Y_star ω i) μ) :
+    μ[fun ω ↦ gaussianLinearModelAIC L σ (Y ω)] =
+      μ[fun ω ↦ ∑ i : Fin n,
+        Real.log (ProbabilityTheory.gaussianPDFReal ((L *ᵥ Y ω) i) (NNReal.mk (σ ^ 2) (sq_nonneg σ))
+          (Y_star ω i))] := by
+  have hmem_LY : ∀ i, MemLp (fun ω ↦ (L *ᵥ Y ω) i) 2 μ := fun i ↦ by
+    simp only [Matrix.mulVec, dotProduct]
+    exact memLp_finset_sum' fun j _ ↦ (hmem_Y j).const_mul _
+  have hcp_int : Integrable (fun ω ↦ linearSmootherCp L σ (Y ω)) μ := by
+    refine (Integrable.const_mul ?_ _).add (integrable_const _)
+    exact integrable_finset_sum' fun i _ ↦ ((hmem_LY i).sub (hmem_Y i)).integrable_sq
+  have hrtest_int : Integrable
+      (fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n, ((L *ᵥ Y ω) i - Y_star ω i) ^ 2) μ := by
+    refine Integrable.const_mul ?_ _
+    exact integrable_finset_sum' fun i _ ↦ ((hmem_LY i).sub (hmem_Ys i)).integrable_sq
+  have hterm_log : ∀ ω (i : Fin n),
+      Real.log (ProbabilityTheory.gaussianPDFReal ((L *ᵥ Y ω) i) (NNReal.mk (σ ^ 2) (sq_nonneg σ))
+        (Y_star ω i)) =
+        -(1 / 2 : ℝ) * Real.log (2 * Real.pi * σ ^ 2) -
+          (2 * σ ^ 2)⁻¹ * ((L *ᵥ Y ω) i - Y_star ω i) ^ 2 := fun ω i ↦ by
+    rw [ProbabilityTheory.gaussianPDFReal_def]
+    dsimp only
+    change Real.log ((√(2 * Real.pi * σ ^ 2))⁻¹ *
+      Real.exp (-(Y_star ω i - (L *ᵥ Y ω) i) ^ 2 / (2 * σ ^ 2))) = _
+    have hsqrt_pos : 0 < Real.sqrt (2 * Real.pi * σ ^ 2) := Real.sqrt_pos.mpr (by positivity)
+    rw [Real.log_mul (inv_ne_zero hsqrt_pos.ne') (Real.exp_pos _).ne', Real.log_inv,
+      Real.log_sqrt (by positivity), Real.log_exp]
+    ring
+  have hsum_log : ∀ ω,
+      (∑ i : Fin n, Real.log (ProbabilityTheory.gaussianPDFReal ((L *ᵥ Y ω) i)
+          (NNReal.mk (σ ^ 2) (sq_nonneg σ)) (Y_star ω i))) =
+        -(n : ℝ) / 2 * Real.log (2 * Real.pi * σ ^ 2) -
+          (n : ℝ) / (2 * σ ^ 2) *
+            ((n : ℝ)⁻¹ * ∑ i : Fin n, ((L *ᵥ Y ω) i - Y_star ω i) ^ 2) := fun ω ↦ by
+    have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+    simp_rw [hterm_log, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_fin, nsmul_eq_mul,
+      ← Finset.mul_sum]
+    field_simp [hn_ne, hσ.ne']
+  have hcp := (linearSmoother_cp_unbiased hn L σ Y Y_star hmem_Y hmem_Ys hcov hmean_eq hmom2_eq
+    hindep).2
+  simp_rw [gaussianLinearModelAIC_eq_sub_cp hn L hσ.ne', hsum_log]
+  rw [integral_sub (integrable_const _) (hcp_int.const_mul _),
+    integral_sub (integrable_const _) (hrtest_int.const_mul _)]
+  simp_rw [integral_const_mul]
+  have hcp' : ∫ ω, linearSmootherCp L σ (Y ω) ∂μ =
+      (n : ℝ)⁻¹ * ∫ ω, ∑ i : Fin n, ((L *ᵥ Y ω) i - Y_star ω i) ^ 2 ∂μ := by
+    simpa only [integral_const_mul] using hcp
+  rw [hcp']
+
+end FidelityExtensions
 
 end AllOfStatistics.Ch13

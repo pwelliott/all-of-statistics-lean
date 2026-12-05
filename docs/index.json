@@ -1230,14 +1230,14 @@
       "title": "Linear and Logistic Regression",
       "part": 3,
       "module": "AllOfStatistics/Ch13_Regression.lean",
-      "summary": "Simple & multiple OLS, Gaussian MLE equivalence, Gauss–Markov BLUE, linear-model consistency, Lindeberg CLT & Studentized CIs, prediction intervals, optimism & Mallows' `C_p`.",
+      "summary": "Simple & multiple OLS (fixed & random design), Gaussian MLE equivalence & Ch09.IsMLE bridge, Gauss–Markov BLUE, unbiased σ̂², MVN & Lindeberg CLT, Studentized CIs, prediction intervals, parametric AIC KL-risk & Mallows' `C_p`.",
       "items": [
         {
           "ref": "13.1",
           "kind": "Definition",
           "topic": "Simple linear regression model",
           "status": "proved",
-          "lean": ["slrObjective", "slr_ols_mean_and_cov"]
+          "lean": ["slrObjective", "slr_ols_mean_and_cov", "IsSimpleLinearRegression", "IsSimpleLinearRegression.condExp_response", "IsSimpleLinearRegression.unconditional_moments", "IsSimpleLinearRegression.of_fixedDesign"]
         },
         {
           "ref": "13.3",
@@ -1258,14 +1258,14 @@
           "kind": "Theorem",
           "topic": "Equivalence of OLS and MLE under Gaussian errors",
           "status": "proved",
-          "lean": ["slrGaussianLogLik", "slr_ols_eq_mle"]
+          "lean": ["slrGaussianLogLik", "slr_ols_eq_mle", "slr_ols_eq_mle_joint_unique", "slrGaussianDensity", "slrGaussianLogLik_eq_logLikelihoodSum", "slr_ols_isMLE_gaussian"]
         },
         {
           "ref": "13.8",
           "kind": "Theorem",
-          "topic": "Conditional mean and covariance matrix of simple OLS estimators",
+          "topic": "Conditional mean, covariance matrix, and SEs of simple OLS estimators",
           "status": "proved",
-          "lean": ["slr_ols_mean_and_cov"]
+          "lean": ["slr_ols_mean_and_cov", "slrBeta0StdErrHat", "slrBeta1StdErrHat", "slr_ols_covMatrix", "slr_ols_condMean_and_condCov"]
         },
         {
           "ref": "13.9",
@@ -1284,9 +1284,9 @@
         {
           "ref": "13.13",
           "kind": "Theorem",
-          "topic": "Multiple regression OLS normal equations (XᵀX)⁻¹XᵀY & covariance",
+          "topic": "Multiple regression OLS normal equations, unbiased σ̂², BLUE, MVN law & Lindeberg CLT",
           "status": "proved",
-          "lean": ["multipleOLS", "ols_minimizer_iff_normal_eq", "multipleOLS_unique_minimizer", "multipleOLS_mean_and_covMatrix", "gauss_markov_blue"]
+          "lean": ["multipleOLS", "ols_minimizer_iff_normal_eq", "multipleOLS_unique_minimizer", "multipleOLS_mean_and_covMatrix", "gauss_markov_blue", "hatMatrix", "multipleRSS", "multipleSigmaSqHat", "multipleOLS_sigmaSqHat_unbiased", "multipleOLS_hasLaw_multivariateGaussian", "multipleOLS_asymptotically_normal"]
         },
         {
           "ref": "13.15",
@@ -1298,10 +1298,9 @@
         {
           "ref": "13.18",
           "kind": "Theorem",
-          "topic": "AIC model selection as approximately unbiased risk estimator",
+          "topic": "AIC model selection as asymptotically unbiased KL-risk estimator",
           "status": "proved",
-          "lean": ["linearSmootherCp", "linearSmoother_cp_unbiased"],
-          "note": "Exact unbiasedness of Mallows' `C_p` / Gaussian AIC smoother risk estimator"
+          "lean": ["aicScore", "expectedLogLik", "expectedLogLik_sub_eq_klDiv", "aic_optimism_tendstoInDistribution_chiSquared", "aic_asymptotically_unbiased_of_hessian_lipschitz", "aic_klDiv_asymptotically_unbiased", "gaussianLinearModelAIC", "gaussianLinearModelAIC_eq_sub_cp", "gaussianLinearModelAIC_unbiased_kl_predictive", "linearSmootherCp", "linearSmoother_cp_unbiased"]
         },
         {
           "ref": "Ch. 13",
