@@ -512,7 +512,7 @@ private lemma tendstoInDistribution_div_of_tendsto_one_indexed {X : ℕ → Type
 
 /-- **Indexed-Space Slutsky Transfer for Estimated Standard Errors** (Wasserman, Theorem 6.16):
 if `θ_hat` is asymptotically Normal with standard error `se > 0` on indexed spaces `(X n, P n)`,
-and a positive estimated standard error `se_hat` satisfies `se_hat n / se n →^P 1`, then
+and an estimated standard error `se_hat` satisfies `se_hat n / se n →^P 1`, then
 `θ_hat` is also asymptotically Normal with standard error `se_hat`. -/
 theorem isAsymptoticallyNormalIndexed_of_slutsky {X : ℕ → Type*}
     [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)}
@@ -665,6 +665,35 @@ theorem hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky {X : ℕ → T
       (measurableSet_lt measurable_const hm_hi)
   · have hcov := normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed hα hse_pos
       (fun n ↦ (hmeas_se n).aemeasurable) (fun n ↦ (hmeas_se_hat n).aemeasurable)
+      (hnorm θ) (hratio θ)
+    exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
+
+/-- **Slutsky Normal Confidence Interval Coverage with Parameter-Dependent `se`**
+(Wasserman, Theorem 6.16): generalizes `hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky`
+to allow the true standard error `se θ n x` to depend on `θ : ℝ`. -/
+theorem hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky_param {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, ℝ → Measure (X n)}
+    [∀ n θ, IsProbabilityMeasure (P n θ)] {θ_hat : ∀ n, X n → ℝ}
+    {se : ℝ → ∀ n, X n → ℝ} {se_hat : ∀ n, X n → ℝ} {α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse_pos : ∀ θ n x, 0 < se θ n x)
+    (hmeas_hat : ∀ n, Measurable (θ_hat n)) (hmeas_se : ∀ θ n, Measurable (se θ n))
+    (hmeas_se_hat : ∀ n, Measurable (se_hat n))
+    (hnorm : ∀ θ : ℝ, IsAsymptoticallyNormalIndexed (fun n ↦ P n θ) θ_hat (se θ) θ)
+    (hratio : ∀ θ : ℝ, ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n θ).real {x | ε ≤ dist (se_hat n x / se θ n x) 1})
+        Filter.atTop (𝓝 0)) :
+    HasAsymptoticCoverage P (fun n x ↦ normalConfidenceInterval (θ_hat n x) (se_hat n x) α) α := by
+  refine ⟨inferInstance, fun n θ ↦ ?_, fun θ ε hε ↦ ?_⟩
+  · have hm_lo : Measurable fun x ↦ θ_hat n x - normalQuantile (1 - α / 2) * se_hat n x :=
+      (hmeas_hat n).sub (measurable_const.mul (hmeas_se_hat n))
+    have hm_hi : Measurable fun x ↦ θ_hat n x + normalQuantile (1 - α / 2) * se_hat n x :=
+      (hmeas_hat n).add (measurable_const.mul (hmeas_se_hat n))
+    change MeasurableSet {x | θ_hat n x - normalQuantile (1 - α / 2) * se_hat n x < θ ∧
+      θ < θ_hat n x + normalQuantile (1 - α / 2) * se_hat n x}
+    exact (measurableSet_lt hm_lo measurable_const).inter
+      (measurableSet_lt measurable_const hm_hi)
+  · have hcov := normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed hα (hse_pos θ)
+      (fun n ↦ (hmeas_se θ n).aemeasurable) (fun n ↦ (hmeas_se_hat n).aemeasurable)
       (hnorm θ) (hratio θ)
     exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
 

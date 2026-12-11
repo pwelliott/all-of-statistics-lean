@@ -362,7 +362,7 @@ theorem chiSq_lrt_nonneg {ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → �
   exact chiSq_lrt_nonneg_of_expected_pos (fun i j ↦ (hX i j).le)
     (expectedCount_pos_of_pos hX)
 
-/-- **Zero Characterization of Pearson `χ²`** (Wasserman, Theorem 15.3):
+/-- **Zero Characterization of Pearson `χ²`** (Wasserman, Theorem 15.4):
 When expected counts are strictly positive, `pearsonChiSq X = 0` iff `X_{ij} = E_{ij}` for all
 cells `(i, j)`. -/
 theorem chiSq_eq_zero_iff_indep {ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → κ → ℝ}
@@ -382,7 +382,7 @@ theorem chiSq_eq_zero_iff_indep {ι κ : Type*} [Fintype ι] [Fintype κ] {X : �
   · intro h i
     exact Finset.sum_eq_zero fun j _ ↦ by simp [h i j]
 
-/-- **Zero Characterization of Likelihood Ratio `G²`** (Wasserman, Theorem 15.4):
+/-- **Zero Characterization of Likelihood Ratio `G²`** (Wasserman, Theorem 15.3):
 For nonnegative tables with positive expected counts, `lrtStatistic X = 0` iff `X_{ij} = E_{ij}`
 for all cells `(i, j)`. -/
 theorem lrt_eq_zero_iff_indep {ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → κ → ℝ}
