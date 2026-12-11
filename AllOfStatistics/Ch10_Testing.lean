@@ -22,6 +22,7 @@ import Mathlib.Analysis.Calculus.MeanValue
 import TauCeti.Analysis.Matrix.Sqrt
 import TauCeti.Probability.Distributions.Gaussian.Affine
 import TauCeti.Probability.Distributions.Gaussian.Multivariate
+import Mathlib.Probability.ProductMeasure
 
 /-!
 # Chapter 10: Hypothesis Testing
@@ -121,6 +122,41 @@ theorem bonferroni_fwer_control {X : Type*} [MeasurableSpace X]
     _ = α := by
         simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
         exact mul_div_cancel₀ _ hm_pos.ne'
+
+/-- **Subset-Null Bonferroni FWER Control** (Wasserman, Theorem 10.24):
+given any subset of true null hypotheses `H₀ : Finset (Fin m)` and valid p-values `pᵢ` for
+`i ∈ H₀`, rejecting any hypothesis with `pᵢ ≤ α / m` controls the family-wise error rate at
+`|H₀| * α / m ≤ α`. -/
+theorem bonferroni_fwer_control_subset {X : Type*} [MeasurableSpace X]
+    {m : ℕ} (hm : 0 < m) {P : Measure X} [IsProbabilityMeasure P]
+    (H₀ : Finset (Fin m)) {p : Fin m → X → ℝ}
+    (hp : ∀ i ∈ H₀, IsValidPValue (fun _ : Unit ↦ P) Set.univ (p i))
+    {α : ℝ} (hα : α ∈ Set.Icc (0 : ℝ) 1) :
+    P.real {x | ∃ i ∈ H₀, p i x ≤ α / (m : ℝ)} ≤ (H₀.card : ℝ) * α / (m : ℝ) ∧
+      P.real {x | ∃ i ∈ H₀, p i x ≤ α / (m : ℝ)} ≤ α := by
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr hm
+  have hm_ge_one : (1 : ℝ) ≤ (m : ℝ) := Nat.one_le_cast.mpr hm
+  have hαm : α / (m : ℝ) ∈ Set.Icc (0 : ℝ) 1 :=
+    ⟨div_nonneg hα.1 hm_pos.le, (div_le_self hα.1 hm_ge_one).trans hα.2⟩
+  have hset : {x | ∃ i ∈ H₀, p i x ≤ α / (m : ℝ)} =
+      ⋃ i ∈ H₀, {x | p i x ≤ α / (m : ℝ)} := by
+    ext x
+    simp
+  have hbd : P.real {x | ∃ i ∈ H₀, p i x ≤ α / (m : ℝ)} ≤ (H₀.card : ℝ) * α / (m : ℝ) := by
+    rw [hset]
+    calc P.real (⋃ i ∈ H₀, {x | p i x ≤ α / (m : ℝ)})
+        ≤ ∑ i ∈ H₀, P.real {x | p i x ≤ α / (m : ℝ)} := measureReal_biUnion_finset_le H₀ _
+      _ ≤ ∑ _i ∈ H₀, α / (m : ℝ) :=
+          Finset.sum_le_sum fun i hi ↦ (hp i hi).2 () (Set.mem_univ ()) (α / (m : ℝ)) hαm
+      _ = (H₀.card : ℝ) * α / (m : ℝ) := by
+          rw [Finset.sum_const, nsmul_eq_mul, mul_div_assoc']
+  have hcard : (H₀.card : ℝ) ≤ (m : ℝ) := by
+    exact_mod_cast (Finset.card_le_univ H₀).trans_eq (Fintype.card_fin m)
+  refine ⟨hbd, hbd.trans ?_⟩
+  calc (H₀.card : ℝ) * α / (m : ℝ)
+      ≤ (m : ℝ) * α / (m : ℝ) :=
+        div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hcard hα.1) hm_pos.le
+    _ = α := mul_div_cancel_left₀ α hm_pos.ne'
 
 end PValuesAndBonferroni
 
@@ -907,6 +943,143 @@ theorem pearsonGoFTest_asymptotic_size {ι Ω : Type*} [Fintype ι] [MeasurableS
     ⟨aemeasurable_id, Measure.map_id⟩
   exact tendsto_prob_gt_chiSquaredQuantile hdf hα
     (pearsonGoF_tendstoInDistribution p hp hindep hY hlaw) hlaw
+
+/-- Summing `n` independent one-trial multinomial count vectors on an arbitrary `[Fintype ι]`
+has law `multinomialMeasure n p`. -/
+theorem hasLaw_sum_multinomialMeasure_one_fintype {ι Ω : Type*} [Fintype ι] [MeasurableSpace Ω]
+    {μ : Measure Ω} (p : Convexity.StdSimplex NNReal ι) {Y : ℕ → Ω → ι → ℕ}
+    (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i) (TauCeti.Probability.multinomialMeasure 1 p) μ) (n : ℕ) :
+    HasLaw (fun ω ↦ ∑ i ∈ Finset.range n, Y i ω)
+      (TauCeti.Probability.multinomialMeasure n p) μ := by
+  have hind_fin : iIndepFun (fun i : Fin n ↦ Y i.val) μ := hindep.precomp Fin.val_injective
+  have hsum := hind_fin.hasLaw_sum_convolutionPower fun i ↦ hY i.val
+  rw [Fintype.card_fin, TauCeti.Probability.convolutionPower_multinomialMeasure_one] at hsum
+  have hsum_eq : (∑ i : Fin n, fun ω ↦ Y i.val ω) = fun ω ↦ ∑ i ∈ Finset.range n, Y i ω := by
+    ext ω j
+    simpa using Fin.sum_univ_eq_sum_range (fun k ↦ Y k ω j) n
+  rwa [← hsum_eq]
+
+/-- **`HasLaw (multinomialMeasure n p)` Bridge for Simple Pearson's Goodness-of-Fit**
+(Wasserman, Theorem 10.17): given indexed count vectors `N n : Ωn n → ι → ℕ` each having law
+`multinomialMeasure n p` (with `∀ j, 0 < p j`), Pearson's `X²` statistic converges in
+distribution to `χ²_{k - 1}`. -/
+theorem pearsonGoF_tendstoInDistribution_of_hasLaw {ι : Type*} [Fintype ι]
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : Convexity.StdSimplex NNReal ι) (hp : ∀ j, 0 < p.weights j)
+    {N : ∀ n, Ωn n → ι → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    {W : Ω' → ℝ}
+    (hW : HasLaw W (TauCeti.Probability.chiSquaredMeasure ((Fintype.card ι : ℝ) - 1)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ pearsonGoFStat (n : ℝ) (fun j ↦ ((N n ω j : ℕ) : ℝ))
+        (fun j ↦ (p.weights j : ℝ))) Filter.atTop W P μ' := by
+  have : IsProbabilityMeasure (TauCeti.Probability.multinomialMeasure 1 p) :=
+    TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  let Q := Measure.infinitePi (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p)
+  have hQ_prob : IsProbabilityMeasure Q := inferInstance
+  let Y : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ ι :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (ω i)
+  have hind : iIndepFun Y Q :=
+    iIndepFun_infinitePi fun _ ↦ TauCeti.Probability.measurable_multinomialToEuclidean
+  have h_eval :
+      ∀ i, HasLaw (fun ω : ℕ → ι → ℕ ↦ ω i) (TauCeti.Probability.multinomialMeasure 1 p) Q :=
+    fun i ↦ ⟨(measurable_pi_apply i).aemeasurable, Measure.infinitePi_map_eval _ i⟩
+  have hY : ∀ i, HasLaw (Y i)
+      (Measure.map TauCeti.Probability.multinomialToEuclidean
+        (TauCeti.Probability.multinomialMeasure 1 p)) Q :=
+    fun i ↦ (HasLaw.mk TauCeti.Probability.measurable_multinomialToEuclidean.aemeasurable
+      rfl).comp (h_eval i)
+  have hQ_dist := pearsonGoF_tendstoInDistribution p hp hind hY hW
+  let S_Q : ℕ → (ℕ → ι → ℕ) → ι → ℕ := fun n ω ↦ ∑ k ∈ Finset.range n, ω k
+  have hS_law : ∀ n, HasLaw (S_Q n) (TauCeti.Probability.multinomialMeasure n p) Q :=
+    hasLaw_sum_multinomialMeasure_one_fintype p (iIndepFun_infinitePi fun _ ↦ measurable_id) h_eval
+  let g : ℕ → (ι → ℕ) → ℝ := fun n c ↦
+    pearsonGoFStat (n : ℝ) (fun j ↦ ((c j : ℕ) : ℝ)) (fun j ↦ (p.weights j : ℝ))
+  have hg_m : ∀ n, Measurable (g n) := fun n s _ ↦ (Set.to_countable _).measurableSet
+  have hS_eq : ∀ (n : ℕ) ω,
+      pearsonGoFStat (n : ℝ) (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j)
+        (fun j ↦ (p.weights j : ℝ)) = g n (S_Q n ω) := by
+    intro n ω
+    have hcounts : (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) =
+        fun j ↦ ((S_Q n ω j : ℕ) : ℝ) := by
+      funext j
+      simp [S_Q, Y, TauCeti.Probability.multinomialToEuclidean_apply]
+    dsimp only [g]
+    rw [hcounts]
+  refine ⟨fun n ↦ (hg_m n).comp_aemeasurable (hN n).aemeasurable, hQ_dist.aemeasurable_limit, ?_⟩
+  refine hQ_dist.tendsto.congr fun n ↦ ?_
+  have hmS : AEMeasurable (S_Q n) Q :=
+    (Finset.measurable_sum _ fun k _ ↦ measurable_pi_apply k).aemeasurable
+  have hmap_eq : Measure.map (fun ω ↦ pearsonGoFStat (n : ℝ)
+      (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) (fun j ↦ (p.weights j : ℝ))) Q =
+      Measure.map (fun ω ↦ pearsonGoFStat (n : ℝ) (fun j ↦ ((N n ω j : ℕ) : ℝ))
+        (fun j ↦ (p.weights j : ℝ))) (P n) := by
+    have hcong : Measure.map (fun ω ↦ pearsonGoFStat (n : ℝ)
+        (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) (fun j ↦ (p.weights j : ℝ))) Q =
+        Measure.map (fun ω ↦ g n (S_Q n ω)) Q := by
+      congr 1
+      exact funext (hS_eq n)
+    rw [hcong]
+    change Measure.map (g n ∘ S_Q n) Q = Measure.map (g n ∘ N n) (P n)
+    rw [← AEMeasurable.map_map_of_aemeasurable (hg_m n).aemeasurable hmS,
+      ← AEMeasurable.map_map_of_aemeasurable (hg_m n).aemeasurable (hN n).aemeasurable,
+      (hS_law n).map_eq, (hN n).map_eq]
+  exact Subtype.ext hmap_eq
+
+/-- **`HasLaw (multinomialMeasure n p)` Asymptotic Size for Simple Pearson's Goodness-of-Fit**
+(Wasserman, Theorem 10.17): given indexed count vectors `N n` with `HasLaw (N n)
+(multinomialMeasure n p) (P n)`, Pearson's goodness-of-fit test has asymptotic size `α`. -/
+theorem pearsonGoFTest_asymptotic_size_of_hasLaw {ι : Type*} [Fintype ι]
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (hcard : 2 ≤ Fintype.card ι) {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (p : Convexity.StdSimplex NNReal ι) (hp : ∀ j, 0 < p.weights j)
+    {N : ∀ n, Ωn n → ι → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n)) :
+    Tendsto (fun (n : ℕ) ↦ (P n).real (pearsonGoFRejectionRegion (n : ℝ)
+      (fun ω j ↦ ((N n ω j : ℕ) : ℝ)) (fun j ↦ (p.weights j : ℝ)) α))
+      Filter.atTop (𝓝 α) := by
+  have : IsProbabilityMeasure (TauCeti.Probability.multinomialMeasure 1 p) :=
+    TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  let Q := Measure.infinitePi (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p)
+  have hQ_prob : IsProbabilityMeasure Q := inferInstance
+  let Y : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ ι :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (ω i)
+  have hind : iIndepFun Y Q :=
+    iIndepFun_infinitePi fun _ ↦ TauCeti.Probability.measurable_multinomialToEuclidean
+  have h_eval :
+      ∀ i, HasLaw (fun ω : ℕ → ι → ℕ ↦ ω i) (TauCeti.Probability.multinomialMeasure 1 p) Q :=
+    fun i ↦ ⟨(measurable_pi_apply i).aemeasurable, Measure.infinitePi_map_eval _ i⟩
+  have hY : ∀ i, HasLaw (Y i)
+      (Measure.map TauCeti.Probability.multinomialToEuclidean
+        (TauCeti.Probability.multinomialMeasure 1 p)) Q :=
+    fun i ↦ (HasLaw.mk TauCeti.Probability.measurable_multinomialToEuclidean.aemeasurable
+      rfl).comp (h_eval i)
+  have hQ_lim := pearsonGoFTest_asymptotic_size hcard hα p hp hind hY
+  let S_Q : ℕ → (ℕ → ι → ℕ) → ι → ℕ := fun n ω ↦ ∑ k ∈ Finset.range n, ω k
+  have hS_law : ∀ n, HasLaw (S_Q n) (TauCeti.Probability.multinomialMeasure n p) Q :=
+    hasLaw_sum_multinomialMeasure_one_fintype p (iIndepFun_infinitePi fun _ ↦ measurable_id) h_eval
+  refine hQ_lim.congr fun n ↦ ?_
+  let R : Set (ι → ℕ) := {c |
+    chiSquaredQuantile ((Fintype.card ι : ℝ) - 1) (1 - α) <
+      pearsonGoFStat (n : ℝ) (fun j ↦ ((c j : ℕ) : ℝ)) (fun j ↦ (p.weights j : ℝ))}
+  have hR_m : MeasurableSet R := (Set.to_countable R).measurableSet
+  have hmS : AEMeasurable (S_Q n) Q :=
+    (Finset.measurable_sum _ fun k _ ↦ measurable_pi_apply k).aemeasurable
+  have hleft : pearsonGoFRejectionRegion (n : ℝ)
+      (fun ω j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) (fun j ↦ (p.weights j : ℝ)) α =
+      S_Q n ⁻¹' R := by
+    ext ω
+    simp [pearsonGoFRejectionRegion, R, S_Q, Y, TauCeti.Probability.multinomialToEuclidean_apply]
+  have hright : pearsonGoFRejectionRegion (n : ℝ)
+      (fun ω j ↦ ((N n ω j : ℕ) : ℝ)) (fun j ↦ (p.weights j : ℝ)) α = N n ⁻¹' R := rfl
+  rw [hleft, hright, measureReal_def, measureReal_def,
+    ← Measure.map_apply_of_aemeasurable hmS hR_m,
+    ← Measure.map_apply_of_aemeasurable (hN n).aemeasurable hR_m,
+    (hS_law n).map_eq, (hN n).map_eq]
 
 end PearsonGoodnessOfFit
 
@@ -4663,6 +4836,238 @@ theorem pearsonGoF_composite_test_asymptotic_size {Ω ι : Type*} {s : ℕ}
     hJ_cont hJ_inj hindep hY hp_meas hcons hscore_eq hlaw
   exact tendsto_prob_gt_chiSquaredQuantile hdf hα hdist hlaw
 
+private theorem pearsonGoF_composite_coupling_aux
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {ι : Type*} [Fintype ι] {s : ℕ}
+    (p₀ : Convexity.StdSimplex NNReal ι)
+    (p : EuclideanSpace ℝ (Fin s) → EuclideanSpace ℝ ι)
+    {θ₀ : EuclideanSpace ℝ (Fin s)}
+    {J_fn : EuclideanSpace ℝ (Fin s) → EuclideanSpace ℝ (Fin s) →L[ℝ] EuclideanSpace ℝ ι}
+    {N : ∀ n, Ωn n → ι → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p₀) (P n))
+    (θ_hat_fn : ℕ → (ι → ℕ) → EuclideanSpace ℝ (Fin s))
+    (hcons : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun (n : ℕ) ↦ (P n).real {ω | ε ≤ dist (θ_hat_fn n (N n ω)) θ₀})
+        Filter.atTop (𝓝 0))
+    (hscore_eq : Tendsto (fun (n : ℕ) ↦ (P n) {ω | ∃ v : EuclideanSpace ℝ (Fin s),
+      ∑ j : ι, (((N n ω j : ℕ) : ℝ) / (n : ℝ)) / (p (θ_hat_fn n (N n ω))).ofLp j *
+        (J_fn (θ_hat_fn n (N n ω)) v).ofLp j ≠ 0}) Filter.atTop (𝓝 0)) :
+    let _inst := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p₀
+    let Q := Measure.infinitePi (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p₀)
+    let Y : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ ι :=
+      fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (ω i)
+    let S_Q : ℕ → (ℕ → ι → ℕ) → ι → ℕ := fun n ω ↦ ∑ k ∈ Finset.range n, ω k
+    let θ_hat : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ (Fin s) := fun n ω ↦ θ_hat_fn n (S_Q n ω)
+    iIndepFun Y Q ∧
+      (∀ i, HasLaw (Y i)
+        (Measure.map TauCeti.Probability.multinomialToEuclidean
+          (TauCeti.Probability.multinomialMeasure 1 p₀)) Q) ∧
+      (∀ n, HasLaw (S_Q n) (TauCeti.Probability.multinomialMeasure n p₀) Q) ∧
+      (∀ n, AEMeasurable (S_Q n) Q) ∧
+      (∀ n, AEMeasurable (fun ω ↦ p (θ_hat n ω)) Q) ∧
+      AllOfStatistics.Ch06.IsWeaklyConsistent Q θ_hat θ₀ ∧
+      Tendsto (fun (n : ℕ) ↦ Q {ω | ∃ v : EuclideanSpace ℝ (Fin s),
+        ∑ j : ι, ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Y i ω).ofLp j / (p (θ_hat n ω)).ofLp j *
+          (J_fn (θ_hat n ω) v).ofLp j ≠ 0}) Filter.atTop (𝓝 0) := by
+  have : IsProbabilityMeasure (TauCeti.Probability.multinomialMeasure 1 p₀) :=
+    TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p₀
+  let Q := Measure.infinitePi (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p₀)
+  have hQ_prob : IsProbabilityMeasure Q := inferInstance
+  let Y : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ ι :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (ω i)
+  let S_Q : ℕ → (ℕ → ι → ℕ) → ι → ℕ := fun n ω ↦ ∑ k ∈ Finset.range n, ω k
+  let θ_hat : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ (Fin s) := fun n ω ↦ θ_hat_fn n (S_Q n ω)
+  have hind : iIndepFun Y Q :=
+    iIndepFun_infinitePi fun _ ↦ TauCeti.Probability.measurable_multinomialToEuclidean
+  have h_eval :
+      ∀ i, HasLaw (fun ω : ℕ → ι → ℕ ↦ ω i) (TauCeti.Probability.multinomialMeasure 1 p₀) Q :=
+    fun i ↦ ⟨(measurable_pi_apply i).aemeasurable, Measure.infinitePi_map_eval _ i⟩
+  have hY : ∀ i, HasLaw (Y i)
+      (Measure.map TauCeti.Probability.multinomialToEuclidean
+        (TauCeti.Probability.multinomialMeasure 1 p₀)) Q :=
+    fun i ↦ (HasLaw.mk TauCeti.Probability.measurable_multinomialToEuclidean.aemeasurable
+      rfl).comp (h_eval i)
+  have hS_law : ∀ n, HasLaw (S_Q n) (TauCeti.Probability.multinomialMeasure n p₀) Q :=
+    hasLaw_sum_multinomialMeasure_one_fintype p₀ (iIndepFun_infinitePi fun _ ↦ measurable_id)
+      h_eval
+  have hmS : ∀ n, AEMeasurable (S_Q n) Q := fun n ↦
+    (Finset.measurable_sum _ fun k _ ↦ measurable_pi_apply k).aemeasurable
+  have hp_meas : ∀ n, AEMeasurable (fun ω ↦ p (θ_hat n ω)) Q := by
+    intro n
+    have hpf : Measurable (fun c : ι → ℕ ↦ p (θ_hat_fn n c)) :=
+      fun t _ ↦ (Set.to_countable _).measurableSet
+    exact hpf.comp_aemeasurable (hmS n)
+  have hcons_Q : AllOfStatistics.Ch06.IsWeaklyConsistent Q θ_hat θ₀ := by
+    rw [AllOfStatistics.Ch06.IsWeaklyConsistent, tendstoInMeasure_iff_dist]
+    intro ε hε
+    have hcons_enn : Tendsto (fun (n : ℕ) ↦ (P n) {ω | ε ≤ dist (θ_hat_fn n (N n ω)) θ₀})
+        Filter.atTop (𝓝 (0 : ENNReal)) := by
+      have hof := (ENNReal.continuous_ofReal.tendsto 0).comp (hcons ε hε)
+      rw [ENNReal.ofReal_zero] at hof
+      refine hof.congr fun n ↦ ?_
+      dsimp only [Function.comp_apply]
+      rw [measureReal_def, ENNReal.ofReal_toReal (measure_ne_top _ _)]
+    refine hcons_enn.congr fun n ↦ ?_
+    have hBm : MeasurableSet {c : ι → ℕ | ε ≤ dist (θ_hat_fn n c) θ₀} :=
+      (Set.to_countable _).measurableSet
+    have hpre1 : {ω | ε ≤ dist (θ_hat_fn n (N n ω)) θ₀} =
+        N n ⁻¹' {c | ε ≤ dist (θ_hat_fn n c) θ₀} := rfl
+    have hpre2 : {ω | ε ≤ dist (θ_hat n ω) θ₀} =
+        S_Q n ⁻¹' {c | ε ≤ dist (θ_hat_fn n c) θ₀} := rfl
+    rw [hpre1, hpre2, ← Measure.map_apply_of_aemeasurable (hN n).aemeasurable hBm,
+      ← Measure.map_apply_of_aemeasurable (hmS n) hBm, (hN n).map_eq, (hS_law n).map_eq]
+  have hscore_Q : Tendsto (fun (n : ℕ) ↦ Q {ω | ∃ v : EuclideanSpace ℝ (Fin s),
+      ∑ j : ι, ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Y i ω).ofLp j / (p (θ_hat n ω)).ofLp j *
+        (J_fn (θ_hat n ω) v).ofLp j ≠ 0}) Filter.atTop (𝓝 0) := by
+    refine hscore_eq.congr fun n ↦ ?_
+    let R : Set (ι → ℕ) := {c | ∃ v : EuclideanSpace ℝ (Fin s),
+      ∑ j : ι, (((c j : ℕ) : ℝ) / (n : ℝ)) / (p (θ_hat_fn n c)).ofLp j *
+        (J_fn (θ_hat_fn n c) v).ofLp j ≠ 0}
+    have hRm : MeasurableSet R := (Set.to_countable R).measurableSet
+    have hpre1 : {ω | ∃ v : EuclideanSpace ℝ (Fin s),
+        ∑ j : ι, (((N n ω j : ℕ) : ℝ) / (n : ℝ)) / (p (θ_hat_fn n (N n ω))).ofLp j *
+          (J_fn (θ_hat_fn n (N n ω)) v).ofLp j ≠ 0} = N n ⁻¹' R := rfl
+    have hpre2 : {ω | ∃ v : EuclideanSpace ℝ (Fin s),
+        ∑ j : ι, ((n : ℝ)⁻¹ • ∑ i ∈ Finset.range n, Y i ω).ofLp j / (p (θ_hat n ω)).ofLp j *
+          (J_fn (θ_hat n ω) v).ofLp j ≠ 0} = S_Q n ⁻¹' R := by
+      ext ω
+      simp [R, S_Q, Y, θ_hat, TauCeti.Probability.multinomialToEuclidean_apply, div_eq_inv_mul]
+    rw [hpre1, hpre2, ← Measure.map_apply_of_aemeasurable (hN n).aemeasurable hRm,
+      ← Measure.map_apply_of_aemeasurable (hmS n) hRm, (hN n).map_eq, (hS_law n).map_eq]
+  exact ⟨hind, hY, hS_law, hmS, hp_meas, hcons_Q, hscore_Q⟩
+
+/-- **`HasLaw (multinomialMeasure n p₀)` Bridge for Composite Pearson's Goodness-of-Fit**
+(Wasserman, Theorem 10.29): given indexed count vectors `N n : Ωn n → ι → ℕ` each having law
+`multinomialMeasure n p₀` and estimator maps `θ_hat_fn n : (ι → ℕ) → EuclideanSpace ℝ (Fin s)`,
+the composite Pearson statistic converges in distribution to `χ²_{k - 1 - s}`. -/
+theorem pearsonGoF_composite_tendstoInDistribution_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    {ι : Type*} [Fintype ι] {s : ℕ}
+    (p₀ : Convexity.StdSimplex NNReal ι) (hp₀ : ∀ j, 0 < p₀.weights j)
+    (p : EuclideanSpace ℝ (Fin s) → EuclideanSpace ℝ ι)
+    {θ₀ : EuclideanSpace ℝ (Fin s)} (hp₀_eq : ∀ j, (p θ₀).ofLp j = (p₀.weights j : ℝ))
+    (hp_sum : ∀ θ, ∑ j : ι, (p θ).ofLp j = 1)
+    {J_fn : EuclideanSpace ℝ (Fin s) → EuclideanSpace ℝ (Fin s) →L[ℝ] EuclideanSpace ℝ ι}
+    (hp_deriv : ∃ r₀ > 0, ∀ θ ∈ Metric.ball θ₀ r₀, HasFDerivAt p (J_fn θ) θ)
+    (hJ_cont : ContinuousAt J_fn θ₀) (hJ_inj : Function.Injective (J_fn θ₀))
+    {N : ∀ n, Ωn n → ι → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p₀) (P n))
+    (θ_hat_fn : ℕ → (ι → ℕ) → EuclideanSpace ℝ (Fin s))
+    (hcons : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun (n : ℕ) ↦ (P n).real {ω | ε ≤ dist (θ_hat_fn n (N n ω)) θ₀})
+        Filter.atTop (𝓝 0))
+    (hscore_eq : Tendsto (fun (n : ℕ) ↦ (P n) {ω | ∃ v : EuclideanSpace ℝ (Fin s),
+      ∑ j : ι, (((N n ω j : ℕ) : ℝ) / (n : ℝ)) / (p (θ_hat_fn n (N n ω))).ofLp j *
+        (J_fn (θ_hat_fn n (N n ω)) v).ofLp j ≠ 0}) Filter.atTop (𝓝 0))
+    {W : Ω' → ℝ}
+    (hW : HasLaw W (TauCeti.Probability.chiSquaredMeasure (Fintype.card ι - 1 - s : ℕ)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ pearsonGoFStat (n : ℝ) (fun j ↦ ((N n ω j : ℕ) : ℝ))
+        (fun j ↦ (p (θ_hat_fn n (N n ω))).ofLp j)) Filter.atTop W P μ' := by
+  have : IsProbabilityMeasure (TauCeti.Probability.multinomialMeasure 1 p₀) :=
+    TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p₀
+  let Q := Measure.infinitePi (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p₀)
+  have hQ_prob : IsProbabilityMeasure Q := inferInstance
+  let Y : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ ι :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (ω i)
+  let S_Q : ℕ → (ℕ → ι → ℕ) → ι → ℕ := fun n ω ↦ ∑ k ∈ Finset.range n, ω k
+  let θ_hat : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ (Fin s) := fun n ω ↦ θ_hat_fn n (S_Q n ω)
+  obtain ⟨hind, hY, hS_law, hmS, hp_meas, hcons_Q, hscore_Q⟩ :=
+    pearsonGoF_composite_coupling_aux p₀ p hN θ_hat_fn hcons hscore_eq
+  have hQ_dist := pearsonGoF_composite_tendstoInDistribution p₀ hp₀ p hp₀_eq hp_sum hp_deriv
+    hJ_cont hJ_inj hind hY hp_meas hcons_Q hscore_Q hW
+  let g : ℕ → (ι → ℕ) → ℝ := fun n c ↦
+    pearsonGoFStat (n : ℝ) (fun j ↦ ((c j : ℕ) : ℝ)) (fun j ↦ (p (θ_hat_fn n c)).ofLp j)
+  have hg_m : ∀ n, Measurable (g n) := fun n t _ ↦ (Set.to_countable _).measurableSet
+  have hS_eq : ∀ (n : ℕ) ω,
+      pearsonGoFStat (n : ℝ) (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j)
+        (fun j ↦ (p (θ_hat n ω)).ofLp j) = g n (S_Q n ω) := by
+    intro n ω
+    have hcounts : (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) =
+        fun j ↦ ((S_Q n ω j : ℕ) : ℝ) := by
+      funext j
+      simp [S_Q, Y, TauCeti.Probability.multinomialToEuclidean_apply]
+    dsimp only [g, θ_hat]
+    rw [hcounts]
+  refine ⟨fun n ↦ (hg_m n).comp_aemeasurable (hN n).aemeasurable, hQ_dist.aemeasurable_limit, ?_⟩
+  refine hQ_dist.tendsto.congr fun n ↦ ?_
+  have hmap_eq : Measure.map (fun ω ↦ pearsonGoFStat (n : ℝ)
+      (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) (fun j ↦ (p (θ_hat n ω)).ofLp j)) Q =
+      Measure.map (fun ω ↦ pearsonGoFStat (n : ℝ) (fun j ↦ ((N n ω j : ℕ) : ℝ))
+        (fun j ↦ (p (θ_hat_fn n (N n ω))).ofLp j)) (P n) := by
+    have hcong : Measure.map (fun ω ↦ pearsonGoFStat (n : ℝ)
+        (fun j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) (fun j ↦ (p (θ_hat n ω)).ofLp j)) Q =
+        Measure.map (fun ω ↦ g n (S_Q n ω)) Q := by
+      congr 1
+      exact funext (hS_eq n)
+    rw [hcong]
+    change Measure.map (g n ∘ S_Q n) Q = Measure.map (g n ∘ N n) (P n)
+    rw [← AEMeasurable.map_map_of_aemeasurable (hg_m n).aemeasurable (hmS n),
+      ← AEMeasurable.map_map_of_aemeasurable (hg_m n).aemeasurable (hN n).aemeasurable,
+      (hS_law n).map_eq, (hN n).map_eq]
+  exact Subtype.ext hmap_eq
+
+/-- **`HasLaw (multinomialMeasure n p₀)` Asymptotic Size for Composite Pearson's Goodness-of-Fit**
+(Wasserman, Theorem 10.29): given indexed count vectors `N n` with `HasLaw (N n)
+(multinomialMeasure n p₀) (P n)`, the composite Pearson test has asymptotic size `α`. -/
+theorem pearsonGoF_composite_test_asymptotic_size_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {ι : Type*} [Fintype ι] {s : ℕ} (hrank : s + 1 < Fintype.card ι)
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (p₀ : Convexity.StdSimplex NNReal ι) (hp₀ : ∀ j, 0 < p₀.weights j)
+    (p : EuclideanSpace ℝ (Fin s) → EuclideanSpace ℝ ι)
+    {θ₀ : EuclideanSpace ℝ (Fin s)} (hp₀_eq : ∀ j, (p θ₀).ofLp j = (p₀.weights j : ℝ))
+    (hp_sum : ∀ θ, ∑ j : ι, (p θ).ofLp j = 1)
+    {J_fn : EuclideanSpace ℝ (Fin s) → EuclideanSpace ℝ (Fin s) →L[ℝ] EuclideanSpace ℝ ι}
+    (hp_deriv : ∃ r₀ > 0, ∀ θ ∈ Metric.ball θ₀ r₀, HasFDerivAt p (J_fn θ) θ)
+    (hJ_cont : ContinuousAt J_fn θ₀) (hJ_inj : Function.Injective (J_fn θ₀))
+    {N : ∀ n, Ωn n → ι → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p₀) (P n))
+    (θ_hat_fn : ℕ → (ι → ℕ) → EuclideanSpace ℝ (Fin s))
+    (hcons : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun (n : ℕ) ↦ (P n).real {ω | ε ≤ dist (θ_hat_fn n (N n ω)) θ₀})
+        Filter.atTop (𝓝 0))
+    (hscore_eq : Tendsto (fun (n : ℕ) ↦ (P n) {ω | ∃ v : EuclideanSpace ℝ (Fin s),
+      ∑ j : ι, (((N n ω j : ℕ) : ℝ) / (n : ℝ)) / (p (θ_hat_fn n (N n ω))).ofLp j *
+        (J_fn (θ_hat_fn n (N n ω)) v).ofLp j ≠ 0}) Filter.atTop (𝓝 0)) :
+    Tendsto (fun (n : ℕ) ↦ (P n).real (pearsonGoFCompositeRejectionRegion s (n : ℝ)
+      (fun ω j ↦ ((N n ω j : ℕ) : ℝ)) (fun ω j ↦ (p (θ_hat_fn n (N n ω))).ofLp j) α))
+      Filter.atTop (𝓝 α) := by
+  have : IsProbabilityMeasure (TauCeti.Probability.multinomialMeasure 1 p₀) :=
+    TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p₀
+  let Q := Measure.infinitePi (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p₀)
+  have hQ_prob : IsProbabilityMeasure Q := inferInstance
+  let Y : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ ι :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (ω i)
+  let S_Q : ℕ → (ℕ → ι → ℕ) → ι → ℕ := fun n ω ↦ ∑ k ∈ Finset.range n, ω k
+  let θ_hat : ℕ → (ℕ → ι → ℕ) → EuclideanSpace ℝ (Fin s) := fun n ω ↦ θ_hat_fn n (S_Q n ω)
+  obtain ⟨hind, hY, hS_law, hmS, hp_meas, hcons_Q, hscore_Q⟩ :=
+    pearsonGoF_composite_coupling_aux p₀ p hN θ_hat_fn hcons hscore_eq
+  have hQ_lim := pearsonGoF_composite_test_asymptotic_size hrank hα p₀ hp₀ p hp₀_eq hp_sum
+    hp_deriv hJ_cont hJ_inj hind hY hp_meas hcons_Q hscore_Q
+  refine hQ_lim.congr fun n ↦ ?_
+  let R : Set (ι → ℕ) := {c |
+    chiSquaredQuantile (Fintype.card ι - 1 - s : ℕ) (1 - α) <
+      pearsonGoFStat (n : ℝ) (fun j ↦ ((c j : ℕ) : ℝ)) (fun j ↦ (p (θ_hat_fn n c)).ofLp j)}
+  have hRm : MeasurableSet R := (Set.to_countable R).measurableSet
+  have hleft : pearsonGoFCompositeRejectionRegion s (n : ℝ)
+      (fun ω j ↦ (∑ k ∈ Finset.range n, Y k ω).ofLp j) (fun ω j ↦ (p (θ_hat n ω)).ofLp j) α =
+      S_Q n ⁻¹' R := by
+    ext ω
+    simp [pearsonGoFCompositeRejectionRegion, R, S_Q, Y, θ_hat,
+      TauCeti.Probability.multinomialToEuclidean_apply]
+  have hright : pearsonGoFCompositeRejectionRegion s (n : ℝ)
+      (fun ω j ↦ ((N n ω j : ℕ) : ℝ)) (fun ω j ↦ (p (θ_hat_fn n (N n ω))).ofLp j) α =
+      N n ⁻¹' R := rfl
+  rw [hleft, hright, measureReal_def, measureReal_def,
+    ← Measure.map_apply_of_aemeasurable (hmS n) hRm,
+    ← Measure.map_apply_of_aemeasurable (hN n).aemeasurable hRm,
+    (hS_law n).map_eq, (hN n).map_eq]
+
 end CompositePearsonGoodnessOfFit
 
 section TestingAndBYExtensions
@@ -4916,6 +5321,324 @@ theorem waldTest_consistent {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
   have hle1 : μ.real R ≤ 1 := measureReal_le_one
   rw [Real.dist_eq, abs_of_nonpos (sub_nonpos.mpr hle1)]
   linarith
+
+/-- **Indexed-Space Asymptotic Local Power of the Wald Test** (Wasserman, Theorem 10.6):
+across varying sample spaces `(X n, P n)`, when `(θ_hat n - θ_star n) / se n →ᵈ N(0, 1)` and
+`(θ_star n - θ₀) / se n →^P δ`, the Wald rejection probability converges to
+`1 - Φ(-δ + z_{α/2}) + Φ(-δ - z_{α/2})`. -/
+theorem waldTest_asymptotic_power_local_indexed {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se : ∀ n, X n → ℝ} {θ_star : ℕ → ℝ} {θ₀ δ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse_meas : ∀ n, AEMeasurable (se n) (P n))
+    (hnorm : TendstoInDistribution (fun n x ↦ (θ_hat n x - θ_star n) / se n x)
+      Filter.atTop (id : ℝ → ℝ) P (gaussianReal 0 1))
+    (hdrift : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist ((θ_star n - θ₀) / se n x) δ})
+        Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real (waldRejectionRegion (θ_hat n) (se n) θ₀ α)) Filter.atTop
+      (𝓝 (1 - cdf (gaussianReal 0 1) (-δ + AllOfStatistics.Ch06.normalQuantile (1 - α / 2)) +
+        cdf (gaussianReal 0 1) (-δ - AllOfStatistics.Ch06.normalQuantile (1 - α / 2)))) := by
+  let z := AllOfStatistics.Ch06.normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z :=
+    AllOfStatistics.Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  let B : ∀ n, X n → ℝ := fun n x ↦ (θ_hat n x - θ₀) / se n x - δ
+  have hB_meas : ∀ n, AEMeasurable (B n) (P n) := by
+    intro n
+    have h_eq : B n = fun x ↦ (θ_hat n x - θ_star n) / se n x +
+        ((θ_star n - θ₀) / se n x - δ) := by
+      ext x
+      simp only [B]
+      ring
+    rw [h_eq]
+    exact (hnorm.forall_aemeasurable n).add
+      ((aemeasurable_const.div (hse_meas n)).sub aemeasurable_const)
+  have hsub : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ ‖B n x - (θ_hat n x - θ_star n) / se n x‖})
+        Filter.atTop (𝓝 0) := by
+    intro ε hε
+    refine (hdrift ε hε).congr fun n ↦ ?_
+    congr 1
+    ext x
+    simp only [Set.mem_ofPred_eq, B, Real.norm_eq_abs, Real.dist_eq]
+    rw [show ((θ_hat n x - θ₀) / se n x - δ) - (θ_hat n x - θ_star n) / se n x =
+      (θ_star n - θ₀) / se n x - δ by ring]
+  have hshift := AllOfStatistics.Ch06.tendstoInDistribution_of_sub_tendsto_zero_indexed
+    hnorm hsub hB_meas
+  have hfront : gaussianReal 0 1 (frontier (Set.Icc (-δ - z) (-δ + z))ᶜ) = 0 :=
+    gaussianReal_frontier_compl_Icc_eq_zero (by linarith)
+  have hlim := AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal
+    (X := X) (μ := P) hshift measurableSet_Icc.compl hfront
+  have hmass :
+      (gaussianReal 0 1).real (Set.Icc (-δ - z) (-δ + z))ᶜ =
+        1 - cdf (gaussianReal 0 1) (-δ + z) + cdf (gaussianReal 0 1) (-δ - z) := by
+    rw [probReal_compl_eq measurableSet_Icc,
+      TauCeti.Probability.measureReal_gaussianReal_eq_cdf_zero_one 0 one_ne_zero
+        (by linarith : -δ - z ≤ -δ + z) Ioo_subset_Icc_self Subset.rfl]
+    simp only [sub_zero, NNReal.coe_one, Real.sqrt_one, div_one]
+    ring
+  rw [hmass] at hlim
+  refine hlim.congr fun n ↦ ?_
+  congr 1
+  ext x
+  simp only [Set.mem_ofPred_eq, Set.mem_compl_iff, Set.mem_Icc, waldRejectionRegion,
+    waldStat, B, z]
+  rw [← not_le (a := |((θ_hat n x - θ₀) / se n x)|), not_iff_not, abs_le]
+  constructor <;> intro ⟨h1, h2⟩ <;> exact ⟨by linarith, by linarith⟩
+
+/-- **Indexed-Space Slutsky Asymptotic Local Power of the Wald Test** (Wasserman, Theorem 10.6):
+given true standard error `se > 0` satisfying `(θ_hat n - θ_star n) / se n →ᵈ N(0, 1)`,
+`(θ_star n - θ₀) / se n →^P δ`, and consistent estimated standard error ratio
+`se_hat n / se n →^P 1`, the plug-in Wald test has local power
+`1 - Φ(-δ + z_{α/2}) + Φ(-δ - z_{α/2})`. -/
+theorem waldTest_asymptotic_power_local_indexed_of_slutsky {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se se_hat : ∀ n, X n → ℝ} {θ_star : ℕ → ℝ} {θ₀ δ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hse_pos : ∀ n x, 0 < se n x) (hse_meas : ∀ n, AEMeasurable (se n) (P n))
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) (P n))
+    (hnorm : TendstoInDistribution (fun n x ↦ (θ_hat n x - θ_star n) / se n x)
+      Filter.atTop (id : ℝ → ℝ) P (gaussianReal 0 1))
+    (hdrift : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist ((θ_star n - θ₀) / se n x) δ})
+        Filter.atTop (𝓝 0))
+    (hratio : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (se_hat n x / se n x) 1}) Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real (waldRejectionRegion (θ_hat n) (se_hat n) θ₀ α)) Filter.atTop
+      (𝓝 (1 - cdf (gaussianReal 0 1) (-δ + AllOfStatistics.Ch06.normalQuantile (1 - α / 2)) +
+        cdf (gaussianReal 0 1) (-δ - AllOfStatistics.Ch06.normalQuantile (1 - α / 2)))) := by
+  have hnorm_an : AllOfStatistics.Ch06.IsAsymptoticallyNormalIndexed P
+      (fun n x ↦ θ_hat n x - θ_star n) se 0 := by
+    refine hnorm.congr (fun n ↦ ae_of_all _ fun x ↦ ?_) (EventuallyEq.of_eq rfl)
+    dsimp only
+    rw [sub_zero]
+  have hnorm_hat0 := AllOfStatistics.Ch06.isAsymptoticallyNormalIndexed_of_slutsky
+    hnorm_an hse_pos hse_meas hse_hat_meas hratio
+  have hnorm_hat : TendstoInDistribution (fun n x ↦ (θ_hat n x - θ_star n) / se_hat n x)
+      Filter.atTop (id : ℝ → ℝ) P (gaussianReal 0 1) := by
+    refine hnorm_hat0.congr (fun n ↦ ae_of_all _ fun x ↦ ?_) (EventuallyEq.of_eq rfl)
+    dsimp only
+    rw [sub_zero]
+  have hdrift_hat : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist ((θ_star n - θ₀) / se_hat n x) δ})
+        Filter.atTop (𝓝 0) := by
+    intro ε hε
+    let η₁ : ℝ := min (1 / 2) (ε / (4 * (|δ| + 1)))
+    have hη₁ : 0 < η₁ := lt_min (by positivity) (by positivity)
+    have hη₂ : 0 < ε / 4 := by positivity
+    have h_incl : ∀ n, {x | ε ≤ dist ((θ_star n - θ₀) / se_hat n x) δ} ⊆
+        {x | η₁ ≤ dist (se_hat n x / se n x) 1} ∪
+          {x | ε / 4 ≤ dist ((θ_star n - θ₀) / se n x) δ} := by
+      intro n x hx
+      change ε ≤ dist ((θ_star n - θ₀) / se_hat n x) δ at hx
+      by_contra hnot
+      rw [Set.mem_union, not_or] at hnot
+      have hb : dist (se_hat n x / se n x) 1 < η₁ := lt_of_not_ge hnot.1
+      have ha : dist ((θ_star n - θ₀) / se n x) δ < ε / 4 := lt_of_not_ge hnot.2
+      have hb_half : dist (se_hat n x / se n x) 1 < 1 / 2 := hb.trans_le (min_le_left _ _)
+      have hb_bd : dist (se_hat n x / se n x) 1 < ε / (4 * (|δ| + 1)) :=
+        hb.trans_le (min_le_right _ _)
+      rw [Real.dist_eq] at hb_half hb_bd ha hx
+      have hse_ne : se n x ≠ 0 := (hse_pos n x).ne'
+      have hb_pos : 1 / 2 < se_hat n x / se n x := by linarith [(abs_lt.1 hb_half).1]
+      have hb_pos0 : 0 < se_hat n x / se n x := by linarith
+      have hhat_ne : se_hat n x ≠ 0 := by
+        intro h0
+        rw [h0, zero_div] at hb_pos
+        linarith
+      have h_id : (θ_star n - θ₀) / se_hat n x - δ =
+          (((θ_star n - θ₀) / se n x - δ) + δ * (1 - se_hat n x / se n x)) /
+            (se_hat n x / se n x) := by
+        field_simp [hhat_ne, hse_ne]
+        ring
+      have h_num : |((θ_star n - θ₀) / se n x - δ) + δ * (1 - se_hat n x / se n x)| <
+          ε / 2 := by
+        have h1 : |δ * (1 - se_hat n x / se n x)| ≤
+            (|δ| + 1) * |se_hat n x / se n x - 1| := by
+          rw [abs_mul, abs_sub_comm 1]
+          exact mul_le_mul_of_nonneg_right (by linarith) (abs_nonneg _)
+        have h2 : (|δ| + 1) * |se_hat n x / se n x - 1| < ε / 4 := by
+          calc (|δ| + 1) * |se_hat n x / se n x - 1|
+              < (|δ| + 1) * (ε / (4 * (|δ| + 1))) :=
+                mul_lt_mul_of_pos_left hb_bd (by positivity)
+            _ = ε / 4 := by field_simp [show (|δ| + 1) ≠ 0 by positivity]
+        calc |((θ_star n - θ₀) / se n x - δ) + δ * (1 - se_hat n x / se n x)|
+            ≤ |(θ_star n - θ₀) / se n x - δ| + |δ * (1 - se_hat n x / se n x)| :=
+              abs_add_le _ _
+          _ < ε / 4 + ε / 4 := add_lt_add ha (h1.trans_lt h2)
+          _ = ε / 2 := by ring
+      have h_lt : |(θ_star n - θ₀) / se_hat n x - δ| < ε := by
+        have hb_abs : |se_hat n x / se n x| = se_hat n x / se n x := abs_of_pos hb_pos0
+        rw [h_id, abs_div, hb_abs]
+        calc |((θ_star n - θ₀) / se n x - δ) + δ * (1 - se_hat n x / se n x)| /
+                (se_hat n x / se n x)
+            < (ε / 2) / (1 / 2) := by
+              calc _ < (ε / 2) / (se_hat n x / se n x) :=
+                      div_lt_div_of_pos_right h_num hb_pos0
+                _ ≤ (ε / 2) / (1 / 2) :=
+                      div_le_div_of_nonneg_left (by positivity) (by positivity) hb_pos.le
+          _ = ε := by ring
+      exact h_lt.not_ge hx
+    have h_le : ∀ n, (P n).real {x | ε ≤ dist ((θ_star n - θ₀) / se_hat n x) δ} ≤
+        (P n).real {x | η₁ ≤ dist (se_hat n x / se n x) 1} +
+          (P n).real {x | ε / 4 ≤ dist ((θ_star n - θ₀) / se n x) δ} :=
+      fun n ↦ (measureReal_mono (h_incl n)).trans (measureReal_union_le _ _)
+    have h_sum := (hratio η₁ hη₁).add (hdrift (ε / 4) hη₂)
+    rw [add_zero] at h_sum
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds h_sum
+      (fun _ ↦ measureReal_nonneg) h_le
+  exact waldTest_asymptotic_power_local_indexed hα hse_hat_meas hnorm_hat hdrift_hat
+
+/-- **Indexed-Space Consistency of the Wald Test** (Wasserman, Theorem 10.6):
+across varying sample spaces `(X n, P n)`, if `se n →^P 0`, `(P n).real {x | se n x ≤ 0} → 0`
+(no global `0 < se n x` required), and `(θ_hat n - θ_star) / se n →ᵈ N(0, 1)` for `θ_star ≠ θ₀`,
+then the Wald rejection probability converges to `1`. -/
+theorem waldTest_consistent_indexed {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se : ∀ n, X n → ℝ} {θ_star θ₀ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hne : θ_star ≠ θ₀)
+    (hnorm : AllOfStatistics.Ch06.IsAsymptoticallyNormalIndexed P θ_hat se θ_star)
+    (hse_to0 : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ |se n x|}) Filter.atTop (𝓝 0))
+    (hse_nonpos : Tendsto (fun n ↦ (P n).real {x | se n x ≤ 0}) Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real (waldRejectionRegion (θ_hat n) (se n) θ₀ α))
+      Filter.atTop (𝓝 1) := by
+  let z := AllOfStatistics.Ch06.normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z :=
+    AllOfStatistics.Ch06.normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  have hΔ_pos : 0 < |θ_star - θ₀| := abs_pos.mpr (sub_ne_zero.mpr hne)
+  rw [Metric.tendsto_atTop]
+  intro ε hε
+  let δ := min (ε / 4) (1 / 2 : ℝ)
+  have hδ : δ ∈ Set.Ioo (0 : ℝ) 1 :=
+    ⟨lt_min (by positivity) (by positivity), (min_le_right _ _).trans_lt (by norm_num)⟩
+  let K := AllOfStatistics.Ch06.normalQuantile (1 - δ / 2)
+  have hK_pos : 0 < K :=
+    AllOfStatistics.Ch06.normalQuantile_pos (by linarith [hδ.2]) (by linarith [hδ.1])
+  let η : ℝ := |θ_star - θ₀| / (K + z + 1)
+  have hη : 0 < η := div_pos hΔ_pos (by positivity)
+  have hfront : gaussianReal 0 1 (frontier (Set.Icc (-K) K)ᶜ) = 0 :=
+    gaussianReal_frontier_compl_Icc_eq_zero (by linarith)
+  have hlim_tail := AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal
+    (X := X) (μ := P) hnorm measurableSet_Icc.compl hfront
+  rw [measureReal_gaussianReal_compl_Icc_quantile hδ] at hlim_tail
+  have hlim_pos := (Metric.tendsto_atTop.1 hse_nonpos) (ε / 4) (by positivity)
+  have hlim_to0 := (Metric.tendsto_atTop.1 (hse_to0 η hη)) (ε / 4) (by positivity)
+  have hlim_K := (Metric.tendsto_atTop.1 hlim_tail) (ε / 4) (by positivity)
+  obtain ⟨N1, hN1⟩ := hlim_pos
+  obtain ⟨N2, hN2⟩ := hlim_to0
+  obtain ⟨N3, hN3⟩ := hlim_K
+  refine ⟨max N1 (max N2 N3), fun n hn ↦ ?_⟩
+  have hn1 : (P n).real {x | se n x ≤ 0} < ε / 4 := by
+    have h := hN1 n (le_trans (le_max_left _ _) hn)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at h
+    exact h
+  have hn2 : (P n).real {x | η ≤ |se n x|} < ε / 4 := by
+    have h := hN2 n (le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hn)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at h
+    exact h
+  have hn3 : (P n).real {x | (θ_hat n x - θ_star) / se n x ∈ (Set.Icc (-K) K)ᶜ} < ε / 2 := by
+    have h := hN3 n (le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hn)
+    rw [Real.dist_eq] at h
+    have hδ_le : δ ≤ ε / 4 := min_le_left _ _
+    linarith [(abs_lt.1 h).2]
+  let R := waldRejectionRegion (θ_hat n) (se n) θ₀ α
+  let B₁ : Set (X n) := {x | se n x ≤ 0}
+  let B₂ : Set (X n) := {x | η ≤ |se n x|}
+  let B₃ : Set (X n) := {x | (θ_hat n x - θ_star) / se n x ∈ (Set.Icc (-K) K)ᶜ}
+  have hsub : Rᶜ ⊆ B₁ ∪ (B₂ ∪ B₃) := by
+    intro x hx
+    by_contra hnot
+    simp only [Set.mem_union, not_or, B₁, B₂, B₃, Set.mem_ofPred_eq, not_le,
+      Set.mem_compl_iff, not_not, Set.mem_Icc] at hnot
+    obtain ⟨hse_pos, hse_lt, hIcc⟩ := hnot
+    have hse_lt' : se n x < η := by
+      rwa [abs_of_pos hse_pos] at hse_lt
+    have h_ratio : K + z + 1 < |θ_star - θ₀| / se n x := by
+      rw [lt_div_iff₀ hse_pos]
+      have hmul := mul_lt_mul_of_pos_left hse_lt' (by positivity : 0 < K + z + 1)
+      calc (K + z + 1) * se n x < (K + z + 1) * η := hmul
+        _ = |θ_star - θ₀| := mul_div_cancel₀ _ (by positivity)
+    have h_diff_bd : |((θ_hat n x - θ_star) / se n x)| ≤ K := abs_le.2 hIcc
+    have h_big : z < |(θ_hat n x - θ₀) / se n x| := by
+      have htri : |θ_star - θ₀| / se n x ≤
+          |(θ_hat n x - θ₀) / se n x| + |(θ_hat n x - θ_star) / se n x| := by
+        rw [← abs_of_pos hse_pos, ← abs_div,
+          show (θ_star - θ₀) / se n x =
+            (θ_hat n x - θ₀) / se n x + -((θ_hat n x - θ_star) / se n x) by ring]
+        exact (abs_add_le _ _).trans_eq (by rw [abs_neg, abs_of_pos hse_pos])
+      linarith
+    exact hx (by simpa [R, waldRejectionRegion, waldStat, z] using h_big)
+  have hrc : (P n).real Rᶜ < ε := calc
+    (P n).real Rᶜ ≤ (P n).real (B₁ ∪ (B₂ ∪ B₃)) := measureReal_mono hsub
+    _ ≤ (P n).real B₁ + (P n).real (B₂ ∪ B₃) := measureReal_union_le B₁ _
+    _ ≤ (P n).real B₁ + ((P n).real B₂ + (P n).real B₃) :=
+        add_le_add (le_refl ((P n).real B₁)) (measureReal_union_le B₂ B₃)
+    _ < ε / 4 + (ε / 4 + ε / 2) := add_lt_add hn1 (add_lt_add hn2 hn3)
+    _ = ε := by ring
+  have huniv : 1 ≤ (P n).real R + (P n).real Rᶜ := by
+    calc (1 : ℝ) = (P n).real (Set.univ : Set (X n)) := probReal_univ.symm
+      _ = (P n).real (R ∪ Rᶜ) := by rw [Set.union_compl_self]
+      _ ≤ (P n).real R + (P n).real Rᶜ := measureReal_union_le R Rᶜ
+  have hle1 : (P n).real R ≤ 1 := measureReal_le_one
+  rw [Real.dist_eq, abs_of_nonpos (sub_nonpos.mpr hle1)]
+  linarith
+
+/-- **Indexed-Space Slutsky Consistency of the Wald Test** (Wasserman, Theorem 10.6):
+given true standard error `se > 0` with `se n →^P 0` and `(θ_hat n - θ_star) / se n →ᵈ N(0, 1)`,
+together with estimated standard error ratio `se_hat n / se n →^P 1`, the plug-in Wald test is
+consistent (without requiring pointwise `0 < se_hat n x`). -/
+theorem waldTest_consistent_indexed_of_slutsky {X : ℕ → Type*} [∀ n, MeasurableSpace (X n)]
+    {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se se_hat : ∀ n, X n → ℝ} {θ_star θ₀ α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hne : θ_star ≠ θ₀)
+    (hnorm : AllOfStatistics.Ch06.IsAsymptoticallyNormalIndexed P θ_hat se θ_star)
+    (hse_pos : ∀ n x, 0 < se n x) (hse_meas : ∀ n, AEMeasurable (se n) (P n))
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) (P n))
+    (hse_to0 : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ |se n x|}) Filter.atTop (𝓝 0))
+    (hratio : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (se_hat n x / se n x) 1}) Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real (waldRejectionRegion (θ_hat n) (se_hat n) θ₀ α))
+      Filter.atTop (𝓝 1) := by
+  have hnorm_hat := AllOfStatistics.Ch06.isAsymptoticallyNormalIndexed_of_slutsky
+    hnorm hse_pos hse_meas hse_hat_meas hratio
+  have hse_hat_nonpos :
+      Tendsto (fun n ↦ (P n).real {x | se_hat n x ≤ 0}) Filter.atTop (𝓝 0) := by
+    have h_incl : ∀ n, {x | se_hat n x ≤ 0} ⊆ {x | (1 : ℝ) ≤ dist (se_hat n x / se n x) 1} := by
+      intro n x hx
+      change se_hat n x ≤ 0 at hx
+      change (1 : ℝ) ≤ dist (se_hat n x / se n x) 1
+      have hdiv : se_hat n x / se n x ≤ 0 := div_nonpos_of_nonpos_of_nonneg hx (hse_pos n x).le
+      rw [Real.dist_eq, abs_sub_comm, abs_of_pos (by linarith)]
+      linarith
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds (hratio 1 zero_lt_one)
+      (fun _ ↦ measureReal_nonneg) (fun n ↦ measureReal_mono (h_incl n))
+  have hse_hat_to0 : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ |se_hat n x|}) Filter.atTop (𝓝 0) := by
+    intro ε hε
+    have h_incl : ∀ n, {x | ε ≤ |se_hat n x|} ⊆
+        {x | (1 : ℝ) ≤ dist (se_hat n x / se n x) 1} ∪ {x | ε / 2 ≤ |se n x|} := by
+      intro n x hx
+      by_contra hnot
+      rw [Set.mem_union, not_or] at hnot
+      have hb : dist (se_hat n x / se n x) 1 < 1 := lt_of_not_ge hnot.1
+      have hs : |se n x| < ε / 2 := lt_of_not_ge hnot.2
+      rw [Real.dist_eq] at hb
+      have hratio_lt : |se_hat n x / se n x| < 2 := by
+        linarith [abs_sub_abs_le_abs_sub (se_hat n x / se n x) 1,
+          show |(1 : ℝ)| = 1 by norm_num]
+      have hmul : |se_hat n x| < ε := by
+        calc |se_hat n x| = |se_hat n x / se n x| * |se n x| := by
+                rw [← abs_mul, div_mul_cancel₀ _ (hse_pos n x).ne']
+          _ < 2 * (ε / 2) := mul_lt_mul'' hratio_lt hs (abs_nonneg _) (abs_nonneg _)
+          _ = ε := by ring
+      exact hmul.not_ge hx
+    have hsum := (hratio 1 zero_lt_one).add (hse_to0 (ε / 2) (by positivity))
+    rw [add_zero] at hsum
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hsum
+      (fun _ ↦ measureReal_nonneg)
+      (fun n ↦ (measureReal_mono (h_incl n)).trans (measureReal_union_le _ _))
+  exact waldTest_consistent_indexed hα hne hnorm_hat hse_hat_to0 hse_hat_nonpos
 
 /-- **Nested Family of Rejection Regions** (Wasserman, Definition 10.11):
 `R : ℝ → Set X` is monotone increasing in significance level `α ∈ (0, 1)`. -/

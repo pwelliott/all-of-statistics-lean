@@ -8354,10 +8354,11 @@ theorem leCam_superefficiency_volume_zero {X : Type*} [MeasurableSpace X]
   rintro t ⟨htU, hlt⟩
   exact ⟨not_le_of_gt hlt, htU⟩
 
-/-- **Hájek–Le Cam Convolution Theorem (ENNReal Bowl-Shaped Loss)**
-(Wasserman, §9.10; van der Vaart, Thm 8.8): for any `v : ℝ≥0`, any probability measure `M` on `ℝ`,
-and any measurable symmetric sublevel-convex loss `ℓ : ℝ → ℝ≥0∞`,
-`∫⁻ x, ℓ x dN(0, v) ≤ ∫⁻ x, ℓ x d(N(0, v) ∗ M)`. -/
+/-- **Anderson's Lemma / Convolution Risk Inequality (ENNReal Bowl-Shaped Loss)**
+(Wasserman, §9.10; Anderson 1955; van der Vaart, Lemma 8.5): taking a convolved limit law
+`N(0, v) ∗ M` as input, for any `v : ℝ≥0`, any probability measure `M` on `ℝ`, and any measurable
+symmetric sublevel-convex loss `ℓ : ℝ → ℝ≥0∞`, `∫⁻ x, ℓ x dN(0, v) ≤ ∫⁻ x, ℓ x d(N(0, v) ∗ M)`
+(complementing the Hájek–Le Cam LAM and regular-estimator `ARE ≤ 1` theorems above). -/
 theorem hajek_convolution_bowl_loss_le (v : ℝ≥0) (ℓ : ℝ → ℝ≥0∞) (hℓ : Measurable ℓ)
     (hsymm : ∀ x, ℓ (-x) = ℓ x) (hconv : ∀ c, Convex ℝ {x | ℓ x ≤ c})
     (M : Measure ℝ) [IsProbabilityMeasure M] :
@@ -8407,10 +8408,10 @@ theorem hajek_convolution_bowl_loss_le (v : ℝ≥0) (ℓ : ℝ → ℝ≥0∞) 
     _ = ∫⁻ x, ℓ x ∂(((multivariateGaussian 0 S).conv M').map e) := (lintegral_map hℓ he_meas).symm
     _ = ∫⁻ x, ℓ x ∂((gaussianReal 0 v).conv M) := by rw [hconv_map]
 
-/-- **Hájek–Le Cam Convolution Theorem (Real-Valued Bowl-Shaped Loss)**:
-for any `v : ℝ≥0`, any probability measure `M` on `ℝ`, and any nonnegative measurable symmetric
-sublevel-convex loss `ℓ : ℝ → ℝ` integrable under `N(0, v) ∗ M`,
-`∫ x, ℓ x dN(0, v) ≤ ∫ x, ℓ x d(N(0, v) ∗ M)`. -/
+/-- **Anderson's Lemma / Convolution Risk Inequality (Real-Valued Bowl-Shaped Loss)**:
+taking a convolved limit law `N(0, v) ∗ M` as input, for any `v : ℝ≥0`, any probability measure
+`M` on `ℝ`, and any nonnegative measurable symmetric sublevel-convex loss `ℓ : ℝ → ℝ` integrable
+under `N(0, v) ∗ M`, `∫ x, ℓ x dN(0, v) ≤ ∫ x, ℓ x d(N(0, v) ∗ M)`. -/
 theorem hajek_convolution_bowl_loss_le_real (v : ℝ≥0) (ℓ : ℝ → ℝ) (hℓ_meas : Measurable ℓ)
     (hℓ_nn : ∀ x, 0 ≤ ℓ x) (hsymm : ∀ x, ℓ (-x) = ℓ x) (hconv : ∀ c, Convex ℝ {x | ℓ x ≤ c})
     (M : Measure ℝ) [IsProbabilityMeasure M]
@@ -8444,8 +8445,8 @@ theorem hajek_convolution_bowl_loss_le_real (v : ℝ≥0) (ℓ : ℝ → ℝ) (h
     ← ofReal_integral_eq_lintegral_ofReal hint (Eventually.of_forall hℓ_nn)] at hlin_le
   exact ENNReal.ofReal_le_ofReal_iff (integral_nonneg hℓ_nn) |>.mp hlin_le
 
-/-- **Hájek–Le Cam Convolution Second-Moment / ARE Corollary** (Wasserman, Theorem 9.23):
-for `I₀ > 0` and any probability noise law `M` on `ℝ` with `x ↦ x²` integrable under
+/-- **Anderson Convolution Second-Moment / ARE Corollary** (Wasserman, Theorem 9.23;
+Anderson 1955): for `I₀ > 0` and any probability noise law `M` on `ℝ` with `x ↦ x²` integrable under
 `N(0, I₀⁻¹) ∗ M`, `I₀⁻¹ ≤ ∫ x, x² d(N(0, I₀⁻¹) ∗ M)` and `ARE(I₀⁻¹, ∫ x² d(N(0, I₀⁻¹) ∗ M)) ≤ 1`. -/
 theorem hajek_convolution_second_moment_le_real {I₀ : ℝ} (hI : 0 < I₀)
     (M : Measure ℝ) [IsProbabilityMeasure M]
@@ -8485,5 +8486,384 @@ theorem hajek_convolution_second_moment_le_real {I₀ : ℝ} (hI : 0 < I₀)
 end LocalAsymptoticEfficiency
 
 end AsymptoticEfficiency
+
+section UncountableMinimalSufficiency
+
+open TopologicalSpace
+open scoped ENNReal
+
+/-- Countable mixture density `q(x) = ∑ₙ 2^{-(n+1)} f(θs n, x)` (evaluated via `ENNReal.ofReal`
+and `.toReal`), giving a density of `TauCeti.countableMixture P θs` with respect to `μ`
+(Wasserman, Theorems 9.35–9.36; Halmos–Savage). -/
+noncomputable def countableMixtureDensity {X Θ : Type*} (f : Θ → X → ℝ) (θs : ℕ → Θ)
+    (x : X) : ℝ :=
+  (∑' n, TauCeti.mixtureWeight n * ENNReal.ofReal (f (θs n) x)).toReal
+
+/-- The countable mixture density `countableMixtureDensity f θs` is strictly positive
+`TauCeti.countableMixture P θs`-almost everywhere. -/
+theorem countableMixtureDensity_pos_ae {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)] {μ : Measure X}
+    {f : Θ → X → ℝ} (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ)) (θs : ℕ → Θ) :
+    ∀ᵐ x ∂(TauCeti.countableMixture P θs), 0 < countableMixtureDensity f θs x := by
+  have : IsProbabilityMeasure (TauCeti.countableMixture P θs) :=
+    TauCeti.isProbabilityMeasure_countableMixture
+  exact (TauCeti.HasDensity.countableMixture (fun n ↦ hf (θs n))).ae_pos
+
+private theorem countableSubfamily_ratios_factor_through_sufficient {Θ X S' : Type*}
+    [Nonempty Θ] [MeasurableSpace X] [MeasurableSpace S']
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {μ : Measure X} [SFinite μ] {f : Θ → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    (θs : ℕ → Θ) (hdom : ∀ θ, P θ ≪ TauCeti.countableMixture P θs)
+    {U : X → S'} (hU : TauCeti.IsSufficientStatistic P U) :
+    ∃ ψ : S' → ℕ → ℝ, Measurable ψ ∧
+      ∀ θ, (fun x n ↦ f (θs n) x / countableMixtureDensity f θs x) =ᵐ[P θ] fun x ↦ ψ (U x) := by
+  obtain ⟨g, h, hg, _, hh_nn, hfac⟩ := hU.exists_factorization μ f hf
+  let den : S' → ℝ := fun v ↦
+    (∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (g (θs k) v)).toReal
+  let ψ : S' → ℕ → ℝ := fun v n ↦ g (θs n) v / den v
+  have hden_sum_m :
+      Measurable fun v ↦ ∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (g (θs k) v) := by
+    have h_eq : (fun v ↦ ∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (g (θs k) v)) =
+        fun v ↦ ⨆ N, ∑ k ∈ Finset.range N,
+          TauCeti.mixtureWeight k * ENNReal.ofReal (g (θs k) v) :=
+      funext fun _ ↦ ENNReal.tsum_eq_iSup_nat
+    rw [h_eq]
+    exact Measurable.iSup fun N ↦
+      Finset.measurable_sum _ fun k _ ↦ measurable_const.mul
+        (ENNReal.measurable_ofReal.comp (hg (θs k)).1)
+  have hψ_m : Measurable ψ := measurable_pi_iff.2 fun n ↦
+    (hg (θs n)).1.div (ENNReal.measurable_toReal.comp hden_sum_m)
+  refine ⟨ψ, hψ_m, fun θ ↦ ?_⟩
+  have hfac_all : ∀ᵐ x ∂μ, ∀ n, f (θs n) x = g (θs n) (U x) * h x :=
+    ae_all_iff.2 fun n ↦ hfac (θs n)
+  have hq_pos := (hdom θ) (countableMixtureDensity_pos_ae hf θs)
+  filter_upwards [(hf θ).absolutelyContinuous hfac_all, hq_pos] with x hx_fac hx_pos
+  funext n
+  have hS_eq : (∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (f (θs k) x)) =
+      (∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (g (θs k) (U x))) *
+        ENNReal.ofReal (h x) := by
+    calc (∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (f (θs k) x))
+        = ∑' k, (TauCeti.mixtureWeight k * ENNReal.ofReal (g (θs k) (U x))) *
+            ENNReal.ofReal (h x) := by
+          refine tsum_congr fun k ↦ ?_
+          rw [hx_fac k, ENNReal.ofReal_mul ((hg (θs k)).2 (U x)), mul_assoc]
+      _ = (∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (g (θs k) (U x))) *
+            ENNReal.ofReal (h x) := ENNReal.tsum_mul_right
+  have hSf_ne_zero :
+      (∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (f (θs k) x)) ≠ 0 := by
+    intro hz
+    have hq0 : countableMixtureDensity f θs x = 0 := by
+      simp [countableMixtureDensity, hz]
+    linarith
+  have hh_ofReal_ne_zero : ENNReal.ofReal (h x) ≠ 0 := by
+    intro hh0
+    apply hSf_ne_zero
+    rw [hS_eq, hh0, mul_zero]
+  have hh_pos : 0 < h x :=
+    lt_of_le_of_ne (hh_nn x) (fun h0 ↦ hh_ofReal_ne_zero (by simp [← h0]))
+  have hq_eq : countableMixtureDensity f θs x = den (U x) * h x := by
+    change (∑' k, TauCeti.mixtureWeight k * ENNReal.ofReal (f (θs k) x)).toReal = _
+    rw [hS_eq, ENNReal.toReal_mul, ENNReal.toReal_ofReal (hh_nn x)]
+  change f (θs n) x / countableMixtureDensity f θs x = g (θs n) (U x) / den (U x)
+  rw [hx_fac n, hq_eq, mul_div_mul_right _ _ hh_pos.ne']
+
+/-- **Halmos–Savage Minimal Sufficiency from a Dominating Countable Subfamily**
+(Wasserman, Theorems 9.35–9.36): for an arbitrary (possibly uncountable) parameter space `Θ` and
+sample space `X`, if a sufficient statistic `T` factors measurably through the density ratios
+along a countable subfamily `θs` whose mixture dominates every `P θ`, then `T` is minimal
+sufficient. -/
+theorem isMinimalSufficientStatistic_of_countable_subfamily_factor {Θ X S : Type*}
+    [Nonempty Θ] [MeasurableSpace X] [MeasurableSpace S]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {μ : Measure X} [SFinite μ] {f : Θ → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    {θs : ℕ → Θ} (hdom : ∀ θ, P θ ≪ TauCeti.countableMixture P θs)
+    {T : X → S} (hT_suff : TauCeti.IsSufficientStatistic P T)
+    {φ : (ℕ → ℝ) → S} (hφ : Measurable φ)
+    (hrec : ∀ θ, T =ᵐ[P θ] fun x ↦ φ (fun n ↦ f (θs n) x / countableMixtureDensity f θs x)) :
+    TauCeti.IsMinimalSufficientStatistic P T := by
+  rw [TauCeti.isMinimalSufficientStatistic_def]
+  refine ⟨hT_suff, fun S' _ U hU ↦ ?_⟩
+  obtain ⟨ψ, hψ, hfac⟩ := countableSubfamily_ratios_factor_through_sufficient hf θs hdom hU
+  exact ⟨φ ∘ ψ, hφ.comp hψ, fun θ ↦ (hrec θ).trans ((hfac θ).fun_comp φ)⟩
+
+/-- **Minimal Sufficiency via Neyman–Fisher Factorization and Countable Subfamily Recovery**
+(Wasserman, Theorems 9.35–9.36): on a standard Borel sample space `X` with arbitrary parameter
+space `Θ`, any measurable `T` with a Neyman–Fisher factorization that recovers from the density
+ratios of a dominating countable subfamily is minimal sufficient. -/
+theorem isMinimalSufficientStatistic_of_factorization_and_countable_recovery {Θ X S : Type*}
+    [Nonempty Θ] [MeasurableSpace X] [StandardBorelSpace X] [MeasurableSpace S]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {μ : Measure X} [SFinite μ] {f : Θ → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    {θs : ℕ → Θ} (hdom : ∀ θ, P θ ≪ TauCeti.countableMixture P θs)
+    {T : X → S} (hT : Measurable T)
+    {g : Θ → S → ℝ} {h : X → ℝ}
+    (hg : ∀ θ, Measurable (g θ) ∧ ∀ s, 0 ≤ g θ s) (hhm : Measurable h)
+    (hfac : ∀ θ, ∀ᵐ x ∂μ, f θ x = g θ (T x) * h x)
+    {φ : (ℕ → ℝ) → S} (hφ : Measurable φ)
+    (hrec : ∀ θ, T =ᵐ[P θ] fun x ↦ φ (fun n ↦ f (θs n) x / countableMixtureDensity f θs x)) :
+    TauCeti.IsMinimalSufficientStatistic P T :=
+  isMinimalSufficientStatistic_of_countable_subfamily_factor hf hdom
+    (TauCeti.isSufficientStatistic_of_exists_factorization P μ f hf T hT g h hg hhm hfac)
+    hφ hrec
+
+/-- **Dense Countable Mixture Domination Under Continuous Densities** (Halmos–Savage lemma for
+separable parameter spaces): if `Θ` has a first-countable topology, `θs : ℕ → Θ` has dense range,
+and `θ ↦ f θ x` is continuous for every `x`, then `TauCeti.countableMixture P θs` dominates every
+`P θ`. -/
+theorem countableMixture_dominates_of_dense_continuous {Θ X : Type*}
+    [TopologicalSpace Θ] [FirstCountableTopology Θ] [MeasurableSpace X]
+    {P : Θ → Measure X} {μ : Measure X} {f : Θ → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    (hc : ∀ x, Continuous fun θ ↦ f θ x)
+    {θs : ℕ → Θ} (hdense : DenseRange θs) :
+    ∀ θ, P θ ≪ TauCeti.countableMixture P θs := by
+  intro θ
+  refine Measure.AbsolutelyContinuous.mk fun s hs hQs ↦ ?_
+  rw [TauCeti.countableMixture_apply_eq_zero_iff] at hQs
+  have hzero_n : ∀ n, ∀ᵐ x ∂μ, x ∈ s → ENNReal.ofReal (f (θs n) x) = 0 := by
+    intro n
+    have hPn := hQs n
+    rw [(hf (θs n)).eq_withDensity, MeasureTheory.withDensity_apply _ hs] at hPn
+    exact (MeasureTheory.setLIntegral_eq_zero_iff hs
+      (ENNReal.measurable_ofReal.comp (hf (θs n)).measurable)).1 hPn
+  have hall := ae_all_iff.2 hzero_n
+  obtain ⟨u, hu_mem, hu_tend⟩ :=
+    mem_closure_iff_seq_limit.1 (hdense.closure_range ▸ Set.mem_univ θ)
+  choose k hk_eq using hu_mem
+  have hθ_ae : ∀ᵐ x ∂μ, x ∈ s → ENNReal.ofReal (f θ x) = 0 := by
+    filter_upwards [hall] with x hx hxs
+    have hcont : Continuous fun ϑ ↦ ENNReal.ofReal (f ϑ x) :=
+      ENNReal.continuous_ofReal.comp (hc x)
+    have htend : Tendsto (fun m ↦ ENNReal.ofReal (f (θs (k m)) x)) atTop
+        (𝓝 (ENNReal.ofReal (f θ x))) :=
+      (hcont.tendsto θ).comp (hu_tend.congr fun m ↦ (hk_eq m).symm)
+    have hconst : Tendsto (fun m ↦ ENNReal.ofReal (f (θs (k m)) x)) atTop (𝓝 (0 : ℝ≥0∞)) :=
+      tendsto_const_nhds.congr fun m ↦ (hx (k m) hxs).symm
+    exact tendsto_nhds_unique htend hconst
+  rw [(hf θ).eq_withDensity, MeasureTheory.withDensity_apply _ hs]
+  exact (MeasureTheory.setLIntegral_eq_zero_iff hs
+    (ENNReal.measurable_ofReal.comp (hf θ).measurable)).2 hθ_ae
+
+private noncomputable def denseSeqIndex {Θ : Type*} [TopologicalSpace Θ] [FirstCountableTopology Θ]
+    {θs : ℕ → Θ} (hdense : DenseRange θs) (θ : Θ) : ℕ → ℕ :=
+  Classical.choose <| by
+    obtain ⟨u, hu_mem, hu_tend⟩ :=
+      mem_closure_iff_seq_limit.1 (hdense.closure_range ▸ Set.mem_univ θ)
+    choose k hk_eq using hu_mem
+    exact ⟨k, hu_tend.congr fun m ↦ (hk_eq m).symm⟩
+
+private theorem tendsto_denseSeqIndex {Θ : Type*} [TopologicalSpace Θ] [FirstCountableTopology Θ]
+    {θs : ℕ → Θ} (hdense : DenseRange θs) (θ : Θ) :
+    Tendsto (fun m ↦ θs (denseSeqIndex hdense θ m)) atTop (𝓝 θ) :=
+  Classical.choose_spec <| by
+    obtain ⟨u, hu_mem, hu_tend⟩ :=
+      mem_closure_iff_seq_limit.1 (hdense.closure_range ▸ Set.mem_univ θ)
+    choose k hk_eq using hu_mem
+    exact ⟨k, hu_tend.congr fun m ↦ (hk_eq m).symm⟩
+
+private noncomputable def denseRatioRecovery {Θ : Type*}
+    [TopologicalSpace Θ] [FirstCountableTopology Θ]
+    {θs : ℕ → Θ} (hdense : DenseRange θs) (r : ℕ → ℝ) (θ : Θ) : ℝ :=
+  (Filter.limsup (fun m ↦ ENNReal.ofReal (r (denseSeqIndex hdense θ m))) Filter.atTop).toReal
+
+private theorem measurable_denseRatioRecovery {Θ : Type*}
+    [TopologicalSpace Θ] [FirstCountableTopology Θ]
+    {θs : ℕ → Θ} (hdense : DenseRange θs) :
+    Measurable (denseRatioRecovery hdense) :=
+  measurable_pi_iff.2 fun θ ↦ ENNReal.measurable_toReal.comp <|
+    Measurable.limsup fun m ↦
+      ENNReal.measurable_ofReal.comp (measurable_pi_apply (denseSeqIndex hdense θ m))
+
+private theorem denseRatioRecovery_eq_div {Θ X : Type*}
+    [TopologicalSpace Θ] [FirstCountableTopology Θ]
+    {θs : ℕ → Θ} (hdense : DenseRange θs) {f : Θ → X → ℝ}
+    (hc : ∀ x, Continuous fun θ ↦ f θ x) (x : X) {q : ℝ} (hq : 0 < q)
+    (hnn : ∀ n, 0 ≤ f (θs n) x) (θ : Θ) :
+    denseRatioRecovery hdense (fun n ↦ f (θs n) x / q) θ = f θ x / q := by
+  have htend_f : Tendsto (fun m ↦ f (θs (denseSeqIndex hdense θ m)) x) atTop (𝓝 (f θ x)) :=
+    ((hc x).tendsto θ).comp (tendsto_denseSeqIndex hdense θ)
+  have hf_nn : 0 ≤ f θ x :=
+    ge_of_tendsto htend_f (Eventually.of_forall fun m ↦ hnn (denseSeqIndex hdense θ m))
+  have htend_e :
+      Tendsto (fun m ↦ ENNReal.ofReal (f (θs (denseSeqIndex hdense θ m)) x / q)) atTop
+        (𝓝 (ENNReal.ofReal (f θ x / q))) :=
+    (ENNReal.continuous_ofReal.tendsto (f θ x / q)).comp (htend_f.div_const q)
+  rw [denseRatioRecovery, htend_e.limsup_eq, ENNReal.toReal_ofReal (div_nonneg hf_nn hq.le)]
+
+/-- **Minimal Sufficiency of Likelihood Ratio Statistic on Separable Parameter Spaces**
+(Wasserman, Theorems 9.35–9.36): removing `[Countable Θ]` and `[Countable X]`, for any separable
+first-countable parameter space `Θ` and standard Borel sample space `X` with continuous densities
+`θ ↦ f θ x` and reference `θ₀` satisfying `f θ₀ > 0` `μ`-a.e., the full likelihood ratio map
+`x ↦ (fun θ ↦ f θ x / f θ₀ x)` is minimal sufficient. -/
+theorem likelihoodRatio_isMinimalSufficient_of_separable {Θ X : Type*}
+    [TopologicalSpace Θ] [SeparableSpace Θ] [FirstCountableTopology Θ]
+    [MeasurableSpace X] [StandardBorelSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {μ : Measure X} [SFinite μ] {f : Θ → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    (hc : ∀ x, Continuous fun θ ↦ f θ x)
+    (θ₀ : Θ) (hpos₀ : ∀ᵐ x ∂μ, 0 < f θ₀ x) :
+    TauCeti.IsMinimalSufficientStatistic P fun x θ ↦ f θ x / f θ₀ x := by
+  have : Nonempty Θ := ⟨θ₀⟩
+  obtain ⟨θs, hdense⟩ := TopologicalSpace.exists_dense_seq Θ
+  have hdom : ∀ θ, P θ ≪ TauCeti.countableMixture P θs :=
+    countableMixture_dominates_of_dense_continuous hf hc hdense
+  let L : X → Θ → ℝ := fun x θ ↦ f θ x / f θ₀ x
+  have hL_m : Measurable L :=
+    measurable_pi_iff.2 fun θ ↦ (hf θ).measurable.div (hf θ₀).measurable
+  have hL_fac : ∀ θ, ∀ᵐ x ∂μ, f θ x = max 0 (L x θ) * max 0 (f θ₀ x) := by
+    intro θ
+    filter_upwards [hpos₀, (hf θ).ae_nonneg] with x hx0 hxθ
+    rw [max_eq_right (div_nonneg hxθ hx0.le), max_eq_right hx0.le]
+    exact (div_mul_cancel₀ (f θ x) hx0.ne').symm
+  let Φ : (ℕ → ℝ) → (Θ → ℝ) := denseRatioRecovery hdense
+  let Ψ : (ℕ → ℝ) → (Θ → ℝ) := fun r θ ↦ Φ r θ / Φ r θ₀
+  have hΦ_m : Measurable Φ := measurable_denseRatioRecovery hdense
+  have hΨ_m : Measurable Ψ := measurable_pi_iff.2 fun θ ↦
+    ((measurable_pi_iff.1 hΦ_m) θ).div ((measurable_pi_iff.1 hΦ_m) θ₀)
+  have hrec :
+      ∀ θ, L =ᵐ[P θ] fun x ↦ Ψ (fun n ↦ f (θs n) x / countableMixtureDensity f θs x) := by
+    intro θ
+    have hnn_all : ∀ᵐ x ∂μ, ∀ n, 0 ≤ f (θs n) x := ae_all_iff.2 fun n ↦ (hf (θs n)).ae_nonneg
+    filter_upwards [(hf θ).absolutelyContinuous hpos₀,
+      (hf θ).absolutelyContinuous hnn_all,
+      (hdom θ) (countableMixtureDensity_pos_ae hf θs)] with x hx0 hxnn hqx
+    funext θ'
+    have h1 := denseRatioRecovery_eq_div hdense hc x hqx hxnn θ'
+    have h2 := denseRatioRecovery_eq_div hdense hc x hqx hxnn θ₀
+    change f θ' x / f θ₀ x = Φ (fun n ↦ f (θs n) x / countableMixtureDensity f θs x) θ' /
+      Φ (fun n ↦ f (θs n) x / countableMixtureDensity f θs x) θ₀
+    dsimp only [Φ]
+    rw [h1, h2, div_div_div_cancel_right₀ hqx.ne']
+  exact isMinimalSufficientStatistic_of_factorization_and_countable_recovery hf hdom hL_m
+    (fun θ ↦ ⟨measurable_const.max (measurable_pi_apply θ), fun _ ↦ le_max_left _ _⟩)
+    (measurable_const.max (hf θ₀).measurable) hL_fac hΨ_m hrec
+
+section
+universe u v w
+
+/-- **Lehmann–Scheffé / Likelihood-Ratio Criterion for Minimal Sufficiency on Separable
+Parameter Spaces** (Wasserman, Theorems 9.35–9.36): for a separable first-countable parameter
+space `Θ`, standard Borel sample space `X`, and continuous densities with `f θ₀ > 0` `μ`-a.e.,
+a measurable statistic `T : X → S` is minimal sufficient if and only if `T` and the full
+likelihood ratio map `x ↦ (fun θ ↦ f θ x / f θ₀ x)` determine each other measurably `P θ`-a.e. -/
+theorem minimalSufficient_iff_likelihoodRatio_of_separable {Θ : Type u} {X : Type v} {S : Type w}
+    [TopologicalSpace Θ] [SeparableSpace Θ] [FirstCountableTopology Θ]
+    [MeasurableSpace X] [StandardBorelSpace X] [MeasurableSpace S]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {μ : Measure X} [SFinite μ] {f : Θ → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    (hc : ∀ x, Continuous fun θ ↦ f θ x)
+    (θ₀ : Θ) (hpos₀ : ∀ᵐ x ∂μ, 0 < f θ₀ x)
+    {T : X → S} (hT : Measurable T) :
+    TauCeti.IsMinimalSufficientStatistic.{u, v, w, u} P T ↔
+      (∃ φ : (Θ → ℝ) → S, Measurable φ ∧
+          ∀ θ, T =ᵐ[P θ] fun x ↦ φ fun θ' ↦ f θ' x / f θ₀ x) ∧
+        ∃ g : S → Θ → ℝ, Measurable g ∧
+          ∀ θ, (fun x θ' ↦ f θ' x / f θ₀ x) =ᵐ[P θ] fun x ↦ g (T x) := by
+  have : Nonempty Θ := ⟨θ₀⟩
+  have hL_min_w : TauCeti.IsMinimalSufficientStatistic.{u, v, u, w} P
+      (fun x θ' ↦ f θ' x / f θ₀ x) :=
+    likelihoodRatio_isMinimalSufficient_of_separable hf hc θ₀ hpos₀
+  have hL_suff : TauCeti.IsSufficientStatistic P (fun x θ' ↦ f θ' x / f θ₀ x) :=
+    (TauCeti.isMinimalSufficientStatistic_def.{u, v, u, w}.1 hL_min_w).1
+  constructor
+  · intro hT_min
+    exact ⟨hT_min.exists_ae_eq_comp hL_suff,
+      hL_min_w.exists_ae_eq_comp (TauCeti.isMinimalSufficientStatistic_def.{u, v, w, u}.1 hT_min).1⟩
+  · rintro ⟨⟨φ, hφ, hT_eq⟩, ⟨g, hg, hL_eq⟩⟩
+    have hμ_ac : μ ≪ P θ₀ := by
+      refine Measure.AbsolutelyContinuous.mk fun s hs hPs ↦ ?_
+      rw [(hf θ₀).eq_withDensity, MeasureTheory.withDensity_apply _ hs] at hPs
+      have hzero := (MeasureTheory.setLIntegral_eq_zero_iff hs
+        (ENNReal.measurable_ofReal.comp (hf θ₀).measurable)).1 hPs
+      have hsub : s ⊆ {x | ¬ (0 < f θ₀ x ∧ (x ∈ s → ENNReal.ofReal (f θ₀ x) = 0))} :=
+        fun x hxs ⟨h1, h2⟩ ↦ h1.not_ge (ENNReal.ofReal_eq_zero.1 (h2 hxs))
+      exact measure_mono_null hsub (ae_iff.1 (hpos₀.and hzero))
+    have hT_fac : ∀ θ, ∀ᵐ x ∂μ, f θ x = max 0 (g (T x) θ) * max 0 (f θ₀ x) := by
+      intro θ
+      filter_upwards [hμ_ac (hL_eq θ₀), hpos₀, (hf θ).ae_nonneg] with x hLx hx0 hxθ
+      have hLxθ : f θ x / f θ₀ x = g (T x) θ := congrFun hLx θ
+      rw [← hLxθ, max_eq_right (div_nonneg hxθ hx0.le), max_eq_right hx0.le]
+      exact (div_mul_cancel₀ (f θ x) hx0.ne').symm
+    have hT_suff : TauCeti.IsSufficientStatistic P T :=
+      TauCeti.isSufficientStatistic_of_exists_factorization P μ f hf T hT
+        (fun θ s ↦ max 0 (g s θ)) (fun x ↦ max 0 (f θ₀ x))
+        (fun θ ↦ ⟨measurable_const.max ((measurable_pi_iff.1 hg) θ), fun _ ↦ le_max_left _ _⟩)
+        (measurable_const.max (hf θ₀).measurable) hT_fac
+    rw [TauCeti.isMinimalSufficientStatistic_def]
+    refine ⟨hT_suff, fun S' _ U hU ↦ ?_⟩
+    obtain ⟨ψ, hψ, hL_comp⟩ :=
+      (likelihoodRatio_isMinimalSufficient_of_separable.{u, v, u} hf hc θ₀ hpos₀).exists_ae_eq_comp
+        hU
+    exact ⟨φ ∘ ψ, hφ.comp hψ, fun θ ↦ (hT_eq θ).trans ((hL_comp θ).fun_comp φ)⟩
+
+end
+
+/-- **Existence of a Countable-Subfamily Minimal Sufficient Statistic on Separable Parameter
+Spaces** (Halmos–Savage, without requiring a single `μ`-a.e. positive `f θ₀`): for any nonempty
+separable first-countable parameter space `Θ`, standard Borel sample space `X`, and continuous
+densities `θ ↦ f θ x`, there exists a countable sequence `θs : ℕ → Θ` whose mixture-normalized
+likelihood ratios `x ↦ (fun n ↦ f (θs n) x / countableMixtureDensity f θs x)` are minimal
+sufficient for the entire family `{P θ | θ ∈ Θ}`. -/
+theorem exists_countable_subfamily_minimalSufficient_of_separableSpace {Θ X : Type*}
+    [Nonempty Θ] [TopologicalSpace Θ] [SeparableSpace Θ] [FirstCountableTopology Θ]
+    [MeasurableSpace X] [StandardBorelSpace X]
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {μ : Measure X} [SFinite μ] {f : Θ → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    (hc : ∀ x, Continuous fun θ ↦ f θ x) :
+    ∃ θs : ℕ → Θ, TauCeti.IsMinimalSufficientStatistic P
+      fun x n ↦ f (θs n) x / countableMixtureDensity f θs x := by
+  obtain ⟨θs, hdense⟩ := TopologicalSpace.exists_dense_seq Θ
+  refine ⟨θs, ?_⟩
+  have : IsProbabilityMeasure (TauCeti.countableMixture P θs) :=
+    TauCeti.isProbabilityMeasure_countableMixture
+  have hQ_d := TauCeti.HasDensity.countableMixture (fun n ↦ hf (θs n))
+  have hdom : ∀ θ, P θ ≪ TauCeti.countableMixture P θs :=
+    countableMixture_dominates_of_dense_continuous hf hc hdense
+  let Z : Set X := {x | countableMixtureDensity f θs x ≤ 0}
+  have hZm : MeasurableSet Z := hQ_d.measurable measurableSet_Iic
+  have hQZ : (TauCeti.countableMixture P θs) Z = 0 := by
+    rw [hQ_d.eq_withDensity, MeasureTheory.withDensity_apply _ hZm]
+    exact (MeasureTheory.setLIntegral_eq_zero_iff hZm
+      (ENNReal.measurable_ofReal.comp hQ_d.measurable)).2
+      (ae_of_all _ fun _ hx ↦ ENNReal.ofReal_eq_zero.2 hx)
+  rw [TauCeti.countableMixture_apply_eq_zero_iff] at hQZ
+  have hZ_n : ∀ n, ∀ᵐ x ∂μ, x ∈ Z → ENNReal.ofReal (f (θs n) x) = 0 := by
+    intro n
+    have hPn := hQZ n
+    rw [(hf (θs n)).eq_withDensity, MeasureTheory.withDensity_apply _ hZm] at hPn
+    exact (MeasureTheory.setLIntegral_eq_zero_iff hZm
+      (ENNReal.measurable_ofReal.comp (hf (θs n)).measurable)).1 hPn
+  let T : X → ℕ → ℝ := fun x n ↦ f (θs n) x / countableMixtureDensity f θs x
+  have hT_m : Measurable T :=
+    measurable_pi_iff.2 fun n ↦ (hf (θs n)).measurable.div hQ_d.measurable
+  have hT_fac : ∀ θ, ∀ᵐ x ∂μ,
+      f θ x = denseRatioRecovery hdense (T x) θ * countableMixtureDensity f θs x := by
+    intro θ
+    have hnn_all : ∀ᵐ x ∂μ, ∀ n, 0 ≤ f (θs n) x := ae_all_iff.2 fun n ↦ (hf (θs n)).ae_nonneg
+    filter_upwards [hnn_all, ae_all_iff.2 hZ_n] with x hxnn hxZ
+    have hq_nn : 0 ≤ countableMixtureDensity f θs x := ENNReal.toReal_nonneg
+    rcases lt_or_eq_of_le hq_nn with hq_pos | hq0
+    · dsimp only [T]
+      rw [denseRatioRecovery_eq_div hdense hc x hq_pos hxnn θ, div_mul_cancel₀ _ hq_pos.ne']
+    · have hfn_zero : ∀ n, f (θs n) x = 0 := fun n ↦
+        le_antisymm (ENNReal.ofReal_eq_zero.1 (hxZ n hq0.symm.le)) (hxnn n)
+      have htend_f : Tendsto (fun m ↦ f (θs (denseSeqIndex hdense θ m)) x) atTop (𝓝 (f θ x)) :=
+        ((hc x).tendsto θ).comp (tendsto_denseSeqIndex hdense θ)
+      have hfθ_zero : f θ x = 0 := tendsto_nhds_unique htend_f
+        (tendsto_const_nhds.congr fun m ↦ (hfn_zero (denseSeqIndex hdense θ m)).symm)
+      change f θ x = _ * countableMixtureDensity f θs x
+      rw [hfθ_zero, ← hq0, mul_zero]
+  exact isMinimalSufficientStatistic_of_factorization_and_countable_recovery hf hdom hT_m
+    (fun θ ↦ ⟨(measurable_pi_iff.1 (measurable_denseRatioRecovery hdense)) θ,
+      fun _ ↦ ENNReal.toReal_nonneg⟩)
+    hQ_d.measurable hT_fac measurable_id (fun _ ↦ ae_of_all _ fun _ ↦ rfl)
+
+end UncountableMinimalSufficiency
 
 end AllOfStatistics.Ch09
