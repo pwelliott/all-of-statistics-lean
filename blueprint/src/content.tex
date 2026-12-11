@@ -63,12 +63,13 @@ probability (\texttt{ProbabilityTheory.cond}).
 
 \begin{lemma}[Probability Axioms, Boole's Inequality, Continuity, and Independence]
   \label{lem:ch01_foundations}
-  \lean{AllOfStatistics.Ch01.prob_empty, AllOfStatistics.Ch01.prob_mono, AllOfStatistics.Ch01.prob_le_one, AllOfStatistics.Ch01.prob_union_add_inter, AllOfStatistics.Ch01.prob_union_real_eq_add_sub, AllOfStatistics.Ch01.prob_union_le, AllOfStatistics.Ch01.prob_biUnion_le, AllOfStatistics.Ch01.prob_iUnion_le, AllOfStatistics.Ch01.tendsto_prob_iUnion_of_monotone, AllOfStatistics.Ch01.tendsto_prob_iInter_of_antitone, AllOfStatistics.Ch01.prob_inter_eq_mul_of_indepSet, AllOfStatistics.Ch01.indepSet_compl_right, AllOfStatistics.Ch01.indepSet_compl_left, AllOfStatistics.Ch01.prob_cond_eq_of_indepSet, AllOfStatistics.Ch01.prob_inter_eq_cond_mul, AllOfStatistics.Ch01.law_of_total_probability_countable, AllOfStatistics.Ch01.law_of_total_probability_finset, AllOfStatistics.Ch01.prob_limsup_eq_zero_of_tsum_lt_top}
+  \lean{AllOfStatistics.Ch01.prob_empty, AllOfStatistics.Ch01.prob_mono, AllOfStatistics.Ch01.prob_le_one, AllOfStatistics.Ch01.prob_union_add_inter, AllOfStatistics.Ch01.prob_union_real_eq_add_sub, AllOfStatistics.Ch01.prob_union_le, AllOfStatistics.Ch01.prob_biUnion_le, AllOfStatistics.Ch01.prob_iUnion_le, AllOfStatistics.Ch01.tendsto_prob_iUnion_of_monotone, AllOfStatistics.Ch01.tendsto_prob_iInter_of_antitone, AllOfStatistics.Ch01.prob_inter_eq_mul_of_indepSet, AllOfStatistics.Ch01.indepSet_iff_prob_inter_eq_mul, AllOfStatistics.Ch01.iIndepSet_iff_prob_biInter_eq_prod, AllOfStatistics.Ch01.prob_biInter_eq_prod_of_iIndepSet, AllOfStatistics.Ch01.indepSet_compl_right, AllOfStatistics.Ch01.indepSet_compl_left, AllOfStatistics.Ch01.prob_cond_eq_div, AllOfStatistics.Ch01.prob_cond_real_eq_div, AllOfStatistics.Ch01.prob_cond_eq_of_indepSet, AllOfStatistics.Ch01.prob_inter_eq_cond_mul, AllOfStatistics.Ch01.law_of_total_probability_countable, AllOfStatistics.Ch01.law_of_total_probability_finset, AllOfStatistics.Ch01.prob_limsup_eq_zero_of_tsum_lt_top}
   \leanok
   Every probability measure satisfies monotonicity, inclusion--exclusion, finite and
-  countable Boole union bounds, continuity from below and above, complement
-  stability of independence, the multiplication rule, countable/finite laws of total
-  probability, and the First Borel--Cantelli lemma.
+  countable Boole union bounds, continuity from below and above, pairwise and finite-family
+  product characterizations of independence with complement stability, quotient formulas for
+  conditional probability (\texttt{prob\_cond\_eq\_div}, \texttt{prob\_cond\_real\_eq\_div}),
+  countable/finite laws of total probability, and the First Borel--Cantelli lemma.
 \end{lemma}
 \begin{proof}
   \leanok
@@ -87,14 +88,15 @@ formulas, and i.i.d.\ samples from Chapter~2 of \emph{All of Statistics}.
 
 \begin{theorem}[Random Variables, CDFs, Stieltjes Characterization, and Density Identities]
   \label{thm:ch02_cdf}
-  \lean{AllOfStatistics.Ch02.IsRandomVariable, AllOfStatistics.Ch02.isRandomVariable_iff_preimage_Iic, AllOfStatistics.Ch02.cdf_eq_real, AllOfStatistics.Ch02.eq_of_cdf, AllOfStatistics.Ch02.cdf_mono, AllOfStatistics.Ch02.cdf_right_continuous, AllOfStatistics.Ch02.cdf_tendsto_atBot, AllOfStatistics.Ch02.cdf_tendsto_atTop, AllOfStatistics.Ch02.exists_unique_measure_cdf_eq, AllOfStatistics.Ch02.cdf_characterization, AllOfStatistics.Ch02.prob_Ioc_eq_cdf_sub, AllOfStatistics.Ch02.prob_Ioi_eq_one_sub_cdf, AllOfStatistics.Ch02.prob_singleton_eq_cdf_sub_leftLim, AllOfStatistics.Ch02.cdf_continuous_of_hasDensity, AllOfStatistics.Ch02.cdf_sub_eq_integral_of_hasDensity, AllOfStatistics.Ch02.prob_Ioc_eq_integral_of_hasDensity, AllOfStatistics.Ch02.hasDerivAt_cdf_of_hasDensity}
+  \lean{AllOfStatistics.Ch02.IsRandomVariable, AllOfStatistics.Ch02.isRandomVariable_iff_preimage_Iic, AllOfStatistics.Ch02.cdf_eq_real, AllOfStatistics.Ch02.eq_of_cdf, AllOfStatistics.Ch02.cdf_mono, AllOfStatistics.Ch02.cdf_right_continuous, AllOfStatistics.Ch02.cdf_tendsto_atBot, AllOfStatistics.Ch02.cdf_tendsto_atTop, AllOfStatistics.Ch02.exists_unique_measure_cdf_eq, AllOfStatistics.Ch02.cdf_characterization, AllOfStatistics.Ch02.prob_Ioc_eq_cdf_sub, AllOfStatistics.Ch02.prob_Ioi_eq_one_sub_cdf, AllOfStatistics.Ch02.prob_singleton_eq_cdf_sub_leftLim, AllOfStatistics.Ch02.prob_Ioo_eq_cdf_sub_of_continuous_cdf, AllOfStatistics.Ch02.prob_Ico_eq_cdf_sub_of_continuous_cdf, AllOfStatistics.Ch02.prob_Icc_eq_cdf_sub_of_continuous_cdf, AllOfStatistics.Ch02.prob_intervals_eq_cdf_sub_of_continuous_cdf, AllOfStatistics.Ch02.cdf_continuous_of_hasDensity, AllOfStatistics.Ch02.cdf_sub_eq_integral_of_hasDensity, AllOfStatistics.Ch02.prob_Ioc_eq_integral_of_hasDensity, AllOfStatistics.Ch02.hasDerivAt_cdf_of_hasDensity}
   \leanok
   Real-valued measurable maps (\texttt{IsRandomVariable}) have CDFs $F(x) = \PP(X \le x)$
   that uniquely determine a real probability law; conversely, any nondecreasing,
   right-continuous function with limits $0$ at $-\infty$ and $1$ at $+\infty$ is the CDF
   of a unique probability measure (\texttt{cdf\_characterization}). Half-open intervals,
-  tails, and point masses evaluate via $F(x) - F(x^-)$, and under a Lebesgue density $f$
-  we have $F(b) - F(a) = \int_a^b f(t)\,dt$ and $F'(x) = f(x)$.
+  tails, point masses via $F(x) - F(x^-)$, and open/closed/half-open intervals when $F$ is
+  continuous evaluate cleanly, and under a Lebesgue density $f$ we have
+  $F(b) - F(a) = \int_a^b f(t)\,dt$ and $F'(x) = f(x)$.
 \end{theorem}
 \begin{proof}
   \leanok
@@ -104,7 +106,7 @@ formulas, and i.i.d.\ samples from Chapter~2 of \emph{All of Statistics}.
 
 \begin{theorem}[Discrete PMFs, Joint/Marginal/Conditional Distributions, Quantiles, and Named Closures]
   \label{thm:ch02_quantile_closures}
-  \lean{AllOfStatistics.Ch02.pmf, AllOfStatistics.Ch02.IsDiscreteRV, AllOfStatistics.Ch02.pmf_nonneg, AllOfStatistics.Ch02.pmf_le_one, AllOfStatistics.Ch02.pmf_eq_measureReal, AllOfStatistics.Ch02.hasSum_pmf_of_countable_support, AllOfStatistics.Ch02.tsum_pmf_of_countable_support, AllOfStatistics.Ch02.jointPMF, AllOfStatistics.Ch02.marginalPMF_fst_eq_tsum, AllOfStatistics.Ch02.marginalPMF_snd_eq_tsum, AllOfStatistics.Ch02.condPMF, AllOfStatistics.Ch02.condPMF_nonneg, AllOfStatistics.Ch02.tsum_condPMF_eq_one, AllOfStatistics.Ch02.HasJointPDF, AllOfStatistics.Ch02.prob_mem_prod_eq_integral_jointPDF, AllOfStatistics.Ch02.marginalPDF_fst, AllOfStatistics.Ch02.marginalPDF_snd, AllOfStatistics.Ch02.hasDensity_fst_marginalPDF, AllOfStatistics.Ch02.hasDensity_snd_marginalPDF, AllOfStatistics.Ch02.condPDF, AllOfStatistics.Ch02.condPDF_nonneg, AllOfStatistics.Ch02.integral_condPDF_eq_one, AllOfStatistics.Ch02.quantile_le_iff_le_cdf, AllOfStatistics.Ch02.inverse_transform_sampling, AllOfStatistics.Ch02.hasLaw_quantile_of_isUniform, AllOfStatistics.Ch02.probability_integral_transform, AllOfStatistics.Ch02.gaussianReal_map_affine, AllOfStatistics.Ch02.hasLaw_add_gaussianReal, AllOfStatistics.Ch02.poissonMeasure_conv, AllOfStatistics.Ch02.hasLaw_add_poissonMeasure, AllOfStatistics.Ch02.hasLaw_add_map_cast_poissonMeasure, AllOfStatistics.Ch02.binomial_conv, AllOfStatistics.Ch02.hasLaw_add_binomial, AllOfStatistics.Ch02.hasLaw_add_map_cast_binomial}
+  \lean{AllOfStatistics.Ch02.pmf, AllOfStatistics.Ch02.IsDiscreteRV, AllOfStatistics.Ch02.pmf_nonneg, AllOfStatistics.Ch02.pmf_le_one, AllOfStatistics.Ch02.pmf_eq_measureReal, AllOfStatistics.Ch02.hasSum_pmf_of_countable_support, AllOfStatistics.Ch02.tsum_pmf_of_countable_support, AllOfStatistics.Ch02.hasSum_pmf_of_isDiscreteRV, AllOfStatistics.Ch02.tsum_pmf_of_isDiscreteRV, AllOfStatistics.Ch02.not_isDiscreteRV_of_noAtoms, AllOfStatistics.Ch02.jointPMF, AllOfStatistics.Ch02.marginalPMF_fst_eq_tsum, AllOfStatistics.Ch02.marginalPMF_snd_eq_tsum, AllOfStatistics.Ch02.condPMF, AllOfStatistics.Ch02.condPMF_nonneg, AllOfStatistics.Ch02.tsum_condPMF_eq_one, AllOfStatistics.Ch02.HasJointPDF, AllOfStatistics.Ch02.prob_mem_prod_eq_integral_jointPDF, AllOfStatistics.Ch02.marginalPDF_fst, AllOfStatistics.Ch02.marginalPDF_snd, AllOfStatistics.Ch02.hasDensity_fst_marginalPDF, AllOfStatistics.Ch02.hasDensity_snd_marginalPDF, AllOfStatistics.Ch02.condPDF, AllOfStatistics.Ch02.condPDF_nonneg, AllOfStatistics.Ch02.integral_condPDF_eq_one, AllOfStatistics.Ch02.quantile_le_iff_le_cdf, AllOfStatistics.Ch02.inverse_transform_sampling, AllOfStatistics.Ch02.hasLaw_quantile_of_isUniform, AllOfStatistics.Ch02.probability_integral_transform, AllOfStatistics.Ch02.gaussianReal_map_affine, AllOfStatistics.Ch02.hasLaw_add_gaussianReal, AllOfStatistics.Ch02.poissonMeasure_conv, AllOfStatistics.Ch02.hasLaw_add_poissonMeasure, AllOfStatistics.Ch02.hasLaw_add_map_cast_poissonMeasure, AllOfStatistics.Ch02.binomial_conv, AllOfStatistics.Ch02.hasLaw_add_binomial, AllOfStatistics.Ch02.hasLaw_add_map_cast_binomial}
   \leanok
   Discrete random variables carry PMFs summing to $1$ on countable support with joint,
   marginal, and conditional PMFs; continuous bivariate vectors with joint Lebesgue density
@@ -147,7 +149,7 @@ from Chapter~3 of \emph{All of Statistics}.
 
 \begin{theorem}[Expectation, Moment Monotonicity, LOTUS, Linearity, Variance, Covariance, and Sample Moments]
   \label{thm:ch03_moments}
-  \lean{AllOfStatistics.Ch03.expectation, AllOfStatistics.Ch03.expectation_eq_integral, AllOfStatistics.Ch03.expectation_continuous_eq_integral, AllOfStatistics.Ch03.expectation_discrete_eq_tsum, AllOfStatistics.Ch03.memLp_of_memLp_ge, AllOfStatistics.Ch03.integrable_abs_pow_of_le, AllOfStatistics.Ch03.lotus_pushforward, AllOfStatistics.Ch03.lotus_hasDensity, AllOfStatistics.Ch03.lotus_hasDensity_mul, AllOfStatistics.Ch03.expectation_indicator, AllOfStatistics.Ch03.expectation_affine, AllOfStatistics.Ch03.expectation_finset_sum, AllOfStatistics.Ch03.expectation_mul_of_indepFun, AllOfStatistics.Ch03.stdDev, AllOfStatistics.Ch03.stdDev_nonneg, AllOfStatistics.Ch03.stdDev_sq, AllOfStatistics.Ch03.stdDev_affine, AllOfStatistics.Ch03.variance_eq_sub_sq, AllOfStatistics.Ch03.variance_eq_integral_sq_sub_mean, AllOfStatistics.Ch03.variance_affine, AllOfStatistics.Ch03.covariance_eq_sub, AllOfStatistics.Ch03.covariance_eq_zero_of_indepFun, AllOfStatistics.Ch03.variance_add, AllOfStatistics.Ch03.variance_sub_eq, AllOfStatistics.Ch03.variance_finset_sum_of_indep, AllOfStatistics.Ch03.variance_weighted_sum, AllOfStatistics.Ch03.variance_weighted_sum_split, AllOfStatistics.Ch03.abs_covariance_le_sqrt_mul, AllOfStatistics.Ch03.correlation, AllOfStatistics.Ch03.abs_correlation_le_one, AllOfStatistics.Ch03.abs_correlation_eq_one_iff, AllOfStatistics.Ch03.correlation_eq_one_iff, AllOfStatistics.Ch03.correlation_eq_neg_one_iff, AllOfStatistics.Ch03.sampleVariance, AllOfStatistics.Ch03.integral_sampleMean_pi, AllOfStatistics.Ch03.variance_sampleMean_pi, AllOfStatistics.Ch03.integral_sampleVariance_pi}
+  \lean{AllOfStatistics.Ch03.expectation, AllOfStatistics.Ch03.expectation_eq_integral, AllOfStatistics.Ch03.expectation_continuous_eq_integral, AllOfStatistics.Ch03.expectation_discrete_eq_tsum, AllOfStatistics.Ch03.memLp_of_memLp_ge, AllOfStatistics.Ch03.integrable_abs_pow_of_le, AllOfStatistics.Ch03.lotus_pushforward, AllOfStatistics.Ch03.lotus_hasDensity, AllOfStatistics.Ch03.lotus_hasDensity_mul, AllOfStatistics.Ch03.expectation_indicator, AllOfStatistics.Ch03.expectation_affine, AllOfStatistics.Ch03.expectation_finset_sum, AllOfStatistics.Ch03.expectation_mul_of_indepFun, AllOfStatistics.Ch03.expectation_finset_prod_of_iIndepFun, AllOfStatistics.Ch03.expectation_prod_of_iIndepFun, AllOfStatistics.Ch03.stdDev, AllOfStatistics.Ch03.stdDev_nonneg, AllOfStatistics.Ch03.stdDev_sq, AllOfStatistics.Ch03.stdDev_affine, AllOfStatistics.Ch03.variance_eq_sub_sq, AllOfStatistics.Ch03.variance_eq_integral_sq_sub_mean, AllOfStatistics.Ch03.variance_affine, AllOfStatistics.Ch03.covariance_eq_sub, AllOfStatistics.Ch03.covariance_eq_zero_of_indepFun, AllOfStatistics.Ch03.variance_add, AllOfStatistics.Ch03.variance_sub_eq, AllOfStatistics.Ch03.variance_finset_sum_of_indep, AllOfStatistics.Ch03.variance_weighted_sum, AllOfStatistics.Ch03.variance_weighted_sum_split, AllOfStatistics.Ch03.abs_covariance_le_sqrt_mul, AllOfStatistics.Ch03.correlation, AllOfStatistics.Ch03.abs_correlation_le_one, AllOfStatistics.Ch03.abs_correlation_eq_one_iff, AllOfStatistics.Ch03.correlation_eq_one_iff, AllOfStatistics.Ch03.correlation_eq_neg_one_iff, AllOfStatistics.Ch03.sampleVariance, AllOfStatistics.Ch03.integral_sampleMean_pi, AllOfStatistics.Ch03.variance_sampleMean_pi, AllOfStatistics.Ch03.integral_sampleVariance_pi}
   \leanok
   Expectation agrees with $\int x f(x)\,dx$ under a density and $\sum x \PP(X=x)$ in the
   discrete case; existence of a $k$-th moment implies all $j$-th moments for $0 < j \le k$.
@@ -164,7 +166,7 @@ from Chapter~3 of \emph{All of Statistics}.
 
 \begin{theorem}[Conditional Moments, MGF Uniqueness, and Covariance Matrix Positivity]
   \label{thm:ch03_cond_mgf}
-  \lean{AllOfStatistics.Ch03.condExpectation, AllOfStatistics.Ch03.condExpectation_stronglyMeasurable, AllOfStatistics.Ch03.condExpectation_integrable, AllOfStatistics.Ch03.condExpectationContinuous, AllOfStatistics.Ch03.integral_condExpectationContinuous_mul_marginalPDF, AllOfStatistics.Ch03.law_of_iterated_expectations, AllOfStatistics.Ch03.condExp_condExp_tower, AllOfStatistics.Ch03.condVariance, AllOfStatistics.Ch03.condVariance_nonneg_ae, AllOfStatistics.Ch03.condVariance_eq_sub_sq, AllOfStatistics.Ch03.law_of_total_variance, AllOfStatistics.Ch03.conditional_law_of_total_variance, AllOfStatistics.Ch03.mgfFun, AllOfStatistics.Ch03.mgfFun_zero, AllOfStatistics.Ch03.deriv_mgfFun_zero, AllOfStatistics.Ch03.iteratedDeriv_mgfFun_zero, AllOfStatistics.Ch03.mgf_affine, AllOfStatistics.Ch03.mgf_add_of_indepFun, AllOfStatistics.Ch03.measure_eq_of_mgf_eventuallyEq, AllOfStatistics.Ch03.identDistrib_of_mgf_eventuallyEq, AllOfStatistics.Ch03.identDistrib_of_mgf_eq_on_Ioo, AllOfStatistics.Ch03.posSemidef_covMatrix_map}
+  \lean{AllOfStatistics.Ch03.condExpectation, AllOfStatistics.Ch03.condExpectation_stronglyMeasurable, AllOfStatistics.Ch03.condExpectation_integrable, AllOfStatistics.Ch03.condExpectationContinuous, AllOfStatistics.Ch03.integral_condExpectationContinuous_mul_marginalPDF, AllOfStatistics.Ch03.law_of_iterated_expectations, AllOfStatistics.Ch03.condExp_condExp_tower, AllOfStatistics.Ch03.condVariance, AllOfStatistics.Ch03.condVariance_nonneg_ae, AllOfStatistics.Ch03.condVariance_eq_sub_sq, AllOfStatistics.Ch03.law_of_total_variance, AllOfStatistics.Ch03.conditional_law_of_total_variance, AllOfStatistics.Ch03.mgfFun, AllOfStatistics.Ch03.mgfFun_zero, AllOfStatistics.Ch03.deriv_mgfFun_zero, AllOfStatistics.Ch03.iteratedDeriv_mgfFun_zero, AllOfStatistics.Ch03.mgf_affine, AllOfStatistics.Ch03.mgf_add_of_indepFun, AllOfStatistics.Ch03.mgf_finset_sum_of_iIndepFun, AllOfStatistics.Ch03.mgf_finset_sum_of_identDistrib, AllOfStatistics.Ch03.measure_eq_of_mgf_eventuallyEq, AllOfStatistics.Ch03.identDistrib_of_mgf_eventuallyEq, AllOfStatistics.Ch03.identDistrib_of_mgf_eq_on_Ioo, AllOfStatistics.Ch03.posSemidef_covMatrix_map}
   \leanok
   Formalizes conditional expectation (\texttt{condExpectation} and density disintegration
   \texttt{condExpectationContinuous}), the law of iterated expectations and tower property,
@@ -188,12 +190,12 @@ and KL divergence positivity.
 
 \begin{theorem}[Markov, Chebyshev, Chernoff, Hoeffding, Bernstein, McDiarmid, and Mill's Inequality]
   \label{thm:ch04_concentration}
-  \lean{AllOfStatistics.Ch04.markov_inequality, AllOfStatistics.Ch04.chebyshev_inequality, AllOfStatistics.Ch04.chebyshev_second_moment, AllOfStatistics.Ch04.chernoff_upper_bound, AllOfStatistics.Ch04.chernoff_lower_bound, AllOfStatistics.Ch04.hoeffding_lemma, AllOfStatistics.Ch04.hoeffding_inequality_sum_upper, AllOfStatistics.Ch04.hoeffding_inequality_sum_two_sided, AllOfStatistics.Ch04.hoeffding_inequality_mean, AllOfStatistics.Ch04.hoeffding_inequality_mean_const_mean, AllOfStatistics.Ch04.bernstein_inequality_upper, AllOfStatistics.Ch04.bernstein_inequality_two_sided, AllOfStatistics.Ch04.mcdiarmid_inequality_upper, AllOfStatistics.Ch04.mcdiarmid_inequality_two_sided, AllOfStatistics.Ch04.mills_inequality_upper, AllOfStatistics.Ch04.mills_inequality_two_sided, AllOfStatistics.Ch04.mills_inequality}
+  \lean{AllOfStatistics.Ch04.markov_inequality, AllOfStatistics.Ch04.chebyshev_inequality, AllOfStatistics.Ch04.chebyshev_second_moment, AllOfStatistics.Ch04.chernoff_upper_bound, AllOfStatistics.Ch04.chernoff_lower_bound, AllOfStatistics.Ch04.hoeffding_lemma, AllOfStatistics.Ch04.hoeffding_inequality_sum_upper, AllOfStatistics.Ch04.hoeffding_inequality_sum_two_sided, AllOfStatistics.Ch04.hoeffding_inequality_mean, AllOfStatistics.Ch04.hoeffding_inequality_mean_const_mean, AllOfStatistics.Ch04.hoeffding_inequality_bernoulli, AllOfStatistics.Ch04.hoeffding_confidence_interval, AllOfStatistics.Ch04.hoeffding_confidence_interval_bernoulli, AllOfStatistics.Ch04.bernstein_inequality_upper, AllOfStatistics.Ch04.bernstein_inequality_two_sided, AllOfStatistics.Ch04.mcdiarmid_inequality_upper, AllOfStatistics.Ch04.mcdiarmid_inequality_two_sided, AllOfStatistics.Ch04.mills_inequality_upper, AllOfStatistics.Ch04.mills_inequality_two_sided, AllOfStatistics.Ch04.mills_inequality}
   \leanok
   Formalizes Markov's and Chebyshev's moment bounds, Chernoff's MGF tail bounds,
-  Hoeffding's lemma and finite-sum / sample-mean concentration inequalities,
-  Bernstein's variance-aware tail bounds, McDiarmid's bounded-differences
-  inequalities, and Mill's Gaussian tail inequality
+  Hoeffding's lemma, finite-sum / sample-mean concentration, Bernoulli specializations,
+  and Hoeffding confidence intervals, Bernstein's variance-aware tail bounds, McDiarmid's
+  bounded-differences inequalities, and Mill's Gaussian tail inequality
   $\PP(|Z| > t) \le \sqrt{2/\pi}\,t^{-1} e^{-t^2/2}$.
 \end{theorem}
 \begin{proof}
@@ -204,11 +206,12 @@ and KL divergence positivity.
 
 \begin{theorem}[Cauchy--Schwarz, Jensen, and Kullback--Leibler Nonnegativity]
   \label{thm:ch04_expectation_kl}
-  \lean{AllOfStatistics.Ch04.cauchy_schwarz_rv_sq, AllOfStatistics.Ch04.cauchy_schwarz_rv, AllOfStatistics.Ch04.jensen_inequality, AllOfStatistics.Ch04.sq_expectation_le_expectation_sq, AllOfStatistics.Ch04.klDiv_nonneg, AllOfStatistics.Ch04.integral_llr_nonneg, AllOfStatistics.Ch04.klDiv_eq_zero_iff}
+  \lean{AllOfStatistics.Ch04.cauchy_schwarz_rv_sq, AllOfStatistics.Ch04.cauchy_schwarz_rv, AllOfStatistics.Ch04.jensen_inequality, AllOfStatistics.Ch04.jensen_inequality_concave, AllOfStatistics.Ch04.jensen_inequality_real, AllOfStatistics.Ch04.jensen_inequality_concave_real, AllOfStatistics.Ch04.expectation_log_le_log_expectation, AllOfStatistics.Ch04.inv_expectation_le_expectation_inv, AllOfStatistics.Ch04.sq_expectation_le_expectation_sq, AllOfStatistics.Ch04.klDiv_nonneg, AllOfStatistics.Ch04.integral_llr_nonneg, AllOfStatistics.Ch04.klDiv_eq_zero_iff}
   \leanok
   Establishes Cauchy--Schwarz $\E[|XY|] \le \sqrt{\E[X^2]\E[Y^2]}$ for $X, Y \in L^2$,
-  Jensen's inequality $g(\E[X]) \le \E[g(X)]$ for convex $g$, and nonnegativity /
-  identity characterization $D_{\mathrm{KL}}(\mu \mathbin{\|} \nu) = 0 \iff \mu = \nu$.
+  Jensen's inequality for general convex and concave functions on arbitrary convex domains in $\R$
+  (including $\log$ and $1/\cdot$ on $(0, \infty)$), and nonnegativity / identity
+  characterization $D_{\mathrm{KL}}(\mu \mathbin{\|} \nu) = 0 \iff \mu = \nu$.
 \end{theorem}
 \begin{proof}
   \leanok
@@ -229,30 +232,32 @@ and Multivariate Delta Methods.
 
 \begin{definition}[Little-$o_p$ Notation]
   \label{def:is_little_op}
-  \lean{AllOfStatistics.IsLittleOP}
+  \lean{AllOfStatistics.IsLittleOP, AllOfStatistics.IsLittleOPIndexed}
   \leanok
-  For a family $X_i : \Omega \to E$ into a seminormed group $E$, a measure $\mu$,
+  For a family $X_i : \Omega_i \to E$ into a seminormed group $E$, probability measures $\mu_i$,
   a filter $l$, and scalar rates $r_i \in \R$, we write $X_i = o_p(r_i)$ along $l$
   if for every $\delta > 0$,
   \[
-    \mu\{\omega \mid \delta\,|r_i| < \|X_i(\omega)\|\} \longrightarrow 0 \quad \text{along } l.
+    \mu_i\{\omega \mid \delta\,|r_i| < \|X_i(\omega)\|\} \longrightarrow 0 \quad \text{along } l,
   \]
+  in both fixed-space (\texttt{IsLittleOP}) and indexed-space (\texttt{IsLittleOPIndexed}) forms.
 \end{definition}
 
 \begin{definition}[Big-$O_p$ Notation]
   \label{def:is_big_op}
-  \lean{AllOfStatistics.IsBigOP}
+  \lean{AllOfStatistics.IsBigOP, AllOfStatistics.IsBigOPIndexed}
   \leanok
-  We write $X_i = O_p(r_i)$ along $l$ under $\mu$ if for every $\varepsilon > 0$
+  We write $X_i = O_p(r_i)$ along $l$ under $\mu_i$ if for every $\varepsilon > 0$
   there exists $M > 0$ such that eventually along $l$,
   \[
-    \mu\{\omega \mid M\,|r_i| < \|X_i(\omega)\|\} \le \varepsilon.
+    \mu_i\{\omega \mid M\,|r_i| < \|X_i(\omega)\|\} \le \varepsilon,
   \]
+  in both fixed-space (\texttt{IsBigOP}) and indexed-space (\texttt{IsBigOPIndexed}) forms.
 \end{definition}
 
 \begin{lemma}[$o_p(1)$ Equivalence to Convergence in Probability]
   \label{lem:is_little_op_one}
-  \lean{AllOfStatistics.isLittleOP_one_iff_tendstoInMeasure}
+  \lean{AllOfStatistics.isLittleOP_one_iff_tendstoInMeasure, AllOfStatistics.isLittleOP_iff_tendstoInMeasure_inv_smul}
   \uses{def:is_little_op}
   \leanok
   $X_i = o_p(1)$ along $l$ if and only if $X_i \to 0$ in probability
@@ -265,10 +270,11 @@ and Multivariate Delta Methods.
 
 \begin{lemma}[Tightness from Convergence in Distribution]
   \label{lem:is_big_op_tendsto_dist}
-  \lean{AllOfStatistics.IsBigOP.of_tendstoInDistribution}
+  \lean{AllOfStatistics.IsBigOP.of_tendstoInDistribution, AllOfStatistics.IsBigOPIndexed.of_tendstoInDistribution}
   \uses{def:is_big_op}
   \leanok
-  If $X_i \rightsquigarrow Z$ in distribution under probability measures, then $X_i = O_p(1)$.
+  If $X_i \rightsquigarrow Z$ in distribution under probability measures, then $X_i = O_p(1)$
+  (for both fixed and indexed sample spaces).
 \end{lemma}
 \begin{proof}
   \leanok
@@ -307,14 +313,14 @@ and Multivariate Delta Methods.
 
 \begin{theorem}[Modes of Convergence, Arithmetic, Continuous Mapping, SLLN, and CLTs]
   \label{thm:ch05_modes_clt}
-  \lean{AllOfStatistics.IsBigOP.smul_isBigOP, AllOfStatistics.IsBigOP.mul_isBigOP, AllOfStatistics.isBigOP_iff_inv_smul, AllOfStatistics.IsLittleOP.of_tendsto_ae, AllOfStatistics.IsLittleOP.of_tendsto_l2, AllOfStatistics.Ch05.TendstoInProb, AllOfStatistics.Ch05.TendstoInDist, AllOfStatistics.Ch05.TendstoAE, AllOfStatistics.Ch05.tendstoInProb_iff_forall_eps, AllOfStatistics.Ch05.TendstoInQM, AllOfStatistics.Ch05.tendstoInQM_iff_eLpNorm, AllOfStatistics.Ch05.tendstoInMeasure_prodMk, AllOfStatistics.Ch05.tendstoInProb_add, AllOfStatistics.Ch05.tendstoInProb_sub, AllOfStatistics.Ch05.tendstoInProb_const_mul, AllOfStatistics.Ch05.tendstoInProb_mul, AllOfStatistics.Ch05.tendstoInProb_inv, AllOfStatistics.Ch05.tendstoInProb_div, AllOfStatistics.Ch05.tendstoInQM_add, AllOfStatistics.Ch05.tendstoInQM_const_mul, AllOfStatistics.Ch05.tendstoInDist_const_mul, AllOfStatistics.Ch05.tendsto_l1_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l1, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_ae, AllOfStatistics.Ch05.tendstoInDistribution_of_tendstoInMeasure, AllOfStatistics.Ch05.tendstoInMeasure_const_of_tendstoInDistribution_const, AllOfStatistics.Ch05.continuous_mapping_ae, AllOfStatistics.Ch05.continuous_mapping_prob, AllOfStatistics.Ch05.continuous_mapping_dist, AllOfStatistics.Ch05.strong_law_of_large_numbers, AllOfStatistics.Ch05.central_limit_theorem, AllOfStatistics.Ch05.central_limit_theorem_standardized, AllOfStatistics.Ch05.sampleMeanNat, AllOfStatistics.Ch05.sampleVarNat, AllOfStatistics.Ch05.sampleVarNat_eq_sampleVariance, AllOfStatistics.Ch05.sampleVarNat_tendsto_ae, AllOfStatistics.Ch05.studentized_clt, AllOfStatistics.Ch05.multivariate_central_limit_theorem}
+  \lean{AllOfStatistics.IsLittleOP.isBigOP, AllOfStatistics.IsLittleOP.add, AllOfStatistics.IsBigOP.add, AllOfStatistics.IsBigOP.smul_tendsto_zero, AllOfStatistics.IsBigOPIndexed.smul_tendsto_zero, AllOfStatistics.IsBigOP.smul_isLittleOP, AllOfStatistics.IsBigOP.mul_isLittleOP, AllOfStatistics.IsBigOP.smul_isBigOP, AllOfStatistics.IsBigOP.mul_isBigOP, AllOfStatistics.isBigOP_iff_inv_smul, AllOfStatistics.IsLittleOP.of_tendsto_ae, AllOfStatistics.IsLittleOP.of_tendsto_l2, AllOfStatistics.Ch05.TendstoInProb, AllOfStatistics.Ch05.TendstoInDist, AllOfStatistics.Ch05.TendstoInDistIndexed, AllOfStatistics.Ch05.TendstoAE, AllOfStatistics.Ch05.tendstoInProb_iff_forall_eps, AllOfStatistics.Ch05.tendstoInDistIndexed_iff_tendsto_cdf, AllOfStatistics.Ch05.tendstoInDist_iff_tendsto_cdf, AllOfStatistics.Ch05.tendstoInDistIndexed_iff_tendsto_cdf_of_noAtoms, AllOfStatistics.Ch05.TendstoInQM, AllOfStatistics.Ch05.tendstoInQM_iff_eLpNorm, AllOfStatistics.Ch05.tendstoInMeasure_prodMk, AllOfStatistics.Ch05.tendstoInProb_add, AllOfStatistics.Ch05.tendstoInProb_sub, AllOfStatistics.Ch05.tendstoInProb_const_mul, AllOfStatistics.Ch05.tendstoInProb_mul, AllOfStatistics.Ch05.tendstoInProb_inv, AllOfStatistics.Ch05.tendstoInProb_div, AllOfStatistics.Ch05.tendstoInQM_add, AllOfStatistics.Ch05.tendstoInQM_const_mul, AllOfStatistics.Ch05.tendstoInDist_const_mul, AllOfStatistics.Ch05.tendsto_l1_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l1, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_l2, AllOfStatistics.Ch05.tendstoInMeasure_of_tendsto_ae, AllOfStatistics.Ch05.tendstoInDistribution_of_tendstoInMeasure, AllOfStatistics.Ch05.tendstoInMeasure_const_of_tendstoInDistribution_const, AllOfStatistics.Ch05.continuous_mapping_ae, AllOfStatistics.Ch05.continuous_mapping_prob, AllOfStatistics.Ch05.continuous_mapping_dist, AllOfStatistics.Ch05.strong_law_of_large_numbers, AllOfStatistics.Ch05.central_limit_theorem, AllOfStatistics.Ch05.central_limit_theorem_standardized, AllOfStatistics.Ch05.sampleMeanNat, AllOfStatistics.Ch05.sampleVarNat, AllOfStatistics.Ch05.sampleVarNat_eq_sampleVariance, AllOfStatistics.Ch05.sampleVarNat_tendsto_ae, AllOfStatistics.Ch05.studentized_clt, AllOfStatistics.Ch05.multivariate_central_limit_theorem}
   \uses{def:is_little_op, def:is_big_op}
   \leanok
-  Establishes $O_p \cdot O_p$ algebra, convergence in probability/$L^2$/a.s./distribution
-  definitions and arithmetic ($+,-,\cdot,/,c\cdot$), $L^2 \to L^1 \to P$ and a.s.\ $\to P$,
-  in-probability $\to$ in-distribution (and converse at constants), the Continuous Mapping
-  Theorem in all three modes, the Strong Law of Large Numbers, and univariate, Studentized,
-  and multivariate Central Limit Theorems.
+  Establishes $o_p$/$O_p$ algebra, convergence in probability/$L^2$/a.s./distribution
+  definitions (including CDF continuity-point characterizations), arithmetic ($+,-,\cdot,/,c\cdot$),
+  $L^2 \to L^1 \to P$ and a.s.\ $\to P$, in-probability $\to$ in-distribution (and converse at
+  constants), the Continuous Mapping Theorem in all three modes, the Strong Law of Large Numbers,
+  and univariate, Studentized, and multivariate Central Limit Theorems.
 \end{theorem}
 \begin{proof}
   \leanok
@@ -358,15 +364,18 @@ and Multivariate Delta Methods.
 
 \begin{theorem}[General (Multivariate / Normed-Space) Delta Method]
   \label{thm:delta_method}
-  \lean{AllOfStatistics.Ch05.delta_method}
+  \lean{AllOfStatistics.Ch05.delta_method, AllOfStatistics.Ch05.delta_method_indexed, AllOfStatistics.Ch05.delta_method_multivariateGaussian_real, AllOfStatistics.Ch05.delta_method_multivariateGaussian, AllOfStatistics.Ch05.delta_method_multivariateGaussian_real_indexed, AllOfStatistics.Ch05.delta_method_multivariateGaussian_indexed}
   \uses{def:is_little_op, def:is_big_op, lem:is_little_op_one, lem:is_big_op_tendsto_dist}
   \leanok
   Suppose $a_i \to +\infty$, $a_i (T_i - \theta) \rightsquigarrow Z$ in distribution in a
   normed space $E$, and $g : E \to F$ is Fr\'echet differentiable at $\theta$ with
-  derivative $L : E \to_L F$. Assuming each $g \circ T_i$ is $\mu$-a.e.\ measurable,
+  derivative $L : E \to_L F$. Assuming each $g \circ T_i$ is measurable,
   \[
-    a_i \bigl(g(T_i) - g(\theta)\bigr) \rightsquigarrow L(Z) \quad \text{in distribution.}
+    a_i \bigl(g(T_i) - g(\theta)\bigr) \rightsquigarrow L(Z) \quad \text{in distribution,}
   \]
+  for both fixed and indexed sample spaces, specializing to
+  $\sqrt{n}(g(T_n) - g(\theta)) \rightsquigarrow \mathcal{N}(0, J \Sigma J^\top)$ when
+  $\sqrt{n}(T_n - \theta) \rightsquigarrow \mathcal{N}(0, \Sigma)$.
 \end{theorem}
 \begin{proof}
   \leanok
@@ -378,13 +387,14 @@ and Multivariate Delta Methods.
 
 \begin{theorem}[Univariate and Gaussian Delta Method]
   \label{thm:delta_method_real}
-  \lean{AllOfStatistics.Ch05.delta_method_real, AllOfStatistics.Ch05.delta_method_gaussianReal}
+  \lean{AllOfStatistics.Ch05.delta_method_real, AllOfStatistics.Ch05.delta_method_gaussianReal, AllOfStatistics.Ch05.delta_method_real_indexed, AllOfStatistics.Ch05.delta_method_gaussianReal_indexed}
   \uses{thm:delta_method}
   \leanok
   In $1$D, if $a_i(T_i - \theta) \rightsquigarrow Z$ and $g'(\theta)$ exists, then
   $a_i(g(T_i) - g(\theta)) \rightsquigarrow g'(\theta) Z$. In particular, if
   $\sqrt{n}(T_n - \theta) \rightsquigarrow \mathcal{N}(0, v)$, then
-  $\sqrt{n}(g(T_n) - g(\theta)) \rightsquigarrow \mathcal{N}(0, g'(\theta)^2 v)$.
+  $\sqrt{n}(g(T_n) - g(\theta)) \rightsquigarrow \mathcal{N}(0, g'(\theta)^2 v)$ on both
+  fixed and $n$-indexed probability spaces.
 \end{theorem}
 \begin{proof}
   \leanok
@@ -491,7 +501,7 @@ wrapper structure.
 
 \begin{theorem}[Vanishing MSE Implies Weak Consistency]
   \label{thm:mse_consistent}
-  \lean{AllOfStatistics.Ch06.isWeaklyConsistent_of_mse_tendsto_zero}
+  \lean{AllOfStatistics.Ch06.isWeaklyConsistent_of_mse_tendsto_zero, AllOfStatistics.Ch06.isWeaklyConsistent_of_bias_and_variance_tendsto_zero, AllOfStatistics.Ch06.isWeaklyConsistent_of_bias_and_se_tendsto_zero}
   \uses{def:mse, def:asymptotic_inference}
   \leanok
   If $T_n \in L^2(\mu)$ for every $n$ and $\MSE(T_n) \to 0$, then $T_n$ is weakly
@@ -504,7 +514,7 @@ wrapper structure.
 
 \begin{definition}[Asymptotic Normality and Normal Confidence Interval]
   \label{def:normal_ci}
-  \lean{AllOfStatistics.Ch06.IsAsymptoticallyNormal, AllOfStatistics.Ch06.normalQuantile, AllOfStatistics.Ch06.normalConfidenceInterval}
+  \lean{AllOfStatistics.Ch06.IsAsymptoticallyNormal, AllOfStatistics.Ch06.IsAsymptoticallyNormalIndexed, AllOfStatistics.Ch06.isAsymptoticallyNormal_iff_indexed, AllOfStatistics.Ch06.normalQuantile, AllOfStatistics.Ch06.normalConfidenceInterval}
   \leanok
   An estimator sequence $\hat{\theta}_n$ is asymptotically Normal with standard error $se_n$
   if $(\hat{\theta}_n - \theta) / se_n \to^d \mathcal{N}(0, 1)$, and the normal-based
@@ -514,7 +524,7 @@ wrapper structure.
 
 \begin{theorem}[Asymptotic Coverage of the Normal Confidence Interval]
   \label{thm:normal_ci_coverage}
-  \lean{AllOfStatistics.Ch06.normalQuantile_pos, AllOfStatistics.Ch06.measureReal_gaussianReal_Ioo_quantile, AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal, AllOfStatistics.Ch06.normalConfidenceInterval_asymptotic_coverage, AllOfStatistics.Ch06.hasAsymptoticCoverage_normalConfidenceInterval}
+  \lean{AllOfStatistics.Ch06.normalQuantile_pos, AllOfStatistics.Ch06.measureReal_gaussianReal_Ioo_quantile, AllOfStatistics.Ch06.tendsto_measureReal_of_null_frontier_gaussianReal, AllOfStatistics.Ch06.normalConfidenceInterval_asymptotic_coverage, AllOfStatistics.Ch06.hasAsymptoticCoverage_normalConfidenceInterval, AllOfStatistics.Ch06.normalConfidenceInterval_asymptotic_coverage_indexed, AllOfStatistics.Ch06.isAsymptoticallyNormalIndexed_of_slutsky, AllOfStatistics.Ch06.isAsymptoticallyNormal_of_slutsky, AllOfStatistics.Ch06.normalConfidenceInterval_asymptotic_coverage_of_slutsky, AllOfStatistics.Ch06.hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky, AllOfStatistics.Ch06.tendstoInDistribution_of_sub_tendsto_zero_indexed, AllOfStatistics.Ch06.normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed, AllOfStatistics.Ch06.normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed, AllOfStatistics.Ch06.hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky_param}
   \uses{def:asymptotic_inference, def:normal_ci}
   \leanok
   For $\alpha \in (0, 1)$, $se_n > 0$, and an asymptotically Normal estimator sequence,
@@ -590,16 +600,16 @@ plug-in estimation of linear statistical functionals.
   yields almost-sure convergence.
 \end{proof}
 
-\begin{theorem}[Glivenko--Cantelli Theorem and Exponential DKW Bound]
+\begin{theorem}[Glivenko--Cantelli Theorem and Massart Sharp DKW Inequality]
   \label{thm:glivenko_cantelli_dkw}
-  \lean{AllOfStatistics.Ch07.quantileGrid, AllOfStatistics.Ch07.card_quantileGrid_le, AllOfStatistics.Ch07.kolmogorovDist_le_add_of_quantileGrid, AllOfStatistics.Ch07.exists_finset_kolmogorovDist_le_add_general, AllOfStatistics.Ch07.glivenko_cantelli, AllOfStatistics.Ch07.glivenko_cantelli_identDistrib, AllOfStatistics.Ch07.glivenko_cantelli_of_continuous, AllOfStatistics.Ch07.glivenko_cantelli_tendstoInMeasure, AllOfStatistics.Ch07.dkw_inequality_finite, AllOfStatistics.Ch07.dkw_inequality, AllOfStatistics.Ch07.dkw_inequality_tendsto_zero}
+  \lean{AllOfStatistics.Ch07.quantileGrid, AllOfStatistics.Ch07.card_quantileGrid_le, AllOfStatistics.Ch07.kolmogorovDist_le_add_of_quantileGrid, AllOfStatistics.Ch07.exists_finset_kolmogorovDist_le_add_general, AllOfStatistics.Ch07.glivenko_cantelli, AllOfStatistics.Ch07.glivenko_cantelli_identDistrib, AllOfStatistics.Ch07.glivenko_cantelli_of_continuous, AllOfStatistics.Ch07.glivenko_cantelli_tendstoInMeasure, AllOfStatistics.Ch07.dkw_inequality_finite, AllOfStatistics.Ch07.dkw_inequality, AllOfStatistics.Ch07.dkw_inequality_tendsto_zero, AllOfStatistics.Ch07.dkw_massart_finite, AllOfStatistics.Ch07.dkw_massart, AllOfStatistics.Ch07.dkw_one_sided_upper_finite, AllOfStatistics.Ch07.dkw_one_sided_lower_finite, AllOfStatistics.Ch07.dkw_massart_confidence_band}
   \uses{lem:kolmogorov_meas, thm:ecdf_unbiased_consistent}
   \leanok
   For any probability law $\nu$ on $\R$ (possibly with atoms), $d_K(\hat{\PP}_n, \nu) \to 0$
   almost surely and in probability. Under joint independence, the Hoeffding-net DKW inequality
-  bounds $\PP(d_K(\hat{\PP}, \nu) > \varepsilon) \le (8/\varepsilon)\exp(-m\varepsilon^2/2)$
-  ($m = |\kappa|$ or $n + 1$, with Massart's sharp $2\exp(-2m\varepsilon^2)$ tracked as a
-  further refinement).
+  bounds $\PP(d_K(\hat{\PP}, \nu) > \varepsilon) \le (8/\varepsilon)\exp(-m\varepsilon^2/2)$,
+  and Massart's sharp DKW theorem gives one-sided $\exp(-2m\varepsilon^2)$ and two-sided
+  $2\exp(-2m\varepsilon^2)$ tail bounds together with the sharp uniform confidence band.
 \end{theorem}
 \begin{proof}
   \leanok
@@ -652,7 +662,7 @@ the bootstrap kernel, and proves asymptotic coverage of the scaled pivotal boots
 
 \begin{theorem}[Asymptotic Coverage of the Pivotal Bootstrap Confidence Interval]
   \label{thm:pivotal_bootstrap_ci}
-  \lean{AllOfStatistics.Ch08.pivotalBootstrapCI, AllOfStatistics.Ch08.pivotalBootstrapInterval, AllOfStatistics.Ch08.pivotalBootstrapOpenInterval, AllOfStatistics.Ch08.mem_pivotalBootstrapInterval_iff, AllOfStatistics.Ch08.mem_pivotalBootstrapOpenInterval_iff, AllOfStatistics.Ch08.quantile_map_sub_const, AllOfStatistics.Ch08.cdf_map_mul_pos, AllOfStatistics.Ch08.kolmogorovDist_map_mul_pos, AllOfStatistics.Ch08.quantile_map_mul_sub_const, AllOfStatistics.Ch08.abs_cdf_quantile_sub_le_kolmogorovDist, AllOfStatistics.Ch08.tendsto_cdf_quantile_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.tendsto_quantile_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.measurable_kolmogorovDist_map_sub, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage, AllOfStatistics.Ch08.pivotalBootstrapCI_open_asymptotic_coverage, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage_of_ae, AllOfStatistics.Ch08.hasAsymptoticCoverage_pivotalBootstrapCI}
+  \lean{AllOfStatistics.Ch08.pivotalBootstrapCI, AllOfStatistics.Ch08.pivotalBootstrapInterval, AllOfStatistics.Ch08.pivotalBootstrapOpenInterval, AllOfStatistics.Ch08.mem_pivotalBootstrapInterval_iff, AllOfStatistics.Ch08.mem_pivotalBootstrapOpenInterval_iff, AllOfStatistics.Ch08.quantile_map_sub_const, AllOfStatistics.Ch08.cdf_map_mul_pos, AllOfStatistics.Ch08.kolmogorovDist_map_mul_pos, AllOfStatistics.Ch08.quantile_map_mul_sub_const, AllOfStatistics.Ch08.abs_cdf_quantile_sub_le_kolmogorovDist, AllOfStatistics.Ch08.tendsto_cdf_quantile_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.tendsto_quantile_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.measurable_kolmogorovDist_map_sub, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage_of_tendsto_kolmogorovDist, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage, AllOfStatistics.Ch08.pivotalBootstrapCI_open_asymptotic_coverage, AllOfStatistics.Ch08.pivotalBootstrapCI_asymptotic_coverage_of_ae, AllOfStatistics.Ch08.hasAsymptoticCoverage_pivotalBootstrapCI, AllOfStatistics.Ch08.bootstrap_sampleMean_kolmogorov_tendsto_zero_ae, AllOfStatistics.Ch08.pivotalBootstrapCI_sampleMean_asymptotic_coverage, AllOfStatistics.Ch08.bootstrap_smooth_sampleMean_kolmogorov_tendsto_zero_ae, AllOfStatistics.Ch08.pivotalBootstrapCI_smooth_sampleMean_asymptotic_coverage, AllOfStatistics.Ch08.hasAsymptoticCoverage_pivotalBootstrapCI_sampleMean}
   \uses{def:bootstrap, def:asymptotic_inference}
   \leanok
   If there exists a positive rate sequence $r_n > 0$ such that $r_n(T_n - \theta) \to^d G$
@@ -704,7 +714,7 @@ methods, sufficiency, Neyman--Fisher factorization, Rao--Blackwell, and exponent
 
 \begin{theorem}[Method of Moments Consistency and Asymptotic Normality]
   \label{thm:mom}
-  \lean{AllOfStatistics.Ch09.sampleMoment, AllOfStatistics.Ch09.sampleMomentVec, AllOfStatistics.Ch09.popMoment, AllOfStatistics.Ch09.popMomentVec, AllOfStatistics.Ch09.IsMethodOfMomentsOn, AllOfStatistics.Ch09.IsMethodOfMoments, AllOfStatistics.Ch09.IsMethodOfMoments.isMethodOfMomentsOn, AllOfStatistics.Ch09.isMethodOfMoments_iff_forall_moment, AllOfStatistics.Ch09.sampleMoment_tendstoInMeasure, AllOfStatistics.Ch09.sampleMomentVec_tendstoInMeasure, AllOfStatistics.Ch09.methodOfMoments_weakly_consistent, AllOfStatistics.Ch09.methodOfMoments_weakly_consistent_global, AllOfStatistics.Ch09.methodOfMoments_asymptotically_normal, AllOfStatistics.Ch09.methodOfMoments_asymptotically_normal_of_jacobian}
+  \lean{AllOfStatistics.Ch09.sampleMoment, AllOfStatistics.Ch09.sampleMomentVec, AllOfStatistics.Ch09.popMoment, AllOfStatistics.Ch09.popMomentVec, AllOfStatistics.Ch09.IsMethodOfMomentsOn, AllOfStatistics.Ch09.IsMethodOfMoments, AllOfStatistics.Ch09.IsMethodOfMoments.isMethodOfMomentsOn, AllOfStatistics.Ch09.isMethodOfMoments_iff_forall_moment, AllOfStatistics.Ch09.sampleMoment_tendstoInMeasure, AllOfStatistics.Ch09.sampleMomentVec_tendstoInMeasure, AllOfStatistics.Ch09.methodOfMoments_weakly_consistent, AllOfStatistics.Ch09.methodOfMoments_weakly_consistent_global, AllOfStatistics.Ch09.methodOfMoments_asymptotically_normal, AllOfStatistics.Ch09.methodOfMoments_asymptotically_normal_of_jacobian, AllOfStatistics.Ch09.methodOfMoments_exists_consistent_and_asymptotically_normal}
   \uses{thm:ch05_modes_clt, thm:delta_method}
   \leanok
   Sample moments $\hat{\alpha}_j \to^P \alpha_j(\theta_0)$ under $L^1$ moment existence and
@@ -729,7 +739,7 @@ methods, sufficiency, Neyman--Fisher factorization, Rao--Blackwell, and exponent
 
 \begin{theorem}[KL Identifiability, MLE Consistency, and Fisher Information Identities]
   \label{thm:mle_consistency_fisher}
-  \lean{AllOfStatistics.Ch09.hasDensity_pi_likelihoodProd, AllOfStatistics.Ch09.hasDensity_of_hasDensity_div, AllOfStatistics.Ch09.llr_ae_eq_log_div, AllOfStatistics.Ch09.klDiv_eq_ofReal_integral_log_div, AllOfStatistics.Ch09.integral_log_div_nonneg, AllOfStatistics.Ch09.integral_log_div_pos_of_ne, AllOfStatistics.Ch09.mle_weakly_consistent_of_logLikelihoodSum, AllOfStatistics.Ch09.mle_weakly_consistent, AllOfStatistics.Ch09.mle_weakly_consistent_klDiv, AllOfStatistics.Ch09.expectation_score_eq_zero, AllOfStatistics.Ch09.memLp_scoreFunction, AllOfStatistics.Ch09.variance_scoreFunction_eq_fisherInformation, AllOfStatistics.Ch09.sampleScore_ae_eq_likelihoodScore_prod, AllOfStatistics.Ch09.fisherInfo_iIndep_add, AllOfStatistics.Ch09.fisherInfo_iIndep_add_fin, AllOfStatistics.Ch09.variance_sum_scoreFunction, AllOfStatistics.Ch09.integral_sq_sum_scoreFunction, AllOfStatistics.Ch09.fisherInfo_eq_neg_expectation_second_deriv_of_ae_zero, AllOfStatistics.Ch09.fisherInfo_eq_neg_expectation_second_deriv}
+  \lean{AllOfStatistics.Ch09.hasDensity_pi_likelihoodProd, AllOfStatistics.Ch09.hasDensity_of_hasDensity_div, AllOfStatistics.Ch09.llr_ae_eq_log_div, AllOfStatistics.Ch09.klDiv_eq_ofReal_integral_log_div, AllOfStatistics.Ch09.integral_log_div_nonneg, AllOfStatistics.Ch09.integral_log_div_pos_of_ne, AllOfStatistics.Ch09.mle_weakly_consistent_of_logLikelihoodSum, AllOfStatistics.Ch09.mle_weakly_consistent, AllOfStatistics.Ch09.mle_weakly_consistent_klDiv, AllOfStatistics.Ch09.uniform_lln_of_compact, AllOfStatistics.Ch09.mle_weakly_consistent_of_compact, AllOfStatistics.Ch09.mle_weakly_consistent_of_compactSpace, AllOfStatistics.Ch09.profileLikelihood, AllOfStatistics.Ch09.isMLE_profileLikelihood_on_range, AllOfStatistics.Ch09.isMLE_profileLikelihood_of_surjective, AllOfStatistics.Ch09.isMLE_profileLikelihood_of_nonneg, AllOfStatistics.Ch09.expectation_score_eq_zero, AllOfStatistics.Ch09.memLp_scoreFunction, AllOfStatistics.Ch09.variance_scoreFunction_eq_fisherInformation, AllOfStatistics.Ch09.sampleScore_ae_eq_likelihoodScore_prod, AllOfStatistics.Ch09.fisherInfo_iIndep_add, AllOfStatistics.Ch09.fisherInfo_iIndep_add_fin, AllOfStatistics.Ch09.variance_sum_scoreFunction, AllOfStatistics.Ch09.integral_sq_sum_scoreFunction, AllOfStatistics.Ch09.fisherInfo_eq_neg_expectation_second_deriv_of_ae_zero, AllOfStatistics.Ch09.fisherInfo_eq_neg_expectation_second_deriv}
   \uses{def:regular_density_model, def:is_mle}
   \leanok
   Under KL separation and uniform log-likelihood ratio convergence, the MLE is weakly
@@ -744,7 +754,7 @@ methods, sufficiency, Neyman--Fisher factorization, Rao--Blackwell, and exponent
 
 \begin{theorem}[Asymptotic Normality, Wald CIs, Delta Method, and Multiparameter MLE]
   \label{thm:mle_asymptotics}
-  \lean{AllOfStatistics.Ch09.score_central_limit_theorem, AllOfStatistics.Ch09.mle_asymptotically_normal_of_taylor, AllOfStatistics.Ch09.mle_asymptotically_normal, AllOfStatistics.Ch09.mleStdErr, AllOfStatistics.Ch09.mleStdErr_pos, AllOfStatistics.Ch09.mleStdErr_of_pos, AllOfStatistics.Ch09.mle_studentized_asymptotically_normal, AllOfStatistics.Ch09.mle_asymptotic_ci_coverage, AllOfStatistics.Ch09.hasAsymptoticCoverage_mle_ci, AllOfStatistics.Ch09.mle_delta_method, AllOfStatistics.Ch09.fisherInfoMatrix_posSemidef, AllOfStatistics.Ch09.fisherInfoMatrix_eq_covMatrix_map, AllOfStatistics.Ch09.score_vec_central_limit_theorem, AllOfStatistics.Ch09.mle_multiparameter_asymptotically_normal, AllOfStatistics.Ch09.mle_multiparameter_marginal_asymptotically_normal, AllOfStatistics.Ch09.mle_multiparameter_delta_method_real, AllOfStatistics.Ch09.mle_multiparameter_delta_method}
+  \lean{AllOfStatistics.Ch09.score_central_limit_theorem, AllOfStatistics.Ch09.mle_asymptotically_normal_of_taylor, AllOfStatistics.Ch09.mle_asymptotically_normal, AllOfStatistics.Ch09.sampleScore_eq_zero_of_isLocalMax, AllOfStatistics.Ch09.sampleScore_eq_zero_of_isMLE, AllOfStatistics.Ch09.uniform_hessian_tendstoInMeasure_of_lipschitz, AllOfStatistics.Ch09.uniform_hessian_tendstoInMeasure_of_third_deriv, AllOfStatistics.Ch09.mle_asymptotically_normal_of_third_deriv, AllOfStatistics.Ch09.mle_studentized_of_continuousAt_fisherInfo, AllOfStatistics.Ch09.mleStdErr, AllOfStatistics.Ch09.mleStdErr_pos, AllOfStatistics.Ch09.mleStdErr_of_pos, AllOfStatistics.Ch09.mle_studentized_asymptotically_normal, AllOfStatistics.Ch09.mle_asymptotic_ci_coverage, AllOfStatistics.Ch09.hasAsymptoticCoverage_mle_ci, AllOfStatistics.Ch09.normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed, AllOfStatistics.Ch09.mle_studentized_asymptotically_normal_indexed, AllOfStatistics.Ch09.mle_asymptotic_ci_coverage_indexed, AllOfStatistics.Ch09.mle_asymptotic_ci_coverage_plugin, AllOfStatistics.Ch09.hasAsymptoticCoverage_mle_ci_indexed, AllOfStatistics.Ch09.hasAsymptoticCoverage_mle_ci_indexed_plugin, AllOfStatistics.Ch09.mle_delta_method, AllOfStatistics.Ch09.mleDeltaStdErr, AllOfStatistics.Ch09.mle_delta_method_studentized, AllOfStatistics.Ch09.mle_delta_method_ci_coverage, AllOfStatistics.Ch09.mle_delta_method_ci_coverage_plugin, AllOfStatistics.Ch09.fisherInfoMatrix_posSemidef, AllOfStatistics.Ch09.fisherInfoMatrix_eq_covMatrix_map, AllOfStatistics.Ch09.score_vec_central_limit_theorem, AllOfStatistics.Ch09.mle_multiparameter_asymptotically_normal, AllOfStatistics.Ch09.mle_multiparameter_marginal_asymptotically_normal, AllOfStatistics.Ch09.mle_multiparameter_delta_method_real, AllOfStatistics.Ch09.mle_multiparameter_delta_method, AllOfStatistics.Ch09.vecHessianEntry, AllOfStatistics.Ch09.vecScore_eq_zero_of_isMLE, AllOfStatistics.Ch09.mle_multiparameter_asymptotically_normal_of_hessian_lipschitz, AllOfStatistics.Ch09.mle_multiparameter_asymptotically_normal_of_isMLE_and_third_deriv, AllOfStatistics.Ch09.mleMarginalStdErr, AllOfStatistics.Ch09.mle_multiparameter_marginal_studentized, AllOfStatistics.Ch09.mle_multiparameter_marginal_ci_coverage, AllOfStatistics.Ch09.mleMultiparameterDeltaStdErr, AllOfStatistics.Ch09.mle_multiparameter_delta_method_studentized, AllOfStatistics.Ch09.mle_multiparameter_delta_method_ci_coverage, AllOfStatistics.Ch09.mle_multiparameter_delta_method_fisherInfo_ci_coverage}
   \uses{thm:mle_consistency_fisher, def:normal_ci, thm:slutsky, thm:delta_method}
   \leanok
   Establishes $\sqrt{n}(\hat{\theta}_n - \theta_0) \to^d \mathcal{N}(0, I(\theta_0)^{-1})$,
@@ -761,18 +771,38 @@ methods, sufficiency, Neyman--Fisher factorization, Rao--Blackwell, and exponent
 
 \begin{theorem}[Sufficiency, Neyman--Fisher Factorization, Rao--Blackwell, and Exponential Families]
   \label{thm:sufficiency_rb_expfam}
-  \lean{AllOfStatistics.Ch09.isSufficientStatistic_iff_condExp, AllOfStatistics.Ch09.isSufficientStatistic_exists_kernel, AllOfStatistics.Ch09.likelihoodRatio_isMinimalSufficient, AllOfStatistics.Ch09.minimalSufficient_likelihoodRatio, AllOfStatistics.Ch09.neyman_fisher_factorization, AllOfStatistics.Ch09.exists_factorization_of_isSufficientStatistic, AllOfStatistics.Ch09.raoBlackwellMap, AllOfStatistics.Ch09.raoBlackwellEstimator, AllOfStatistics.Ch09.rao_blackwell_of_condExp, AllOfStatistics.Ch09.rao_blackwell, AllOfStatistics.Ch09.expFamily_naturalParameterSpace_convex, AllOfStatistics.Ch09.expFamily_isProbabilityMeasure, AllOfStatistics.Ch09.expFamily_hasFDerivAt_and_second_deriv, AllOfStatistics.Ch09.expFamily_mean_eq_fderiv_logPartition, AllOfStatistics.Ch09.expFamily_mean_coord_eq_partial_logPartition, AllOfStatistics.Ch09.expFamily_mean_eq_grad_logPartition, AllOfStatistics.Ch09.expFamily_mean_eq_deriv_logPartition, AllOfStatistics.Ch09.expFamily_cov_eq_second_fderiv_logPartition, AllOfStatistics.Ch09.expFamily_covMatrix_eq_hessian_logPartition, AllOfStatistics.Ch09.expFamily_var_eq_second_deriv_logPartition, AllOfStatistics.Ch09.expFamily_hessian_posSemidef}
+  \lean{AllOfStatistics.Ch09.IsSufficientStatistic, AllOfStatistics.Ch09.LikelihoodEquiv, AllOfStatistics.Ch09.RefinesLikelihoodPartition, AllOfStatistics.Ch09.refinesLikelihoodPartition_of_factorization, AllOfStatistics.Ch09.ae_refinesLikelihoodPartition_of_isSufficientStatistic, AllOfStatistics.Ch09.isSufficientStatistic_iff_refinesLikelihoodPartition_of_countable, AllOfStatistics.Ch09.IsMinimalSufficientStatistic, AllOfStatistics.Ch09.isMinimalSufficientStatistic_of_likelihoodEquiv_of_countable, AllOfStatistics.Ch09.countableMixtureDensity, AllOfStatistics.Ch09.countableMixtureDensity_pos_ae, AllOfStatistics.Ch09.countableMixture_dominates_of_dense_continuous, AllOfStatistics.Ch09.likelihoodRatio_isMinimalSufficient_of_separable, AllOfStatistics.Ch09.IsLikelihoodPartition, AllOfStatistics.Ch09.isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable, AllOfStatistics.Ch09.minimalSufficient_iff_likelihoodRatio_factorization, AllOfStatistics.Ch09.isMinimalSufficientStatistic_of_countable_subfamily_factor, AllOfStatistics.Ch09.isMinimalSufficientStatistic_of_factorization_and_countable_recovery, AllOfStatistics.Ch09.minimalSufficient_iff_likelihoodRatio_of_separable, AllOfStatistics.Ch09.exists_countable_subfamily_minimalSufficient_of_separableSpace, AllOfStatistics.Ch09.exists_countable_subfamily_minimalSufficient_of_seq_limit, AllOfStatistics.Ch09.exists_countable_subfamily_minimalSufficient_of_rightContinuous, AllOfStatistics.Ch09.isSufficientStatistic_iff_condExp, AllOfStatistics.Ch09.isSufficientStatistic_exists_kernel, AllOfStatistics.Ch09.likelihoodRatio_isMinimalSufficient, AllOfStatistics.Ch09.minimalSufficient_likelihoodRatio, AllOfStatistics.Ch09.neyman_fisher_factorization, AllOfStatistics.Ch09.exists_factorization_of_isSufficientStatistic, AllOfStatistics.Ch09.raoBlackwellMap, AllOfStatistics.Ch09.raoBlackwellEstimator, AllOfStatistics.Ch09.rao_blackwell_of_condExp, AllOfStatistics.Ch09.rao_blackwell, AllOfStatistics.Ch09.rao_blackwell_general, AllOfStatistics.Ch09.expFamily_naturalParameterSpace_convex, AllOfStatistics.Ch09.expFamily_isProbabilityMeasure, AllOfStatistics.Ch09.expFamily_hasFDerivAt_and_second_deriv, AllOfStatistics.Ch09.expFamily_mean_eq_fderiv_logPartition, AllOfStatistics.Ch09.expFamily_mean_coord_eq_partial_logPartition, AllOfStatistics.Ch09.expFamily_mean_eq_grad_logPartition, AllOfStatistics.Ch09.expFamily_mean_eq_deriv_logPartition, AllOfStatistics.Ch09.expFamily_cov_eq_second_fderiv_logPartition, AllOfStatistics.Ch09.expFamily_covMatrix_eq_hessian_logPartition, AllOfStatistics.Ch09.expFamily_var_eq_second_deriv_logPartition, AllOfStatistics.Ch09.expFamily_hessian_posSemidef}
   \uses{thm:bias_variance, thm:ch03_cond_mgf}
   \leanok
   Characterizes sufficiency via conditional expectation, Markov kernels, minimal sufficiency
-  of likelihood ratios (for countable $\Theta$), and the Neyman--Fisher factorization; proves
-  Rao--Blackwell variance and MSE reduction; and proves natural parameter convexity and
-  cumulant identities $\nabla A(\eta_0) = \E_{\eta_0}[T]$, $\nabla^2 A(\eta_0) = \Cov_{\eta_0}(T) \succeq 0$.
+  of likelihood ratios (for countable and separable dominated families), and the Neyman--Fisher
+  factorization; proves Rao--Blackwell convex-risk, variance, and MSE reduction; and proves
+  natural parameter convexity and cumulant identities $\nabla A(\eta_0) = \E_{\eta_0}[T]$,
+  $\nabla^2 A(\eta_0) = \Cov_{\eta_0}(T) \succeq 0$.
 \end{theorem}
 \begin{proof}
   \leanok
   Bridges Tau Ceti's sufficiency, kernel disintegration, and exponential family modules with
-  Eve's law for Rao--Blackwell and dominated differentiation of the log-partition function.
+  Eve's law / Jensen's inequality for Rao--Blackwell and dominated differentiation of the
+  log-partition function.
+\end{proof}
+
+\begin{theorem}[Van Trees, H\'ajek--Le Cam Local Asymptotic Minimax, Superefficiency, and Convolution]
+  \label{thm:hajek_le_cam_efficiency}
+  \lean{AllOfStatistics.Ch09.SmoothRegularModelOn, AllOfStatistics.Ch09.van_trees_inequality_bounded, AllOfStatistics.Ch09.van_trees_inequality_iid, AllOfStatistics.Ch09.van_trees_inequality_iid_clipped, AllOfStatistics.Ch09.hajek_leCam_local_asymptotic_minimax_fixed_radius, AllOfStatistics.Ch09.hajek_leCam_local_asymptotic_minimax, AllOfStatistics.Ch09.hajek_leCam_local_asymptotic_minimax_mse, AllOfStatistics.Ch09.are_le_one_of_regular_estimator, AllOfStatistics.Ch09.are_le_one_of_regular_asymptotically_normal, AllOfStatistics.Ch09.leCam_superefficiency_ae, AllOfStatistics.Ch09.leCam_superefficiency_volume_zero, AllOfStatistics.Ch09.hajek_convolution_bowl_loss_le, AllOfStatistics.Ch09.hajek_convolution_bowl_loss_le_real, AllOfStatistics.Ch09.hajek_convolution_second_moment_le_real}
+  \uses{thm:mle_asymptotics}
+  \leanok
+  Establishes the bounded and i.i.d.\ van Trees (Bayesian Cram\'er--Rao) inequalities under
+  \texttt{SmoothRegularModelOn}, derives the H\'ajek--Le Cam local asymptotic minimax lower
+  bound, proves asymptotic relative efficiency $\mathrm{ARE} \le 1$ for regular estimators
+  and Lebesgue-nullity of the superefficiency locus (Le Cam's theorem), and proves H\'ajek's
+  convolution theorem for symmetric bowl losses and second moments (Theorem~9.23).
+\end{theorem}
+\begin{proof}
+  \leanok
+  Integration by parts against compactly supported smooth prior densities for van Trees,
+  local averaging over rescaled balls $\theta_0 + O(n^{-1/2})$ for minimax and superefficiency,
+  and Anderson's unimodal shift inequality for the convolution bound.
 \end{proof}
 
 \chapter{Hypothesis Testing}
@@ -783,18 +813,18 @@ duality, Benjamini--Hochberg FDR rejection counts, the Neyman--Pearson lemma, Pe
 $\chi^2$ goodness-of-fit tests (simple and composite), likelihood ratio tests, and Wilks'
 theorem.
 
-\begin{definition}[Valid p-Value]
+\begin{definition}[Statistical Tests, Valid p-Values, and Nested Rejection Regions]
   \label{def:valid_pvalue}
-  \lean{AllOfStatistics.Ch10.IsValidPValue}
+  \lean{AllOfStatistics.Ch10.IsStatisticalTest, AllOfStatistics.Ch10.testPower, AllOfStatistics.Ch10.HasTestLevel, AllOfStatistics.Ch10.IsValidPValue, AllOfStatistics.Ch10.IsNestedRejectionRegions, AllOfStatistics.Ch10.pValueFromNested, AllOfStatistics.Ch10.tailSupPValue}
   \leanok
-  A measurable statistic $p : X \to \R$ is a valid p-value for $H_0 \subseteq \Theta$
-  under $P : \Theta \to \mathcal{M}(X)$ if $P_\theta(\{x \mid p(x) \le \alpha\}) \le \alpha$
-  for all $\theta \in H_0$ and $\alpha \in [0, 1]$.
+  Defines statistical tests, power, level $\alpha$ calibration, valid p-values
+  ($P_\theta(\{x \mid p(x) \le \alpha\}) \le \alpha$ for $\theta \in H_0$), nested
+  rejection families, infimal-threshold p-values, and tail-supremum p-values.
 \end{definition}
 
-\begin{theorem}[Valid p-Value Threshold Test and Bonferroni FWER Control]
+\begin{theorem}[Valid p-Value Constructions, Test Calibration, and Bonferroni FWER Control]
   \label{thm:pvalue_bonferroni}
-  \lean{AllOfStatistics.Ch10.hasTestLevel_of_isValidPValue, AllOfStatistics.Ch10.bonferroni_fwer_control}
+  \lean{AllOfStatistics.Ch10.hasTestLevel_iff_testSize_le, AllOfStatistics.Ch10.hasTestLevel_of_isValidPValue, AllOfStatistics.Ch10.isValidPValue_pValueFromNested, AllOfStatistics.Ch10.isValidPValue_iff_exists_nested, AllOfStatistics.Ch10.isValidPValue_tailSupPValue, AllOfStatistics.Ch10.pValueFromNested_ge_threshold_eq_tailSup, AllOfStatistics.Ch10.tailSupPValue_singleton_eq_one_sub_cdf, AllOfStatistics.Ch10.tailSupPValue_singleton_uniform_of_continuous_cdf, AllOfStatistics.Ch10.tailSupPValue_singleton_cdf_eq_self, AllOfStatistics.Ch10.bonferroni_fwer_control, AllOfStatistics.Ch10.bonferroni_fwer_control_subset}
   \uses{def:valid_pvalue}
   \leanok
   For any valid p-value $p$ and $\alpha \in [0, 1]$, $\mathbf{1}_{p \le \alpha}$ has
@@ -835,7 +865,7 @@ theorem.
 
 \begin{theorem}[Wald Test Size, Power, Duality, and Continuous p-Value Uniformity]
   \label{thm:wald_and_pvalues}
-  \lean{AllOfStatistics.Ch10.waldTest_asymptotic_size, AllOfStatistics.Ch10.waldTest_exact_normal_power, AllOfStatistics.Ch10.wald_reject_iff_not_mem_closed_interval, AllOfStatistics.Ch10.wald_reject_ge_iff_not_mem_normalCI, AllOfStatistics.Ch10.waldPValue_eq_tail_prob, AllOfStatistics.Ch10.waldPValue_le_iff, AllOfStatistics.Ch10.pvalue_uniform_of_continuous_cdf, AllOfStatistics.Ch10.pvalue_cdf_eq_self}
+  \lean{AllOfStatistics.Ch10.waldTest_asymptotic_size, AllOfStatistics.Ch10.waldTest_asymptotic_size_indexed, AllOfStatistics.Ch10.waldTest_asymptotic_size_of_slutsky, AllOfStatistics.Ch10.waldTest_asymptotic_size_indexed_of_slutsky, AllOfStatistics.Ch10.waldTest_exact_normal_power, AllOfStatistics.Ch10.waldTest_asymptotic_power_local, AllOfStatistics.Ch10.waldTest_consistent, AllOfStatistics.Ch10.waldTest_asymptotic_power_local_indexed, AllOfStatistics.Ch10.waldTest_asymptotic_power_local_indexed_of_slutsky, AllOfStatistics.Ch10.waldTest_consistent_indexed, AllOfStatistics.Ch10.waldTest_consistent_indexed_of_slutsky, AllOfStatistics.Ch10.wald_reject_iff_not_mem_closed_interval, AllOfStatistics.Ch10.wald_reject_ge_iff_not_mem_normalCI, AllOfStatistics.Ch10.waldPValue_eq_tail_prob, AllOfStatistics.Ch10.waldPValue_eq_pValueFromNested, AllOfStatistics.Ch10.waldPValue_le_iff, AllOfStatistics.Ch10.pvalue_uniform_of_continuous_cdf, AllOfStatistics.Ch10.pvalue_cdf_eq_self}
   \uses{def:wald_test, thm:normal_ci_coverage}
   \leanok
   Under asymptotic Normality at $\theta_0$, the Wald test has asymptotic size $\alpha$; for
@@ -852,7 +882,7 @@ theorem.
 
 \begin{theorem}[Benjamini--Hochberg FDR Control]
   \label{thm:bh_fdr_control}
-  \lean{AllOfStatistics.Ch10.bhRejected, AllOfStatistics.Ch10.bhFDP, AllOfStatistics.Ch10.bhFDR, AllOfStatistics.Ch10.bhCount_update_zero_eq_of_mem, AllOfStatistics.Ch10.bhCount_update_zero_pos, AllOfStatistics.Ch10.bhFDP_le_sum_leaveOneOut, AllOfStatistics.Ch10.benjamini_hochberg_fdr_control}
+  \lean{AllOfStatistics.Ch10.bhRejected, AllOfStatistics.Ch10.bhFDP, AllOfStatistics.Ch10.bhFDR, AllOfStatistics.Ch10.bhCount_update_zero_eq_of_mem, AllOfStatistics.Ch10.bhCount_update_zero_pos, AllOfStatistics.Ch10.bhFDP_le_sum_leaveOneOut, AllOfStatistics.Ch10.benjamini_hochberg_fdr_control, AllOfStatistics.Ch10.harmonicSum, AllOfStatistics.Ch10.benjamini_yekutieli_fdr_control}
   \uses{def:valid_pvalue, thm:testing_tauceti_bridges}
   \leanok
   For $m > 0$ mutually independent p-values that are valid on $H_0$ and $\alpha \in [0, 1]$,
@@ -868,7 +898,7 @@ theorem.
 \begin{definition}[Pearson's $\chi^2$ Statistic, Chi-Squared Quantiles, and Likelihood Ratio Statistic]
   \label{def:gof_and_lrt}
   \lean{AllOfStatistics.Ch10.chiSquaredQuantile, AllOfStatistics.Ch10.cdf_chiSquaredQuantile, AllOfStatistics.Ch10.tendsto_prob_gt_chiSquaredQuantile, AllOfStatistics.Ch10.pearsonGoFStat, AllOfStatistics.Ch10.pearsonGoFStat_eq_mul_sum, AllOfStatistics.Ch10.pearsonGoFStat_nonneg, AllOfStatistics.Ch10.pearsonGoFStat_eq_zero_iff, AllOfStatistics.Ch10.lrtRatio, AllOfStatistics.Ch10.lrtStat, AllOfStatistics.Ch10.logLrtStat, AllOfStatistics.Ch10.logLrtStat_nonneg, AllOfStatistics.Ch10.one_le_lrtRatio, AllOfStatistics.Ch10.lrtStat_nonneg, AllOfStatistics.Ch10.logLrtStat_eq_of_isMLE, AllOfStatistics.Ch10.logLrtStat_eq_of_isMLE_on, AllOfStatistics.Ch10.lrtStat_eq_logLrtStat_of_isMLE, AllOfStatistics.Ch10.lrtStat_likelihoodProd_eq_logLrtStat}
-  \uses{def:mle_and_mom, thm:pearson_chi2_table}
+  \uses{def:is_mle, thm:mom, thm:contingency_tests}
   \leanok
   Defines the upper/lower $\chi^2_{\mathrm{df}}$ quantile, Pearson's goodness-of-fit statistic
   $X^2 = \sum_j (X_j - n p_{0,j})^2 / (n p_{0,j})$, and the likelihood ratio test statistic
@@ -878,8 +908,8 @@ theorem.
 
 \begin{theorem}[Pearson's $\chi^2_{k-1}$ Goodness-of-Fit, Composite $\chi^2_{k-1-s}$ Test, and Wilks' Theorem]
   \label{thm:wilks_and_gof}
-  \lean{AllOfStatistics.Ch10.pearsonGoF_tendstoInDistribution, AllOfStatistics.Ch10.pearsonGoFRejectionRegion, AllOfStatistics.Ch10.pearsonGoFTest, AllOfStatistics.Ch10.pearsonGoFTest_asymptotic_size, AllOfStatistics.Ch10.wilks_chiSquared_of_quad_approx, AllOfStatistics.Ch10.wilks_theorem_simple_1d, AllOfStatistics.Ch10.wilks_theorem_simple_1d_logLrtStat, AllOfStatistics.Ch10.wilks_theorem_multiparameter, AllOfStatistics.Ch10.wilksRejectionRegion, AllOfStatistics.Ch10.wilksTest, AllOfStatistics.Ch10.wilks_lrt_test_asymptotic_size, AllOfStatistics.Ch10.wilks_simple_1d_test_asymptotic_size, AllOfStatistics.Ch10.pearsonGoFCompositeRejectionRegion, AllOfStatistics.Ch10.pearsonGoFCompositeTest, AllOfStatistics.Ch10.pearsonGoF_composite_tendstoInDistribution, AllOfStatistics.Ch10.pearsonGoF_composite_test_asymptotic_size}
-  \uses{def:gof_and_lrt, thm:mle_asymptotics, thm:chi2_wilks_submodel}
+  \lean{AllOfStatistics.Ch10.hasLaw_sum_multinomialMeasure_one_fintype, AllOfStatistics.Ch10.pearsonGoF_tendstoInDistribution, AllOfStatistics.Ch10.pearsonGoF_tendstoInDistribution_of_hasLaw, AllOfStatistics.Ch10.pearsonGoFRejectionRegion, AllOfStatistics.Ch10.pearsonGoFTest, AllOfStatistics.Ch10.pearsonGoFTest_asymptotic_size, AllOfStatistics.Ch10.pearsonGoFTest_asymptotic_size_of_hasLaw, AllOfStatistics.Ch10.wilks_chiSquared_of_quad_approx, AllOfStatistics.Ch10.wilks_theorem_simple_1d, AllOfStatistics.Ch10.wilks_theorem_simple_1d_logLrtStat, AllOfStatistics.Ch10.vecScore_starProjection_eq_zero_of_isConstrainedMLE, AllOfStatistics.Ch10.wilks_theorem_multiparameter, AllOfStatistics.Ch10.wilks_theorem_multiparameter_of_hessian_lipschitz, AllOfStatistics.Ch10.wilks_theorem_multiparameter_of_isMLE_and_third_deriv, AllOfStatistics.Ch10.wilksRejectionRegion, AllOfStatistics.Ch10.wilksTest, AllOfStatistics.Ch10.wilks_lrt_test_asymptotic_size, AllOfStatistics.Ch10.wilks_lrt_test_asymptotic_size_of_hessian_lipschitz, AllOfStatistics.Ch10.wilks_simple_1d_test_asymptotic_size, AllOfStatistics.Ch10.pearsonGoFCompositeRejectionRegion, AllOfStatistics.Ch10.pearsonGoFCompositeTest, AllOfStatistics.Ch10.pearsonGoF_composite_tendstoInDistribution, AllOfStatistics.Ch10.pearsonGoF_composite_tendstoInDistribution_of_hasLaw, AllOfStatistics.Ch10.pearsonGoF_composite_test_asymptotic_size, AllOfStatistics.Ch10.pearsonGoF_composite_test_asymptotic_size_of_hasLaw}
+  \uses{def:gof_and_lrt, thm:mle_asymptotics, thm:loglinear_deviance_wilks}
   \leanok
   For $k$-cell multinomial counts, Pearson's goodness-of-fit statistic converges in law to
   $\chi^2_{k-1}$ under a simple null and to $\chi^2_{k-1-s}$ when $s$ parameters are fitted via
@@ -947,7 +977,7 @@ Bochner integral junk values ($0$ on non-integrable fibers) from distorting risk
 
 \begin{theorem}[Scheff\'e's Theorem, Conjugate Gaussian Posterior Contraction, and Bernstein--von Mises]
   \label{thm:bvm_ch11}
-  \lean{AllOfStatistics.Ch11.normalPosteriorVar, AllOfStatistics.Ch11.normalPosteriorMean, AllOfStatistics.Ch11.normalPosteriorWeight, AllOfStatistics.Ch11.normalPosteriorVar_ne_zero, AllOfStatistics.Ch11.normalPosteriorVar_pos, AllOfStatistics.Ch11.normalPosterior_eq_gaussianReal, AllOfStatistics.Ch11.isProbabilityMeasure_normalPosterior_gaussianPDFReal, AllOfStatistics.Ch11.normalPosterior_eq_withDensity_gaussianPDF, AllOfStatistics.Ch11.rnDeriv_normalPosterior_gaussianPDFReal, AllOfStatistics.Ch11.normalPosteriorMean_eq_convexCombo, AllOfStatistics.Ch11.normalPosteriorWeight_mem_Ico, AllOfStatistics.Ch11.normalPosteriorWeight_tendsto_one, AllOfStatistics.Ch11.normalPosteriorVar_tendsto_zero, AllOfStatistics.Ch11.mul_normalPosteriorVar_tendsto, AllOfStatistics.Ch11.gaussian_fisherInformation, AllOfStatistics.Ch11.gaussian_fisherInformation_inv, AllOfStatistics.Ch11.normalLikelihood_prod_posterior_eq, AllOfStatistics.Ch11.tvDist_withDensity_ofReal_le_integral_abs, AllOfStatistics.Ch11.scheffe_theorem, AllOfStatistics.Ch11.normalSampleMean, AllOfStatistics.Ch11.rescaledNormalPosterior, AllOfStatistics.Ch11.rescaledNormalPosterior_eq_gaussianReal, AllOfStatistics.Ch11.rescaledNormalPosterior_mean_tendsto_zero, AllOfStatistics.Ch11.posterior_contracts_to_truth_ae, AllOfStatistics.Ch11.posterior_contracts_to_truth_inProb, AllOfStatistics.Ch11.bernstein_von_mises_kl_ae, AllOfStatistics.Ch11.bernstein_von_mises_tvDist_ae, AllOfStatistics.Ch11.bernstein_von_mises_kolmogorov_ae, AllOfStatistics.Ch11.bernstein_von_mises_weak_ae, AllOfStatistics.Ch11.bernstein_von_mises_gaussian, AllOfStatistics.Ch11.laplace_bernstein_von_mises_bridge}
+  \lean{AllOfStatistics.Ch11.normalPosteriorVar, AllOfStatistics.Ch11.normalPosteriorMean, AllOfStatistics.Ch11.normalPosteriorWeight, AllOfStatistics.Ch11.normalPosteriorVar_ne_zero, AllOfStatistics.Ch11.normalPosteriorVar_pos, AllOfStatistics.Ch11.normalPosterior_eq_gaussianReal, AllOfStatistics.Ch11.isProbabilityMeasure_normalPosterior_gaussianPDFReal, AllOfStatistics.Ch11.normalPosterior_eq_withDensity_gaussianPDF, AllOfStatistics.Ch11.rnDeriv_normalPosterior_gaussianPDFReal, AllOfStatistics.Ch11.normalPosteriorMean_eq_convexCombo, AllOfStatistics.Ch11.normalPosteriorWeight_mem_Ico, AllOfStatistics.Ch11.normalPosteriorWeight_tendsto_one, AllOfStatistics.Ch11.normalPosteriorVar_tendsto_zero, AllOfStatistics.Ch11.mul_normalPosteriorVar_tendsto, AllOfStatistics.Ch11.gaussian_fisherInformation, AllOfStatistics.Ch11.gaussian_fisherInformation_inv, AllOfStatistics.Ch11.normalLikelihood_prod_posterior_eq, AllOfStatistics.Ch11.tvDist_withDensity_ofReal_le_integral_abs, AllOfStatistics.Ch11.scheffe_theorem, AllOfStatistics.Ch11.normalSampleMean, AllOfStatistics.Ch11.rescaledNormalPosterior, AllOfStatistics.Ch11.rescaledNormalPosterior_eq_gaussianReal, AllOfStatistics.Ch11.rescaledNormalPosterior_mean_tendsto_zero, AllOfStatistics.Ch11.posterior_contracts_to_truth_ae, AllOfStatistics.Ch11.posterior_contracts_to_truth_inProb, AllOfStatistics.Ch11.bernstein_von_mises_kl_ae, AllOfStatistics.Ch11.bernstein_von_mises_tvDist_ae, AllOfStatistics.Ch11.bernstein_von_mises_kolmogorov_ae, AllOfStatistics.Ch11.bernstein_von_mises_weak_ae, AllOfStatistics.Ch11.bernstein_von_mises_gaussian, AllOfStatistics.Ch11.laplace_bernstein_von_mises_bridge, AllOfStatistics.Ch11.laplace_bernstein_von_mises_local_tail, AllOfStatistics.Ch11.bayesPosteriorDensityMeasure, AllOfStatistics.Ch11.rescaled_bayesPosterior_eq, AllOfStatistics.Ch11.bernstein_von_mises_of_hessian_lipschitz_ae, AllOfStatistics.Ch11.bernstein_von_mises_of_third_deriv_ae}
   \uses{def:posterior_mean, thm:mle_consistency_fisher}
   \leanok
   Formalizes Scheff\'e's $L^1$ / total-variation convergence lemma for densities, proves exact
@@ -1015,18 +1045,18 @@ minimaxity, and the James--Stein theorem in $\R^p$ ($p \ge 3$).
   Bridged to Tau Ceti's \texttt{james\_stein\_risk\_eq\_and\_lt}.
 \end{proof}
 
-\begin{definition}[Maximum Risk, Bayes Risk, and Strong Inadmissibility]
+\begin{definition}[Maximum Risk, Bayes Risk, Posterior Expected Loss, and Decision Losses]
   \label{def:decision_risk_criteria}
-  \lean{AllOfStatistics.Ch12.maxRisk, AllOfStatistics.Ch12.bayesRisk, AllOfStatistics.Ch12.IsStronglyInadmissible, AllOfStatistics.Ch12.isBayesRule_risk_iff_isBayesEstimator}
+  \lean{AllOfStatistics.Ch12.frequentistRisk, AllOfStatistics.Ch12.maxRisk, AllOfStatistics.Ch12.bayesRisk, AllOfStatistics.Ch12.IsStronglyInadmissible, AllOfStatistics.Ch12.isBayesRule_risk_iff_isBayesEstimator, AllOfStatistics.Ch12.posteriorExpectedLoss, AllOfStatistics.Ch12.IsPosteriorRiskMinimizer, AllOfStatistics.Ch12.IsMedian, AllOfStatistics.Ch12.zeroOneLoss}
   \leanok
-  Defines $\sup_\theta R(\delta,\theta)$, $\int R(\delta,\theta)\,d\pi(\theta)$, strong
-  inadmissibility ($\forall \theta,\, R(\delta',\theta) < R(\delta,\theta)$), and the bridge
+  Defines frequentist risk, $\sup_\theta R(\delta,\theta)$, $\int R(\delta,\theta)\,d\pi(\theta)$,
+  posterior expected loss, posterior medians, $0$--$1$ loss, strong inadmissibility, and the bridge
   to Mathlib's \texttt{IsBayesEstimator}.
 \end{definition}
 
-\begin{theorem}[Minimaxity, Admissibility, Blyth's Method, and Complete Class Theorem]
+\begin{theorem}[Minimaxity, Admissibility, Posterior Loss Rules, Blyth's Method, and Complete Class]
   \label{thm:decision_theory_general}
-  \lean{AllOfStatistics.Ch12.isMinimaxRule_of_isBayesRule_of_risk_le, AllOfStatistics.Ch12.isAdmissible_of_isBayesRule_continuous, AllOfStatistics.Ch12.isMinimaxRule_of_isAdmissible_const_risk, AllOfStatistics.Ch12.not_isStronglyInadmissible_of_isMinimaxRule, AllOfStatistics.Ch12.isAdmissible_of_blyth, AllOfStatistics.Ch12.complete_class_finite}
+  \lean{AllOfStatistics.Ch12.frequentistRisk_sq_eq_mse, AllOfStatistics.Ch12.frequentistRisk_sq_eq_bias_sq_add_variance, AllOfStatistics.Ch12.isBayesRule_of_isArgminEstimator, AllOfStatistics.Ch12.bayesRisk_eq_integral_posteriorExpectedLoss, AllOfStatistics.Ch12.isBayesRule_of_isPosteriorRiskMinimizer, AllOfStatistics.Ch12.isBayesRule_of_isPosteriorRiskMinimizer_markov, AllOfStatistics.Ch12.ae_posteriorExpectedLoss_le_of_isBayesRule, AllOfStatistics.Ch12.ae_isPosteriorRiskMinimizer_of_isBayesRule, AllOfStatistics.Ch12.ae_isPosteriorRiskMinimizer_of_isBayesRule_of_countable, AllOfStatistics.Ch12.ae_isPosteriorRiskMinimizer_of_isBayesRule_of_separable, AllOfStatistics.Ch12.posteriorMean_isBayesRule_sqLoss, AllOfStatistics.Ch12.exists_isMedian, AllOfStatistics.Ch12.integral_abs_sub_median_le, AllOfStatistics.Ch12.posteriorMedian_isBayesRule_absLoss, AllOfStatistics.Ch12.posteriorMode_isBayesRule_zeroOneLoss, AllOfStatistics.Ch12.posteriorMode_isBayesRule_zeroOneLoss_of_countable, AllOfStatistics.Ch12.isMinimaxRule_of_isBayesRule_of_risk_le, AllOfStatistics.Ch12.isAdmissible_of_isBayesRule_continuous, AllOfStatistics.Ch12.isMinimaxRule_of_isAdmissible_const_risk, AllOfStatistics.Ch12.not_isStronglyInadmissible_of_isMinimaxRule, AllOfStatistics.Ch12.isAdmissible_of_blyth, AllOfStatistics.Ch12.complete_class_finite}
   \uses{def:decision_risk_criteria, thm:minimax_admissible}
   \leanok
   Least-favorable Bayes rules are minimax; full-support continuous Bayes rules and Blyth
@@ -1069,7 +1099,7 @@ AIC risk unbiasedness.
 
 \begin{definition}[Simple and Multiple OLS Estimators and Risk Criteria]
   \label{def:ols_objective}
-  \lean{AllOfStatistics.Ch13.olsObjective, AllOfStatistics.Ch13.sampleMeanVec, AllOfStatistics.Ch13.slrSxx, AllOfStatistics.Ch13.slrSxy, AllOfStatistics.Ch13.slrObjective, AllOfStatistics.Ch13.slrBeta1, AllOfStatistics.Ch13.slrBeta0, AllOfStatistics.Ch13.slrRSS, AllOfStatistics.Ch13.slrSigmaSqHat, AllOfStatistics.Ch13.slrGaussianLogLik, AllOfStatistics.Ch13.slrBeta1StdErr, AllOfStatistics.Ch13.slrBeta0StdErr, AllOfStatistics.Ch13.slrPredHat, AllOfStatistics.Ch13.slrPredStdErr, AllOfStatistics.Ch13.slrPredictionInterval, AllOfStatistics.Ch13.multipleOLS, AllOfStatistics.Ch13.linearSmootherCp}
+  \lean{AllOfStatistics.Ch13.IsSimpleLinearRegression, AllOfStatistics.Ch13.olsObjective, AllOfStatistics.Ch13.sampleMeanVec, AllOfStatistics.Ch13.slrSxx, AllOfStatistics.Ch13.slrSxy, AllOfStatistics.Ch13.slrObjective, AllOfStatistics.Ch13.slrBeta1, AllOfStatistics.Ch13.slrBeta0, AllOfStatistics.Ch13.slrRSS, AllOfStatistics.Ch13.slrSigmaSqHat, AllOfStatistics.Ch13.slrGaussianDensity, AllOfStatistics.Ch13.slrGaussianLogLik, AllOfStatistics.Ch13.slrBeta1StdErr, AllOfStatistics.Ch13.slrBeta0StdErr, AllOfStatistics.Ch13.slrBeta0StdErrHat, AllOfStatistics.Ch13.slrBeta1StdErrHat, AllOfStatistics.Ch13.slrPredHat, AllOfStatistics.Ch13.slrPredStdErr, AllOfStatistics.Ch13.slrPredictionInterval, AllOfStatistics.Ch13.multipleOLS, AllOfStatistics.Ch13.hatMatrix, AllOfStatistics.Ch13.multipleRSS, AllOfStatistics.Ch13.multipleSigmaSqHat, AllOfStatistics.Ch13.linearSmootherCp, AllOfStatistics.Ch13.aicScore, AllOfStatistics.Ch13.expectedLogLik, AllOfStatistics.Ch13.gaussianLinearModelAIC}
   \leanok
   Defines the Euclidean OLS objective $\|y - X\beta\|_2^2$, closed-form simple linear
   regression estimators $(\hat{\beta}_0, \hat{\beta}_1, \hat{\sigma}^2)$, standard errors,
@@ -1080,7 +1110,7 @@ AIC risk unbiasedness.
 
 \begin{theorem}[Simple OLS Minimizer, Moments, Unbiased $\hat{\sigma}^2$, and MLE Equivalence]
   \label{thm:slr_theory}
-  \lean{AllOfStatistics.Ch13.slr_ols_unique_minimizer, AllOfStatistics.Ch13.slr_ols_mean_and_cov, AllOfStatistics.Ch13.slr_sigmaSqHat_unbiased, AllOfStatistics.Ch13.slr_ols_eq_mle, AllOfStatistics.Ch13.slr_prediction_variance, AllOfStatistics.Ch13.slr_ols_weakly_consistent, AllOfStatistics.Ch13.slr_ols_weakly_consistent_of_model, AllOfStatistics.Ch13.slrRSS_div_sigmaSq_hasLaw_chiSquared, AllOfStatistics.Ch13.slr_sigmaSqHat_hasLaw_chiSquared}
+  \lean{AllOfStatistics.Ch13.IsSimpleLinearRegression.condExp_response, AllOfStatistics.Ch13.IsSimpleLinearRegression.unconditional_moments, AllOfStatistics.Ch13.IsSimpleLinearRegression.of_fixedDesign, AllOfStatistics.Ch13.slr_ols_unique_minimizer, AllOfStatistics.Ch13.slr_ols_mean_and_cov, AllOfStatistics.Ch13.slr_ols_covMatrix, AllOfStatistics.Ch13.slr_ols_condMean_and_condCov, AllOfStatistics.Ch13.slr_sigmaSqHat_unbiased, AllOfStatistics.Ch13.slr_ols_eq_mle, AllOfStatistics.Ch13.slr_ols_eq_mle_joint_unique, AllOfStatistics.Ch13.slrGaussianLogLik_eq_logLikelihoodSum, AllOfStatistics.Ch13.slr_ols_isMLE_gaussian, AllOfStatistics.Ch13.slr_prediction_variance, AllOfStatistics.Ch13.slr_ols_weakly_consistent, AllOfStatistics.Ch13.slr_ols_weakly_consistent_of_model, AllOfStatistics.Ch13.slrRSS_div_sigmaSq_hasLaw_chiSquared, AllOfStatistics.Ch13.slr_sigmaSqHat_hasLaw_chiSquared}
   \uses{def:ols_objective}
   \leanok
   For $S_{xx} > 0$, $(\hat{\beta}_0, \hat{\beta}_1)$ uniquely minimizes the residual sum of
@@ -1116,7 +1146,7 @@ AIC risk unbiasedness.
 
 \begin{theorem}[Normal Equations, Multiple OLS Covariance, and Gauss--Markov BLUE]
   \label{thm:ols_normal_eq}
-  \lean{AllOfStatistics.Ch13.ols_minimizer_iff_normal_eq, AllOfStatistics.Ch13.multipleOLS_unique_minimizer, AllOfStatistics.Ch13.multipleOLS_mean_and_covMatrix, AllOfStatistics.Ch13.gauss_markov_blue}
+  \lean{AllOfStatistics.Ch13.ols_minimizer_iff_normal_eq, AllOfStatistics.Ch13.multipleOLS_unique_minimizer, AllOfStatistics.Ch13.multipleOLS_mean_and_covMatrix, AllOfStatistics.Ch13.multipleOLS_sigmaSqHat_unbiased, AllOfStatistics.Ch13.multipleOLS_hasLaw_multivariateGaussian, AllOfStatistics.Ch13.multipleOLS_asymptotically_normal, AllOfStatistics.Ch13.gauss_markov_blue}
   \uses{def:ols_objective}
   \leanok
   Characterizes OLS minimizers by $X^\top X \hat{\beta} = X^\top y$; for $X^\top X \succ 0$,
@@ -1132,7 +1162,7 @@ AIC risk unbiasedness.
 
 \begin{theorem}[Training Error Optimism Identity and Unbiasedness of Mallows' $C_p$]
   \label{thm:optimism_cp}
-  \lean{AllOfStatistics.Ch13.training_error_optimism_and_bias, AllOfStatistics.Ch13.linearSmoother_cp_unbiased}
+  \lean{AllOfStatistics.Ch13.training_error_optimism_and_bias, AllOfStatistics.Ch13.linearSmoother_cp_unbiased, AllOfStatistics.Ch13.expectedLogLik_sub_eq_klDiv, AllOfStatistics.Ch13.aic_optimism_tendstoInDistribution_chiSquared, AllOfStatistics.Ch13.aic_asymptotically_unbiased_of_hessian_lipschitz, AllOfStatistics.Ch13.aic_asymptotically_unbiased_of_hessian_lipschitz_of_integrable, AllOfStatistics.Ch13.aic_klDiv_asymptotically_unbiased, AllOfStatistics.Ch13.gaussianLinearModelAIC_eq_sub_cp, AllOfStatistics.Ch13.gaussianLinearModelAIC_unbiased_kl_predictive}
   \uses{def:ols_objective}
   \leanok
   For independent training and test vectors $Y, Y^*$ with matched marginal moments,
@@ -1161,7 +1191,7 @@ and joint MLE optimality, and Multinomial moments, MLE, and asymptotic Normality
 
 \begin{theorem}[Multivariate Normal Affine Properties and Joint MLE]
   \label{thm:mvn_theory}
-  \lean{AllOfStatistics.Ch14.expectation_dotProduct_rv, AllOfStatistics.Ch14.variance_dotProduct_rv, AllOfStatistics.Ch14.expectation_mulVec_rv, AllOfStatistics.Ch14.covMatrix_mulVec_rv, AllOfStatistics.Ch14.mvn_affine, AllOfStatistics.Ch14.mvn_linear, AllOfStatistics.Ch14.mvn_eq_add_sqrt_stdGaussian, AllOfStatistics.Ch14.mvn_mean_eq, AllOfStatistics.Ch14.mvn_covMatrix_eq, AllOfStatistics.Ch14.mvn_marginal_coord, AllOfStatistics.Ch14.mvn_indep_block_iff, AllOfStatistics.Ch14.mvn_quadForm_decomposition, AllOfStatistics.Ch14.mvn_mle_mean_unique_minimizer, AllOfStatistics.Ch14.mvn_mle_joint_le}
+  \lean{AllOfStatistics.Ch14.expectation_dotProduct_rv, AllOfStatistics.Ch14.variance_dotProduct_rv, AllOfStatistics.Ch14.expectation_dotProduct_add_rv, AllOfStatistics.Ch14.variance_dotProduct_add_rv, AllOfStatistics.Ch14.expectation_mulVec_rv, AllOfStatistics.Ch14.covMatrix_mulVec_rv, AllOfStatistics.Ch14.expectation_affine_rv, AllOfStatistics.Ch14.covMatrix_affine_rv, AllOfStatistics.Ch14.multivariateGaussian_zero_one_eq_stdGaussian, AllOfStatistics.Ch14.mvn_affine, AllOfStatistics.Ch14.mvn_linear, AllOfStatistics.Ch14.mvn_eq_add_sqrt_stdGaussian, AllOfStatistics.Ch14.mvn_mean_eq, AllOfStatistics.Ch14.mvn_covMatrix_eq, AllOfStatistics.Ch14.mvn_marginal_coord, AllOfStatistics.Ch14.mvn_indep_block_iff, AllOfStatistics.Ch14.mvn_whitening, AllOfStatistics.Ch14.mvn_mahalanobis_chiSquared, AllOfStatistics.Ch14.mvn_condDistrib, AllOfStatistics.Ch14.mvn_condDistrib_of_posDef, AllOfStatistics.Ch14.mvn_quadForm_decomposition, AllOfStatistics.Ch14.mvn_mle_mean_unique_minimizer, AllOfStatistics.Ch14.mvn_mle_joint_le, AllOfStatistics.Ch14.mvn_mle_joint_unique}
   \uses{def:mvn_stats}
   \leanok
   Establishes $\E[AX] = A\E[X]$, $\Var(AX) = A\,\Var(X)\,A^\top$, MVN closure under affine
@@ -1177,7 +1207,7 @@ and joint MLE optimality, and Multinomial moments, MLE, and asymptotic Normality
 
 \begin{theorem}[Multinomial Moments, Cell MLE, and Asymptotic Normality]
   \label{thm:multinomial_theory}
-  \lean{AllOfStatistics.Ch14.multinomial_marginal_binomial, AllOfStatistics.Ch14.multinomial_mean, AllOfStatistics.Ch14.multinomial_mean_euclidean, AllOfStatistics.Ch14.multinomial_variance, AllOfStatistics.Ch14.multinomial_covariance, AllOfStatistics.Ch14.multinomial_covMatrix, AllOfStatistics.Ch14.multinomialMLE_nonneg, AllOfStatistics.Ch14.multinomialMLE_sum_eq_one, AllOfStatistics.Ch14.multinomial_mle_maximizes_logLik, AllOfStatistics.Ch14.multinomial_mle_asymptotically_normal}
+  \lean{AllOfStatistics.Ch14.multinomial_marginal_binomial, AllOfStatistics.Ch14.multinomial_mean, AllOfStatistics.Ch14.multinomial_mean_euclidean, AllOfStatistics.Ch14.multinomial_variance, AllOfStatistics.Ch14.multinomial_covariance, AllOfStatistics.Ch14.multinomial_covMatrix, AllOfStatistics.Ch14.multinomialMLE_nonneg, AllOfStatistics.Ch14.multinomialMLE_sum_eq_one, AllOfStatistics.Ch14.multinomial_mle_maximizes_logLik, AllOfStatistics.Ch14.multinomial_mle_unique, AllOfStatistics.Ch14.hasLaw_sum_multinomialMeasure_one, AllOfStatistics.Ch14.multinomial_mle_asymptotically_normal, AllOfStatistics.Ch14.multinomial_mle_asymptotically_normal_of_hasLaw}
   \uses{def:mvn_stats}
   \leanok
   Marginals of $\mathrm{Multinomial}(n, p)$ are $\mathrm{Binomial}(n, p_j)$ with covariance matrix
@@ -1200,7 +1230,7 @@ calibration, and the rare-disease odds-ratio approximation.
 
 \begin{definition}[Contingency Table Odds Ratio, $\chi^2$, LRT $G^2$, KS Statistics, and Relative Risk]
   \label{def:contingency_stats}
-  \lean{AllOfStatistics.Ch15.rowSum, AllOfStatistics.Ch15.colSum, AllOfStatistics.Ch15.tableTotal, AllOfStatistics.Ch15.expectedCount, AllOfStatistics.Ch15.oddsRatio, AllOfStatistics.Ch15.logOddsRatio, AllOfStatistics.Ch15.pearsonChiSq, AllOfStatistics.Ch15.lrtStatistic, AllOfStatistics.Ch15.indepLogLinearSubspace, AllOfStatistics.Ch15.pTildeIndep, AllOfStatistics.Ch15.condCDF, AllOfStatistics.Ch15.ksTwoSampleDist, AllOfStatistics.Ch15.kolmogorovCDF, AllOfStatistics.Ch15.brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled, AllOfStatistics.Ch15.ksOneSampleScaled, AllOfStatistics.Ch15.empiricalBridgePath, AllOfStatistics.Ch15.relativeRisk}
+  \lean{AllOfStatistics.Ch15.rowSum, AllOfStatistics.Ch15.colSum, AllOfStatistics.Ch15.tableTotal, AllOfStatistics.Ch15.expectedCount, AllOfStatistics.Ch15.oddsRatio, AllOfStatistics.Ch15.logOddsRatio, AllOfStatistics.Ch15.multinomialLikelihood4, AllOfStatistics.Ch15.multinomialMLE4, AllOfStatistics.Ch15.logOddsRatioStdErrHat, AllOfStatistics.Ch15.oddsRatioStdErrHat, AllOfStatistics.Ch15.pearsonChiSq, AllOfStatistics.Ch15.lrtStatistic, AllOfStatistics.Ch15.indepLogLinearSubspace, AllOfStatistics.Ch15.pTildeIndep, AllOfStatistics.Ch15.condCDF, AllOfStatistics.Ch15.ksTwoSampleDist, AllOfStatistics.Ch15.kolmogorovCDF, AllOfStatistics.Ch15.brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled, AllOfStatistics.Ch15.ksOneSampleScaled, AllOfStatistics.Ch15.empiricalBridgePath, AllOfStatistics.Ch15.relativeRisk}
   \leanok
   Defines $2\times 2$ odds ratio $\psi$ and log-odds ratio $\gamma = \log\psi$, Pearson
   $\chi^2$ and LRT $G^2$ statistics against expected counts $E_{ij} = r_i c_j / N$,
@@ -1211,7 +1241,7 @@ calibration, and the rare-disease odds-ratio approximation.
 
 \begin{theorem}[Contingency Table Independence, General $I\times J$ $\chi^2$ Limits, and Odds-Ratio Delta Method]
   \label{thm:contingency_tests}
-  \lean{AllOfStatistics.Ch15.indep_iff_oddsRatio_eq_one, AllOfStatistics.Ch15.indep_iff_logOddsRatio_eq_zero, AllOfStatistics.Ch15.chiSq_lrt_nonneg, AllOfStatistics.Ch15.chiSq_eq_zero_iff_indep, AllOfStatistics.Ch15.lrt_eq_zero_iff_indep, AllOfStatistics.Ch15.abs_lrtStatistic_sub_pearsonChiSq_le, AllOfStatistics.Ch15.pearsonChiSq_asymptotically_chiSq, AllOfStatistics.Ch15.lrtStatistic_asymptotically_chiSq, AllOfStatistics.Ch15.finrank_indepLogLinearSubspace, AllOfStatistics.Ch15.card_sub_finrank_indepLogLinearSubspace, AllOfStatistics.Ch15.pearsonChiSq_IJ_asymptotically_chiSq, AllOfStatistics.Ch15.lrtStatistic_IJ_asymptotically_chiSq, AllOfStatistics.Ch15.pearsonChiSq_IJ_asymptotically_chiSq_of_hasLaw, AllOfStatistics.Ch15.lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw, AllOfStatistics.Ch15.logOddsRatio_mle_asymptotically_normal, AllOfStatistics.Ch15.oddsRatio_mle_asymptotically_normal}
+  \lean{AllOfStatistics.Ch15.indep_iff_oddsRatio_eq_one, AllOfStatistics.Ch15.indep_iff_logOddsRatio_eq_zero, AllOfStatistics.Ch15.chiSq_lrt_nonneg, AllOfStatistics.Ch15.chiSq_eq_zero_iff_indep, AllOfStatistics.Ch15.lrt_eq_zero_iff_indep, AllOfStatistics.Ch15.abs_lrtStatistic_sub_pearsonChiSq_le, AllOfStatistics.Ch15.multinomial_independence_mle_maximizes_logLik, AllOfStatistics.Ch15.lrtStatistic_eq_two_mul_logLik_sub, AllOfStatistics.Ch15.pearsonChiSq_asymptotically_chiSq, AllOfStatistics.Ch15.lrtStatistic_asymptotically_chiSq, AllOfStatistics.Ch15.pearsonChiSq_asymptotically_chiSq_of_hasLaw, AllOfStatistics.Ch15.lrtStatistic_asymptotically_chiSq_of_hasLaw, AllOfStatistics.Ch15.pearsonChiSqTest2x2_asymptotic_size_of_hasLaw, AllOfStatistics.Ch15.lrtTest2x2_asymptotic_size_of_hasLaw, AllOfStatistics.Ch15.finrank_indepLogLinearSubspace, AllOfStatistics.Ch15.card_sub_finrank_indepLogLinearSubspace, AllOfStatistics.Ch15.pearsonChiSq_IJ_asymptotically_chiSq, AllOfStatistics.Ch15.lrtStatistic_IJ_asymptotically_chiSq, AllOfStatistics.Ch15.pearsonChiSq_IJ_asymptotically_chiSq_of_hasLaw, AllOfStatistics.Ch15.lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw, AllOfStatistics.Ch15.multinomialMLE4_isMLE, AllOfStatistics.Ch15.oddsRatio_multinomialMLE_eq, AllOfStatistics.Ch15.logOddsRatio_multinomialMLE_eq, AllOfStatistics.Ch15.oddsRatio_isMLE_profileLikelihood, AllOfStatistics.Ch15.logOddsRatio_isMLE_profileLikelihood, AllOfStatistics.Ch15.logOddsRatio_mle_studentized, AllOfStatistics.Ch15.oddsRatio_mle_studentized, AllOfStatistics.Ch15.logOddsRatio_mle_studentized_of_hasLaw, AllOfStatistics.Ch15.oddsRatio_mle_studentized_of_hasLaw, AllOfStatistics.Ch15.logOddsRatio_mle_asymptotically_normal, AllOfStatistics.Ch15.oddsRatio_mle_asymptotically_normal, AllOfStatistics.Ch15.logOddsRatio_mle_asymptotically_normal_of_hasLaw, AllOfStatistics.Ch15.oddsRatio_mle_asymptotically_normal_of_hasLaw, AllOfStatistics.Ch15.logOddsRatio_ci_asymptotic_coverage_of_hasLaw, AllOfStatistics.Ch15.oddsRatio_ci_asymptotic_coverage_of_hasLaw}
   \uses{def:contingency_stats, thm:loglinear_deviance_wilks}
   \leanok
   Proves independence iff $\psi = 1$ iff $\gamma = 0$, nonnegativity and zero-iff-independence
@@ -1244,7 +1274,7 @@ calibration, and the rare-disease odds-ratio approximation.
 
 \begin{theorem}[Two-Sample and One-Sample Kolmogorov--Smirnov Brownian-Bridge Limit]
   \label{thm:ks_two_sample_limit}
-  \lean{AllOfStatistics.Ch15.measurable_brownianBridgeSup, AllOfStatistics.Ch15.aemeasurable_ksTwoSampleDist, AllOfStatistics.Ch15.aemeasurable_ksTwoSampleScaled, AllOfStatistics.Ch15.aemeasurable_ksOneSampleScaled, AllOfStatistics.Ch15.ksTwoSampleScaled_equal_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.empiricalBridgePath_tendstoInDistribution_brownianBridge, AllOfStatistics.Ch15.ksOneSampleScaled_uniform_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_uniform_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.continuousOn_kolmogorovCDF_Ioi, AllOfStatistics.Ch15.brownianBridgeSup_cdf_eq_kolmogorovCDF, AllOfStatistics.Ch15.continuous_kolmogorovCDF, AllOfStatistics.Ch15.nullSingletonClass_map_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.ksTwoSampleScaled_seq_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.ksTwoSample_asymptotic_tail, AllOfStatistics.Ch15.ksTwoSample_asymptotic_level, AllOfStatistics.Ch15.ksOneSampleScaled_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksOneSampleScaled_tendsto_kolmogorovCDF}
+  \lean{AllOfStatistics.Ch15.measurable_brownianBridgeSup, AllOfStatistics.Ch15.measurable_ksTwoSampleDist, AllOfStatistics.Ch15.aemeasurable_ksTwoSampleDist, AllOfStatistics.Ch15.aemeasurable_ksTwoSampleScaled, AllOfStatistics.Ch15.aemeasurable_ksOneSampleScaled, AllOfStatistics.Ch15.ksTwoSampleScaled_equal_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.empiricalBridgePath_tendstoInDistribution_brownianBridge, AllOfStatistics.Ch15.ksOneSampleScaled_uniform_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_uniform_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.continuousOn_kolmogorovCDF_Ioi, AllOfStatistics.Ch15.brownianBridgeSup_cdf_eq_kolmogorovCDF, AllOfStatistics.Ch15.continuous_kolmogorovCDF, AllOfStatistics.Ch15.nullSingletonClass_map_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.ksTwoSampleScaled_seq_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.ksTwoSample_asymptotic_tail, AllOfStatistics.Ch15.ksTwoSample_asymptotic_level, AllOfStatistics.Ch15.ksOneSampleScaled_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksOneSampleScaled_tendsto_kolmogorovCDF}
   \uses{def:contingency_stats}
   \leanok
   Establishes weak convergence of the uniform empirical bridge path in $C([0,1], \R)$ to the
@@ -1272,7 +1302,7 @@ back-door adjustment under conditional ignorability, and doubly robust AIPW esti
 
 \begin{definition}[Observed Outcome, ATE, CATE, and Observational Mean Differences]
   \label{def:causal_ate}
-  \lean{AllOfStatistics.Ch16.obsOutcome, AllOfStatistics.Ch16.ate, AllOfStatistics.Ch16.condMeanDiff, AllOfStatistics.Ch16.cate, AllOfStatistics.Ch16.condMeanDiffGiven}
+  \lean{AllOfStatistics.Ch16.obsOutcome, AllOfStatistics.Ch16.ate, AllOfStatistics.Ch16.condMeanDiff, AllOfStatistics.Ch16.cate, AllOfStatistics.Ch16.condMeanDiffGiven, AllOfStatistics.Ch16.diffInMeansEst, AllOfStatistics.Ch16.causalRegression, AllOfStatistics.Ch16.obsOutcomeGen, AllOfStatistics.Ch16.obsRegressionAtom, AllOfStatistics.Ch16.backdoorPlugInEst, AllOfStatistics.Ch16.condCausalRegression}
   \leanok
   Given treatment $A : \Omega \to \mathrm{Bool}$ and potential outcomes $Y_0, Y_1 : \Omega \to \R$,
   causal consistency defines $Y = A Y_1 + (1 - A) Y_0$, with ATE $\theta = \E[Y_1] - \E[Y_0]$
@@ -1281,7 +1311,7 @@ back-door adjustment under conditional ignorability, and doubly robust AIPW esti
 
 \begin{theorem}[Association $\neq$ Causation and Randomization Identification]
   \label{thm:randomization_ate}
-  \lean{AllOfStatistics.Ch16.cond_exp_eq_exp_of_indep, AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep, AllOfStatistics.Ch16.ate_eq_condMeanDiff_of_indep, AllOfStatistics.Ch16.association_not_causation, AllOfStatistics.Ch16.randomization_cond_causal_effect, AllOfStatistics.Ch16.cond_causal_effect_not_identifiable_without_randomization}
+  \lean{AllOfStatistics.Ch16.cond_exp_eq_exp_of_indep, AllOfStatistics.Ch16.ate_eq_diff_cond_exp_of_indep, AllOfStatistics.Ch16.ate_eq_condMeanDiff_of_indep, AllOfStatistics.Ch16.diffInMeansEst_tendsto_ae, AllOfStatistics.Ch16.diffInMeansEst_weakly_consistent, AllOfStatistics.Ch16.association_not_causation, AllOfStatistics.Ch16.simpsons_paradox, AllOfStatistics.Ch16.randomization_cond_causal_effect, AllOfStatistics.Ch16.randomization_causalRegression_eq_condExp, AllOfStatistics.Ch16.randomization_causalRegression_eq_atom, AllOfStatistics.Ch16.cond_causal_effect_not_identifiable_without_randomization, AllOfStatistics.Ch16.causalRegression_ne_obsRegression_without_randomization}
   \uses{def:causal_ate}
   \leanok
   Constructs explicit confounded counterexamples on $\mathrm{Fin}\,4$ separating ATE/CATE
@@ -1296,7 +1326,7 @@ back-door adjustment under conditional ignorability, and doubly robust AIPW esti
 
 \begin{theorem}[Back-Door Adjustment, Ignorability--MAR Bridge, and AIPW Identification]
   \label{thm:aipw_bridge}
-  \lean{AllOfStatistics.Ch16.condIndep_isMissingAtRandom_of_finite, AllOfStatistics.Ch16.backdoor_adjustment_formula, AllOfStatistics.Ch16.backdoor_adjustment_cate, AllOfStatistics.Ch16.aipw_double_robustness_bridge, AllOfStatistics.Ch16.aipw_causal_mean_eq}
+  \lean{AllOfStatistics.Ch16.condIndep_isMissingAtRandom_of_finite, AllOfStatistics.Ch16.backdoor_adjustment_formula, AllOfStatistics.Ch16.backdoor_adjustment_general, AllOfStatistics.Ch16.backdoor_plugIn_consistent, AllOfStatistics.Ch16.backdoor_plugIn_consistent_of_uniform, AllOfStatistics.Ch16.stronglyMeasurable_condCausalRegression, AllOfStatistics.Ch16.setIntegral_obsOutcome_eq_condCausalRegression, AllOfStatistics.Ch16.condExp_obsOutcome_eq_condCausalRegression, AllOfStatistics.Ch16.backdoor_adjustment_continuous, AllOfStatistics.Ch16.backdoor_adjustment_continuous_of_condExp, AllOfStatistics.Ch16.backdoor_adjustment_continuous_of_pos_density, AllOfStatistics.Ch16.backdoor_adjustment_continuous_everywhere, AllOfStatistics.Ch16.backdoor_adjustment_cate, AllOfStatistics.Ch16.aipw_double_robustness_bridge, AllOfStatistics.Ch16.aipw_causal_mean_eq, AllOfStatistics.Ch16.aipw_ate_double_robustness}
   \uses{def:causal_ate}
   \leanok
   Under conditional ignorability $(Y_0, Y_1) \indep A \mid Z$ and arm positivity on finite $Z$,
@@ -1319,7 +1349,7 @@ the Verma--Pearl characterization of DAG Markov equivalence.
 
 \begin{definition}[Graphoid Axioms, Finite DAGs, Local Markov, d-Separation, Faithfulness, and Colliders]
   \label{def:dag_factorization}
-  \lean{AllOfStatistics.Ch17.IsSemiGraphoid, AllOfStatistics.Ch17.IsGraphoid, AllOfStatistics.Ch17.DAG, AllOfStatistics.Ch17.DAG.parents, AllOfStatistics.Ch17.FactorsOverDAG, AllOfStatistics.Ch17.IsLocalMarkovDAG, AllOfStatistics.Ch17.DAG.skeleton, AllOfStatistics.Ch17.DAG.IsDSeparated, AllOfStatistics.Ch17.IsFaithful, AllOfStatistics.Ch17.IsFaithfulPi, AllOfStatistics.Ch17.IsFaithfulDisjoint, AllOfStatistics.Ch17.DAG.IsUnshieldedCollider, AllOfStatistics.Ch17.MarkovEquivalent}
+  \lean{AllOfStatistics.Ch17.IsSemiGraphoid, AllOfStatistics.Ch17.IsGraphoid, AllOfStatistics.Ch17.ProbCondIndep, AllOfStatistics.Ch17.IsDisjointGraphoid, AllOfStatistics.Ch17.DAG, AllOfStatistics.Ch17.DAG.parents, AllOfStatistics.Ch17.chainDAG3, AllOfStatistics.Ch17.FactorsOverDAG, AllOfStatistics.Ch17.MeasurableFactorsOverDAG, AllOfStatistics.Ch17.IsLocalMarkovDAG, AllOfStatistics.Ch17.DensityIsLocalMarkovDAG, AllOfStatistics.Ch17.DAG.skeleton, AllOfStatistics.Ch17.DAG.IsDSeparated, AllOfStatistics.Ch17.IsFaithful, AllOfStatistics.Ch17.IsFaithfulPi, AllOfStatistics.Ch17.IsFaithfulDisjoint, AllOfStatistics.Ch17.DensityIsFaithful, AllOfStatistics.Ch17.DensityIsFaithfulDisjoint, AllOfStatistics.Ch17.gaussianDAGKernel, AllOfStatistics.Ch17.gaussianDAGDensity, AllOfStatistics.Ch17.DAG.IsUnshieldedCollider, AllOfStatistics.Ch17.MarkovEquivalent, AllOfStatistics.Ch17.MeasurableMarkovEquivalent}
   \leanok
   Defines semi-graphoid and positive-law graphoid structures, finite ranked DAGs $G$,
   recursive factorization $p(x) = \prod_v f_v(x_{\mathrm{pa}(v)}, x_v)$, local Markov
@@ -1330,7 +1360,7 @@ the Verma--Pearl characterization of DAG Markov equivalence.
 
 \begin{lemma}[Graphoid Axioms and DAG Local Markov Equivalence]
   \label{lem:dag_props}
-  \lean{AllOfStatistics.Ch17.condIndep_semigraphoid, AllOfStatistics.Ch17.condIndep_intersection_pos, AllOfStatistics.Ch17.condIndep_graphoid_axioms, AllOfStatistics.Ch17.DAG.mem_parents, AllOfStatistics.Ch17.DAG.irrefl, AllOfStatistics.Ch17.DAG.asymm, AllOfStatistics.Ch17.factorsOverDAG_iff_localMarkov, AllOfStatistics.Ch17.markov_chain_condIndep, AllOfStatistics.Ch17.condIndep_of_factorsOver_chainDAG3}
+  \lean{AllOfStatistics.Ch17.condIndep_symmetry, AllOfStatistics.Ch17.condIndep_semigraphoid, AllOfStatistics.Ch17.condIndep_intersection_pos, AllOfStatistics.Ch17.condIndep_graphoid_axioms, AllOfStatistics.Ch17.densityCondIndep_imp_probCondIndep, AllOfStatistics.Ch17.densityCondIndep_count_iff, AllOfStatistics.Ch17.probCondIndep_semigraphoid, AllOfStatistics.Ch17.densityCondIndep_disjoint_graphoid, AllOfStatistics.Ch17.DAG.mem_parents, AllOfStatistics.Ch17.DAG.irrefl, AllOfStatistics.Ch17.DAG.asymm, AllOfStatistics.Ch17.factorsOverDAG_sum_eq_one, AllOfStatistics.Ch17.factorsOverDAG_iff_localMarkov, AllOfStatistics.Ch17.MeasurableFactorsOverDAG.measurable, AllOfStatistics.Ch17.densityMargin_of_measurableFactorsOverDAG_ancestral, AllOfStatistics.Ch17.measurableFactorsOverDAG_lintegral_eq_one, AllOfStatistics.Ch17.isProbabilityMeasure_of_measurableFactorsOverDAG, AllOfStatistics.Ch17.isFiniteMeasure_of_measurableFactorsOverDAG, AllOfStatistics.Ch17.measurableFactorsOverDAG_count_iff, AllOfStatistics.Ch17.densityIsLocalMarkovDAG_iff_sdiff, AllOfStatistics.Ch17.measurableFactorsOverDAG_implies_densityLocalMarkov, AllOfStatistics.Ch17.densityLocalMarkov_implies_measurableFactorsOverDAG, AllOfStatistics.Ch17.measurableFactorsOverDAG_iff_densityLocalMarkov, AllOfStatistics.Ch17.probCondIndep_localMarkov_of_measurableFactorsOverDAG, AllOfStatistics.Ch17.markov_chain_condIndep, AllOfStatistics.Ch17.condIndep_of_factorsOver_chainDAG3}
   \uses{def:dag_factorization}
   \leanok
   Verifies all semi-graphoid and positive-law intersection axioms for \texttt{TauCeti.GraphicalModel.CondIndep}
@@ -1345,7 +1375,7 @@ the Verma--Pearl characterization of DAG Markov equivalence.
 
 \begin{theorem}[d-Separation Soundness, Completeness, Faithfulness, and Verma--Pearl Equivalence]
   \label{thm:markov_chain_ci}
-  \lean{AllOfStatistics.Ch17.DAG.isDSeparated_iff_isMoralSeparated, AllOfStatistics.Ch17.condIndep_of_isMoralSeparated, AllOfStatistics.Ch17.d_separation_sound, AllOfStatistics.Ch17.d_separation_complete, AllOfStatistics.Ch17.d_separation_iff_forall_factorsOverDAG, AllOfStatistics.Ch17.d_separation_iff_forall_factorsOverDAG_pi, AllOfStatistics.Ch17.d_separation_iff_condIndep_of_faithful, AllOfStatistics.Ch17.d_separation_iff_condIndep_of_faithful_pi, AllOfStatistics.Ch17.d_separation_iff_condIndep_of_faithfulDisjoint, AllOfStatistics.Ch17.exists_disjoint_nonfaithful_distribution_iff, AllOfStatistics.Ch17.exists_pos_nonfaithful_distribution_iff, AllOfStatistics.Ch17.markovEquivalent_iff_sameSkeletonAndColliders, AllOfStatistics.Ch17.markovEquivalent_iff_sameDSeparations, AllOfStatistics.Ch17.sameDSeparations_iff_sameSkeletonAndColliders}
+  \lean{AllOfStatistics.Ch17.DAG.isDSeparated_iff_isMoralSeparated, AllOfStatistics.Ch17.condIndep_of_isMoralSeparated, AllOfStatistics.Ch17.d_separation_sound, AllOfStatistics.Ch17.d_separation_complete, AllOfStatistics.Ch17.d_separation_iff_forall_factorsOverDAG, AllOfStatistics.Ch17.d_separation_iff_forall_factorsOverDAG_pi, AllOfStatistics.Ch17.d_separation_iff_condIndep_of_faithful, AllOfStatistics.Ch17.d_separation_iff_condIndep_of_faithful_pi, AllOfStatistics.Ch17.d_separation_iff_condIndep_of_faithfulDisjoint, AllOfStatistics.Ch17.exists_disjoint_nonfaithful_distribution_iff, AllOfStatistics.Ch17.exists_pos_nonfaithful_distribution_iff, AllOfStatistics.Ch17.density_d_separation_sound, AllOfStatistics.Ch17.probCondIndep_of_isDSeparated, AllOfStatistics.Ch17.density_d_separation_iff_of_faithful, AllOfStatistics.Ch17.density_d_separation_iff_of_faithfulDisjoint, AllOfStatistics.Ch17.density_d_separation_iff_forall_measurableFactorsOverDAG, AllOfStatistics.Ch17.densityMargin_le_prod_of_bounded_kernels, AllOfStatistics.Ch17.densityMargin_ne_top_of_bounded_kernels, AllOfStatistics.Ch17.gaussianDAG_measurableFactorsOverDAG, AllOfStatistics.Ch17.gaussianDAG_pos, AllOfStatistics.Ch17.gaussianDAG_densityMargin_ne_top, AllOfStatistics.Ch17.gaussianDAG_isProbabilityMeasure, AllOfStatistics.Ch17.gaussianDAG_d_separation_sound, AllOfStatistics.Ch17.gaussianDAG_probCondIndep_of_isDSeparated, AllOfStatistics.Ch17.factorsOverDAG_iff_of_markovEquivalent, AllOfStatistics.Ch17.markovEquivalent_iff_sameSkeletonAndColliders, AllOfStatistics.Ch17.markovEquivalent_iff_sameDSeparations, AllOfStatistics.Ch17.sameDSeparations_iff_sameSkeletonAndColliders, AllOfStatistics.Ch17.measurableFactorsOverDAG_iff_of_sameDSeparations, AllOfStatistics.Ch17.measurableMarkovEquivalent_of_sameDSeparations, AllOfStatistics.Ch17.sameSkeletonAndUnshieldedColliders_of_measurableMarkovEquivalent, AllOfStatistics.Ch17.measurableMarkovEquivalent_iff_sameSkeletonAndColliders, AllOfStatistics.Ch17.measurableMarkovEquivalent_iff_sameDSeparations, AllOfStatistics.Ch17.measurableMarkovEquivalent_iff_markovEquivalent, AllOfStatistics.Ch17.measurableFactorsOverDAG_iff_of_measurableMarkovEquivalent}
   \uses{def:dag_factorization, lem:dag_props}
   \leanok
   Establishes equivalence of d-separation and separation in the ancestral moral graph
@@ -1370,7 +1400,7 @@ theorem characterizing Gibbs clique factorizations.
 
 \begin{definition}[Graph Separation, Undirected Markov Properties, and Gibbs Factorization]
   \label{def:undirected_markov}
-  \lean{AllOfStatistics.Ch18.IsSeparated, AllOfStatistics.Ch18.IsPairwiseMarkov, AllOfStatistics.Ch18.IsLocalMarkov, AllOfStatistics.Ch18.IsGlobalMarkov, AllOfStatistics.Ch18.IsClique, AllOfStatistics.Ch18.GibbsFactorizes}
+  \lean{AllOfStatistics.Ch18.IsSeparated, AllOfStatistics.Ch18.IsPairwiseMarkov, AllOfStatistics.Ch18.IsLocalMarkov, AllOfStatistics.Ch18.IsGlobalMarkov, AllOfStatistics.Ch18.DensityIsPairwiseMarkov, AllOfStatistics.Ch18.DensityIsGlobalMarkov, AllOfStatistics.Ch18.IsClique, AllOfStatistics.Ch18.GibbsFactorizes, AllOfStatistics.Ch18.MeasurableGibbsFactorizes}
   \leanok
   On a finite \texttt{SimpleGraph V}, defines path separation $A \perp_G B \mid S$, pairwise,
   local, and global Markov properties on \texttt{TauCeti.GraphicalModel.CondIndep}, cliques,
@@ -1379,7 +1409,7 @@ theorem characterizing Gibbs clique factorizations.
 
 \begin{theorem}[Equivalence of Pairwise, Local, and Global Markov Properties]
   \label{thm:undirected_markov_equiv}
-  \lean{AllOfStatistics.Ch18.IsGlobalMarkov.isLocalMarkov, AllOfStatistics.Ch18.IsLocalMarkov.isPairwiseMarkov, AllOfStatistics.Ch18.IsPairwiseMarkov.isGlobalMarkov_of_pos, AllOfStatistics.Ch18.pairwiseMarkov_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.localMarkov_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.pairwiseMarkov_iff_localMarkov_of_pos}
+  \lean{AllOfStatistics.Ch18.IsGlobalMarkov.isLocalMarkov, AllOfStatistics.Ch18.IsLocalMarkov.isPairwiseMarkov, AllOfStatistics.Ch18.IsPairwiseMarkov.isGlobalMarkov_of_pos, AllOfStatistics.Ch18.pairwiseMarkov_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.localMarkov_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.pairwiseMarkov_iff_localMarkov_of_pos, AllOfStatistics.Ch18.GibbsFactorizes.isGlobalMarkov, AllOfStatistics.Ch18.DensityIsPairwiseMarkov.isGlobalMarkov_of_pos, AllOfStatistics.Ch18.densityCondIndep_imp_condIndepFun, AllOfStatistics.Ch18.densityPairwiseMarkov_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.densityLocalMarkov_iff_globalMarkov_of_pos}
   \uses{def:undirected_markov}
   \leanok
   Global $\Rightarrow$ local $\Rightarrow$ pairwise holds unconditionally, and for every
@@ -1393,7 +1423,7 @@ theorem characterizing Gibbs clique factorizations.
 
 \begin{theorem}[Hammersley--Clifford Theorem]
   \label{thm:hammersley_clifford}
-  \lean{AllOfStatistics.Ch18.GibbsFactorizes.isPairwiseMarkov, AllOfStatistics.Ch18.IsPairwiseMarkov.gibbsFactorizes_of_pos, AllOfStatistics.Ch18.hammersley_clifford, AllOfStatistics.Ch18.gibbsFactorizes_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.gibbsFactorizes_iff_localMarkov_of_pos}
+  \lean{AllOfStatistics.Ch18.GibbsFactorizes.isPairwiseMarkov, AllOfStatistics.Ch18.IsPairwiseMarkov.gibbsFactorizes_of_pos, AllOfStatistics.Ch18.hammersley_clifford, AllOfStatistics.Ch18.gibbsFactorizes_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.gibbsFactorizes_iff_localMarkov_of_pos, AllOfStatistics.Ch18.density_hammersley_clifford, AllOfStatistics.Ch18.density_gibbsFactorizes_iff_globalMarkov_of_pos, AllOfStatistics.Ch18.ggm_gibbsFactorizes_and_globalMarkov}
   \uses{thm:undirected_markov_equiv}
   \leanok
   A strictly positive finite distribution $p$ factorizes into positive potentials over the
@@ -1416,7 +1446,7 @@ convergence.
 
 \begin{definition}[M\"obius Interaction Terms, Log-Linear Models, and Deviance]
   \label{def:loglinear_models}
-  \lean{AllOfStatistics.Ch19.mobiusLogLinearCoeff, AllOfStatistics.Ch19.InLogLinearModel, AllOfStatistics.Ch19.IsHierarchicalModel, AllOfStatistics.Ch19.interactionGraph, AllOfStatistics.Ch19.IsGraphicalModel, AllOfStatistics.Ch19.tableLogLik, AllOfStatistics.Ch19.saturatedLogLik, AllOfStatistics.Ch19.submodelLogLik, AllOfStatistics.Ch19.deviance, AllOfStatistics.Ch19.allOnesVec, AllOfStatistics.Ch19.IsLogLinearProb, AllOfStatistics.Ch19.logLinearSubspace, AllOfStatistics.Ch19.multinomialCounts}
+  \lean{AllOfStatistics.Ch19.mobiusLogLinearCoeff, AllOfStatistics.Ch19.InLogLinearModel, AllOfStatistics.Ch19.IsHierarchicalModel, AllOfStatistics.Ch19.downwardClosure, AllOfStatistics.Ch19.interactionGraph, AllOfStatistics.Ch19.IsGraphicalModel, AllOfStatistics.Ch19.tableLogLik, AllOfStatistics.Ch19.saturatedLogLik, AllOfStatistics.Ch19.submodelLogLik, AllOfStatistics.Ch19.deviance, AllOfStatistics.Ch19.allOnesVec, AllOfStatistics.Ch19.IsLogLinearProb, AllOfStatistics.Ch19.logLinearSubspace, AllOfStatistics.Ch19.multinomialCounts}
   \leanok
   Defines M\"obius interaction coefficients $\psi_A(x)$ normalized to baseline $x_0$,
   hierarchical and graphical interaction classes, the linear subspace
@@ -1426,7 +1456,7 @@ convergence.
 
 \begin{theorem}[Log-Linear Expansion, Conditional Independence, and Model Hierarchy]
   \label{thm:loglinear_structure}
-  \lean{AllOfStatistics.Ch19.log_linear_expansion, AllOfStatistics.Ch19.log_linear_unique, AllOfStatistics.Ch19.condIndep_iff_factorization, AllOfStatistics.Ch19.condIndep_iff_cross_psi_zero, AllOfStatistics.Ch19.graphical_is_hierarchical, AllOfStatistics.Ch19.hierarchical_not_graphical_counterexample}
+  \lean{AllOfStatistics.Ch19.log_linear_expansion, AllOfStatistics.Ch19.log_linear_unique, AllOfStatistics.Ch19.condIndep_iff_factorization, AllOfStatistics.Ch19.condIndep_iff_cross_psi_zero, AllOfStatistics.Ch19.isGraphicalModel_iff_exists_simpleGraph, AllOfStatistics.Ch19.isHierarchicalModel_downwardClosure, AllOfStatistics.Ch19.graphical_is_hierarchical, AllOfStatistics.Ch19.hierarchical_not_graphical_counterexample}
   \uses{def:loglinear_models}
   \leanok
   Every positive PMF admits a unique baseline-normalized expansion $\log p(x) = \sum_A \psi_A(x)$;
@@ -1462,7 +1492,7 @@ convergence.
 \label{ch:nonparametric}
 
 This chapter formalizes Chapter~20 of \emph{All of Statistics}: ISE/MISE bias--variance
-decomposition, histogram mean/variance/MISE (`C^{1,1}` expansion and achievable $O(n^{-2/3})$
+decomposition, histogram mean/variance/MISE ($C^{1,1}$ expansion and achievable $O(n^{-2/3})$
 rate) and cross-validation shortcuts, growing-bin simultaneous confidence bands, kernel density
 estimation (KDE) via Tau Ceti with $C^2$ MISE $O(n^{-4/5})$ rate, LOOCV double-sum shortcut and
 concrete Stone optimality, and Nadaraya--Watson kernel regression with $O(n^{-4/5})$ MISE and
@@ -1481,7 +1511,7 @@ exact hat-matrix LOOCV shortcuts.
 \begin{theorem}[Histogram Theory: Moments, MISE, Optimal Binwidth, CV, and Confidence Bands]
   \label{thm:histogram_theory}
   \lean{AllOfStatistics.Ch20.lintegral_ise_swap, AllOfStatistics.Ch20.mise_eq_int_bias_sq_add_int_variance, AllOfStatistics.Ch20.measurableSet_histBin, AllOfStatistics.Ch20.histBin_subset_Icc, AllOfStatistics.Ch20.pairwise_disjoint_histBin, AllOfStatistics.Ch20.iUnion_histBin_eq_Icc, AllOfStatistics.Ch20.volume_histBin, AllOfStatistics.Ch20.volume_real_histBin, AllOfStatistics.Ch20.histogramEstimator_apply_of_mem, AllOfStatistics.Ch20.histogramEstimator_apply_of_notMem, AllOfStatistics.Ch20.histMeanDensity_apply_of_mem, AllOfStatistics.Ch20.histMeanDensity_apply_of_notMem, AllOfStatistics.Ch20.histogramEstimator_nonneg, AllOfStatistics.Ch20.histMeanDensity_nonneg, AllOfStatistics.Ch20.measurable_histogramEstimator_apply, AllOfStatistics.Ch20.measurable_histogramEstimator_uncurry, AllOfStatistics.Ch20.sum_histCount_eq, AllOfStatistics.Ch20.sum_histBinProbHat_eq_one, AllOfStatistics.Ch20.integral_histogramEstimator, AllOfStatistics.Ch20.integral_sq_histogramEstimator, AllOfStatistics.Ch20.histogram_mean_and_variance, AllOfStatistics.Ch20.histogram_mise_decomp, AllOfStatistics.Ch20.histogram_variance_sub_inv_le, AllOfStatistics.Ch20.integral_sq_sub_mean_le_of_lipschitz, AllOfStatistics.Ch20.histogram_bias_sq_bound_of_lipschitz, AllOfStatistics.Ch20.asympHistMISE, AllOfStatistics.Ch20.histOptimalBinWidth, AllOfStatistics.Ch20.histogram_mise_optimal_binwidth, AllOfStatistics.Ch20.histogram_asymp_bias_of_lipschitz_deriv, AllOfStatistics.Ch20.histogram_mise_expansion, AllOfStatistics.Ch20.histogram_mise_asymptotic, AllOfStatistics.Ch20.histogram_mise_optimal_rate, AllOfStatistics.Ch20.histMeanDensity_sub_le_of_lipschitz, AllOfStatistics.Ch20.histogramLOO_apply_of_mem, AllOfStatistics.Ch20.histogramLOO_apply_of_notMem, AllOfStatistics.Ch20.histogram_cv_unbiased, AllOfStatistics.Ch20.histogram_cv_shortcut, AllOfStatistics.Ch20.mem_histBand_iff_abs_sqrt_le, AllOfStatistics.Ch20.histogram_confidence_band, AllOfStatistics.Ch20.histogram_confidence_band_normal, AllOfStatistics.Ch20.histogram_confidence_band_asymptotic, AllOfStatistics.Ch20.histogram_confidence_band_growing_asymptotic, AllOfStatistics.Ch20.histogram_confidence_band_true_density_asymptotic, AllOfStatistics.Ch20.histogram_confidence_band_true_density_finite}
-  \uses{def:nonparametric_estimators, thm:bias_variance, thm:ch04_concentration, thm:berry_esseen_stein, thm:delta_method_real}
+  \uses{def:nonparametric_estimators, thm:bias_variance, thm:ch04_concentration, thm:berry_esseen, thm:delta_method_real}
   \leanok
   Establishes Tonelli MISE decomposition, binwise mean $p_j/h$ and variance
   $p_j(1 - p_j)/(nh^2)$, MISE decomposition and $[0,1]$-$C^{1,1}$ asymptotic MISE expansion
@@ -1529,7 +1559,7 @@ wavelet thresholding zeroing pure Gaussian noise.
 
 \begin{theorem}[Orthogonal Series Density Estimation and Stein Unbiased Risk]
   \label{thm:series_density}
-  \lean{AllOfStatistics.Ch21.IsOrthonormalSystem, AllOfStatistics.Ch21.seriesDensityTrueCoeff, AllOfStatistics.Ch21.seriesDensityCoeff, AllOfStatistics.Ch21.seriesDensityEstimator, AllOfStatistics.Ch21.seriesDensity_coeff_mean_var, AllOfStatistics.Ch21.seriesDensity_l2_error_identity, AllOfStatistics.Ch21.seriesDensity_risk_formula, AllOfStatistics.Ch21.seriesDensity_risk_formula_tsum, AllOfStatistics.Ch21.seriesDensitySteinRisk, AllOfStatistics.Ch21.seriesDensityRiskHat, AllOfStatistics.Ch21.seriesDensity_stein_risk_unbiased, AllOfStatistics.Ch21.seriesDensity_confidence_band, AllOfStatistics.Ch21.seriesDensity_pointwise_clt_interval}
+  \lean{AllOfStatistics.Ch21.IsOrthonormalSystem, AllOfStatistics.Ch21.seriesDensityTrueCoeff, AllOfStatistics.Ch21.seriesDensityCoeff, AllOfStatistics.Ch21.seriesDensityEstimator, AllOfStatistics.Ch21.seriesDensity_coeff_mean_var, AllOfStatistics.Ch21.seriesDensity_l2_error_identity, AllOfStatistics.Ch21.seriesDensity_risk_formula, AllOfStatistics.Ch21.seriesDensity_risk_formula_tsum, AllOfStatistics.Ch21.seriesDensitySteinRisk, AllOfStatistics.Ch21.seriesDensityRiskHat, AllOfStatistics.Ch21.seriesDensity_stein_risk_unbiased, AllOfStatistics.Ch21.seriesDensity_confidence_band, AllOfStatistics.Ch21.seriesDensity_pointwise_clt_interval, AllOfStatistics.Ch21.seriesDensity_coeff_vec_clt, AllOfStatistics.Ch21.seriesDensity_mahalanobis_tendsto_chiSquared, AllOfStatistics.Ch21.seriesDensity_simultaneous_asymptotic_band, AllOfStatistics.Ch21.seriesDensity_simultaneous_asymptotic_band_true, AllOfStatistics.Ch21.seriesDensityEmpCov, AllOfStatistics.Ch21.seriesDensity_simultaneous_asymptotic_band_plugin}
   \uses{thm:ch03_moments, thm:ch04_concentration, thm:normal_ci_coverage}
   \leanok
   Under $L^2(\mu)$ orthonormality, sample Fourier coefficients $\hat{\beta}_j$ are unbiased with
@@ -1544,7 +1574,7 @@ wavelet thresholding zeroing pure Gaussian noise.
 
 \begin{theorem}[Gaussian Sequence Bridge, Discrete Series Regression, Haar Wavelets, and Universal Thresholding]
   \label{thm:series_reg_wavelets}
-  \lean{AllOfStatistics.Ch21.gaussSeqRisk_truncation, AllOfStatistics.Ch21.gaussSeqMinimax_ellipsoid_le, AllOfStatistics.Ch21.IsDiscreteOrthonormalOn, AllOfStatistics.Ch21.isDiscreteOrthonormalOn_stdBasis, AllOfStatistics.Ch21.seriesRegCoeff, AllOfStatistics.Ch21.seriesRegEstimator, AllOfStatistics.Ch21.seriesReg_coeff_mean_var_cov, AllOfStatistics.Ch21.seriesReg_coeff_gaussian, AllOfStatistics.Ch21.seriesReg_coeff_clt, AllOfStatistics.Ch21.seriesReg_risk_formula, AllOfStatistics.Ch21.seriesReg_confidence_band, AllOfStatistics.Ch21.haarPhi, AllOfStatistics.Ch21.haarLeft, AllOfStatistics.Ch21.haarRight, AllOfStatistics.Ch21.haarMother, AllOfStatistics.Ch21.haarPsi, AllOfStatistics.Ch21.haar_orthonormal, AllOfStatistics.Ch21.universalThreshold, AllOfStatistics.Ch21.gaussianReal_abs_gt_lt, AllOfStatistics.Ch21.universal_threshold_zeroes_noise_bound, AllOfStatistics.Ch21.universal_threshold_zeroes_noise, AllOfStatistics.Ch21.hardThreshold, AllOfStatistics.Ch21.softThreshold, AllOfStatistics.Ch21.universal_threshold_hard_soft_zeroes_noise}
+  \lean{AllOfStatistics.Ch21.gaussSeqRisk_truncation, AllOfStatistics.Ch21.gaussSeqMinimax_ellipsoid_le, AllOfStatistics.Ch21.gaussSeqMinimax_sobolev_ellipsoid_le, AllOfStatistics.Ch21.gaussSeqMinimax_sobolev_rate_sampleSize, AllOfStatistics.Ch21.IsDiscreteOrthonormalOn, AllOfStatistics.Ch21.isDiscreteOrthonormalOn_stdBasis, AllOfStatistics.Ch21.seriesRegCoeff, AllOfStatistics.Ch21.seriesRegEstimator, AllOfStatistics.Ch21.seriesReg_coeff_mean_var_cov, AllOfStatistics.Ch21.seriesReg_coeff_gaussian, AllOfStatistics.Ch21.seriesReg_coeff_clt, AllOfStatistics.Ch21.seriesReg_coeff_fixedDesign_clt_of_lindeberg, AllOfStatistics.Ch21.seriesReg_coeff_fixedDesign_clt, AllOfStatistics.Ch21.seriesReg_coeff_fixedDesign_clt_of_orthonormal, AllOfStatistics.Ch21.seriesReg_fixedDesign_multivariate_clt, AllOfStatistics.Ch21.seriesReg_risk_formula, AllOfStatistics.Ch21.seriesReg_risk_formula_general, AllOfStatistics.Ch21.seriesReg_risk_formula_complete, AllOfStatistics.Ch21.seriesReg_gaussian_l2_chiSquared, AllOfStatistics.Ch21.seriesReg_gaussian_simultaneous_band, AllOfStatistics.Ch21.seriesReg_fixedDesign_l2_tendsto_chiSquared, AllOfStatistics.Ch21.seriesReg_simultaneous_asymptotic_band, AllOfStatistics.Ch21.seriesReg_simultaneous_asymptotic_band_studentized, AllOfStatistics.Ch21.seriesReg_simultaneous_asymptotic_band_true, AllOfStatistics.Ch21.seriesReg_confidence_band, AllOfStatistics.Ch21.haarPhi, AllOfStatistics.Ch21.haarLeft, AllOfStatistics.Ch21.haarRight, AllOfStatistics.Ch21.haarMother, AllOfStatistics.Ch21.haarPsi, AllOfStatistics.Ch21.haar_orthonormal, AllOfStatistics.Ch21.haarHilbertBasis, AllOfStatistics.Ch21.orthonormal_haarBasisFun, AllOfStatistics.Ch21.haar_span_orthogonal_eq_bot, AllOfStatistics.Ch21.haar_dense_span, AllOfStatistics.Ch21.haar_parseval, AllOfStatistics.Ch21.haar_hasSum_expansion, AllOfStatistics.Ch21.universalThreshold, AllOfStatistics.Ch21.gaussianReal_abs_gt_lt, AllOfStatistics.Ch21.universal_threshold_zeroes_noise_bound, AllOfStatistics.Ch21.universal_threshold_zeroes_noise, AllOfStatistics.Ch21.hardThreshold, AllOfStatistics.Ch21.softThreshold, AllOfStatistics.Ch21.universal_threshold_hard_soft_zeroes_noise}
   \uses{thm:series_density}
   \leanok
   Bridges Tau Ceti's Sobolev ellipsoid minimax bounds, proves finite-dimensional discrete
@@ -1570,7 +1600,7 @@ support-vector KKT optimality.
 
 \begin{definition}[Binary and Multiclass Classification Risk, Bayes Classifiers, QDA/LDA, VC, and SVM]
   \label{def:bayes_classifier}
-  \lean{AllOfStatistics.Ch22.classRisk, AllOfStatistics.Ch22.bayesClassifier, AllOfStatistics.Ch22.measurable_bayesClassifier, AllOfStatistics.Ch22.classLoss, AllOfStatistics.Ch22.empiricalClassRisk, AllOfStatistics.Ch22.multiclassRisk, AllOfStatistics.Ch22.IsMulticlassCondProb, AllOfStatistics.Ch22.argMaxFin, AllOfStatistics.Ch22.multiclassBayesClassifier, AllOfStatistics.Ch22.qdaScore, AllOfStatistics.Ch22.ldaScore, AllOfStatistics.Ch22.qdaClassifier, AllOfStatistics.Ch22.ldaClassifier, AllOfStatistics.Ch22.gaussianMixJointMeasure, AllOfStatistics.Ch22.gaussianPosteriorProb, AllOfStatistics.Ch22.fisherRayleighQuotient, AllOfStatistics.Ch22.Shatters, AllOfStatistics.Ch22.traceFamily, AllOfStatistics.Ch22.shatterCoeff, AllOfStatistics.Ch22.vcDim, AllOfStatistics.Ch22.classErrorSets, AllOfStatistics.Ch22.classGraphSets, AllOfStatistics.Ch22.empRiskSample, AllOfStatistics.Ch22.HasCountableSampleApproximant, AllOfStatistics.Ch22.HasCountableSetApproximant, AllOfStatistics.Ch22.halfspaceSet, AllOfStatistics.Ch22.linearHalfspaces, AllOfStatistics.Ch22.euclideanHalfspaces, AllOfStatistics.Ch22.linearHalfspaceClassifiers, AllOfStatistics.Ch22.euclideanHalfspaceClassifiers, AllOfStatistics.Ch22.LinearlySeparable, AllOfStatistics.Ch22.SvmFeasible, AllOfStatistics.Ch22.MarginSeparable, AllOfStatistics.Ch22.svmDualObj}
+  \lean{AllOfStatistics.Ch22.classRisk, AllOfStatistics.Ch22.bayesClassifier, AllOfStatistics.Ch22.measurable_bayesClassifier, AllOfStatistics.Ch22.classLoss, AllOfStatistics.Ch22.empiricalClassRisk, AllOfStatistics.Ch22.multiclassRisk, AllOfStatistics.Ch22.IsMulticlassCondProb, AllOfStatistics.Ch22.argMaxFin, AllOfStatistics.Ch22.multiclassBayesClassifier, AllOfStatistics.Ch22.qdaScore, AllOfStatistics.Ch22.ldaScore, AllOfStatistics.Ch22.qdaClassifier, AllOfStatistics.Ch22.ldaClassifier, AllOfStatistics.Ch22.gaussianMixJointMeasure, AllOfStatistics.Ch22.gaussianPosteriorProb, AllOfStatistics.Ch22.fisherRayleighQuotient, AllOfStatistics.Ch22.empiricalClassMean, AllOfStatistics.Ch22.empiricalScatterMatrix, AllOfStatistics.Ch22.withinClassScatter, AllOfStatistics.Ch22.Shatters, AllOfStatistics.Ch22.traceFamily, AllOfStatistics.Ch22.shatterCoeff, AllOfStatistics.Ch22.vcDim, AllOfStatistics.Ch22.classErrorSets, AllOfStatistics.Ch22.classGraphSets, AllOfStatistics.Ch22.empRiskSample, AllOfStatistics.Ch22.HasCountableSampleApproximant, AllOfStatistics.Ch22.HasCountableSetApproximant, AllOfStatistics.Ch22.halfspaceSet, AllOfStatistics.Ch22.linearHalfspaces, AllOfStatistics.Ch22.euclideanHalfspaces, AllOfStatistics.Ch22.linearHalfspaceClassifiers, AllOfStatistics.Ch22.euclideanHalfspaceClassifiers, AllOfStatistics.Ch22.LinearlySeparable, AllOfStatistics.Ch22.SvmFeasible, AllOfStatistics.Ch22.MarginSeparable, AllOfStatistics.Ch22.svmDualObj, AllOfStatistics.Ch22.svmHyperplane, AllOfStatistics.Ch22.StrictlySeparates, AllOfStatistics.Ch22.svmGeometricMargin}
   \leanok
   Defines binary and multiclass classification risk, empirical risk $\hat{L}_n$, Bayes
   classifiers, QDA/LDA scores, Fisher's Rayleigh quotient, shattering coefficients and VC
@@ -1580,7 +1610,7 @@ support-vector KKT optimality.
 
 \begin{theorem}[Bayes Classifier, QDA/LDA, and Fisher's LDA Optimality]
   \label{thm:bayes_classifier_opt}
-  \lean{AllOfStatistics.Ch22.classRisk_eq_integral, AllOfStatistics.Ch22.classRisk_bayesClassifier_eq_integral_min, AllOfStatistics.Ch22.classRisk_bayesClassifier_le, AllOfStatistics.Ch22.measurable_classLoss, AllOfStatistics.Ch22.integral_classLoss_eq_classRisk, AllOfStatistics.Ch22.integral_empiricalClassRisk_eq_classRisk, AllOfStatistics.Ch22.integral_empiricalClassRisk_pi, AllOfStatistics.Ch22.le_multiclassBayesClassifier, AllOfStatistics.Ch22.measurable_multiclassBayesClassifier, AllOfStatistics.Ch22.multiclassRisk_eq_integral, AllOfStatistics.Ch22.multiclassBayesRisk_le, AllOfStatistics.Ch22.exp_qdaScore_eq_weightedGaussianPDF, AllOfStatistics.Ch22.qdaScore_le_iff_weightedGaussianPDF_le, AllOfStatistics.Ch22.isProbabilityMeasure_gaussianMixJointMeasure, AllOfStatistics.Ch22.isMulticlassCondProb_gaussianMix, AllOfStatistics.Ch22.qda_optimal_of_gaussian, AllOfStatistics.Ch22.lda_eq_qda_of_shared_cov, AllOfStatistics.Ch22.ldaClassifier_eq_qdaClassifier, AllOfStatistics.Ch22.lda_optimal_of_gaussian, AllOfStatistics.Ch22.binaryLdaLinear, AllOfStatistics.Ch22.fisher_lda_maximizer}
+  \lean{AllOfStatistics.Ch22.classRisk_eq_integral, AllOfStatistics.Ch22.classRisk_bayesClassifier_eq_integral_min, AllOfStatistics.Ch22.classRisk_bayesClassifier_le, AllOfStatistics.Ch22.measurable_classLoss, AllOfStatistics.Ch22.integral_classLoss_eq_classRisk, AllOfStatistics.Ch22.integral_empiricalClassRisk_eq_classRisk, AllOfStatistics.Ch22.integral_empiricalClassRisk_pi, AllOfStatistics.Ch22.le_multiclassBayesClassifier, AllOfStatistics.Ch22.measurable_multiclassBayesClassifier, AllOfStatistics.Ch22.multiclassRisk_eq_integral, AllOfStatistics.Ch22.multiclassBayesRisk_le, AllOfStatistics.Ch22.exp_qdaScore_eq_weightedGaussianPDF, AllOfStatistics.Ch22.qdaScore_le_iff_weightedGaussianPDF_le, AllOfStatistics.Ch22.isProbabilityMeasure_gaussianMixJointMeasure, AllOfStatistics.Ch22.isMulticlassCondProb_gaussianMix, AllOfStatistics.Ch22.qda_optimal_of_gaussian, AllOfStatistics.Ch22.lda_eq_qda_of_shared_cov, AllOfStatistics.Ch22.ldaClassifier_eq_qdaClassifier, AllOfStatistics.Ch22.lda_optimal_of_gaussian, AllOfStatistics.Ch22.binaryLdaLinear, AllOfStatistics.Ch22.fisher_lda_maximizer, AllOfStatistics.Ch22.inner_empiricalScatterMatrix_eq, AllOfStatistics.Ch22.withinClassScatter_posSemidef, AllOfStatistics.Ch22.fisherRayleighQuotient_withinClassScatter_eq, AllOfStatistics.Ch22.fisher_lda_maximizer_eq_iff, AllOfStatistics.Ch22.fisher_lda_empirical_maximizer}
   \uses{def:bayes_classifier}
   \leanok
   Establishes unbiasedness of empirical risk, binary and multiclass Bayes optimality, QDA and
@@ -1595,7 +1625,7 @@ support-vector KKT optimality.
 
 \begin{theorem}[PAC Bounds, Sauer--Shelah, VC Inequality, Radon VC Dim, and SVM Duality]
   \label{thm:vc_svm}
-  \lean{AllOfStatistics.Ch22.finite_class_uniform_hoeffding, AllOfStatistics.Ch22.finite_class_pac_bound, AllOfStatistics.Ch22.shatters_iff_traceFamily_eq_powerset, AllOfStatistics.Ch22.card_traceFamily_le_two_pow, AllOfStatistics.Ch22.bddAbove_shatterCoeff_set, AllOfStatistics.Ch22.card_traceFamily_le_shatterCoeff, AllOfStatistics.Ch22.card_le_vcDim_of_shatters, AllOfStatistics.Ch22.card_le_of_shatters_of_vcDim_le, AllOfStatistics.Ch22.sauer_shelah_bound, AllOfStatistics.Ch22.shatterCoeff_classErrorSets_le, AllOfStatistics.Ch22.measurable_empRiskSample, AllOfStatistics.Ch22.vc_inequality_of_measurable, AllOfStatistics.Ch22.vc_inequality_countable, AllOfStatistics.Ch22.vc_generalization_bound, AllOfStatistics.Ch22.vc_symmetrization_outer, AllOfStatistics.Ch22.vc_inequality_of_separable, AllOfStatistics.Ch22.vc_inequality_setSystem_of_separable, AllOfStatistics.Ch22.vc_inequality_setSystem_countable, AllOfStatistics.Ch22.vc_inequality_setSystem_of_vcDim, AllOfStatistics.Ch22.vc_generalization_bound_of_separable, AllOfStatistics.Ch22.linearHalfspaces_vc_inequality_setSystem, AllOfStatistics.Ch22.linearHalfspaceClassifiers_vc_generalization_bound, AllOfStatistics.Ch22.euclideanHalfspaceClassifiers_vc_generalization_bound, AllOfStatistics.Ch22.vcDim_linearClassifiers, AllOfStatistics.Ch22.vcDim_euclideanHalfspaces, AllOfStatistics.Ch22.linearlySeparable_iff_margin_ge_one, AllOfStatistics.Ch22.svm_geometric_margin_bound, AllOfStatistics.Ch22.maxMargin_unique, AllOfStatistics.Ch22.maxMargin_bias_unique, AllOfStatistics.Ch22.exists_maxMargin_minimizer, AllOfStatistics.Ch22.svmDualObj_eq_gram, AllOfStatistics.Ch22.svm_weak_duality, AllOfStatistics.Ch22.svm_kkt_dual_optimal, AllOfStatistics.Ch22.svm_strong_duality, AllOfStatistics.Ch22.svm_support_vector_bias, AllOfStatistics.Ch22.svm_exists_support_vector, AllOfStatistics.Ch22.svm_dual_classifier_eq}
+  \lean{AllOfStatistics.Ch22.finite_class_uniform_hoeffding, AllOfStatistics.Ch22.finite_class_pac_bound, AllOfStatistics.Ch22.shatters_iff_traceFamily_eq_powerset, AllOfStatistics.Ch22.card_traceFamily_le_two_pow, AllOfStatistics.Ch22.bddAbove_shatterCoeff_set, AllOfStatistics.Ch22.card_traceFamily_le_shatterCoeff, AllOfStatistics.Ch22.card_le_vcDim_of_shatters, AllOfStatistics.Ch22.card_le_of_shatters_of_vcDim_le, AllOfStatistics.Ch22.sauer_shelah_bound, AllOfStatistics.Ch22.shatterCoeff_classErrorSets_le, AllOfStatistics.Ch22.measurable_empRiskSample, AllOfStatistics.Ch22.vc_inequality_of_measurable, AllOfStatistics.Ch22.vc_inequality_countable, AllOfStatistics.Ch22.vc_generalization_bound, AllOfStatistics.Ch22.vc_symmetrization_outer, AllOfStatistics.Ch22.vc_inequality_of_separable, AllOfStatistics.Ch22.vc_inequality_iSup_of_separable, AllOfStatistics.Ch22.vc_inequality_setSystem_of_separable, AllOfStatistics.Ch22.vc_inequality_setSystem_iSup_of_separable, AllOfStatistics.Ch22.vc_inequality_setSystem_countable, AllOfStatistics.Ch22.vc_inequality_setSystem_of_vcDim, AllOfStatistics.Ch22.vc_generalization_bound_of_separable, AllOfStatistics.Ch22.hasCountableSetApproximant_linearHalfspaces, AllOfStatistics.Ch22.linearHalfspaces_vc_inequality_setSystem, AllOfStatistics.Ch22.linearHalfspaceClassifiers_vc_generalization_bound, AllOfStatistics.Ch22.euclideanHalfspaceClassifiers_vc_generalization_bound, AllOfStatistics.Ch22.vcDim_linearClassifiers, AllOfStatistics.Ch22.vcDim_euclideanHalfspaces, AllOfStatistics.Ch22.linearlySeparable_iff_margin_ge_one, AllOfStatistics.Ch22.svm_geometric_margin_bound, AllOfStatistics.Ch22.infDist_svmHyperplane, AllOfStatistics.Ch22.svmGeometricMargin_eq_iInf_infDist, AllOfStatistics.Ch22.maxMargin_qp_implies_maxGeometricMargin, AllOfStatistics.Ch22.maxGeometricMargin_implies_qp_minimizer, AllOfStatistics.Ch22.svm_maxGeometricMargin_iff_qp_minimizer, AllOfStatistics.Ch22.exists_unique_maxGeometricMargin_hyperplane, AllOfStatistics.Ch22.maxMargin_unique, AllOfStatistics.Ch22.maxMargin_bias_unique, AllOfStatistics.Ch22.exists_maxMargin_minimizer, AllOfStatistics.Ch22.svmDualObj_eq_gram, AllOfStatistics.Ch22.svm_weak_duality, AllOfStatistics.Ch22.svm_kkt_dual_optimal, AllOfStatistics.Ch22.exists_svm_kkt_multipliers, AllOfStatistics.Ch22.svm_duality_gap_eq, AllOfStatistics.Ch22.svm_strong_duality, AllOfStatistics.Ch22.svm_support_vector_bias, AllOfStatistics.Ch22.svm_exists_support_vector, AllOfStatistics.Ch22.svm_dual_classifier_eq, AllOfStatistics.Ch22.svm_dual_maximizer_recovers_primal, AllOfStatistics.Ch22.svm_dual_maximizer_recovers_maxGeometricMargin}
   \uses{def:bayes_classifier, thm:ch04_concentration}
   \leanok
   Proves finite-class Hoeffding/PAC bounds, Sauer--Shelah $s(\mathcal{A}, n) \le n^v + 1$,
@@ -1621,7 +1651,7 @@ and transition-matrix MLE consistency/normality) and homogeneous/inhomogeneous P
 
 \begin{definition}[Transition Probabilities, Communication, Stationarity, and Ergodicity]
   \label{def:markov_chain}
-  \lean{AllOfStatistics.Ch23.transitionProb, AllOfStatistics.Ch23.nStepTransitionProb, AllOfStatistics.Ch23.Reaches, AllOfStatistics.Ch23.Communicates, AllOfStatistics.Ch23.IsErgodicState, AllOfStatistics.Ch23.IsErgodicChain, AllOfStatistics.Ch23.IsStationaryDistribution, AllOfStatistics.Ch23.HasLimitingDistribution}
+  \lean{AllOfStatistics.Ch23.IsMarkovChain, AllOfStatistics.Ch23.transitionProb, AllOfStatistics.Ch23.nStepTransitionProb, AllOfStatistics.Ch23.Reaches, AllOfStatistics.Ch23.Communicates, AllOfStatistics.Ch23.IsErgodicState, AllOfStatistics.Ch23.IsErgodicChain, AllOfStatistics.Ch23.IsStationaryDistribution, AllOfStatistics.Ch23.HasLimitingDistribution, AllOfStatistics.Ch23.intensityMeasure, AllOfStatistics.Ch23.integratedIntensity, AllOfStatistics.Ch23.IsInhomogeneousPoissonProcess, AllOfStatistics.Ch23.IsHomogeneousPoissonProcess}
   \leanok
   $n$-step transition masses, reachability $i \to j$, communication $i \leftrightarrow j$,
   invariant measures $\pi P = \pi$, limiting distributions, and ergodic (positive recurrent
@@ -1630,7 +1660,7 @@ and transition-matrix MLE consistency/normality) and homogeneous/inhomogeneous P
 
 \begin{theorem}[Markov Property, Chapman--Kolmogorov, and Classification]
   \label{thm:markov_classification}
-  \lean{AllOfStatistics.Ch23.markov_property_condExp, AllOfStatistics.Ch23.markov_property_event, AllOfStatistics.Ch23.chapman_kolmogorov, AllOfStatistics.Ch23.chapman_kolmogorov_discrete, AllOfStatistics.Ch23.marginal_distribution_eq, AllOfStatistics.Ch23.marginal_prob_discrete, AllOfStatistics.Ch23.communicates_equivalence, AllOfStatistics.Ch23.isIrreducible_iff_forall_communicates, AllOfStatistics.Ch23.communicatingClass_partition, AllOfStatistics.Ch23.recurrence_series_criterion, AllOfStatistics.Ch23.recurrence_facts, AllOfStatistics.Ch23.decomposition_theorem, AllOfStatistics.Ch23.state_recurrence_trichotomy, AllOfStatistics.Ch23.tendsto_zero_of_isNullRecurrent, AllOfStatistics.Ch23.isPositiveRecurrent_of_isRecurrent_of_finite, AllOfStatistics.Ch23.period_eq_of_communicates}
+  \lean{AllOfStatistics.Ch23.isMarkovChain_iff_hasLaw_markovChainLaw, AllOfStatistics.Ch23.isMarkovChain_of_hasLaw, AllOfStatistics.Ch23.isMarkovChain_coord, AllOfStatistics.Ch23.isMarkovChain_iff_finite_path_product, AllOfStatistics.Ch23.IsMarkovChain.condProb_history_eq_kernel, AllOfStatistics.Ch23.IsMarkovChain.condProb_state_eq_kernel, AllOfStatistics.Ch23.IsMarkovChain.markov_property_event, AllOfStatistics.Ch23.markov_property_condExp, AllOfStatistics.Ch23.markov_property_event, AllOfStatistics.Ch23.chapman_kolmogorov, AllOfStatistics.Ch23.chapman_kolmogorov_discrete, AllOfStatistics.Ch23.marginal_distribution_eq, AllOfStatistics.Ch23.marginal_prob_discrete, AllOfStatistics.Ch23.communicates_equivalence, AllOfStatistics.Ch23.isIrreducible_iff_forall_communicates, AllOfStatistics.Ch23.communicatingClass_partition, AllOfStatistics.Ch23.recurrence_series_criterion, AllOfStatistics.Ch23.recurrence_facts, AllOfStatistics.Ch23.decomposition_theorem, AllOfStatistics.Ch23.state_recurrence_trichotomy, AllOfStatistics.Ch23.tendsto_zero_of_isNullRecurrent, AllOfStatistics.Ch23.tendsto_zero_of_isNullRecurrent_general, AllOfStatistics.Ch23.tendsto_zero_mul_period_of_isNullRecurrent, AllOfStatistics.Ch23.isPositiveRecurrent_of_isRecurrent_of_finite, AllOfStatistics.Ch23.period_eq_of_communicates}
   \uses{def:markov_chain}
   \leanok
   Establishes the path-space Markov property, general and discrete Chapman--Kolmogorov equations,
@@ -1646,7 +1676,7 @@ and transition-matrix MLE consistency/normality) and homogeneous/inhomogeneous P
 
 \begin{theorem}[Detailed Balance and the Ergodic Markov Chain Theorem]
   \label{thm:markov_ergodic}
-  \lean{AllOfStatistics.Ch23.isErgodicChain_iff_of_isIrreducible, AllOfStatistics.Ch23.stationary_iff_shift_measurePreserving, AllOfStatistics.Ch23.invariant_of_detailed_balance, AllOfStatistics.Ch23.ergodic_markov_chain_convergence}
+  \lean{AllOfStatistics.Ch23.isErgodicChain_iff_of_isIrreducible, AllOfStatistics.Ch23.not_isStationaryDistribution_zero, AllOfStatistics.Ch23.isStationaryDistribution_iff_shift_measurePreserving, AllOfStatistics.Ch23.not_hasLimitingDistribution_zero, AllOfStatistics.Ch23.stationary_iff_shift_measurePreserving, AllOfStatistics.Ch23.invariant_of_detailed_balance, AllOfStatistics.Ch23.isStationaryDistribution_of_detailed_balance, AllOfStatistics.Ch23.isStationaryDistribution_of_detailed_balance_real, AllOfStatistics.Ch23.stationary_prob_eq_inv_meanReturnTime, AllOfStatistics.Ch23.ergodic_average_tendsto_ae_of_integrable, AllOfStatistics.Ch23.ergodic_markov_chain_convergence, AllOfStatistics.Ch23.ergodic_markov_chain_convergence_integrable}
   \uses{def:markov_chain, thm:markov_classification}
   \leanok
   Detailed balance implies stationarity; any irreducible ergodic chain admits a unique
@@ -1661,7 +1691,7 @@ and transition-matrix MLE consistency/normality) and homogeneous/inhomogeneous P
 
 \begin{theorem}[Poisson Processes, Exponential Sojourn Times, and Gamma Waiting Times]
   \label{thm:poisson_processes}
-  \lean{AllOfStatistics.Ch23.poisson_random_measure_increments_and_moments, AllOfStatistics.Ch23.homogeneous_poisson_process_of_exp_sojourn, AllOfStatistics.Ch23.occurrence_times_and_gaps_identDistrib}
+  \lean{AllOfStatistics.Ch23.intensityMeasure_singleton_zero, AllOfStatistics.Ch23.intensityMeasure_Ioc_eq, AllOfStatistics.Ch23.integratedIntensity_coe_eq, AllOfStatistics.Ch23.isLocallyFiniteMeasure_intensityMeasure, AllOfStatistics.Ch23.IsInhomogeneousPoissonProcess.hasLaw_sub_poissonMeasure, AllOfStatistics.Ch23.IsInhomogeneousPoissonProcess.hasLaw_at_poissonMeasure, AllOfStatistics.Ch23.IsInhomogeneousPoissonProcess.hasLaw_and_moments_sub, AllOfStatistics.Ch23.IsInhomogeneousPoissonProcess.isPoissonRandomMeasure_of_count, AllOfStatistics.Ch23.isInhomogeneousPoissonProcess_of_isPoissonRandomMeasure, AllOfStatistics.Ch23.integratedIntensity_const, AllOfStatistics.Ch23.IsHomogeneousPoissonProcess.hasLaw_sub_poissonMeasure, AllOfStatistics.Ch23.isHomogeneousPoissonProcess_iff_stationary_small_time, AllOfStatistics.Ch23.isHomogeneousPoissonProcess_renewalCountNat, AllOfStatistics.Ch23.poisson_random_measure_increments_and_moments, AllOfStatistics.Ch23.homogeneous_poisson_process_of_exp_sojourn, AllOfStatistics.Ch23.homogeneous_poisson_process_of_exp_sojourn_pos, AllOfStatistics.Ch23.arrival_mean_var_gamma, AllOfStatistics.Ch23.occurrence_times_and_gaps_identDistrib, AllOfStatistics.Ch23.occurrence_times_and_gaps_identDistrib_pos}
   \leanok
   Inhomogeneous Poisson random measures yield independent Poisson counts with mean and variance
   equal to integrated intensity; i.i.d.\ $\mathrm{Exp}(r)$ sojourn times yield a homogeneous
@@ -1698,7 +1728,7 @@ sampling, and detailed balance / stationarity of the Metropolis--Hastings sample
 
 \begin{definition}[Monte Carlo Estimator and Optimal Importance Sampling Density]
   \label{def:mc_is}
-  \lean{AllOfStatistics.Ch24.mcEstimate, AllOfStatistics.Ch24.importanceWeight, AllOfStatistics.Ch24.importanceEstimate, AllOfStatistics.Ch24.optimalImportanceDensity}
+  \lean{AllOfStatistics.Ch24.mcEstimate, AllOfStatistics.Ch24.importanceWeight, AllOfStatistics.Ch24.importanceEstimate, AllOfStatistics.Ch24.importanceSampling_variance, AllOfStatistics.Ch24.optimalImportanceDensity, AllOfStatistics.Ch24.mhDensityAcceptance, AllOfStatistics.Ch24.mhDensityProposalKernel, AllOfStatistics.Ch24.mhDensityKernel}
   \leanok
   Basic Monte Carlo average $\frac{1}{n}\sum h(X_i)$, importance weight $h f / g$, importance
   sampling estimator, and optimal proposal $g^*(x) = |h(x)| f(x) / \int |h| f\,d\nu$.
@@ -1706,7 +1736,7 @@ sampling, and detailed balance / stationarity of the Metropolis--Hastings sample
 
 \begin{theorem}[Monte Carlo LLN/CLT, Optimal Importance Sampling, and Metropolis--Hastings]
   \label{thm:mc_is_mh}
-  \lean{AllOfStatistics.Ch24.mcEstimate_unbiased, AllOfStatistics.Ch24.mcEstimate_variance, AllOfStatistics.Ch24.mcEstimate_tendsto_ae, AllOfStatistics.Ch24.mcEstimate_clt, AllOfStatistics.Ch24.importanceSampling_integral_eq, AllOfStatistics.Ch24.importanceSampling_unbiased, AllOfStatistics.Ch24.optimalImportanceDensity_nonneg, AllOfStatistics.Ch24.integral_optimalImportanceDensity_eq_one, AllOfStatistics.Ch24.isProbabilityMeasure_optimalImportance, AllOfStatistics.Ch24.importanceSampling_second_moment_ge, AllOfStatistics.Ch24.importanceSampling_optimal_second_moment, AllOfStatistics.Ch24.importanceSampling_optimal_variance, AllOfStatistics.Ch24.metropolisHastings_isMarkovKernel, AllOfStatistics.Ch24.metropolisHastings_isReversible_iff, AllOfStatistics.Ch24.metropolisHastings_invariant_of_reversible, AllOfStatistics.Ch24.mh_acceptance_bounds, AllOfStatistics.Ch24.mh_detailed_balance, AllOfStatistics.Ch24.mh_kernel_isMarkov, AllOfStatistics.Ch24.mh_kernel_isReversible, AllOfStatistics.Ch24.mh_kernel_invariant}
+  \lean{AllOfStatistics.Ch24.mcEstimate_unbiased, AllOfStatistics.Ch24.mcEstimate_variance, AllOfStatistics.Ch24.mcEstimate_tendsto_ae, AllOfStatistics.Ch24.mcEstimate_clt, AllOfStatistics.Ch24.importanceSampling_integral_eq, AllOfStatistics.Ch24.importanceSampling_unbiased, AllOfStatistics.Ch24.importanceSampling_second_moment_eq, AllOfStatistics.Ch24.importanceSampling_variance_eq_integral, AllOfStatistics.Ch24.importanceSampling_tendsto_ae, AllOfStatistics.Ch24.importanceSampling_clt, AllOfStatistics.Ch24.optimalImportanceDensity_nonneg, AllOfStatistics.Ch24.integral_optimalImportanceDensity_eq_one, AllOfStatistics.Ch24.isProbabilityMeasure_optimalImportance, AllOfStatistics.Ch24.importanceSampling_second_moment_ge, AllOfStatistics.Ch24.importanceSampling_optimal_second_moment, AllOfStatistics.Ch24.importanceSampling_optimal_variance, AllOfStatistics.Ch24.metropolisHastings_isMarkovKernel, AllOfStatistics.Ch24.metropolisHastings_isReversible_iff, AllOfStatistics.Ch24.metropolisHastings_invariant_of_reversible, AllOfStatistics.Ch24.mh_acceptance_bounds, AllOfStatistics.Ch24.mh_detailed_balance, AllOfStatistics.Ch24.mh_kernel_isMarkov, AllOfStatistics.Ch24.mh_kernel_isReversible, AllOfStatistics.Ch24.mh_kernel_invariant, AllOfStatistics.Ch24.mhDensityKernel_isMarkov, AllOfStatistics.Ch24.mhDensityKernel_isReversible, AllOfStatistics.Ch24.mhDensityKernel_invariant, AllOfStatistics.Ch24.mhDensityAcceptance_symmetric, AllOfStatistics.Ch24.mhDensityAcceptance_independence, AllOfStatistics.Ch24.mh_ergodic_convergence, AllOfStatistics.Ch24.mhDensityKernel_invariant_prob, AllOfStatistics.Ch24.mhDensityKernel_isStationaryDistribution, AllOfStatistics.Ch24.tvDist_comp_le_of_minorization, AllOfStatistics.Ch24.tvDist_pow_comp_le_of_minorization, AllOfStatistics.Ch24.tendsto_tvDist_pow_comp_of_minorization, AllOfStatistics.Ch24.ergodic_average_tendsto_ae_of_minorization, AllOfStatistics.Ch24.mhDensityKernel_ergodic_of_minorization, AllOfStatistics.Ch24.mhDensityKernel_independence_minorization, AllOfStatistics.Ch24.mhDensityKernel_independence_ergodic, AllOfStatistics.Ch24.mhDensityKernel_countable_ergodic_integrable}
   \uses{def:mc_is}
   \leanok
   Unbiasedness, $O(1/n)$ variance, SLLN, and CLT for basic Monte Carlo; Jensen lower bound
