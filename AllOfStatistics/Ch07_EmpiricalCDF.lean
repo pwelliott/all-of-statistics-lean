@@ -51,9 +51,11 @@ of Larry Wasserman's *All of Statistics*.
 * `AllOfStatistics.Ch07.glivenko_cantelli` and
   `AllOfStatistics.Ch07.glivenko_cantelli_tendstoInMeasure`: Wasserman Theorem 7.4
   (Glivenko–Cantelli uniform convergence a.e. and in probability for arbitrary laws on `ℝ`).
-* `AllOfStatistics.Ch07.dkw_inequality_finite` and `AllOfStatistics.Ch07.dkw_inequality`:
-  quantitative Hoeffding-grid Dvoretzky–Kiefer–Wolfowitz concentration bound
-  `ℙ(d_K(F̂, ν) > ε) ≤ (8 / ε) * exp(-m ε² / 2)` for arbitrary laws `ν` (Wasserman §7.5).
+* `AllOfStatistics.Ch07.dkw_massart_finite`, `AllOfStatistics.Ch07.dkw_massart`, and
+  `AllOfStatistics.Ch07.dkw_massart_confidence_band`: Massart (1990) sharp
+  Dvoretzky–Kiefer–Wolfowitz inequality `ℙ(d_K(F̂, ν) > ε) ≤ 2 exp(-2 m ε²)` for arbitrary
+  laws `ν` (Wasserman §7.5), built via the quantitative Hoeffding-grid helpers
+  `dkw_inequality_finite` and `dkw_inequality`.
 * `AllOfStatistics.Ch07.plugIn_linearFunctional_eq`,
   `AllOfStatistics.Ch07.plugIn_linearFunctional_unbiased`, and
   `AllOfStatistics.Ch07.plugIn_linearFunctional_variance`: linearity, unbiasedness, and
