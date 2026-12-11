@@ -7,6 +7,8 @@ module
 
 public import AllOfStatistics.Ch05_Convergence
 public import AllOfStatistics.Ch07_EmpiricalCDF
+public import AllOfStatistics.Ch09_Parametric
+public import AllOfStatistics.Ch10_Testing
 public import AllOfStatistics.Ch14_Multivariate
 public import AllOfStatistics.Ch19_LogLinearModels
 public import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -3873,6 +3875,352 @@ theorem oddsRatio_ci_asymptotic_coverage_of_hasLaw
     exact hse_pos.not_ge hω
   exact Ch06.normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed hα hnorm
     hse_nonpos
+
+private theorem multinomial_mle_maximizes_logLik_fintype {α : Type*} [Fintype α]
+    (x : α → ℕ) (hx : 0 < ∑ a : α, x a) {q : α → ℝ} (hq_nn : ∀ a, 0 ≤ q a)
+    (hq_sum : ∑ a : α, q a = 1) (hq_supp : ∀ a, x a ≠ 0 → 0 < q a) :
+    ∑ a : α, (x a : ℝ) * Real.log (q a) ≤
+      ∑ a : α, (x a : ℝ) * Real.log ((x a : ℝ) / ((∑ b : α, x b : ℕ) : ℝ)) := by
+  classical
+  let e : Fin (Fintype.card α) ≃ α := (Fintype.equivFin α).symm
+  let x' : Fin (Fintype.card α) → ℕ := fun l ↦ x (e l)
+  let q' : Fin (Fintype.card α) → ℝ := fun l ↦ q (e l)
+  have hsum_x : ∑ l : Fin (Fintype.card α), x' l = ∑ a : α, x a := Equiv.sum_comp e x
+  have hx' : 0 < ∑ l : Fin (Fintype.card α), x' l := hsum_x.symm ▸ hx
+  have hq'_nn : ∀ l, 0 ≤ q' l := fun l ↦ hq_nn (e l)
+  have hq'_sum : ∑ l : Fin (Fintype.card α), q' l = 1 := by
+    simpa only [q'] using (Equiv.sum_comp e q).trans hq_sum
+  have hq'_supp : ∀ l, x' l ≠ 0 → 0 < q' l := fun l hl ↦ hq_supp (e l) hl
+  have hmle := Ch14.multinomial_mle_maximizes_logLik x' hx' hq'_nn hq'_sum hq'_supp
+  have hfilt (f : Fin (Fintype.card α) → ℝ) :
+      ∑ l ∈ Finset.univ.filter (fun l : Fin (Fintype.card α) ↦ x' l ≠ 0),
+          (x' l : ℝ) * Real.log (f l) =
+        ∑ l : Fin (Fintype.card α), (x' l : ℝ) * Real.log (f l) := by
+    refine Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl ↦ ?_
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hl
+    simp [hl]
+  rw [hfilt q', hfilt (Ch14.multinomialMLE x' (∑ l, x' l))] at hmle
+  have hL : ∑ a : α, (x a : ℝ) * Real.log (q a) =
+      ∑ l : Fin (Fintype.card α), (x' l : ℝ) * Real.log (q' l) :=
+    (Equiv.sum_comp e fun a ↦ (x a : ℝ) * Real.log (q a)).symm
+  have hR :
+      ∑ a : α, (x a : ℝ) * Real.log ((x a : ℝ) / ((∑ b : α, x b : ℕ) : ℝ)) =
+        ∑ l : Fin (Fintype.card α),
+          (x' l : ℝ) * Real.log (Ch14.multinomialMLE x' (∑ l', x' l') l) := by
+    rw [← Equiv.sum_comp e fun a ↦
+      (x a : ℝ) * Real.log ((x a : ℝ) / ((∑ b : α, x b : ℕ) : ℝ))]
+    refine Finset.sum_congr rfl fun l _ ↦ ?_
+    simp only [Ch14.multinomialMLE, x', hsum_x]
+  rw [hL, hR]
+  exact hmle
+
+/-- **Independence-Model Multinomial MLE for Contingency Tables** (Wasserman, §§15.2–15.3):
+under the null hypothesis `p_{ij} = r_i c_j` of independent row and column marginals `r, c`, the
+independence expected proportions `E_{ij} / n = (R_i / n)(C_j / n)` maximize the multinomial
+log-likelihood `∑_{i, j} X_{ij} log(r_i c_j)`. -/
+theorem multinomial_independence_mle_maximizes_logLik {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (X : ι → κ → ℕ) (hX : 0 < ∑ i : ι, ∑ j : κ, X i j)
+    {r : ι → ℝ} {c : κ → ℝ} (hr_nn : ∀ i, 0 ≤ r i) (hr_sum : ∑ i : ι, r i = 1)
+    (hc_nn : ∀ j, 0 ≤ c j) (hc_sum : ∑ j : κ, c j = 1)
+    (hr_supp : ∀ i, (∑ j : κ, X i j) ≠ 0 → 0 < r i)
+    (hc_supp : ∀ j, (∑ i : ι, X i j) ≠ 0 → 0 < c j) :
+    let Xℝ : ι → κ → ℝ := fun i j ↦ (X i j : ℝ)
+    let n : ℝ := ((∑ i : ι, ∑ j : κ, X i j : ℕ) : ℝ)
+    ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (r i * c j) ≤
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (expectedCount Xℝ i j / n) := by
+  intro Xℝ n
+  let R : ι → ℕ := fun i ↦ ∑ j : κ, X i j
+  let C : κ → ℕ := fun j ↦ ∑ i : ι, X i j
+  have hsum_R : ∑ i : ι, R i = ∑ i : ι, ∑ j : κ, X i j := rfl
+  have hsum_C : ∑ j : κ, C j = ∑ i : ι, ∑ j : κ, X i j := Finset.sum_comm
+  have hn_pos : 0 < n := Nat.cast_pos.mpr hX
+  have htot : tableTotal Xℝ = n := by
+    simp only [tableTotal, Xℝ, n, Nat.cast_sum]
+  have hrow_sum (i : ι) : ∑ j : κ, Xℝ i j = (R i : ℝ) := by
+    simp only [Xℝ, R, Nat.cast_sum]
+  have hcol_sum (j : κ) : ∑ i : ι, Xℝ i j = (C j : ℝ) := by
+    simp only [Xℝ, C, Nat.cast_sum]
+  have hrow_eq (i : ι) : rowSum Xℝ i = (R i : ℝ) := hrow_sum i
+  have hcol_eq (j : κ) : colSum Xℝ j = (C j : ℝ) := hcol_sum j
+  have h_lhs_split :
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (r i * c j) =
+        ∑ i : ι, (R i : ℝ) * Real.log (r i) + ∑ j : κ, (C j : ℝ) * Real.log (c j) := by
+    have hpt (i : ι) (j : κ) :
+        Xℝ i j * Real.log (r i * c j) = Xℝ i j * Real.log (r i) + Xℝ i j * Real.log (c j) := by
+      by_cases hij : X i j = 0
+      · simp [Xℝ, hij]
+      · have hri_ne : R i ≠ 0 := fun h0 ↦ hij <| by
+          have := Finset.sum_eq_zero_iff.mp h0 j (Finset.mem_univ j)
+          exact this
+        have hcj_ne : C j ≠ 0 := fun h0 ↦ hij <| by
+          have := Finset.sum_eq_zero_iff.mp h0 i (Finset.mem_univ i)
+          exact this
+        rw [Real.log_mul (hr_supp i hri_ne).ne' (hc_supp j hcj_ne).ne', mul_add]
+    simp_rw [hpt, Finset.sum_add_distrib]
+    congr 1
+    · refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rw [← Finset.sum_mul, hrow_sum]
+    · rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun j _ ↦ ?_
+      rw [← Finset.sum_mul, hcol_sum]
+  have h_rhs_split :
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (expectedCount Xℝ i j / n) =
+        ∑ i : ι, (R i : ℝ) * Real.log ((R i : ℝ) / n) +
+          ∑ j : κ, (C j : ℝ) * Real.log ((C j : ℝ) / n) := by
+    have hpt (i : ι) (j : κ) :
+        Xℝ i j * Real.log (expectedCount Xℝ i j / n) =
+          Xℝ i j * Real.log ((R i : ℝ) / n) + Xℝ i j * Real.log ((C j : ℝ) / n) := by
+      by_cases hij : X i j = 0
+      · simp [Xℝ, hij]
+      · have hri_pos : 0 < (R i : ℝ) := Nat.cast_pos.mpr <| Nat.pos_of_ne_zero fun h0 ↦
+          hij (Finset.sum_eq_zero_iff.mp h0 j (Finset.mem_univ j))
+        have hcj_pos : 0 < (C j : ℝ) := Nat.cast_pos.mpr <| Nat.pos_of_ne_zero fun h0 ↦
+          hij (Finset.sum_eq_zero_iff.mp h0 i (Finset.mem_univ i))
+        have hexp_eq :
+            expectedCount Xℝ i j / n = ((R i : ℝ) / n) * ((C j : ℝ) / n) := by
+          rw [expectedCount, hrow_eq, hcol_eq, htot]
+          field_simp [hn_pos.ne']
+        rw [hexp_eq, Real.log_mul (div_pos hri_pos hn_pos).ne' (div_pos hcj_pos hn_pos).ne',
+          mul_add]
+    simp_rw [hpt, Finset.sum_add_distrib]
+    congr 1
+    · refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rw [← Finset.sum_mul, hrow_sum]
+    · rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun j _ ↦ ?_
+      rw [← Finset.sum_mul, hcol_sum]
+  rw [h_lhs_split, h_rhs_split]
+  refine add_le_add ?_ ?_
+  · simpa only [n, ← hsum_R] using
+      multinomial_mle_maximizes_logLik_fintype R (hsum_R.symm ▸ hX) hr_nn hr_sum hr_supp
+  · simpa only [n, ← hsum_C] using
+      multinomial_mle_maximizes_logLik_fintype C (hsum_C.symm ▸ hX) hc_nn hc_sum hc_supp
+
+/-- **LRT Statistic Derivation via Multinomial Log-Likelihood Ratio** (Wasserman, Theorem 15.3):
+twice the difference between the unrestricted multinomial log-likelihood at `p̂_{ij} = X_{ij} / n`
+and the independence-model maximized log-likelihood at `p̂_{0,ij} = E_{ij} / n` equals
+`lrtStatistic X`. -/
+theorem lrtStatistic_eq_two_mul_logLik_sub {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (X : ι → κ → ℕ) (hX : 0 < ∑ i : ι, ∑ j : κ, X i j) :
+    let Xℝ : ι → κ → ℝ := fun i j ↦ (X i j : ℝ)
+    let n : ℝ := ((∑ i : ι, ∑ j : κ, X i j : ℕ) : ℝ)
+    2 * (∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (Xℝ i j / n) -
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (expectedCount Xℝ i j / n)) =
+      lrtStatistic Xℝ := by
+  intro Xℝ n
+  have hn_pos : 0 < n := Nat.cast_pos.mpr hX
+  have htot : tableTotal Xℝ = n := by
+    simp only [tableTotal, Xℝ, n, Nat.cast_sum]
+  rw [← Finset.sum_sub_distrib, lrtStatistic]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ ↦ ?_
+  rw [← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun j _ ↦ ?_
+  by_cases hij : X i j = 0
+  · simp [Xℝ, hij]
+  · have hx_pos : 0 < Xℝ i j := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hij)
+    have hrow_pos : 0 < rowSum Xℝ i := by
+      change (0 : ℝ) < ∑ b : κ, (X i b : ℝ)
+      exact hx_pos.trans_le
+        (Finset.single_le_sum (fun b _ ↦ Nat.cast_nonneg (X i b)) (Finset.mem_univ j))
+    have hcol_pos : 0 < colSum Xℝ j := by
+      change (0 : ℝ) < ∑ a : ι, (X a j : ℝ)
+      exact hx_pos.trans_le
+        (Finset.single_le_sum (fun a _ ↦ Nat.cast_nonneg (X a j)) (Finset.mem_univ i))
+    have hE_pos : 0 < expectedCount Xℝ i j := by
+      rw [expectedCount, htot]
+      exact div_pos (mul_pos hrow_pos hcol_pos) hn_pos
+    rw [← mul_sub, Real.log_div hx_pos.ne' hn_pos.ne', Real.log_div hE_pos.ne' hn_pos.ne',
+      sub_sub_sub_cancel_right, ← Real.log_div hx_pos.ne' hE_pos.ne']
+
+private theorem tendsto_prob_gt_chiSquaredQuantile_indexed
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {T : ∀ n, Ωn n → ℝ} {df α : ℝ} (hdf : 0 < df) (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hT : let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure df) :=
+        TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure hdf.le
+      TendstoInDistribution T atTop (id : ℝ → ℝ) P
+        (TauCeti.Probability.chiSquaredMeasure df)) :
+    Tendsto (fun n ↦ (P n).real {ω | Ch10.chiSquaredQuantile df (1 - α) < T n ω})
+      atTop (𝓝 α) := by
+  let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure df) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure hdf.le
+  let c : ℝ := Ch10.chiSquaredQuantile df (1 - α)
+  let s : Set ℝ := Set.Ioi c
+  have hfront : ((TauCeti.Probability.chiSquaredMeasure df).map (id : ℝ → ℝ)) (frontier s) = 0 := by
+    rw [Measure.map_id, frontier_Ioi]
+    exact TauCeti.Probability.chiSquaredMeasure_singleton hdf c
+  have hlim := MeasureTheory.ProbabilityMeasure.tendsto_measure_of_null_frontier_of_tendsto'
+    hT.tendsto hfront
+  have hreal := (ENNReal.tendsto_toReal
+    (measure_ne_top ((TauCeti.Probability.chiSquaredMeasure df).map (id : ℝ → ℝ)) s)).comp hlim
+  have hmass : (((TauCeti.Probability.chiSquaredMeasure df).map (id : ℝ → ℝ)) s).toReal = α := by
+    rw [← measureReal_def, Measure.map_id]
+    change (TauCeti.Probability.chiSquaredMeasure df).real (Set.Ioi c) = α
+    rw [← Set.compl_Iic, measureReal_compl measurableSet_Iic, measureReal_def, measure_univ,
+      ENNReal.toReal_one, ← ProbabilityTheory.cdf_eq_real]
+    have hcdf := Ch10.cdf_chiSquaredQuantile hdf (u := 1 - α)
+      ⟨by linarith [hα.2], by linarith [hα.1]⟩
+    change 1 - ProbabilityTheory.cdf (TauCeti.Probability.chiSquaredMeasure df)
+      (Ch10.chiSquaredQuantile df (1 - α)) = α
+    rw [hcdf]
+    ring
+  rw [hmass] at hreal
+  refine hreal.congr fun n ↦ ?_
+  change ((P n).map (T n)).real s = (P n).real {ω | c < T n ω}
+  rw [measureReal_def, Measure.map_apply_of_aemeasurable (hT.forall_aemeasurable n)
+    measurableSet_Ioi]
+  rfl
+
+/-- **Asymptotic Level-`α` 2×2 Pearson `χ²` Test for Independence** (Wasserman, Theorem 15.4):
+on arbitrary probability spaces `(Ωₙ, Pₙ)` with `Nₙ ~ Multinomial(n, p)` under a strictly
+positive independent 2×2 distribution `p`, rejecting `H₀` when `pearsonChiSq Nₙ > χ²_{1, 1 - α}`
+has asymptotic type I error probability `α`. -/
+theorem pearsonChiSqTest2x2_asymptotic_size_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    (hindep_tbl : ∀ i j : Fin 2,
+      simplexToTable p i j = rowSum (simplexToTable p) i * colSum (simplexToTable p) j)
+    {N : ∀ n, Ωn n → Fin 4 → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) :
+    Tendsto (fun n ↦ (P n).real {ω | Ch10.chiSquaredQuantile 1 (1 - α) <
+      pearsonChiSq (fin4ToTable fun k ↦ (N n ω k : ℝ))}) atTop (𝓝 α) := by
+  let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure 1) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure zero_le_one
+  have hW : HasLaw (id : ℝ → ℝ) (TauCeti.Probability.chiSquaredMeasure 1)
+      (TauCeti.Probability.chiSquaredMeasure 1) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  exact tendsto_prob_gt_chiSquaredQuantile_indexed zero_lt_one hα
+    (pearsonChiSq_asymptotically_chiSq_of_hasLaw p hp hindep_tbl hN hW)
+
+/-- **Asymptotic Level-`α` 2×2 Likelihood Ratio Test for Independence** (Wasserman, Theorem 15.3):
+on arbitrary probability spaces `(Ωₙ, Pₙ)` with `Nₙ ~ Multinomial(n, p)` under a strictly
+positive independent 2×2 distribution `p`, rejecting `H₀` when `lrtStatistic Nₙ > χ²_{1, 1 - α}`
+has asymptotic type I error probability `α`. -/
+theorem lrtTest2x2_asymptotic_size_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    (hindep_tbl : ∀ i j : Fin 2,
+      simplexToTable p i j = rowSum (simplexToTable p) i * colSum (simplexToTable p) j)
+    {N : ∀ n, Ωn n → Fin 4 → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) :
+    Tendsto (fun n ↦ (P n).real {ω | Ch10.chiSquaredQuantile 1 (1 - α) <
+      lrtStatistic (fin4ToTable fun k ↦ (N n ω k : ℝ))}) atTop (𝓝 α) := by
+  let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure 1) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure zero_le_one
+  have hW : HasLaw (id : ℝ → ℝ) (TauCeti.Probability.chiSquaredMeasure 1)
+      (TauCeti.Probability.chiSquaredMeasure 1) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  exact tendsto_prob_gt_chiSquaredQuantile_indexed zero_lt_one hα
+    (lrtStatistic_asymptotically_chiSq_of_hasLaw p hp hindep_tbl hN hW)
+
+/-- **Four-Cell Multinomial Likelihood Function** for positive 2×2 count tables (Wasserman,
+Theorem 15.6): `L(q; x) = ∏_{i ∈ Fin 4} q_i^{x_i}`. -/
+noncomputable def multinomialLikelihood4
+    (q : {q : Fin 4 → ℝ // (∀ i, 0 < q i) ∧ ∑ i, q i = 1})
+    (x : {x : Fin 4 → ℕ // ∀ i, 0 < x i}) : ℝ :=
+  ∏ i : Fin 4, (q.val i) ^ (x.val i)
+
+/-- **Four-Cell Multinomial MLE `p̂_i = X_i / n`** packaged on the positive simplex (Wasserman,
+Theorems 14.5 & 15.6). -/
+noncomputable def multinomialMLE4 (x : {x : Fin 4 → ℕ // ∀ i, 0 < x i}) :
+    {q : Fin 4 → ℝ // (∀ i, 0 < q i) ∧ ∑ i, q i = 1} :=
+  let n : ℕ := ∑ l : Fin 4, x.val l
+  have hn_pos : 0 < n := by
+    refine Nat.lt_of_lt_of_le (x.property 0) ?_
+    exact Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _) (Finset.mem_univ 0)
+  ⟨Ch14.multinomialMLE x.val n,
+    ⟨fun i ↦ div_pos (Nat.cast_pos.mpr (x.property i)) (Nat.cast_pos.mpr hn_pos),
+      Ch14.multinomialMLE_sum_eq_one x.val hn_pos⟩⟩
+
+/-- **Maximality of `multinomialMLE4`** (Wasserman, Theorems 14.5 & 15.6):
+`multinomialMLE4` satisfies `Ch09.IsMLE multinomialLikelihood4`. -/
+theorem multinomialMLE4_isMLE : Ch09.IsMLE multinomialLikelihood4 multinomialMLE4 := by
+  intro x q
+  have hn_pos : 0 < ∑ l : Fin 4, x.val l :=
+    Nat.lt_of_lt_of_le (x.property 0) <| Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _)
+      (Finset.mem_univ 0)
+  have hmle := Ch14.multinomial_mle_maximizes_logLik x.val hn_pos
+    (fun i ↦ (q.property.left i).le) q.property.right (fun i _ ↦ q.property.left i)
+  have hfilt : Finset.univ.filter (fun i : Fin 4 ↦ x.val i ≠ 0) = Finset.univ :=
+    Finset.filter_true_of_mem fun i _ ↦ (x.property i).ne'
+  rw [hfilt] at hmle
+  have hexp (u : Fin 4 → ℝ) (hu : ∀ i, 0 < u i) :
+      ∏ i : Fin 4, (u i) ^ (x.val i) =
+        Real.exp (∑ i : Fin 4, (x.val i : ℝ) * Real.log (u i)) := by
+    rw [Real.exp_sum]
+    refine Finset.prod_congr rfl fun i _ ↦ ?_
+    rw [← Real.log_pow, Real.exp_log (pow_pos (hu i) _)]
+  simp only [multinomialLikelihood4]
+  rw [hexp q.val q.property.left, hexp (multinomialMLE4 x).val (multinomialMLE4 x).property.left]
+  exact Real.exp_le_exp.mpr hmle
+
+/-- **Plug-In Odds Ratio `ψ̂` Equals Odds Ratio of Multinomial MLE `p̂`** (Wasserman,
+Theorem 15.6). -/
+theorem oddsRatio_multinomialMLE_eq (x : Fin 4 → ℕ) (hx : 0 < ∑ l : Fin 4, x l) :
+    oddsRatio (fin4ToTable (Ch14.multinomialMLE x (∑ l : Fin 4, x l))) =
+      oddsRatio (fin4ToTable fun k ↦ (x k : ℝ)) := by
+  have hn_ne : ((∑ l : Fin 4, x l : ℕ) : ℝ) ≠ 0 := (Nat.cast_pos.mpr hx).ne'
+  have hsc :
+      fin4ToTable (Ch14.multinomialMLE x (∑ l : Fin 4, x l)) =
+        fun i j ↦ ((∑ l : Fin 4, x l : ℕ) : ℝ)⁻¹ * fin4ToTable (fun k ↦ (x k : ℝ)) i j := by
+    ext i j
+    simp only [fin4ToTable, Ch14.multinomialMLE, div_eq_inv_mul]
+  rw [hsc]
+  exact oddsRatio_const_mul (inv_ne_zero hn_ne) _
+
+/-- **Plug-In Log-Odds Ratio `γ̂` Equals Log-Odds Ratio of Multinomial MLE `p̂`** (Wasserman,
+Theorem 15.6). -/
+theorem logOddsRatio_multinomialMLE_eq (x : Fin 4 → ℕ) (hx : 0 < ∑ l : Fin 4, x l) :
+    logOddsRatio (fin4ToTable (Ch14.multinomialMLE x (∑ l : Fin 4, x l))) =
+      logOddsRatio (fin4ToTable fun k ↦ (x k : ℝ)) := by
+  simp only [logOddsRatio, oddsRatio_multinomialMLE_eq x hx]
+
+/-- **MLE Equivariance for the 2×2 Odds Ratio `ψ̂`** (Wasserman, Theorems 9.14 & 15.6):
+via `Ch09.profileLikelihood`, `ψ̂ = (X₀₀ X₁₁)/(X₀₁ X₁₀)` is an MLE of the profile likelihood
+induced from `multinomialLikelihood4` by `q ↦ oddsRatio (fin4ToTable q)`. -/
+theorem oddsRatio_isMLE_profileLikelihood :
+    Ch09.IsMLE
+      (Ch09.profileLikelihood multinomialLikelihood4 fun q ↦ oddsRatio (fin4ToTable q.val))
+      fun x ↦ oddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+  have heq :
+      (fun x : {x : Fin 4 → ℕ // ∀ i, 0 < x i} ↦
+          oddsRatio (fin4ToTable (multinomialMLE4 x).val)) =
+        fun x ↦ oddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+    ext x
+    have hn_pos : 0 < ∑ l : Fin 4, x.val l :=
+      Nat.lt_of_lt_of_le (x.property 0) <| Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _)
+        (Finset.mem_univ 0)
+    exact oddsRatio_multinomialMLE_eq x.val hn_pos
+  rw [← heq]
+  exact Ch09.isMLE_profileLikelihood_of_nonneg multinomialMLE4_isMLE
+    (fun x ↦ Finset.prod_nonneg fun i _ ↦
+      (pow_pos ((multinomialMLE4 x).property.left i) _).le) _
+
+/-- **MLE Equivariance for the 2×2 Log-Odds Ratio `γ̂`** (Wasserman, Theorems 9.14 & 15.6):
+via `Ch09.profileLikelihood`, `γ̂ = log ψ̂` is an MLE of the profile likelihood induced from
+`multinomialLikelihood4` by `q ↦ logOddsRatio (fin4ToTable q)`. -/
+theorem logOddsRatio_isMLE_profileLikelihood :
+    Ch09.IsMLE
+      (Ch09.profileLikelihood multinomialLikelihood4 fun q ↦ logOddsRatio (fin4ToTable q.val))
+      fun x ↦ logOddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+  have heq :
+      (fun x : {x : Fin 4 → ℕ // ∀ i, 0 < x i} ↦
+          logOddsRatio (fin4ToTable (multinomialMLE4 x).val)) =
+        fun x ↦ logOddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+    ext x
+    have hn_pos : 0 < ∑ l : Fin 4, x.val l :=
+      Nat.lt_of_lt_of_le (x.property 0) <| Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _)
+        (Finset.mem_univ 0)
+    exact logOddsRatio_multinomialMLE_eq x.val hn_pos
+  rw [← heq]
+  exact Ch09.isMLE_profileLikelihood_of_nonneg multinomialMLE4_isMLE
+    (fun x ↦ Finset.prod_nonneg fun i _ ↦
+      (pow_pos ((multinomialMLE4 x).property.left i) _).le) _
 
 end HasLawMultinomial2x2
 
