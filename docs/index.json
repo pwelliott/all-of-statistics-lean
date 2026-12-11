@@ -1944,14 +1944,14 @@
           "kind": "Theorem",
           "topic": "Maximum-margin separating hyperplane quadratic optimization",
           "status": "proved",
-          "lean": ["exists_maxMargin_minimizer", "maxMargin_unique", "maxMargin_bias_unique", "exists_svm_kkt_multipliers", "svm_strong_duality"]
+          "lean": ["svmHyperplane", "infDist_svmHyperplane", "StrictlySeparates", "svmGeometricMargin", "svmGeometricMargin_eq_iInf_infDist", "maxMargin_qp_implies_maxGeometricMargin", "maxGeometricMargin_implies_qp_minimizer", "svm_maxGeometricMargin_iff_qp_minimizer", "exists_unique_maxGeometricMargin_hyperplane", "exists_maxMargin_minimizer", "maxMargin_unique", "maxMargin_bias_unique", "exists_svm_kkt_multipliers", "svm_strong_duality"]
         },
         {
           "ref": "22.29",
           "kind": "Theorem",
           "topic": "Dual expansion of the maximum-margin hyperplane in support vectors",
           "status": "proved",
-          "lean": ["svmDualObj", "svmDualObj_eq_gram", "svm_weak_duality", "svm_kkt_dual_optimal", "exists_svm_kkt_multipliers", "svm_strong_duality", "svm_support_vector_bias", "svm_exists_support_vector", "svm_dual_classifier_eq"]
+          "lean": ["svmDualObj", "svmDualObj_eq_gram", "svm_weak_duality", "svm_kkt_dual_optimal", "exists_svm_kkt_multipliers", "svm_strong_duality", "svm_support_vector_bias", "svm_exists_support_vector", "svm_dual_classifier_eq", "svm_duality_gap_eq", "svm_dual_maximizer_recovers_primal", "svm_dual_maximizer_recovers_maxGeometricMargin"]
         }
       ]
     },
