@@ -36,8 +36,8 @@ Formalization of foundational Monte Carlo and MCMC results from Chapter 24 of La
   reversibility (`ProbabilityTheory.Kernel.metropolisHastings`), continuous-density MH kernels
   (`mhDensityKernel`, detailed balance, stationarity & normalization w.r.t. density `f dν`,
   symmetric and independence proposal specializations, continuous-space Doeblin minorization
-  total-variation geometric ergodicity and sample-average SLLN), and finite-state MH ergodic
-  convergence (`mh_ergodic_convergence`).
+  total-variation geometric ergodicity and sample-average SLLN, countable discrete `L¹(π)`
+  ergodicity), and finite-state MH ergodic convergence (`mh_ergodic_convergence`).
 -/
 
 @[expose] public section
@@ -778,6 +778,18 @@ theorem mhDensityKernel_invariant_prob {X : Type*} [MeasurableSpace X]
   change (ν.withDensity fun x ↦ ENNReal.ofReal (f x)) univ = 1
   rw [withDensity_apply _ .univ, Measure.restrict_univ, hf_int]
 
+/-- **Normalized Continuous-Density Stationary Distribution** (Wasserman, Section 24.4):
+packages `mhDensityKernel_invariant_prob` as `Ch23.IsStationaryDistribution`. -/
+theorem mhDensityKernel_isStationaryDistribution {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f : X → ℝ} {q : X → X → ℝ}
+    (hf_meas : Measurable f) (hf_nn : ∀ x, 0 ≤ f x)
+    (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂ν = 1)
+    (hq_meas : Measurable (Function.uncurry q)) (hq_nn : ∀ x y, 0 ≤ q x y)
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂ν = 1) :
+    Ch23.IsStationaryDistribution (mhDensityKernel ν f q)
+      (ν.withDensity fun x ↦ ENNReal.ofReal (f x)) :=
+  mhDensityKernel_invariant_prob ν hf_meas hf_nn hf_int hq_meas hq_nn hq_int
+
 private theorem measureReal_comp_apply {X : Type*} [MeasurableSpace X]
     (κ : Kernel X X) [IsMarkovKernel κ] (μ : Measure X) [IsProbabilityMeasure μ]
     {A : Set X} (hA : MeasurableSet A) :
@@ -1425,6 +1437,53 @@ theorem mhDensityKernel_independence_ergodic {X : Type*} [MeasurableSpace X]
   exact mhDensityKernel_ergodic_of_minorization ν hf_meas hf_nn hf_int hq_unc hq_nn
     (fun _ ↦ hq_int) (ψ := π) (ε := M⁻¹) (inv_pos.mpr hM_pos)
     (inv_le_one_of_one_le₀ hM_ge) hmin
+
+/-- **Countable-State Discrete `L¹(π)` Ergodicity of Metropolis–Hastings** (Wasserman, §24.4):
+on any countable discrete state space `ι`, pairing `mhDensityKernel_isStationaryDistribution` with
+`Ch23.ergodic_markov_chain_convergence_integrable`, an irreducible ergodic Metropolis–Hastings
+chain targeting normalized PMF `f` has `π = Measure.count.withDensity (ofReal ∘ f)` as its unique
+stationary distribution (with `π.real {j} = f j`), converges to `π` in total variation from every
+initial probability measure, and obeys `(1 / N) ∑_{n=1}^N g(X_n) → ∫ g dπ` almost surely for every
+`π`-integrable observable `g ∈ L¹(π)`. -/
+theorem mhDensityKernel_countable_ergodic_integrable {ι : Type*} [Countable ι] [Nonempty ι]
+    [MeasurableSpace ι] [DiscreteMeasurableSpace ι]
+    {f : ι → ℝ} {q : ι → ι → ℝ}
+    (hf_nn : ∀ x, 0 ≤ f x) (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂Measure.count = 1)
+    (hq_nn : ∀ x y, 0 ≤ q x y)
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂Measure.count = 1)
+    (hirr : let : IsMarkovKernel (mhDensityKernel Measure.count f q) :=
+        mhDensityKernel_isMarkov Measure.count f .of_discrete hq_int
+      Kernel.IsIrreducible Measure.count (mhDensityKernel Measure.count f q))
+    (herg : let : IsMarkovKernel (mhDensityKernel Measure.count f q) :=
+        mhDensityKernel_isMarkov Measure.count f .of_discrete hq_int
+      Ch23.IsErgodicChain (mhDensityKernel Measure.count f q)) :
+    let κ := mhDensityKernel Measure.count f q
+    let : IsMarkovKernel κ := mhDensityKernel_isMarkov Measure.count f .of_discrete hq_int
+    let π := Measure.count.withDensity fun x ↦ ENNReal.ofReal (f x)
+    Ch23.IsStationaryDistribution κ π ∧
+      (∀ π' : Measure ι, Ch23.IsStationaryDistribution κ π' → π' = π) ∧
+      (∀ j : ι, π.real {j} = f j) ∧
+      (∀ j : ι, π.real {j} = (κ.meanReturnTime j)⁻¹.toReal) ∧
+      Ch23.HasLimitingDistribution κ π ∧
+      (∀ (ν : Measure ι) [IsProbabilityMeasure ν],
+        Tendsto (fun n : ℕ ↦ tvDist ((κ ^ n) ∘ₘ ν) π) atTop (𝓝 0)) ∧
+      (∀ (ν : Measure ι) [IsFiniteMeasure ν] {g : ι → ℝ},
+        Integrable g π →
+          ∀ᵐ ω ∂TauCeti.Probability.markovChainLaw ν κ,
+            Tendsto (fun N : ℕ ↦ (∑ n ∈ Finset.range N, g (ω (n + 1))) / (N : ℝ))
+              atTop (𝓝 (∫ x, g x ∂π))) := by
+  intro κ _ π
+  have hstat : Ch23.IsStationaryDistribution κ π :=
+    mhDensityKernel_isStationaryDistribution Measure.count .of_discrete hf_nn hf_int
+      .of_discrete hq_nn hq_int
+  have : Kernel.IsIrreducible Measure.count κ := hirr
+  obtain ⟨π', _, hπ'_uniq, hret, hlim, htv, herg_avg⟩ :=
+    Ch23.ergodic_markov_chain_convergence_integrable κ herg
+  have huniq : π = π' := hπ'_uniq π hstat
+  subst huniq
+  refine ⟨hstat, hπ'_uniq, fun j ↦ ?_, hret, hlim, htv, herg_avg⟩
+  rw [measureReal_def, withDensity_apply _ (measurableSet_singleton j), lintegral_singleton,
+    Measure.count_singleton, mul_one, ENNReal.toReal_ofReal (hf_nn j)]
 
 end MetropolisHastings
 

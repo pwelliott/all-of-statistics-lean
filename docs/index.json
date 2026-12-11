@@ -1396,21 +1396,21 @@
           "kind": "Theorem",
           "topic": "2×2 Likelihood ratio test for independence (G² ~ χ²₁)",
           "status": "proved",
-          "lean": ["lrtStatistic", "chiSq_lrt_nonneg", "lrt_eq_zero_iff_indep", "lrtStatistic_asymptotically_chiSq", "lrtStatistic_asymptotically_chiSq_of_hasLaw"]
+          "lean": ["lrtStatistic", "chiSq_lrt_nonneg", "lrt_eq_zero_iff_indep", "multinomial_independence_mle_maximizes_logLik", "lrtStatistic_eq_two_mul_logLik_sub", "lrtStatistic_asymptotically_chiSq", "lrtStatistic_asymptotically_chiSq_of_hasLaw", "lrtTest2x2_asymptotic_size_of_hasLaw", "lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw"]
         },
         {
           "ref": "15.4",
           "kind": "Theorem",
           "topic": "Pearson's χ² test for independence in 2×2 tables",
           "status": "proved",
-          "lean": ["pearsonChiSq", "chiSq_lrt_nonneg", "chiSq_eq_zero_iff_indep", "pearsonChiSq_asymptotically_chiSq", "pearsonChiSq_asymptotically_chiSq_of_hasLaw"]
+          "lean": ["pearsonChiSq", "chiSq_lrt_nonneg", "chiSq_eq_zero_iff_indep", "pearsonChiSq_asymptotically_chiSq", "pearsonChiSq_asymptotically_chiSq_of_hasLaw", "pearsonChiSqTest2x2_asymptotic_size_of_hasLaw", "pearsonChiSq_IJ_asymptotically_chiSq_of_hasLaw"]
         },
         {
           "ref": "15.6",
           "kind": "Theorem",
-          "topic": "MLEs, delta-method SEs, studentized CIs & HasLaw Multinomial lifts for ψ and γ",
+          "topic": "MLEs, equivariance, delta-method SEs, studentized CIs & HasLaw Multinomial lifts for ψ and γ",
           "status": "proved",
-          "lean": ["logOddsRatio_mle_asymptotically_normal", "oddsRatio_mle_asymptotically_normal", "logOddsRatioStdErrHat", "oddsRatioStdErrHat", "logOddsRatio_mle_studentized", "oddsRatio_mle_studentized", "logOddsRatio_mle_asymptotically_normal_of_hasLaw", "oddsRatio_mle_asymptotically_normal_of_hasLaw", "logOddsRatio_mle_studentized_of_hasLaw", "oddsRatio_mle_studentized_of_hasLaw", "logOddsRatio_ci_asymptotic_coverage_of_hasLaw", "oddsRatio_ci_asymptotic_coverage_of_hasLaw"]
+          "lean": ["multinomialLikelihood4", "multinomialMLE4", "multinomialMLE4_isMLE", "oddsRatio_multinomialMLE_eq", "logOddsRatio_multinomialMLE_eq", "oddsRatio_isMLE_profileLikelihood", "logOddsRatio_isMLE_profileLikelihood", "logOddsRatio_mle_asymptotically_normal", "oddsRatio_mle_asymptotically_normal", "logOddsRatioStdErrHat", "oddsRatioStdErrHat", "logOddsRatio_mle_studentized", "oddsRatio_mle_studentized", "logOddsRatio_mle_asymptotically_normal_of_hasLaw", "oddsRatio_mle_asymptotically_normal_of_hasLaw", "logOddsRatio_mle_studentized_of_hasLaw", "oddsRatio_mle_studentized_of_hasLaw", "logOddsRatio_ci_asymptotic_coverage_of_hasLaw", "oddsRatio_ci_asymptotic_coverage_of_hasLaw"]
         },
         {
           "ref": "15.9",
@@ -2161,14 +2161,14 @@
           "kind": "Theorem",
           "topic": "Importance sampling unbiasedness, variance O(1/n), SLLN & CLT",
           "status": "proved",
-          "lean": ["importanceWeight", "importanceSampling_integral_eq", "importanceSampling_unbiased", "importanceSampling_variance", "importanceSampling_tendsto_ae", "importanceSampling_clt"]
+          "lean": ["importanceWeight", "importanceEstimate", "importanceSampling_integral_eq", "importanceSampling_unbiased", "importanceSampling_variance", "importanceSampling_tendsto_ae", "importanceSampling_clt"]
         },
         {
           "ref": "§24.4",
           "kind": "Theorem",
-          "topic": "Metropolis–Hastings Markovicity, detailed balance, stationarity & Doeblin ergodicity",
+          "topic": "Metropolis–Hastings Markovicity, detailed balance, stationarity, countable L¹(π) & Doeblin ergodicity",
           "status": "proved",
-          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant", "mhDensityAcceptance", "mhDensityProposalKernel", "mhDensityKernel", "mhDensityKernel_isMarkov", "mhDensityKernel_isReversible", "mhDensityKernel_invariant", "mhDensityAcceptance_symmetric", "mhDensityAcceptance_independence", "mh_ergodic_convergence", "mhDensityKernel_invariant_prob", "tvDist_comp_le_of_minorization", "tvDist_pow_comp_le_of_minorization", "tendsto_tvDist_pow_comp_of_minorization", "ergodic_average_tendsto_ae_of_minorization", "mhDensityKernel_ergodic_of_minorization", "mhDensityKernel_independence_minorization", "mhDensityKernel_independence_ergodic"]
+          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant", "mhDensityAcceptance", "mhDensityProposalKernel", "mhDensityKernel", "mhDensityKernel_isMarkov", "mhDensityKernel_isReversible", "mhDensityKernel_invariant", "mhDensityAcceptance_symmetric", "mhDensityAcceptance_independence", "mh_ergodic_convergence", "mhDensityKernel_invariant_prob", "mhDensityKernel_isStationaryDistribution", "tvDist_comp_le_of_minorization", "tvDist_pow_comp_le_of_minorization", "tendsto_tvDist_pow_comp_of_minorization", "ergodic_average_tendsto_ae_of_minorization", "mhDensityKernel_ergodic_of_minorization", "mhDensityKernel_independence_minorization", "mhDensityKernel_independence_ergodic", "mhDensityKernel_countable_ergodic_integrable"]
         }
       ]
     }
