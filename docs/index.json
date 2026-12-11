@@ -1367,7 +1367,7 @@
       "title": "Inference About Independence",
       "part": 3,
       "module": "AllOfStatistics/Ch15_ContingencyTables.lean",
-      "summary": "2×2 and general finite I×J contingency table χ²/G² independence tests, delta-method odds ratios, discrete–continuous CDFs, two-sample KS distance, rare-disease limit.",
+      "summary": "2×2 and general finite I×J contingency table χ²/G² independence tests, delta-method odds ratios, discrete–continuous CDFs, two-sample KS Brownian-bridge limit & asymptotic level-α test, rare-disease limit.",
       "items": [
         {
           "ref": "15.1",
@@ -1422,9 +1422,9 @@
           "ref": "15.12",
           "kind": "Theorem",
           "topic": "Two-sample Kolmogorov–Smirnov test limiting distribution",
-          "status": "partial",
-          "lean": ["ksTwoSampleDist", "ksTwoSampleDist_eq_iSup", "ksTwoSampleDist_le_add_kolmogorovDist", "measurable_ksTwoSampleDist"],
-          "note": "Two-sample KS distance, measurability & finite-sample triangle bounds formalized; Brownian-bridge limit pending"
+          "status": "proved",
+          "lean": ["kolmogorovCDF", "brownianBridgeSup", "ksTwoSampleDist", "ksTwoSampleScaled", "ksOneSampleScaled", "empiricalBridgePath", "ksTwoSampleDist_le_add_kolmogorovDist", "measurable_ksTwoSampleDist", "ksTwoSampleScaled_equal_tendsto_kolmogorovCDF", "empiricalBridgePath_tendstoInDistribution_brownianBridge", "brownianBridgeSup_cdf_eq_kolmogorovCDF", "continuous_kolmogorovCDF", "ksTwoSampleScaled_tendstoInDistribution_brownianBridgeSup", "ksTwoSampleScaled_tendsto_kolmogorovCDF", "ksTwoSampleScaled_seq_tendsto_kolmogorovCDF", "ksTwoSample_asymptotic_tail", "ksTwoSample_asymptotic_level", "ksOneSampleScaled_tendstoInDistribution_brownianBridgeSup", "ksOneSampleScaled_tendsto_kolmogorovCDF"],
+          "note": "Functional Donsker bridge convergence, exact alternating Kolmogorov series CDF for ‖B‖_∞, general unbalanced (n₁, n₂ → ∞) convergence & asymptotic level-α test calibration for arbitrary continuous atomless ν, plus one-sample KS limit"
         },
         {
           "ref": "15.13",
@@ -1830,7 +1830,7 @@
       "title": "Classification",
       "part": 3,
       "module": "AllOfStatistics/Ch22_Classification.lean",
-      "summary": "Binary & multiclass Bayes optimality, QDA/LDA optimality & Fisher's LDA, finite PAC bounds, VC dimension & Sauer–Shelah, Rademacher VC inequality, Radon VC dim `d + 1`, SVM margin uniqueness/weak duality/KKT.",
+      "summary": "Binary & multiclass Bayes optimality, QDA/LDA optimality & Fisher's LDA, finite PAC bounds, VC dimension & Sauer–Shelah, separable/outer-measure Rademacher VC inequality & ERM bounds, linear halfspaces (VC dim `d + 1`), SVM margin uniqueness/duality/KKT.",
       "items": [
         {
           "ref": "22.3",
@@ -1899,17 +1899,17 @@
           "ref": "22.18",
           "kind": "Theorem",
           "topic": "Vapnik–Chervonenkis (VC) inequality for set systems",
-          "status": "partial",
-          "lean": ["vc_inequality_of_measurable", "vc_inequality_countable"],
-          "note": "Proves full Rademacher symmetrization VC bound for countable `H` and measurability-assumed supremum version; uncountable outer-measure extension pending"
+          "status": "proved",
+          "lean": ["HasCountableSetApproximant", "vc_inequality_of_measurable", "vc_inequality_countable", "vc_symmetrization_outer", "vc_inequality_setSystem_of_separable", "vc_inequality_setSystem_countable", "vc_inequality_setSystem_of_vcDim", "vc_inequality_setSystem_iSup_of_separable", "hasCountableSetApproximant_linearHalfspaces", "linearHalfspaces_vc_inequality_setSystem"],
+          "note": "Full countable, measurable-ghost-supremum, outer-measure (`iSup`/arbitrary uncountable separable classes via `HasCountableSetApproximant`), and uncountable `ℝ^d` linear-halfspace VC inequalities"
         },
         {
           "ref": "22.19",
           "kind": "Theorem",
           "topic": "VC generalization error bound and confidence interval for classifiers",
-          "status": "partial",
-          "lean": ["vc_generalization_bound"],
-          "note": "Proves uniform polynomial VC bound & ERM oracle bound for countable classes `H`"
+          "status": "proved",
+          "lean": ["HasCountableSampleApproximant", "vc_generalization_bound", "vc_inequality_of_separable", "vc_inequality_iSup_of_separable", "vc_generalization_bound_of_separable", "linearHalfspaceClassifiers", "euclideanHalfspaceClassifiers", "linearHalfspaceClassifiers_vc_generalization_bound", "euclideanHalfspaceClassifiers_vc_generalization_bound"],
+          "note": "Countable, separable-class (`HasCountableSampleApproximant`), outer-measure (`iSup`), and uncountable `ℝ^d`/Euclidean linear halfspace VC generalization bounds"
         },
         {
           "ref": "22.20",
