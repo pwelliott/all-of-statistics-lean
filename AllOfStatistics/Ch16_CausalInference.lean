@@ -13,6 +13,8 @@ import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.Probability.Independence.Integration
 import Mathlib.Probability.Kernel.Condexp
+import Mathlib.Probability.Kernel.CondDistrib
+import Mathlib.Probability.Independence.Conditional
 
 /-!
 # Chapter 16: Causal Inference
@@ -1432,26 +1434,26 @@ theorem backdoor_adjustment_general {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] 
     _ = μ[fun ω ↦ r x (Z ω)] := integral_congr_ae h_cancel
     _ = ∫ z, r x z ∂(μ.map Z) := (integral_map hZ.aemeasurable hr_m.aestronglyMeasurable).symm
 
-/-- **Back-Door Plug-In Estimator** `θ̂(x) = n⁻¹ ∑_{i < n} r̂ₙ(x, Zᵢ)`
+/-- **Back-Door Plug-In Estimator** `θ̂(x) = n⁻¹ ∑_{i < n} r̂ₙ(ω)(x, Zᵢ(ω))` allowing
+sample-dependent outcome regression estimates `r̂ₙ : Ω → 𝓧 → 𝓩 → ℝ`
 (Wasserman, Theorem 16.6). -/
-noncomputable def backdoorPlugInEst {Ω 𝓧 𝓩 : Type*} (rHat : ℕ → 𝓧 → 𝓩 → ℝ)
+noncomputable def backdoorPlugInEst {Ω 𝓧 𝓩 : Type*} (rHat : ℕ → Ω → 𝓧 → 𝓩 → ℝ)
     (Z : ℕ → Ω → 𝓩) (x : 𝓧) (n : ℕ) (ω : Ω) : ℝ :=
-  (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, rHat n x (Z i ω)
+  (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, rHat n ω x (Z i ω)
 
 /-- **Weak Consistency of the Back-Door Plug-In Estimator** (Wasserman, Theorem 16.6):
-for i.i.d. confounders `Zᵢ` and estimated regression `r̂ₙ(x, ·)` whose empirical error
-`n⁻¹ ∑_{i < n} |r̂ₙ(x, Zᵢ) - r(x, Zᵢ)| → 0` in probability, `θ̂(x) → ∫ r(x, z) dF_Z(z)` in
-probability. -/
+for i.i.d. confounders `Zᵢ` and random regression estimators `r̂ₙ(ω)(x, ·)` whose empirical error
+`n⁻¹ ∑_{i < n} |r̂ₙ(ω)(x, Zᵢ(ω)) - r(x, Zᵢ(ω))| → 0` in probability,
+`θ̂(x) → ∫ r(x, z) dF_Z(z)` in probability. -/
 theorem backdoor_plugIn_consistent {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] [MeasurableSpace 𝓩]
-    {μ : Measure Ω} [IsProbabilityMeasure μ] {rHat : ℕ → 𝓧 → 𝓩 → ℝ}
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {rHat : ℕ → Ω → 𝓧 → 𝓩 → ℝ}
     {Z : ℕ → Ω → 𝓩} (hZ : ∀ i, Measurable (Z i))
     (hZ_indep : Pairwise fun i j ↦ IndepFun (Z i) (Z j) μ)
     (hZ_ident : ∀ i, IdentDistrib (Z i) (Z 0) μ μ)
     {r : 𝓧 → 𝓩 → ℝ} (x : 𝓧) (hr_m : Measurable (r x))
     (hr_i : Integrable (fun ω ↦ r x (Z 0 ω)) μ)
-    (_hrHat_m : ∀ n, Measurable (rHat n x))
     (h_err : TendstoInMeasure μ
-      (fun (n : ℕ) ω ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)|)
+      (fun (n : ℕ) ω ↦ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n ω x (Z i ω) - r x (Z i ω)|)
       atTop (fun _ ↦ 0)) :
     TendstoInMeasure μ (backdoorPlugInEst rHat Z x) atTop
       (fun _ ↦ ∫ z, r x z ∂(μ.map (Z 0))) := by
@@ -1471,7 +1473,7 @@ theorem backdoor_plugIn_consistent {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] [
   intro ε hε
   have hle_tend : Tendsto (fun (n : ℕ) ↦
       μ.real {ω | ε / 2 ≤ dist ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
-        |rHat n x (Z i ω) - r x (Z i ω)|) 0} +
+        |rHat n ω x (Z i ω) - r x (Z i ω)|) 0} +
       μ.real {ω | ε / 2 ≤ dist ((∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ)) θ})
       atTop (𝓝 (0 + 0)) :=
     (h_err (ε / 2) (half_pos hε)).add (hslln_prob (ε / 2) (half_pos hε))
@@ -1479,30 +1481,30 @@ theorem backdoor_plugIn_consistent {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] [
   refine squeeze_zero (fun _ ↦ measureReal_nonneg) (fun n ↦ ?_) hle_tend
   have hsub : {ω | ε ≤ dist (backdoorPlugInEst rHat Z x n ω) θ} ⊆
       {ω | ε / 2 ≤ dist ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n,
-        |rHat n x (Z i ω) - r x (Z i ω)|) 0} ∪
+        |rHat n ω x (Z i ω) - r x (Z i ω)|) 0} ∪
       {ω | ε / 2 ≤ dist ((∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ)) θ} := by
     intro ω hω
     by_contra hnot
     simp only [Set.mem_union, Set.mem_ofPred_eq, not_or, not_le, Real.dist_eq,
       sub_zero] at hω hnot
     have htri : |backdoorPlugInEst rHat Z x n ω - θ| ≤
-        |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n x (Z i ω) - r x (Z i ω)|)| +
+        |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n ω x (Z i ω) - r x (Z i ω)|)| +
         |(∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ) - θ| := by
       have hsplit : backdoorPlugInEst rHat Z x n ω - θ =
-          ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n x (Z i ω) - r x (Z i ω))) +
+          ((n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n ω x (Z i ω) - r x (Z i ω))) +
           ((∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ) - θ) := by
         simp only [backdoorPlugInEst, Finset.sum_sub_distrib, div_eq_inv_mul]
         ring
-      have hbd1 : |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n x (Z i ω) - r x (Z i ω))| ≤
-          |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n x (Z i ω) - r x (Z i ω)|)| := by
-        have hsum_nn : 0 ≤ ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)| :=
+      have hbd1 : |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n ω x (Z i ω) - r x (Z i ω))| ≤
+          |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n ω x (Z i ω) - r x (Z i ω)|)| := by
+        have hsum_nn : 0 ≤ ∑ i ∈ Finset.range n, |rHat n ω x (Z i ω) - r x (Z i ω)| :=
           Finset.sum_nonneg fun _ _ ↦ abs_nonneg _
         rw [abs_mul, abs_mul, abs_of_nonneg (inv_nonneg.mpr (Nat.cast_nonneg n)),
           abs_of_nonneg hsum_nn]
         exact mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _)
           (inv_nonneg.mpr (Nat.cast_nonneg n))
       calc |backdoorPlugInEst rHat Z x n ω - θ|
-          ≤ |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n x (Z i ω) - r x (Z i ω))| +
+          ≤ |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (rHat n ω x (Z i ω) - r x (Z i ω))| +
               |(∑ i ∈ Finset.range n, r x (Z i ω)) / (n : ℝ) - θ| := by
             rw [hsplit]
             exact abs_add_le _ _
@@ -1511,38 +1513,39 @@ theorem backdoor_plugIn_consistent {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω] [
   exact (measureReal_mono hsub).trans (measureReal_union_le _ _)
 
 /-- **Uniform-Error Corollary for Back-Door Plug-In Consistency** (Wasserman, Theorem 16.6):
-if `sup_z |r̂ₙ(x, z) - r(x, z)| ≤ eₙ → 0` in probability, then `θ̂(x) → ∫ r(x, z) dF_Z(z)` in
-probability. -/
+if `sup_z |r̂ₙ(ω)(x, z) - r(x, z)| ≤ eₙ(ω) → 0` in probability, then
+`θ̂(x) → ∫ r(x, z) dF_Z(z)` in probability. -/
 theorem backdoor_plugIn_consistent_of_uniform {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω]
     [MeasurableSpace 𝓩] {μ : Measure Ω} [IsProbabilityMeasure μ]
-    {rHat : ℕ → 𝓧 → 𝓩 → ℝ} {Z : ℕ → Ω → 𝓩} (hZ : ∀ i, Measurable (Z i))
+    {rHat : ℕ → Ω → 𝓧 → 𝓩 → ℝ} {Z : ℕ → Ω → 𝓩} (hZ : ∀ i, Measurable (Z i))
     (hZ_indep : Pairwise fun i j ↦ IndepFun (Z i) (Z j) μ)
     (hZ_ident : ∀ i, IdentDistrib (Z i) (Z 0) μ μ)
     {r : 𝓧 → 𝓩 → ℝ} (x : 𝓧) (hr_m : Measurable (r x))
-    (hr_i : Integrable (fun ω ↦ r x (Z 0 ω)) μ) (_hrHat_m : ∀ n, Measurable (rHat n x))
-    {e : ℕ → Ω → ℝ} (he_bd : ∀ n ω z, |rHat n x z - r x z| ≤ e n ω)
+    (hr_i : Integrable (fun ω ↦ r x (Z 0 ω)) μ)
+    {e : ℕ → Ω → ℝ} (he_bd : ∀ n ω z, |rHat n ω x z - r x z| ≤ e n ω)
     (he_tend : TendstoInMeasure μ e atTop (fun _ ↦ 0)) :
     TendstoInMeasure μ (backdoorPlugInEst rHat Z x) atTop
       (fun _ ↦ ∫ z, r x z ∂(μ.map (Z 0))) := by
-  refine backdoor_plugIn_consistent hZ hZ_indep hZ_ident x hr_m hr_i _hrHat_m ?_
+  refine backdoor_plugIn_consistent hZ hZ_indep hZ_ident x hr_m hr_i ?_
   rw [tendstoInMeasure_iff_measureReal_dist] at he_tend ⊢
   intro ε hε
   refine squeeze_zero (fun _ ↦ measureReal_nonneg) (fun n ↦ ?_) (he_tend ε hε)
   refine measureReal_mono fun ω hω ↦ ?_
   simp only [Set.mem_ofPred_eq, Real.dist_eq, sub_zero] at hω ⊢
-  have hle : |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n x (Z i ω) - r x (Z i ω)|)| ≤
+  have hle : |(n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, (|rHat n ω x (Z i ω) - r x (Z i ω)|)| ≤
       |e n ω| := by
     by_cases hn0 : n = 0
     · subst hn0
       simp [abs_nonneg]
     · have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn0)
-      have hsum_le : ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)| ≤ (n : ℝ) * e n ω := by
+      have hsum_le : ∑ i ∈ Finset.range n, |rHat n ω x (Z i ω) - r x (Z i ω)| ≤
+          (n : ℝ) * e n ω := by
         simpa [Finset.sum_const, Finset.card_range, nsmul_eq_mul] using
           Finset.sum_le_sum fun i (_ : i ∈ Finset.range n) ↦ he_bd n ω (Z i ω)
-      have hnn : 0 ≤ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)| :=
+      have hnn : 0 ≤ (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n ω x (Z i ω) - r x (Z i ω)| :=
         mul_nonneg (inv_nonneg.mpr hn_pos.le) (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _)
       rw [abs_of_nonneg hnn]
-      calc (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n x (Z i ω) - r x (Z i ω)|
+      calc (n : ℝ)⁻¹ * ∑ i ∈ Finset.range n, |rHat n ω x (Z i ω) - r x (Z i ω)|
           ≤ (n : ℝ)⁻¹ * ((n : ℝ) * e n ω) :=
             mul_le_mul_of_nonneg_left hsum_le (inv_nonneg.mpr hn_pos.le)
         _ = e n ω := inv_mul_cancel_left₀ hn_pos.ne' _
@@ -1756,5 +1759,309 @@ theorem simpsons_paradox :
     hstratum_lt, hmarg_lt⟩
 
 end TwoArmAIPWAndSimpsonsParadox
+
+section ContinuousTreatmentBackdoor
+
+open scoped ENNReal
+
+/-- **Conditional Outcome Regression** `r(x, z) = 𝔼[Y | X = x, Z = z]` defined via the
+regular conditional distribution `ProbabilityTheory.condDistrib Y_obs (fun ω ↦ (Z ω, X ω)) μ`,
+valid for arbitrary (including continuous / atomless) treatments `X` and confounders `Z`
+(Wasserman, Theorem 16.6). -/
+noncomputable def condCausalRegression {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace 𝓧] [MeasurableSpace 𝓩]
+    (Y_obs : Ω → ℝ) (X : Ω → 𝓧) (Z : Ω → 𝓩) (μ : Measure Ω) [IsFiniteMeasure μ]
+    (x : 𝓧) (z : 𝓩) : ℝ :=
+  ∫ y, y ∂(ProbabilityTheory.condDistrib Y_obs (fun ω ↦ (Z ω, X ω)) μ (z, x))
+
+/-- Joint strong measurability of `(z, x) ↦ condCausalRegression Y_obs X Z μ x z`. -/
+theorem stronglyMeasurable_condCausalRegression {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace 𝓧] [MeasurableSpace 𝓩]
+    (Y_obs : Ω → ℝ) (X : Ω → 𝓧) (Z : Ω → 𝓩) (μ : Measure Ω) [IsFiniteMeasure μ] :
+    StronglyMeasurable fun p : 𝓩 × 𝓧 ↦ condCausalRegression Y_obs X Z μ p.2 p.1 := by
+  exact (measurable_snd (α := 𝓩 × 𝓧) (β := ℝ)).stronglyMeasurable.integral_kernel_prod_right'
+    (κ := ProbabilityTheory.condDistrib Y_obs (fun ω ↦ (Z ω, X ω)) μ)
+
+private theorem integrable_condCausalRegression_map {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace 𝓧] [MeasurableSpace 𝓩] {μ : Measure Ω} [IsFiniteMeasure μ]
+    {Y_obs : Ω → ℝ} {X : Ω → 𝓧} {Z : Ω → 𝓩} (hY : Integrable Y_obs μ)
+    (hX : Measurable X) (hZ : Measurable Z) :
+    Integrable (fun p : 𝓩 × 𝓧 ↦ condCausalRegression Y_obs X Z μ p.2 p.1)
+      (μ.map fun ω ↦ (Z ω, X ω)) := by
+  let ZX : Ω → 𝓩 × 𝓧 := fun ω ↦ (Z ω, X ω)
+  have hZX : Measurable ZX := hZ.prodMk hX
+  have hf_int : Integrable (fun q : (𝓩 × 𝓧) × ℝ ↦ q.2) (μ.map fun ω ↦ (ZX ω, Y_obs ω)) :=
+    (integrable_map_measure measurable_snd.aestronglyMeasurable
+      (hZX.aemeasurable.prodMk hY.aemeasurable)).2 hY
+  exact hf_int.integral_condDistrib_map hZX.aemeasurable hY.aemeasurable
+
+/-- Disintegration set-integral identity for `condCausalRegression`. -/
+theorem setIntegral_obsOutcome_eq_condCausalRegression {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace 𝓧] [MeasurableSpace 𝓩] {μ : Measure Ω} [IsFiniteMeasure μ]
+    {Y_obs : Ω → ℝ} {X : Ω → 𝓧} {Z : Ω → 𝓩} (hY : Integrable Y_obs μ)
+    (hX : Measurable X) (hZ : Measurable Z) {s : Set (𝓩 × 𝓧)} (hs : MeasurableSet s) :
+    ∫ ω in (fun ω ↦ (Z ω, X ω)) ⁻¹' s, Y_obs ω ∂μ =
+      ∫ p in s, condCausalRegression Y_obs X Z μ p.2 p.1 ∂(μ.map fun ω ↦ (Z ω, X ω)) := by
+  let ZX : Ω → 𝓩 × 𝓧 := fun ω ↦ (Z ω, X ω)
+  have hZX : Measurable ZX := hZ.prodMk hX
+  let κ := ProbabilityTheory.condDistrib Y_obs ZX μ
+  have hcomp : (μ.map ZX).compProd κ = μ.map fun ω ↦ (ZX ω, Y_obs ω) :=
+    ProbabilityTheory.compProd_map_condDistrib hZX.aemeasurable hY.aemeasurable
+  have hg : Integrable (fun q : (𝓩 × 𝓧) × ℝ ↦ q.2) ((μ.map ZX).compProd κ) := by
+    rw [hcomp]
+    exact (integrable_map_measure measurable_snd.aestronglyMeasurable
+      (hZX.aemeasurable.prodMk hY.aemeasurable)).2 hY
+  have hpre : (fun ω ↦ (ZX ω, Y_obs ω)) ⁻¹' (s ×ˢ Set.univ) = ZX ⁻¹' s := by
+    ext ω
+    simp
+  calc ∫ ω in ZX ⁻¹' s, Y_obs ω ∂μ
+      = ∫ ω in (fun ω ↦ (ZX ω, Y_obs ω)) ⁻¹' (s ×ˢ Set.univ), Y_obs ω ∂μ := by rw [hpre]
+    _ = ∫ q in s ×ˢ Set.univ, q.2 ∂(μ.map fun ω ↦ (ZX ω, Y_obs ω)) :=
+        (setIntegral_map (hs.prod MeasurableSet.univ) measurable_snd.aestronglyMeasurable
+          (hZX.aemeasurable.prodMk hY.aemeasurable)).symm
+    _ = ∫ q in s ×ˢ Set.univ, q.2 ∂((μ.map ZX).compProd κ) := by rw [← hcomp]
+    _ = ∫ p in s, ∫ y in Set.univ, y ∂(κ p) ∂(μ.map ZX) :=
+        Measure.setIntegral_compProd hs MeasurableSet.univ hg.integrableOn
+    _ = ∫ p in s, condCausalRegression Y_obs X Z μ p.2 p.1 ∂(μ.map ZX) := by
+        simp only [Measure.restrict_univ]
+        rfl
+
+/-- **`condCausalRegression` Represents the Conditional Expectation `𝔼[Y | X, Z]`**
+(Wasserman, Theorem 16.6, general measure-theoretic conditional expectation version). -/
+theorem condExp_obsOutcome_eq_condCausalRegression {Ω 𝓧 𝓩 : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace 𝓧] [MeasurableSpace 𝓩] {μ : Measure Ω} [IsFiniteMeasure μ]
+    {Y_obs : Ω → ℝ} {X : Ω → 𝓧} {Z : Ω → 𝓩} (hY : Integrable Y_obs μ)
+    (hX : Measurable X) (hZ : Measurable Z) :
+    μ[Y_obs | MeasurableSpace.comap (fun ω ↦ (Z ω, X ω)) inferInstance] =ᵐ[μ]
+      fun ω ↦ condCausalRegression Y_obs X Z μ (X ω) (Z ω) :=
+  ProbabilityTheory.condExp_ae_eq_integral_condDistrib' (hZ.prodMk hX) hY
+
+/-- **Continuous / General-Treatment Back-Door Adjustment Formula** (Wasserman, Theorem 16.6):
+without requiring atomic treatment events `0 < μ(X ⁻¹' {x})`, for an arbitrary (possibly
+continuous) treatment `X : Ω → 𝓧` and potential-outcome process `U : Ω → 𝓤` with jointly
+measurable `Φ : 𝓧 → 𝓤 → ℝ` satisfying:
+1. causal consistency `Y_obs ω = Φ (X ω) (U ω)`,
+2. conditional ignorability `(X ⟂ᵢ[Z] U) μ` via `CondIndepFun`, and
+3. positivity `(μ.map Z).prod ν ≪ μ.map (fun ω ↦ (Z ω, X ω))`,
+the causal regression satisfies
+`𝔼[Y(x)] = ∫ r(x, z) dF_Z(z)` for `ν`-almost every treatment level `x`, where
+`r(x, z) = 𝔼[Y_obs | Z = z, X = x]` is `condCausalRegression Y_obs X Z μ x z`. -/
+theorem backdoor_adjustment_continuous {Ω 𝓧 𝓩 𝓤 : Type*}
+    [MeasurableSpace Ω] [StandardBorelSpace Ω]
+    [MeasurableSpace 𝓧] [StandardBorelSpace 𝓧] [Nonempty 𝓧]
+    [MeasurableSpace 𝓩]
+    [MeasurableSpace 𝓤] [StandardBorelSpace 𝓤] [Nonempty 𝓤]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {ν : Measure 𝓧} [SFinite ν]
+    {Y_obs : Ω → ℝ} {X : Ω → 𝓧} {Z : Ω → 𝓩} {U : Ω → 𝓤} {Φ : 𝓧 → 𝓤 → ℝ}
+    (hX : Measurable X) (hZ : Measurable Z) (hU : Measurable U)
+    (hΦ : Measurable (Function.uncurry Φ))
+    (hcons : ∀ ω, Y_obs ω = Φ (X ω) (U ω))
+    (hY_int : Integrable Y_obs μ)
+    (hpot_int : ∀ x, Integrable (fun ω ↦ Φ x (U ω)) μ)
+    (hign : ProbabilityTheory.CondIndepFun (MeasurableSpace.comap Z inferInstance)
+      hZ.comap_le X U μ)
+    (hpos : (μ.map Z).prod ν ≪ μ.map fun ω ↦ (Z ω, X ω)) :
+    ∀ᵐ x ∂ν, causalRegression μ (fun ω x' ↦ Φ x' (U ω)) x =
+      ∫ z, condCausalRegression Y_obs X Z μ x z ∂(μ.map Z) := by
+  let ZX : Ω → 𝓩 × 𝓧 := fun ω ↦ (Z ω, X ω)
+  have hZX : Measurable ZX := hZ.prodMk hX
+  let κZX := ProbabilityTheory.condDistrib U ZX μ
+  let κZ := ProbabilityTheory.condDistrib U Z μ
+  have hign_ae : (fun p ↦ κZX p) =ᵐ[μ.map ZX] fun p ↦ κZ p.1 := by
+    have hcd := (ProbabilityTheory.condIndepFun_iff_condDistrib_prod_ae_eq_prodMkRight
+      hU hX hZ).1 hign
+    filter_upwards [hcd] with p hp
+    simpa [κZX, κZ, ZX, ProbabilityTheory.Kernel.prodMkRight_apply] using hp
+  have hign_prod : ∀ᵐ p ∂((μ.map Z).prod ν), κZX p = κZ p.1 := hpos hign_ae
+  have hcomp_ZXU : (μ.map ZX).compProd κZX = μ.map fun ω ↦ (ZX ω, U ω) :=
+    ProbabilityTheory.compProd_map_condDistrib hZX.aemeasurable hU.aemeasurable
+  let ΦZX : (𝓩 × 𝓧) × 𝓤 → ℝ := fun q ↦ Φ q.1.2 q.2
+  have hΦZX_m : Measurable ΦZX :=
+    hΦ.comp ((measurable_snd.comp measurable_fst).prodMk measurable_snd)
+  have hΦZX_int : Integrable ΦZX ((μ.map ZX).compProd κZX) := by
+    rw [hcomp_ZXU, integrable_map_measure hΦZX_m.aestronglyMeasurable
+      (hZX.aemeasurable.prodMk hU.aemeasurable)]
+    simpa only [Function.comp_def, ΦZX, ZX, ← hcons] using hY_int
+  let rU : 𝓩 × 𝓧 → ℝ := fun p ↦ ∫ u, Φ p.2 u ∂(κZX p)
+  have hrU_sm : StronglyMeasurable rU := by
+    have h1 : StronglyMeasurable fun q : (𝓩 × 𝓧) × 𝓤 ↦ Φ q.1.2 q.2 := hΦZX_m.stronglyMeasurable
+    exact h1.integral_kernel_prod_right' (κ := κZX)
+  have hrU_int : Integrable rU (μ.map ZX) := by
+    have hnorm := ((Measure.integrable_compProd_iff hΦZX_m.aestronglyMeasurable).1 hΦZX_int).2
+    exact hnorm.mono' hrU_sm.aestronglyMeasurable
+      (Filter.Eventually.of_forall fun _ ↦ norm_integral_le_integral_norm _)
+  have hobs_int : Integrable (fun p : 𝓩 × 𝓧 ↦ condCausalRegression Y_obs X Z μ p.2 p.1)
+      (μ.map ZX) := integrable_condCausalRegression_map hY_int hX hZ
+  have hset_eq : ∀ s : Set (𝓩 × 𝓧), MeasurableSet s → μ.map ZX s < ⊤ →
+      ∫ p in s, condCausalRegression Y_obs X Z μ p.2 p.1 ∂(μ.map ZX) =
+        ∫ p in s, rU p ∂(μ.map ZX) := by
+    intro s hs _
+    rw [← setIntegral_obsOutcome_eq_condCausalRegression hY_int hX hZ hs]
+    have hpre : (fun ω ↦ (ZX ω, U ω)) ⁻¹' (s ×ˢ Set.univ) = ZX ⁻¹' s := by
+      ext ω
+      simp
+    calc ∫ ω in ZX ⁻¹' s, Y_obs ω ∂μ
+        = ∫ ω in (fun ω ↦ (ZX ω, U ω)) ⁻¹' (s ×ˢ Set.univ), Φ (X ω) (U ω) ∂μ := by
+          simp_rw [hcons, hpre]
+      _ = ∫ q in s ×ˢ Set.univ, Φ q.1.2 q.2 ∂(μ.map fun ω ↦ (ZX ω, U ω)) :=
+          (setIntegral_map (hs.prod MeasurableSet.univ) hΦZX_m.aestronglyMeasurable
+            (hZX.aemeasurable.prodMk hU.aemeasurable)).symm
+      _ = ∫ q in s ×ˢ Set.univ, Φ q.1.2 q.2 ∂((μ.map ZX).compProd κZX) := by rw [← hcomp_ZXU]
+      _ = ∫ p in s, ∫ u in Set.univ, Φ p.2 u ∂(κZX p) ∂(μ.map ZX) :=
+          Measure.setIntegral_compProd hs MeasurableSet.univ hΦZX_int.integrableOn
+      _ = ∫ p in s, rU p ∂(μ.map ZX) := by
+          simp only [Measure.restrict_univ]
+          rfl
+  have hr_eq_ae :
+      (fun p : 𝓩 × 𝓧 ↦ condCausalRegression Y_obs X Z μ p.2 p.1) =ᵐ[μ.map ZX] rU :=
+    MeasureTheory.ae_eq_of_forall_setIntegral_eq_of_sigmaFinite
+      (fun _ _ _ ↦ hobs_int.integrableOn) (fun _ _ _ ↦ hrU_int.integrableOn) hset_eq
+  have hr_eq_prod : ∀ᵐ p ∂((μ.map Z).prod ν),
+      condCausalRegression Y_obs X Z μ p.2 p.1 = ∫ u, Φ p.2 u ∂(κZ p.1) := by
+    filter_upwards [hpos hr_eq_ae, hign_prod] with p hp1 hp2
+    rw [hp1]
+    dsimp only [rU]
+    rw [hp2]
+  have h_prod_sm :
+      StronglyMeasurable fun p : 𝓩 × 𝓧 ↦ ∫ u, Φ p.2 u ∂(κZ p.1) := by
+    have h1 : StronglyMeasurable fun q : (𝓩 × 𝓧) × 𝓤 ↦ Φ q.1.2 q.2 := hΦZX_m.stronglyMeasurable
+    have h2 := h1.integral_kernel_prod_right' (κ := κZ.prodMkRight 𝓧)
+    simpa [ProbabilityTheory.Kernel.prodMkRight_apply] using h2
+  have hmeas_set : MeasurableSet {p : 𝓩 × 𝓧 |
+      condCausalRegression Y_obs X Z μ p.2 p.1 = ∫ u, Φ p.2 u ∂(κZ p.1)} :=
+    measurableSet_eq_fun (stronglyMeasurable_condCausalRegression Y_obs X Z μ).measurable
+      h_prod_sm.measurable
+  have h_ae_ae : ∀ᵐ x ∂ν, ∀ᵐ z ∂(μ.map Z),
+      condCausalRegression Y_obs X Z μ x z = ∫ u, Φ x u ∂(κZ z) :=
+    (Measure.ae_ae_comm hmeas_set).1 (Measure.ae_ae_of_ae_prod hr_eq_prod)
+  have hcomp_ZU : (μ.map Z).compProd κZ = μ.map fun ω ↦ (Z ω, U ω) :=
+    ProbabilityTheory.compProd_map_condDistrib hZ.aemeasurable hU.aemeasurable
+  filter_upwards [h_ae_ae] with x hx_ae
+  have h_pot_prod : Integrable (fun q : 𝓩 × 𝓤 ↦ Φ x q.2) ((μ.map Z).compProd κZ) := by
+    have hΦx_m : Measurable fun q : 𝓩 × 𝓤 ↦ Φ x q.2 :=
+      hΦ.comp (measurable_const.prodMk measurable_snd)
+    rw [hcomp_ZU, integrable_map_measure hΦx_m.aestronglyMeasurable
+      (hZ.aemeasurable.prodMk hU.aemeasurable)]
+    exact hpot_int x
+  have h_causal_id : causalRegression μ (fun ω x' ↦ Φ x' (U ω)) x =
+      ∫ z, ∫ u, Φ x u ∂(κZ z) ∂(μ.map Z) := by
+    have hΦx_m : Measurable fun q : 𝓩 × 𝓤 ↦ Φ x q.2 :=
+      hΦ.comp (measurable_const.prodMk measurable_snd)
+    calc causalRegression μ (fun ω x' ↦ Φ x' (U ω)) x
+        = ∫ ω, Φ x (U ω) ∂μ := rfl
+      _ = ∫ q, Φ x q.2 ∂(μ.map fun ω ↦ (Z ω, U ω)) :=
+          (integral_map (hZ.aemeasurable.prodMk hU.aemeasurable)
+            hΦx_m.aestronglyMeasurable).symm
+      _ = ∫ q, Φ x q.2 ∂((μ.map Z).compProd κZ) := by rw [← hcomp_ZU]
+      _ = ∫ z, ∫ u, Φ x u ∂(κZ z) ∂(μ.map Z) := Measure.integral_compProd h_pot_prod
+  rw [h_causal_id]
+  exact (integral_congr_ae hx_ae).symm
+
+/-- **Back-Door Adjustment Formula via Arbitrary Measurable Conditional-Expectation Version**
+(Wasserman, Theorem 16.6): if `r : 𝓧 → 𝓩 → ℝ` is jointly measurable and satisfies
+`𝔼[Y_obs | X, Z] =ᵐ[μ] fun ω ↦ r (X ω) (Z ω)`, then
+`𝔼[Y(x)] = ∫ r(x, z) dF_Z(z)` for `ν`-almost every `x`. -/
+theorem backdoor_adjustment_continuous_of_condExp {Ω 𝓧 𝓩 𝓤 : Type*}
+    [MeasurableSpace Ω] [StandardBorelSpace Ω]
+    [MeasurableSpace 𝓧] [StandardBorelSpace 𝓧] [Nonempty 𝓧]
+    [MeasurableSpace 𝓩]
+    [MeasurableSpace 𝓤] [StandardBorelSpace 𝓤] [Nonempty 𝓤]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {ν : Measure 𝓧} [SFinite ν]
+    {Y_obs : Ω → ℝ} {X : Ω → 𝓧} {Z : Ω → 𝓩} {U : Ω → 𝓤} {Φ : 𝓧 → 𝓤 → ℝ}
+    {r : 𝓧 → 𝓩 → ℝ}
+    (hX : Measurable X) (hZ : Measurable Z) (hU : Measurable U)
+    (hΦ : Measurable (Function.uncurry Φ)) (hr_m : Measurable (Function.uncurry r))
+    (hcons : ∀ ω, Y_obs ω = Φ (X ω) (U ω))
+    (hY_int : Integrable Y_obs μ)
+    (hpot_int : ∀ x, Integrable (fun ω ↦ Φ x (U ω)) μ)
+    (hr_cond : μ[Y_obs | MeasurableSpace.comap (fun ω ↦ (Z ω, X ω)) inferInstance] =ᵐ[μ]
+      fun ω ↦ r (X ω) (Z ω))
+    (hign : ProbabilityTheory.CondIndepFun (MeasurableSpace.comap Z inferInstance)
+      hZ.comap_le X U μ)
+    (hpos : (μ.map Z).prod ν ≪ μ.map fun ω ↦ (Z ω, X ω)) :
+    ∀ᵐ x ∂ν, causalRegression μ (fun ω x' ↦ Φ x' (U ω)) x =
+      ∫ z, r x z ∂(μ.map Z) := by
+  have hce := (condExp_obsOutcome_eq_condCausalRegression hY_int hX hZ).symm.trans hr_cond
+  have hr_sw_m : Measurable fun p : 𝓩 × 𝓧 ↦ r p.2 p.1 :=
+    hr_m.comp (measurable_snd.prodMk measurable_fst)
+  have h_ae_ZX : (fun p : 𝓩 × 𝓧 ↦ condCausalRegression Y_obs X Z μ p.2 p.1) =ᵐ[
+      μ.map fun ω ↦ (Z ω, X ω)] fun p : 𝓩 × 𝓧 ↦ r p.2 p.1 := by
+    have hm_set : MeasurableSet {p : 𝓩 × 𝓧 |
+        condCausalRegression Y_obs X Z μ p.2 p.1 = r p.2 p.1} :=
+      measurableSet_eq_fun (stronglyMeasurable_condCausalRegression Y_obs X Z μ).measurable
+        hr_sw_m
+    exact (ae_map_iff (hZ.prodMk hX).aemeasurable hm_set).2 hce
+  have hmeas_eq : MeasurableSet {p : 𝓩 × 𝓧 |
+      condCausalRegression Y_obs X Z μ p.2 p.1 = r p.2 p.1} :=
+    measurableSet_eq_fun (stronglyMeasurable_condCausalRegression Y_obs X Z μ).measurable hr_sw_m
+  have h_ae_ae : ∀ᵐ x ∂ν, ∀ᵐ z ∂(μ.map Z),
+      condCausalRegression Y_obs X Z μ x z = r x z :=
+    (Measure.ae_ae_comm hmeas_eq).1 (Measure.ae_ae_of_ae_prod (hpos h_ae_ZX))
+  have hbase := backdoor_adjustment_continuous hX hZ hU hΦ hcons hY_int hpot_int hign hpos
+  filter_upwards [hbase, h_ae_ae] with x hx_base hx_r
+  rw [hx_base]
+  exact integral_congr_ae hx_r
+
+/-- **Positive-Density Specialization of Continuous Back-Door Adjustment**
+(Wasserman, Theorem 16.6): when the joint law of `(Z, X)` has a strictly positive density `p`
+with respect to `(μ.map Z).prod ν`, positivity `(μ.map Z).prod ν ≪ μ.map (Z, X)` holds
+automatically, yielding `𝔼[Y(x)] = ∫ condCausalRegression Y_obs X Z μ x z dF_Z(z)` for `ν`-a.e.
+`x`. -/
+theorem backdoor_adjustment_continuous_of_pos_density {Ω 𝓧 𝓩 𝓤 : Type*}
+    [MeasurableSpace Ω] [StandardBorelSpace Ω]
+    [MeasurableSpace 𝓧] [StandardBorelSpace 𝓧] [Nonempty 𝓧]
+    [MeasurableSpace 𝓩]
+    [MeasurableSpace 𝓤] [StandardBorelSpace 𝓤] [Nonempty 𝓤]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {ν : Measure 𝓧} [SFinite ν]
+    {Y_obs : Ω → ℝ} {X : Ω → 𝓧} {Z : Ω → 𝓩} {U : Ω → 𝓤} {Φ : 𝓧 → 𝓤 → ℝ}
+    (hX : Measurable X) (hZ : Measurable Z) (hU : Measurable U)
+    (hΦ : Measurable (Function.uncurry Φ))
+    (hcons : ∀ ω, Y_obs ω = Φ (X ω) (U ω))
+    (hY_int : Integrable Y_obs μ)
+    (hpot_int : ∀ x, Integrable (fun ω ↦ Φ x (U ω)) μ)
+    (hign : ProbabilityTheory.CondIndepFun (MeasurableSpace.comap Z inferInstance)
+      hZ.comap_le X U μ)
+    {p : 𝓩 × 𝓧 → ℝ≥0∞} (hp_m : Measurable p)
+    (hdens : μ.map (fun ω ↦ (Z ω, X ω)) = ((μ.map Z).prod ν).withDensity p)
+    (hp_pos : ∀ᵐ q ∂((μ.map Z).prod ν), 0 < p q) :
+    ∀ᵐ x ∂ν, causalRegression μ (fun ω x' ↦ Φ x' (U ω)) x =
+      ∫ z, condCausalRegression Y_obs X Z μ x z ∂(μ.map Z) := by
+  have hpos : (μ.map Z).prod ν ≪ μ.map fun ω ↦ (Z ω, X ω) := by
+    refine Measure.AbsolutelyContinuous.mk fun s hs h0 ↦ ?_
+    rw [hdens, MeasureTheory.withDensity_apply _ hs] at h0
+    have hzero := (MeasureTheory.setLIntegral_eq_zero_iff hs hp_m).1 h0
+    have hsub : s ⊆ {q | ¬ (0 < p q ∧ (q ∈ s → p q = 0))} :=
+      fun q hqs ⟨h1, h2⟩ ↦ h1.ne' (h2 hqs)
+    exact measure_mono_null hsub (ae_iff.1 (hp_pos.and hzero))
+  exact backdoor_adjustment_continuous hX hZ hU hΦ hcons hY_int hpot_int hign hpos
+
+/-- **Pointwise Everywhere Continuous Back-Door Adjustment** (Wasserman, Theorem 16.6):
+when `𝓧` is a topological space, `ν.IsOpenPosMeasure`, and both `causalRegression` and
+`x ↦ ∫ z, condCausalRegression Y_obs X Z μ x z ∂(μ.map Z)` are continuous, the back-door
+formula holds for every `x : 𝓧`. -/
+theorem backdoor_adjustment_continuous_everywhere {Ω 𝓧 𝓩 𝓤 : Type*}
+    [MeasurableSpace Ω] [StandardBorelSpace Ω]
+    [TopologicalSpace 𝓧] [MeasurableSpace 𝓧] [StandardBorelSpace 𝓧] [Nonempty 𝓧]
+    [MeasurableSpace 𝓩]
+    [MeasurableSpace 𝓤] [StandardBorelSpace 𝓤] [Nonempty 𝓤]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {ν : Measure 𝓧} [SFinite ν]
+    [ν.IsOpenPosMeasure]
+    {Y_obs : Ω → ℝ} {X : Ω → 𝓧} {Z : Ω → 𝓩} {U : Ω → 𝓤} {Φ : 𝓧 → 𝓤 → ℝ}
+    (hX : Measurable X) (hZ : Measurable Z) (hU : Measurable U)
+    (hΦ : Measurable (Function.uncurry Φ))
+    (hcons : ∀ ω, Y_obs ω = Φ (X ω) (U ω))
+    (hY_int : Integrable Y_obs μ)
+    (hpot_int : ∀ x, Integrable (fun ω ↦ Φ x (U ω)) μ)
+    (hign : ProbabilityTheory.CondIndepFun (MeasurableSpace.comap Z inferInstance)
+      hZ.comap_le X U μ)
+    (hpos : (μ.map Z).prod ν ≪ μ.map fun ω ↦ (Z ω, X ω))
+    (hc1 : Continuous fun x ↦ causalRegression μ (fun ω x' ↦ Φ x' (U ω)) x)
+    (hc2 : Continuous fun x ↦ ∫ z, condCausalRegression Y_obs X Z μ x z ∂(μ.map Z)) :
+    ∀ x : 𝓧, causalRegression μ (fun ω x' ↦ Φ x' (U ω)) x =
+      ∫ z, condCausalRegression Y_obs X Z μ x z ∂(μ.map Z) := by
+  have hae := backdoor_adjustment_continuous hX hZ hU hΦ hcons hY_int hpot_int hign hpos
+  exact congrFun ((Continuous.ae_eq_iff_eq ν hc1 hc2).1 hae)
+
+end ContinuousTreatmentBackdoor
 
 end AllOfStatistics.Ch16

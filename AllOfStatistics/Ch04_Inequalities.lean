@@ -6,15 +6,21 @@ Authors: All of Statistics Formalization Contributors
 module
 
 public import Mathlib.Analysis.Convex.Function
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
+public import Mathlib.Probability.Distributions.Bernoulli
 public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.Moments.SubGaussian
 public import Mathlib.Probability.Moments.Variance
 public import TauCeti.Probability.HasLaw
 import Mathlib.Analysis.Convex.Integral
 import Mathlib.Analysis.Convex.Mul
+import Mathlib.Analysis.Convex.Slope
+import Mathlib.Analysis.Convex.SpecificFunctions.Basic
+import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
 import TauCeti.MeasureTheory.Integral.Bochner.CauchySchwarz
 import TauCeti.MeasureTheory.Measure.Tail
+import TauCeti.Probability.Distributions.Bernoulli.Basic
 import TauCeti.Probability.Distributions.Gaussian.Cdf
 import TauCeti.Probability.McDiarmid.Independent
 import TauCeti.Probability.Moments.Bernstein
@@ -33,15 +39,19 @@ Formalization of probability and expectation inequalities from Chapter 4 of Larr
   Appendix 4.4)
 * **Hoeffding's Lemma and Hoeffding's Inequality** (`hoeffding_lemma`,
   `hoeffding_inequality_sum_upper`, `hoeffding_inequality_sum_two_sided`,
-  `hoeffding_inequality_mean`, `hoeffding_inequality_mean_const_mean`, Wasserman Theorems 4.4–4.5)
+  `hoeffding_inequality_mean`, `hoeffding_inequality_mean_const_mean`,
+  `hoeffding_inequality_bernoulli`, `hoeffding_confidence_interval`,
+  `hoeffding_confidence_interval_bernoulli`, Wasserman Theorems 4.4–4.5)
 * **Bernstein's Inequality** (`bernstein_inequality_upper`, `bernstein_inequality_two_sided`,
   supplementary concentration inequality bridged to Tau Ceti)
 * **McDiarmid's Bounded-Differences Inequality** (`mcdiarmid_inequality_upper`,
   `mcdiarmid_inequality_two_sided`)
 * **Cauchy–Schwarz Inequality for Random Variables** (`cauchy_schwarz_rv_sq`, `cauchy_schwarz_rv`,
   Wasserman Theorem 4.8)
-* **Jensen's Inequality** (`jensen_inequality`, `sq_expectation_le_expectation_sq`,
-  Wasserman Theorem 4.9)
+* **Jensen's Inequality** (`jensen_inequality`, `jensen_inequality_concave`,
+  `jensen_inequality_real`, `jensen_inequality_concave_real`,
+  `expectation_log_le_log_expectation`, `inv_expectation_le_expectation_inv`,
+  `sq_expectation_le_expectation_sq`, Wasserman Theorem 4.9)
 * **Nonnegativity and Zero Characterization of KL Divergence** (`klDiv_nonneg`,
   `integral_llr_nonneg`, `klDiv_eq_zero_iff`, Gibbs' inequality / §9.5 eq. (9.6))
 -/
@@ -218,6 +228,113 @@ theorem hoeffding_inequality_mean_const_mean {n : ℕ} (hn : 0 < n) {X : Fin n �
     simp [hmean, hn_ne]
   simpa only [hsum] using hoeffding_inequality_mean hn h_indep hX hb hε
 
+/-- **Hoeffding's Inequality for Bernoulli Trials** (Wasserman, Theorem 4.5):
+If `X₀, …, Xₙ₋₁` are independent `Bernoulli(p)` random variables (`n > 0`), then for any `ε ≥ 0`,
+`ℙ(|n⁻¹ ∑ᵢ Xᵢ - p| ≥ ε) ≤ 2 * exp(-2 n ε²)`. -/
+theorem hoeffding_inequality_bernoulli {n : ℕ} (hn : 0 < n) {p : unitInterval}
+    {X : Fin n → Ω → ℝ} (h_indep : iIndepFun X μ)
+    (h_law : ∀ i, HasLaw (X i) (bernoulliMeasure (1 : ℝ) 0 p) μ)
+    {ε : ℝ} (hε : 0 ≤ ε) :
+    μ.real {ω | ε ≤ |(n : ℝ)⁻¹ * ∑ i, X i ω - (p : ℝ)|} ≤
+      2 * Real.exp (-2 * (n : ℝ) * ε ^ 2) := by
+  have hX : ∀ i, AEMeasurable (X i) μ := fun i ↦ (h_law i).aemeasurable
+  have hb : ∀ i, ∀ᵐ ω ∂μ, X i ω ∈ Set.Icc (0 : ℝ) 1 := by
+    intro i
+    rw [ae_iff]
+    have hpre : {ω | ¬ X i ω ∈ Set.Icc (0 : ℝ) 1} = (X i) ⁻¹' (Set.Icc (0 : ℝ) 1)ᶜ := rfl
+    rw [hpre, ← Measure.map_apply_of_aemeasurable (hX i) measurableSet_Icc.compl,
+      (h_law i).map_eq]
+    exact bernoulliMeasure_apply_of_notMem_of_notMem p measurableSet_Icc.compl
+      (by simp) (by simp)
+  have hmean : ∀ i, μ[X i] = (p : ℝ) := by
+    intro i
+    change ∫ ω, id (X i ω) ∂μ = (p : ℝ)
+    rw [← integral_map (hX i) aestronglyMeasurable_id, (h_law i).map_eq]
+    exact TauCeti.Probability.integral_id_bernoulliMeasure p
+  simpa using hoeffding_inequality_mean_const_mean hn h_indep hX hb hmean hε
+
+/-- **`(1 - α)` Hoeffding Confidence Interval** (Wasserman, Theorem 4.5):
+For `n > 0` independent random variables bounded a.s. in `[a, b]` with common mean `m` and
+`α ∈ (0, 1]`, putting `εₙ = (b - a) * √(log(2 / α) / (2 n))`,
+`ℙ(|n⁻¹ ∑ᵢ Xᵢ - m| ≤ εₙ) ≥ 1 - α`. -/
+theorem hoeffding_confidence_interval {n : ℕ} (hn : 0 < n) {X : Fin n → Ω → ℝ}
+    (h_indep : iIndepFun X μ) (hX : ∀ i, AEMeasurable (X i) μ)
+    {a b m : ℝ} (hab : a ≤ b) (hb : ∀ i, ∀ᵐ ω ∂μ, X i ω ∈ Set.Icc a b)
+    (hmean : ∀ i, μ[X i] = m) {α : ℝ} (hα : 0 < α) (hα1 : α ≤ 1) :
+    1 - α ≤ μ.real {ω | |(n : ℝ)⁻¹ * ∑ i, X i ω - m| ≤
+      (b - a) * √(Real.log (2 / α) / (2 * (n : ℝ)))} := by
+  have : IsProbabilityMeasure μ := h_indep.isProbabilityMeasure
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn
+  let ε : ℝ := (b - a) * √(Real.log (2 / α) / (2 * (n : ℝ)))
+  let s : Set Ω := {ω | |(n : ℝ)⁻¹ * ∑ i, X i ω - m| ≤ ε}
+  have hf_meas : AEMeasurable (fun ω ↦ |(n : ℝ)⁻¹ * ∑ i, X i ω - m|) μ := by
+    have hsum : AEMeasurable (fun ω ↦ ∑ i : Fin n, X i ω) μ :=
+      Finset.aemeasurable_fun_sum Finset.univ fun i _ ↦ hX i
+    exact continuous_abs.aemeasurable.comp_aemeasurable
+      ((hsum.const_mul (n : ℝ)⁻¹).sub aemeasurable_const)
+  have hs_meas : NullMeasurableSet s μ :=
+    hf_meas.nullMeasurable measurableSet_Iic
+  have hcomp : μ.real s + μ.real sᶜ = 1 := by
+    rw [measureReal_add_measureReal_compl₀ hs_meas, probReal_univ]
+  rcases hab.eq_or_lt with rfl | hlt
+  · have hXa : ∀ i, ∀ᵐ ω ∂μ, X i ω = a :=
+      fun i ↦ (hb i).mono fun ω hω ↦ le_antisymm hω.2 hω.1
+    have hma : m = a := by
+      have hm0 := hmean ⟨0, hn⟩
+      have hint_a : μ[X ⟨0, hn⟩] = a := by
+        rw [integral_congr_ae (hXa ⟨0, hn⟩), integral_const, probReal_univ, smul_eq_mul, one_mul]
+      linarith
+    have hX_all : ∀ᵐ ω ∂μ, ∀ i, X i ω = a := ae_all_iff.mpr hXa
+    have hs_ae : ∀ᵐ ω ∂μ, ω ∈ s := hX_all.mono fun ω hω ↦ by
+      simp [s, ε, hma, Finset.sum_congr rfl fun i _ ↦ hω i, hn_pos.ne']
+    have hsc_zero : μ sᶜ = 0 := ae_iff.mp hs_ae
+    have hsc_real : μ.real sᶜ = 0 := by simp [measureReal_def, hsc_zero]
+    linarith
+  · have h_two_div : 1 < 2 / α := by
+      rw [one_lt_div hα]
+      linarith
+    have hlog_nonneg : 0 ≤ Real.log (2 / α) := (Real.log_pos h_two_div).le
+    have hε_nonneg : 0 ≤ ε := mul_nonneg (sub_nonneg.mpr hab) (Real.sqrt_nonneg _)
+    have htail := hoeffding_inequality_mean_const_mean hn h_indep hX hb hmean hε_nonneg
+    have hba : b - a ≠ 0 := sub_ne_zero.mpr hlt.ne'
+    have hε_sq : ε ^ 2 = (b - a) ^ 2 * (Real.log (2 / α) / (2 * (n : ℝ))) := by
+      rw [mul_pow, Real.sq_sqrt (div_nonneg hlog_nonneg (by positivity))]
+    have hexp : 2 * Real.exp (-2 * (n : ℝ) * ε ^ 2 / (b - a) ^ 2) = α := by
+      have harg : -2 * (n : ℝ) * ε ^ 2 / (b - a) ^ 2 = -Real.log (2 / α) := by
+        rw [hε_sq]
+        field_simp [hba, hn_pos.ne']
+      rw [harg, Real.exp_neg, Real.exp_log (div_pos two_pos hα)]
+      field_simp [hα.ne']
+    have hsc_le : μ.real sᶜ ≤ μ.real {ω | ε ≤ |(n : ℝ)⁻¹ * ∑ i, X i ω - m|} :=
+      measureReal_mono fun ω hω ↦
+        (not_le.mp (show ¬ |(n : ℝ)⁻¹ * ∑ i, X i ω - m| ≤ ε from hω)).le
+    linarith [hsc_le.trans (hexp ▸ htail)]
+
+/-- **`(1 - α)` Hoeffding Confidence Interval for Bernoulli Trials** (Wasserman, Theorem 4.5):
+If `X₀, …, Xₙ₋₁` are independent `Bernoulli(p)` random variables (`n > 0`) and `α ∈ (0, 1]`,
+then `ℙ(|n⁻¹ ∑ᵢ Xᵢ - p| ≤ √(log(2 / α) / (2 n))) ≥ 1 - α`. -/
+theorem hoeffding_confidence_interval_bernoulli {n : ℕ} (hn : 0 < n) {p : unitInterval}
+    {X : Fin n → Ω → ℝ} (h_indep : iIndepFun X μ)
+    (h_law : ∀ i, HasLaw (X i) (bernoulliMeasure (1 : ℝ) 0 p) μ)
+    {α : ℝ} (hα : 0 < α) (hα1 : α ≤ 1) :
+    1 - α ≤ μ.real {ω | |(n : ℝ)⁻¹ * ∑ i, X i ω - (p : ℝ)| ≤
+      √(Real.log (2 / α) / (2 * (n : ℝ)))} := by
+  have hX : ∀ i, AEMeasurable (X i) μ := fun i ↦ (h_law i).aemeasurable
+  have hb : ∀ i, ∀ᵐ ω ∂μ, X i ω ∈ Set.Icc (0 : ℝ) 1 := by
+    intro i
+    rw [ae_iff]
+    have hpre : {ω | ¬ X i ω ∈ Set.Icc (0 : ℝ) 1} = (X i) ⁻¹' (Set.Icc (0 : ℝ) 1)ᶜ := rfl
+    rw [hpre, ← Measure.map_apply_of_aemeasurable (hX i) measurableSet_Icc.compl,
+      (h_law i).map_eq]
+    exact bernoulliMeasure_apply_of_notMem_of_notMem p measurableSet_Icc.compl
+      (by simp) (by simp)
+  have hmean : ∀ i, μ[X i] = (p : ℝ) := by
+    intro i
+    change ∫ ω, id (X i ω) ∂μ = (p : ℝ)
+    rw [← integral_map (hX i) aestronglyMeasurable_id, (h_law i).map_eq]
+    exact TauCeti.Probability.integral_id_bernoulliMeasure p
+  simpa using hoeffding_confidence_interval hn h_indep hX zero_le_one hb hmean hα hα1
+
 end ChernoffAndHoeffding
 
 section BernsteinAndMcDiarmid
@@ -316,6 +433,129 @@ theorem jensen_inequality {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (hgX_int : Integrable (g ∘ X) μ) :
     g (μ[X]) ≤ μ[g ∘ X] :=
   hg.map_integral_le hgc hsc hX_mem hX_int hgX_int
+
+/-- **Jensen's Inequality (Concave Form)** (Wasserman, Theorem 4.9):
+If `μ` is a probability measure, `g` is concave and continuous on a closed convex set `s`,
+`X ∈ s` almost surely, and both `X` and `g ∘ X` are integrable, then
+`𝔼[g(X)] ≤ g(𝔼[X])`. -/
+theorem jensen_inequality_concave {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [CompleteSpace E] [IsProbabilityMeasure μ] {s : Set E} {g : E → ℝ} {X : Ω → E}
+    (hg : ConcaveOn ℝ s g) (hgc : ContinuousOn g s) (hsc : IsClosed s)
+    (hX_mem : ∀ᵐ ω ∂μ, X ω ∈ s) (hX_int : Integrable X μ)
+    (hgX_int : Integrable (g ∘ X) μ) :
+    μ[g ∘ X] ≤ g (μ[X]) :=
+  hg.le_map_integral hgc hsc hX_mem hX_int hgX_int
+
+/-- **One-Dimensional Jensen's Inequality (Arbitrary Convex Domain)** (Wasserman, Theorem 4.9):
+If `μ` is a probability measure, `g : ℝ → ℝ` is convex on an arbitrary convex set `s : Set ℝ`
+(including open or half-open intervals such as `(0, ∞)` — without assuming `IsClosed s` or
+`ContinuousOn g s`), `X ∈ s` almost surely, and both `X` and `g ∘ X` are integrable, then
+`g(𝔼[X]) ≤ 𝔼[g(X)]`. -/
+theorem jensen_inequality_real [IsProbabilityMeasure μ] {s : Set ℝ} {g : ℝ → ℝ}
+    {X : Ω → ℝ} (hg : ConvexOn ℝ s g) (hX_mem : ∀ᵐ ω ∂μ, X ω ∈ s)
+    (hX_int : Integrable X μ) (hgX_int : Integrable (g ∘ X) μ) :
+    g (μ[X]) ≤ μ[g ∘ X] := by
+  set m : ℝ := μ[X]
+  by_cases hconst : X =ᵐ[μ] fun _ ↦ m
+  · have hg_ae : (g ∘ X) =ᵐ[μ] fun _ ↦ g m := hconst.mono fun ω hω ↦ by simp [hω]
+    rw [integral_congr_ae hg_ae, integral_const, probReal_univ, smul_eq_mul, one_mul]
+  · have ha_ex : ∃ a ∈ s, a < m := by
+      by_contra hno
+      push Not at hno
+      have hnonneg : 0 ≤ᵐ[μ] fun ω ↦ X ω - m :=
+        hX_mem.mono fun ω hω ↦ sub_nonneg.mpr (hno _ hω)
+      have hint0 : ∫ ω, (X ω - m) ∂μ = 0 := by
+        rw [integral_sub hX_int (integrable_const m), integral_const, probReal_univ,
+          smul_eq_mul, one_mul]
+        exact sub_self m
+      have hzero : (fun ω ↦ X ω - m) =ᵐ[μ] 0 :=
+        (integral_eq_zero_iff_of_nonneg_ae hnonneg (hX_int.sub (integrable_const m))).mp hint0
+      exact hconst (hzero.mono fun ω hω ↦ sub_eq_zero.mp hω)
+    have hb_ex : ∃ b ∈ s, m < b := by
+      by_contra hno
+      push Not at hno
+      have hnonneg : 0 ≤ᵐ[μ] fun ω ↦ m - X ω :=
+        hX_mem.mono fun ω hω ↦ sub_nonneg.mpr (hno _ hω)
+      have hint0 : ∫ ω, (m - X ω) ∂μ = 0 := by
+        rw [integral_sub (integrable_const m) hX_int, integral_const, probReal_univ,
+          smul_eq_mul, one_mul]
+        exact sub_self m
+      have hzero : (fun ω ↦ m - X ω) =ᵐ[μ] 0 :=
+        (integral_eq_zero_iff_of_nonneg_ae hnonneg ((integrable_const m).sub hX_int)).mp hint0
+      exact hconst (hzero.mono fun ω hω ↦ (sub_eq_zero.mp hω).symm)
+    obtain ⟨a, ha_mem, ham⟩ := ha_ex
+    obtain ⟨b, hb_mem, hmb⟩ := hb_ex
+    let SL : Set ℝ := (fun x ↦ (g m - g x) / (m - x)) '' {x ∈ s | x < m}
+    have hSL_ne : SL.Nonempty := ⟨(g m - g a) / (m - a), a, ⟨ha_mem, ham⟩, rfl⟩
+    have hSL_bdd : BddAbove SL := ⟨(g b - g m) / (b - m), by
+      rintro _ ⟨x, ⟨hx, hxm⟩, rfl⟩
+      exact hg.slope_mono_adjacent hx hb_mem hxm hmb⟩
+    let c : ℝ := sSup SL
+    have hsupp : ∀ y ∈ s, g m + c * (y - m) ≤ g y := by
+      intro y hy
+      rcases lt_trichotomy y m with hym | rfl | hmy
+      · have hc : (g m - g y) / (m - y) ≤ c := le_csSup hSL_bdd ⟨y, ⟨hy, hym⟩, rfl⟩
+        rw [div_le_iff₀ (sub_pos.mpr hym)] at hc
+        linarith
+      · simp
+      · have hc : c ≤ (g y - g m) / (y - m) := csSup_le hSL_ne (by
+          rintro _ ⟨x, ⟨hx, hxm⟩, rfl⟩
+          exact hg.slope_mono_adjacent hx hy hxm hmy)
+        rw [le_div_iff₀ (sub_pos.mpr hmy)] at hc
+        linarith
+    have h_ae : (fun ω ↦ g m + c * (X ω - m)) ≤ᵐ[μ] g ∘ X :=
+      hX_mem.mono fun ω hω ↦ hsupp _ hω
+    have hsub_int : Integrable (fun ω ↦ c * (X ω - m)) μ :=
+      (hX_int.sub (integrable_const m)).const_mul c
+    have hlhs_int : Integrable (fun ω ↦ g m + c * (X ω - m)) μ :=
+      (integrable_const _).add hsub_int
+    have hmono := integral_mono_ae hlhs_int hgX_int h_ae
+    have hdiff_eq : ∫ ω, c * (X ω - m) ∂μ = 0 := by
+      rw [integral_const_mul]
+      have hxm : ∫ ω, (X ω - m) ∂μ = 0 := by
+        change ∫ ω, (X ω - (fun _ ↦ m) ω) ∂μ = 0
+        rw [integral_sub hX_int (integrable_const m), integral_const, probReal_univ,
+          smul_eq_mul, one_mul]
+        exact sub_self m
+      rw [hxm, mul_zero]
+    have hlhs_eq : ∫ ω, (g m + c * (X ω - m)) ∂μ = g m := by
+      rw [integral_add (integrable_const (g m)) hsub_int, integral_const, probReal_univ,
+        smul_eq_mul, one_mul, hdiff_eq, add_zero]
+    linarith
+
+/-- **One-Dimensional Concave Jensen's Inequality (Arbitrary Convex Domain)**
+(Wasserman, Theorem 4.9): if `g : ℝ → ℝ` is concave on an arbitrary convex set `s : Set ℝ`,
+`X ∈ s` almost surely, and `X` and `g ∘ X` are integrable, then `𝔼[g(X)] ≤ g(𝔼[X])`. -/
+theorem jensen_inequality_concave_real [IsProbabilityMeasure μ] {s : Set ℝ} {g : ℝ → ℝ}
+    {X : Ω → ℝ} (hg : ConcaveOn ℝ s g) (hX_mem : ∀ᵐ ω ∂μ, X ω ∈ s)
+    (hX_int : Integrable X μ) (hgX_int : Integrable (g ∘ X) μ) :
+    μ[g ∘ X] ≤ g (μ[X]) := by
+  have h := jensen_inequality_real hg.neg hX_mem hX_int hgX_int.neg
+  change -g (μ[X]) ≤ ∫ ω, -(g (X ω)) ∂μ at h
+  rw [integral_neg] at h
+  dsimp only [Function.comp_def] at *
+  linarith
+
+/-- **Jensen's Inequality for Logarithm** (Wasserman, Theorem 4.9 example on `(0, ∞)`):
+If `0 < X` almost surely and both `X` and `log ∘ X` are integrable, then
+`𝔼[log X] ≤ log(𝔼[X])`. -/
+theorem expectation_log_le_log_expectation [IsProbabilityMeasure μ] {X : Ω → ℝ}
+    (hX_pos : ∀ᵐ ω ∂μ, 0 < X ω) (hX_int : Integrable X μ)
+    (hlogX_int : Integrable (fun ω ↦ Real.log (X ω)) μ) :
+    ∫ ω, Real.log (X ω) ∂μ ≤ Real.log (μ[X]) :=
+  jensen_inequality_concave_real strictConcaveOn_log_Ioi.concaveOn hX_pos hX_int hlogX_int
+
+/-- **Jensen's Inequality for Reciprocal** (Wasserman, Theorem 4.9 example on `(0, ∞)`):
+If `0 < X` almost surely and both `X` and `X⁻¹` are integrable, then
+`(𝔼[X])⁻¹ ≤ 𝔼[X⁻¹]`. -/
+theorem inv_expectation_le_expectation_inv [IsProbabilityMeasure μ] {X : Ω → ℝ}
+    (hX_pos : ∀ᵐ ω ∂μ, 0 < X ω) (hX_int : Integrable X μ)
+    (hinvX_int : Integrable (fun ω ↦ (X ω)⁻¹) μ) :
+    (μ[X])⁻¹ ≤ ∫ ω, (X ω)⁻¹ ∂μ := by
+  have hconv : ConvexOn ℝ (Set.Ioi (0 : ℝ)) (fun x : ℝ ↦ x⁻¹) := by
+    simpa [zpow_neg_one] using
+      (strictConvexOn_zpow (m := (-1 : ℤ)) (by decide) (by decide)).convexOn
+  exact jensen_inequality_real hconv hX_pos hX_int hinvX_int
 
 /-- **Corollary of Jensen's Inequality** (Wasserman, Theorem 4.9):
 For any square-integrable random variable `X` under a probability measure `μ`,

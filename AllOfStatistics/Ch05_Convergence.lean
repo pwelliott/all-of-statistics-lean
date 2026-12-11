@@ -22,7 +22,9 @@ import Mathlib.MeasureTheory.Integral.Prod
 import Mathlib.MeasureTheory.Measure.Prokhorov
 import Mathlib.Probability.Independence.Integration
 import TauCeti.MeasureTheory.Measure.FiniteMeasure.UniformIntegrable
+import TauCeti.MeasureTheory.Measure.ProbabilityMeasure.Cdf
 import TauCeti.MeasureTheory.Measure.Tight.Moment
+import TauCeti.Probability.Distributions.Gaussian.Affine
 import TauCeti.Probability.Distributions.Gaussian.Basic
 import TauCeti.Probability.Distributions.Gaussian.Cdf
 import TauCeti.Probability.Distributions.Gaussian.Stein.Solution
@@ -40,14 +42,15 @@ Formalization of limit theorems and asymptotic tools from Chapter 5 of Larry Was
 - **Weak & Strong Laws of Large Numbers** (Wasserman, Theorems 5.6 & 5.18, bridged to Mathlib)
 - **Univariate & Multivariate Central Limit Theorems** (Wasserman, Theorems 5.8 and 5.12,
   bridged to Mathlib and Tau Ceti)
-- **General (Multivariate / Normed-Space) Delta Method** (Wasserman, Theorem 5.15)
+- **General (Multivariate / Normed-Space) Delta Method** and Gaussian specialization
+  (Wasserman, Theorem 5.15)
 - **Univariate Delta Method** and its Gaussian specialization (Wasserman, Theorem 5.13)
 -/
 
 @[expose] public section
 
 open Filter MeasureTheory ProbabilityTheory Set
-open scoped ENNReal NNReal Topology
+open scoped ENNReal Matrix NNReal Topology
 
 namespace AllOfStatistics.Ch05
 
@@ -194,6 +197,98 @@ theorem delta_method_gaussianReal {Ω'' : Type*} [MeasurableSpace Ω'']
   have h_eq : (⟨μ'.map (fun ω ↦ g' * Z ω), inferInstance⟩ : ProbabilityMeasure ℝ) =
       ⟨μ''.map W, inferInstance⟩ := Subtype.ext h_law_mul
   exact h_eq ▸ h1.tendsto
+
+/-- **Scalar Multivariate Gaussian Delta Method** (Wasserman, Theorem 5.15):
+If `√n • (Tₙ - θ) →ᵈ N(0, Σ)` in `ℝᵖ` (`S.PosSemidef`) and `g : ℝᵖ → ℝ` is Fréchet
+differentiable at `θ` with gradient `∇g` (`L x = ∑ j, x j * L (e_j)`), then
+`√n * (g(Tₙ) - g θ) →ᵈ N(0, ∇gᵀ Σ ∇g)`. -/
+theorem delta_method_multivariateGaussian_real {Ω'' : Type*} [MeasurableSpace Ω'']
+    {μ'' : Measure Ω''} [IsProbabilityMeasure μ''] {p : ℕ}
+    {T : ℕ → Ω → EuclideanSpace ℝ (Fin p)} {θ : EuclideanSpace ℝ (Fin p)}
+    {S : Matrix (Fin p) (Fin p) ℝ} (hS : S.PosSemidef)
+    {W : Ω' → EuclideanSpace ℝ (Fin p)} (hW : HasLaw W (multivariateGaussian 0 S) μ')
+    (hT : TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) • (T n ω - θ)) atTop W
+      (fun _ ↦ μ) μ')
+    {g : EuclideanSpace ℝ (Fin p) → ℝ} {L : EuclideanSpace ℝ (Fin p) →L[ℝ] ℝ}
+    (hg : HasFDerivAt g L θ) (hgT : ∀ n, AEMeasurable (fun ω ↦ g (T n ω)) μ)
+    {Z : Ω'' → ℝ}
+    (hZ : HasLaw Z (gaussianReal 0
+      (((fun j : Fin p ↦ L (EuclideanSpace.single j 1)) ⬝ᵥ
+        (S *ᵥ fun j : Fin p ↦ L (EuclideanSpace.single j 1)))).toNNReal) μ'') :
+    TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) * (g (T n ω) - g θ)) atTop Z
+      (fun _ ↦ μ) μ'' := by
+  have ha : Tendsto (fun n : ℕ ↦ √(n : ℝ)) atTop atTop :=
+    Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop
+  have hdelta := delta_method ha hT hg hgT
+  let grad : Fin p → ℝ := fun j ↦ L (EuclideanSpace.single j 1)
+  let J : Matrix (Fin 1) (Fin p) ℝ := Matrix.of fun _ j ↦ grad j
+  have hL_eq : ∀ x : EuclideanSpace ℝ (Fin p), L x = (J.toEuclideanLin x) 0 := by
+    intro x
+    have hx : x = ∑ j : Fin p, x j • EuclideanSpace.single j (1 : ℝ) := by
+      ext i
+      simp [EuclideanSpace.single, Pi.single_apply]
+    conv_lhs => rw [hx, map_sum]
+    simp only [map_smul, smul_eq_mul, J, Matrix.toEuclideanLin, grad]
+    change ∑ j : Fin p, x j * L (EuclideanSpace.single j 1) =
+      ((Matrix.of fun (_ : Fin 1) j ↦ L (EuclideanSpace.single j 1)) *ᵥ x.ofLp) 0
+    simp only [Matrix.mulVec, dotProduct, Matrix.of_apply]
+    exact Finset.sum_congr rfl fun j _ ↦ mul_comm _ _
+  have haff := hW.affine_multivariateGaussian hS J 0
+  have hS_J : (J * S * Jᵀ).PosSemidef := by
+    simpa only [Matrix.conjTranspose_eq_transpose_of_trivial] using
+      hS.mul_mul_conjTranspose_same J
+  have hvar_eq : (J * S * Jᵀ) 0 0 = grad ⬝ᵥ (S *ᵥ grad) := by
+    simp only [Matrix.mul_apply, Matrix.transpose_apply, J, Matrix.of_apply, dotProduct,
+      Matrix.mulVec, Finset.sum_mul]
+    rw [Finset.sum_comm]
+    simp_rw [mul_assoc, ← Finset.mul_sum]
+  have hlaw_L : μ'.map (fun ω ↦ L (W ω)) = μ''.map Z := by
+    have hfun : (fun ω ↦ L (W ω)) = (fun y : EuclideanSpace ℝ (Fin 1) ↦ y 0) ∘
+        (fun ω ↦ J.toEuclideanLin (W ω) + 0) := by
+      ext ω; simp [hL_eq]
+    rw [hfun]
+    have hcont0 : Continuous (fun y : EuclideanSpace ℝ (Fin 1) ↦ y 0) :=
+      (EuclideanSpace.proj 0).continuous
+    rw [← AEMeasurable.map_map_of_aemeasurable hcont0.measurable.aemeasurable
+      haff.aemeasurable, haff.map_eq]
+    have hm := (measurePreserving_eval_multivariateGaussian
+      (μ := J.toEuclideanLin 0 + 0) hS_J (i := 0)).map_eq
+    simpa [hvar_eq, hZ.map_eq] using hm
+  refine ⟨by simpa [smul_eq_mul] using hdelta.forall_aemeasurable, hZ.aemeasurable, ?_⟩
+  have h_eq : (⟨μ'.map (fun ω ↦ L (W ω)), inferInstance⟩ : ProbabilityMeasure ℝ) =
+      ⟨μ''.map Z, inferInstance⟩ := Subtype.ext hlaw_L
+  simpa [smul_eq_mul] using h_eq ▸ hdelta.tendsto
+
+/-- **Vector Multivariate Gaussian Delta Method** (Wasserman, Theorem 5.15):
+If `√n • (Tₙ - θ) →ᵈ N(0, Σ)` in `ℝᵖ` and `g : ℝᵖ → ℝ^q` is Fréchet differentiable at `θ`
+with Jacobian matrix `J : Matrix (Fin q) (Fin p) ℝ`, then
+`√n • (g(Tₙ) - g θ) →ᵈ N(0, J Σ Jᵀ)`. -/
+theorem delta_method_multivariateGaussian {Ω'' : Type*} [MeasurableSpace Ω'']
+    {μ'' : Measure Ω''} [IsProbabilityMeasure μ''] {p q : ℕ}
+    {T : ℕ → Ω → EuclideanSpace ℝ (Fin p)} {θ : EuclideanSpace ℝ (Fin p)}
+    {S : Matrix (Fin p) (Fin p) ℝ} (hS : S.PosSemidef)
+    {W : Ω' → EuclideanSpace ℝ (Fin p)} (hW : HasLaw W (multivariateGaussian 0 S) μ')
+    (hT : TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) • (T n ω - θ)) atTop W
+      (fun _ ↦ μ) μ')
+    {g : EuclideanSpace ℝ (Fin p) → EuclideanSpace ℝ (Fin q)}
+    {J : Matrix (Fin q) (Fin p) ℝ}
+    (hg : HasFDerivAt g J.toEuclideanLin.toContinuousLinearMap θ)
+    (hgT : ∀ n, AEMeasurable (fun ω ↦ g (T n ω)) μ)
+    {Z : Ω'' → EuclideanSpace ℝ (Fin q)}
+    (hZ : HasLaw Z (multivariateGaussian 0 (J * S * Jᵀ)) μ'') :
+    TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) • (g (T n ω) - g θ)) atTop Z
+      (fun _ ↦ μ) μ'' := by
+  have ha : Tendsto (fun n : ℕ ↦ √(n : ℝ)) atTop atTop :=
+    Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop
+  have hdelta := delta_method ha hT hg hgT
+  have haff := hW.affine_multivariateGaussian hS J 0
+  have hlaw : μ'.map (fun ω ↦ J.toEuclideanLin.toContinuousLinearMap (W ω)) = μ''.map Z := by
+    simpa [hZ.map_eq] using haff.map_eq
+  refine ⟨hdelta.forall_aemeasurable, hZ.aemeasurable, ?_⟩
+  have h_eq : (⟨μ'.map (fun ω ↦ J.toEuclideanLin.toContinuousLinearMap (W ω)),
+      inferInstance⟩ : ProbabilityMeasure (EuclideanSpace ℝ (Fin q))) =
+      ⟨μ''.map Z, inferInstance⟩ := Subtype.ext hlaw
+  exact h_eq ▸ hdelta.tendsto
 
 end DeltaMethod
 
@@ -546,6 +641,59 @@ def TendstoInDist {Ω Ω' ι E : Type*} [MeasurableSpace Ω] [MeasurableSpace Ω
     (μ : Measure Ω) [IsProbabilityMeasure μ]
     (μ' : Measure Ω') [IsProbabilityMeasure μ'] : Prop :=
   TendstoInDistribution X l Z (fun _ ↦ μ) μ'
+
+/-- **Convergence in Distribution on Index-Dependent Sample Spaces** (Wasserman, Def. 5.1(b)):
+`Xᵢ →ᵈ Z` where each `Xᵢ` may live on its own probability space `(Ω i, μ i)`. -/
+def TendstoInDistIndexed {ι Ω' E : Type*} {Ω : ι → Type*}
+    [∀ i, MeasurableSpace (Ω i)] [MeasurableSpace Ω']
+    [TopologicalSpace E] [MeasurableSpace E] [OpensMeasurableSpace E]
+    (X : (i : ι) → Ω i → E) (l : Filter ι) (Z : Ω' → E)
+    (μ : (i : ι) → Measure (Ω i)) [∀ i, IsProbabilityMeasure (μ i)]
+    (μ' : Measure Ω') [IsProbabilityMeasure μ'] : Prop :=
+  TendstoInDistribution X l Z μ μ'
+
+/-- **CDF Continuity-Point Equivalence for Convergence in Distribution**
+(Wasserman, Definition 5.1(b)): along a countably generated filter `l`, real random variables
+`Xᵢ` converge in distribution to `Z` if and only if `F_{Xᵢ}(x) → F_Z(x)` at every continuity
+point `x` of `F_Z`. -/
+theorem tendstoInDistIndexed_iff_tendsto_cdf {ι Ω' : Type*} {Ω : ι → Type*}
+    [∀ i, MeasurableSpace (Ω i)] [MeasurableSpace Ω']
+    {μ : (i : ι) → Measure (Ω i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    {l : Filter ι} [l.IsCountablyGenerated]
+    {X : (i : ι) → Ω i → ℝ} {Z : Ω' → ℝ}
+    (hX : ∀ i, AEMeasurable (X i) (μ i)) (hZ : AEMeasurable Z μ') :
+    TendstoInDistIndexed X l Z μ μ' ↔
+      ∀ x : ℝ, ContinuousAt (cdf (μ'.map Z)) x →
+        Tendsto (fun i ↦ cdf ((μ i).map (X i)) x) l (𝓝 (cdf (μ'.map Z) x)) :=
+  tendstoInDistribution_iff_forall_continuousAt_tendsto_cdf hX hZ
+
+/-- **CDF Continuity-Point Equivalence for Fixed-Space Convergence in Distribution**
+(Wasserman, Definition 5.1(b)): specialization of `tendstoInDistIndexed_iff_tendsto_cdf`
+to a common sample space `(Ω, μ)`. -/
+theorem tendstoInDist_iff_tendsto_cdf {Ω Ω' ι : Type*} [MeasurableSpace Ω] [MeasurableSpace Ω']
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    {l : Filter ι} [l.IsCountablyGenerated] {X : ι → Ω → ℝ} {Z : Ω' → ℝ}
+    (hX : ∀ i, AEMeasurable (X i) μ) (hZ : AEMeasurable Z μ') :
+    TendstoInDist X l Z μ μ' ↔
+      ∀ x : ℝ, ContinuousAt (cdf (μ'.map Z)) x →
+        Tendsto (fun i ↦ cdf (μ.map (X i)) x) l (𝓝 (cdf (μ'.map Z) x)) :=
+  tendstoInDistIndexed_iff_tendsto_cdf hX hZ
+
+/-- **Pointwise CDF Convergence Characterization for Atomless Limits**
+(Wasserman, Definition 5.1(b)): when `μ'.map Z` has no atoms, convergence in distribution
+is equivalent to pointwise convergence of CDFs everywhere. -/
+theorem tendstoInDistIndexed_iff_tendsto_cdf_of_noAtoms {ι Ω' : Type*} {Ω : ι → Type*}
+    [∀ i, MeasurableSpace (Ω i)] [MeasurableSpace Ω']
+    {μ : (i : ι) → Measure (Ω i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    {l : Filter ι} [l.IsCountablyGenerated]
+    {X : (i : ι) → Ω i → ℝ} {Z : Ω' → ℝ}
+    (hX : ∀ i, AEMeasurable (X i) (μ i)) (hZ : AEMeasurable Z μ')
+    [NullSingletonClass (μ'.map Z)] :
+    TendstoInDistIndexed X l Z μ μ' ↔
+      ∀ x : ℝ, Tendsto (fun i ↦ cdf ((μ i).map (X i)) x) l (𝓝 (cdf (μ'.map Z) x)) :=
+  tendstoInDistribution_iff_tendsto_cdf hX hZ
 
 /-- **Almost Sure Convergence** (Wasserman, Definition 5.1 / §5.2):
 `Xᵢ → Z` `μ`-almost surely along filter `l`. -/

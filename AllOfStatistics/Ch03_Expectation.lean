@@ -39,7 +39,8 @@ generating functions, and covariance matrices from Chapter 3 of Larry Wasserman'
 
 * **LOTUS & Linearity** (Theorems 3.6, 3.11, 3.13): `lotus_pushforward`, `lotus_hasDensity`,
   `lotus_hasDensity_mul`, `expectation_indicator`, `expectation_affine`,
-  `expectation_finset_sum`, `expectation_mul_of_indepFun`.
+  `expectation_finset_sum`, `expectation_mul_of_indepFun`,
+  `expectation_finset_prod_of_iIndepFun`, `expectation_prod_of_iIndepFun`.
 * **Variance, Covariance & Correlation** (Theorems 3.15, 3.19, 3.20): `variance_eq_sub_sq`,
   `variance_affine`, `covariance_eq_sub`, `covariance_eq_zero_of_indepFun`, `variance_add`,
   `variance_finset_sum_of_indep`, `abs_covariance_le_sqrt_mul`, `abs_correlation_le_one`.
@@ -49,7 +50,7 @@ generating functions, and covariance matrices from Chapter 3 of Larry Wasserman'
   `law_of_iterated_expectations`, `condExp_condExp_tower`, `law_of_total_variance`,
   `conditional_law_of_total_variance`.
 * **MGF & Multivariate Covariance** (Lemma 3.31 & §3.4): `mgf_affine`, `mgf_add_of_indepFun`,
-  `posSemidef_covMatrix_map`.
+  `mgf_finset_sum_of_iIndepFun`, `mgf_finset_sum_of_identDistrib`, `posSemidef_covMatrix_map`.
 -/
 
 @[expose] public section
@@ -124,6 +125,35 @@ theorem expectation_mul_of_indepFun {Ω : Type*} [MeasurableSpace Ω] {μ : Meas
     (hY : AEStronglyMeasurable Y μ) :
     μ[fun ω ↦ X ω * Y ω] = μ[X] * μ[Y] :=
   hXY.integral_fun_mul_eq_mul_integral hX hY
+
+/-- **Expectation of a Finite Product of Mutually Independent Random Variables**
+(Wasserman, Theorem 3.13):
+If `(X i)` is mutually independent (`iIndepFun X μ`) and `X i` is a.e. strongly measurable
+for every `i ∈ s`, then `𝔼[∏ i ∈ s, X i] = ∏ i ∈ s, 𝔼[X i]`. -/
+theorem expectation_finset_prod_of_iIndepFun {Ω ι : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} {s : Finset ι} {X : ι → Ω → ℝ} (h_indep : iIndepFun X μ)
+    (hX : ∀ i ∈ s, AEStronglyMeasurable (X i) μ) :
+    μ[fun ω ↦ ∏ i ∈ s, X i ω] = ∏ i ∈ s, μ[X i] := by
+  have hsub : iIndepFun (fun i : s ↦ X i.val) μ := h_indep.precomp Subtype.val_injective
+  have h := hsub.integral_fun_prod_eq_prod_integral (fun i ↦ hX i.val i.prop)
+  have hlhs : (fun ω ↦ ∏ i : s, X i.val ω) = fun ω ↦ ∏ i ∈ s, X i ω := by
+    ext ω
+    simp only [Finset.univ_eq_attach]
+    exact Finset.prod_attach s (fun i ↦ X i ω)
+  have hrhs : (∏ i : s, μ[fun ω ↦ X i.val ω]) = ∏ i ∈ s, μ[X i] := by
+    simp only [Finset.univ_eq_attach]
+    exact Finset.prod_attach s (fun i ↦ μ[X i])
+  rwa [hlhs, hrhs] at h
+
+/-- **Expectation of a Product of Finitely Many Independent Random Variables**
+(Wasserman, Theorem 3.13):
+If `(X i)_{i : ι}` is mutually independent (`iIndepFun X μ`) over a `Fintype ι` and each
+`X i` is a.e. strongly measurable, then `𝔼[∏ i, X i] = ∏ i, 𝔼[X i]`. -/
+theorem expectation_prod_of_iIndepFun {Ω ι : Type*} [MeasurableSpace Ω] [Fintype ι]
+    {μ : Measure Ω} {X : ι → Ω → ℝ} (h_indep : iIndepFun X μ)
+    (hX : ∀ i, AEStronglyMeasurable (X i) μ) :
+    μ[fun ω ↦ ∏ i, X i ω] = ∏ i, μ[X i] :=
+  h_indep.integral_fun_prod_eq_prod_integral hX
 
 end LOTUSAndLinearity
 
@@ -324,6 +354,42 @@ theorem mgf_add_of_indepFun {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
     (hY : Integrable (fun ω ↦ Real.exp (t * Y ω)) μ) :
     mgf (X + Y) μ t = mgf X μ t * mgf Y μ t :=
   hXY.mgf_add hX.aestronglyMeasurable hY.aestronglyMeasurable
+
+/-- **MGF of a Finite Sum of Mutually Independent Random Variables** (Wasserman, Lemma 3.31):
+If `(X i)` is mutually independent (`iIndepFun X μ`) and a.e. measurable on `s : Finset ι`,
+then `M_{∑ i ∈ s, X i}(t) = ∏ i ∈ s, M_{X i}(t)` (with Mathlib's totalized MGF convention). -/
+theorem mgf_finset_sum_of_iIndepFun {Ω ι : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {s : Finset ι} {X : ι → Ω → ℝ} {t : ℝ} (h_indep : iIndepFun X μ)
+    (hX : ∀ i ∈ s, AEMeasurable (X i) μ) :
+    mgf (fun ω ↦ ∑ i ∈ s, X i ω) μ t = ∏ i ∈ s, mgf (X i) μ t := by
+  have hsub : iIndepFun (fun i : s ↦ X i.val) μ := h_indep.precomp Subtype.val_injective
+  have h := hsub.mgf_sum₀ (t := t) (fun i ↦ hX i.val i.prop) Finset.univ
+  have hfun : (∑ i : s, fun ω ↦ X i.val ω) = fun ω ↦ ∑ i ∈ s, X i ω := by
+    ext ω
+    simp only [Finset.sum_apply, Finset.univ_eq_attach]
+    exact Finset.sum_attach s (fun i ↦ X i ω)
+  have hprod : (∏ i : s, mgf (X i.val) μ t) = ∏ i ∈ s, mgf (X i) μ t := by
+    simp only [Finset.univ_eq_attach]
+    exact Finset.prod_attach s (fun i ↦ mgf (X i) μ t)
+  rw [hfun] at h
+  simpa only [hprod] using h
+
+/-- **MGF of a Finite Sum of I.I.D. Random Variables** (Wasserman, Lemma 3.31):
+If `(X i)_{i ∈ s}` are mutually independent and each `X i` has the same distribution as
+`X i₀`, then `M_{∑ i ∈ s, X i}(t) = (M_{X i₀}(t)) ^ s.card`. -/
+theorem mgf_finset_sum_of_identDistrib {Ω ι : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
+    {s : Finset ι} {X : ι → Ω → ℝ} {i₀ : ι} {t : ℝ} (h_indep : iIndepFun X μ)
+    (hX : ∀ i ∈ s, AEMeasurable (X i) μ)
+    (hident : ∀ i ∈ s, IdentDistrib (X i) (X i₀) μ μ) :
+    mgf (fun ω ↦ ∑ i ∈ s, X i ω) μ t = (mgf (X i₀) μ t) ^ s.card := by
+  rw [mgf_finset_sum_of_iIndepFun h_indep hX]
+  have hterm (i : ι) (hi : i ∈ s) : mgf (X i) μ t = mgf (X i₀) μ t := by
+    simp only [mgf]
+    rw [← integral_map (φ := X i) (f := fun x : ℝ ↦ Real.exp (t * x)) (hX i hi) (by fun_prop),
+      ← integral_map (φ := X i₀) (f := fun x : ℝ ↦ Real.exp (t * x))
+        (hident i hi).aemeasurable_snd (by fun_prop),
+      (hident i hi).map_eq]
+  rw [Finset.prod_congr rfl hterm, Finset.prod_const]
 
 /-- **Positive Semidefiniteness of the Covariance Matrix** (Wasserman, Section 3.4 / Lemma 3.21):
 For a square-integrable random vector `X : Ω → EuclideanSpace ℝ ι` on a finite measure space,

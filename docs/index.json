@@ -77,15 +77,15 @@
           "kind": "Definition",
           "topic": "Independent events (pairwise and mutual)",
           "status": "proved",
-          "lean": ["prob_inter_eq_mul_of_indepSet", "indepSet_compl_right", "indepSet_compl_left"],
-          "note": "Via `ProbabilityTheory.IndepSet` + complement closure"
+          "lean": ["prob_inter_eq_mul_of_indepSet", "indepSet_iff_prob_inter_eq_mul", "iIndepSet_iff_prob_biInter_eq_prod", "prob_biInter_eq_prod_of_iIndepSet", "indepSet_compl_right", "indepSet_compl_left"],
+          "note": "Via `ProbabilityTheory.IndepSet` & `ProbabilityTheory.iIndepSet` + complement closure"
         },
         {
           "ref": "1.12",
           "kind": "Definition",
           "topic": "Conditional probability P(A | B)",
           "status": "proved",
-          "lean": ["prob_inter_eq_cond_mul"],
+          "lean": ["prob_cond_eq_div", "prob_cond_real_eq_div", "prob_inter_eq_cond_mul"],
           "note": "Via `ProbabilityTheory.cond`"
         },
         {
@@ -159,7 +159,7 @@
           "kind": "Definition",
           "topic": "Discrete random variable & probability mass function (PMF)",
           "status": "proved",
-          "lean": ["pmf", "IsDiscreteRV", "hasSum_pmf_of_countable_support", "tsum_pmf_of_countable_support"]
+          "lean": ["pmf", "IsDiscreteRV", "hasSum_pmf_of_countable_support", "tsum_pmf_of_countable_support", "hasSum_pmf_of_isDiscreteRV", "tsum_pmf_of_isDiscreteRV", "not_isDiscreteRV_of_noAtoms"]
         },
         {
           "ref": "2.11",
@@ -174,7 +174,7 @@
           "kind": "Lemma",
           "topic": "Point-mass jumps, interval probabilities & upper tails via CDF",
           "status": "proved",
-          "lean": ["prob_Ioc_eq_cdf_sub", "prob_Ioi_eq_one_sub_cdf", "prob_singleton_eq_cdf_sub_leftLim"]
+          "lean": ["prob_Ioc_eq_cdf_sub", "prob_Ioi_eq_one_sub_cdf", "prob_singleton_eq_cdf_sub_leftLim", "prob_Ioo_eq_cdf_sub_of_continuous_cdf", "prob_Ico_eq_cdf_sub_of_continuous_cdf", "prob_Icc_eq_cdf_sub_of_continuous_cdf", "prob_intervals_eq_cdf_sub_of_continuous_cdf"]
         },
         {
           "ref": "2.16",
@@ -331,7 +331,7 @@
           "kind": "Theorem",
           "topic": "Expectation of product of independent random variables",
           "status": "proved",
-          "lean": ["expectation_mul_of_indepFun"]
+          "lean": ["expectation_mul_of_indepFun", "expectation_finset_prod_of_iIndepFun", "expectation_prod_of_iIndepFun"]
         },
         {
           "ref": "3.14",
@@ -380,7 +380,7 @@
           "kind": "Lemma",
           "topic": "Mean and covariance matrix of aᵀX and AX",
           "status": "proved",
-          "lean": ["expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv", "posSemidef_covMatrix_map"]
+          "lean": ["expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv", "posSemidef_covMatrix_map", "AllOfStatistics/Ch14_Multivariate.lean:expectation_dotProduct_add_rv", "AllOfStatistics/Ch14_Multivariate.lean:variance_dotProduct_add_rv", "AllOfStatistics/Ch14_Multivariate.lean:expectation_affine_rv", "AllOfStatistics/Ch14_Multivariate.lean:covMatrix_affine_rv"]
         },
         {
           "ref": "3.22",
@@ -422,7 +422,7 @@
           "kind": "Lemma",
           "topic": "MGF properties: affine transformation & sum of independent variables",
           "status": "proved",
-          "lean": ["mgf_affine", "mgf_add_of_indepFun"]
+          "lean": ["mgf_affine", "mgf_add_of_indepFun", "mgf_finset_sum_of_iIndepFun", "mgf_finset_sum_of_identDistrib"]
         },
         {
           "ref": "3.33",
@@ -480,7 +480,7 @@
           "kind": "Theorem",
           "topic": "Hoeffding's Inequality (Bernoulli sample mean & confidence band)",
           "status": "proved",
-          "lean": ["hoeffding_inequality_mean_const_mean"]
+          "lean": ["hoeffding_inequality_mean_const_mean", "hoeffding_inequality_bernoulli", "hoeffding_confidence_interval", "hoeffding_confidence_interval_bernoulli"]
         },
         {
           "ref": "4.7",
@@ -501,7 +501,7 @@
           "kind": "Theorem",
           "topic": "Jensen's Inequality for convex and concave functions",
           "status": "proved",
-          "lean": ["jensen_inequality", "sq_expectation_le_expectation_sq"]
+          "lean": ["jensen_inequality", "jensen_inequality_concave", "jensen_inequality_real", "jensen_inequality_concave_real", "expectation_log_le_log_expectation", "inv_expectation_le_expectation_inv", "sq_expectation_le_expectation_sq"]
         },
         {
           "ref": "§4.1 / §4.4",
@@ -545,7 +545,7 @@
           "kind": "Definition",
           "topic": "Modes of convergence (in probability, in distribution, almost sure)",
           "status": "proved",
-          "lean": ["TendstoInProb", "TendstoInDist", "TendstoAE", "tendstoInProb_iff_forall_eps"]
+          "lean": ["TendstoInProb", "TendstoInDist", "TendstoInDistIndexed", "TendstoAE", "tendstoInProb_iff_forall_eps", "tendstoInDistIndexed_iff_tendsto_cdf", "tendstoInDist_iff_tendsto_cdf", "tendstoInDistIndexed_iff_tendsto_cdf_of_noAtoms"]
         },
         {
           "ref": "5.2",
@@ -615,7 +615,7 @@
           "kind": "Theorem",
           "topic": "Multivariate Delta Method",
           "status": "proved",
-          "lean": ["delta_method"]
+          "lean": ["delta_method", "delta_method_multivariateGaussian_real", "delta_method_multivariateGaussian"]
         },
         {
           "ref": "5.17",
@@ -687,7 +687,8 @@
           "kind": "Theorem",
           "topic": "Normal-based asymptotic confidence interval",
           "status": "proved",
-          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage_indexed", "isAsymptoticallyNormalIndexed_of_slutsky", "isAsymptoticallyNormal_of_slutsky", "normalConfidenceInterval_asymptotic_coverage_of_slutsky", "hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky"]
+          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage_indexed", "isAsymptoticallyNormalIndexed_of_slutsky", "isAsymptoticallyNormal_of_slutsky", "normalConfidenceInterval_asymptotic_coverage_of_slutsky", "hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky", "tendstoInDistribution_of_sub_tendsto_zero_indexed", "normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed", "normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed"],
+          "note": "Slutsky coverage assumes only `se > 0` and `sê_n →^P se` (no global `sê_n > 0`)"
         },
         {
           "ref": "§6.3",
@@ -703,7 +704,7 @@
       "title": "Estimating the CDF and Statistical Functionals",
       "part": 2,
       "module": "AllOfStatistics/Ch07_EmpiricalCDF.lean",
-      "summary": "Empirical CDF mean/variance/MSE/weak & strong consistency, arbitrary-law Glivenko–Cantelli (`quantileGrid`), Hoeffding-net DKW inequality, plug-in & linear functionals.",
+      "summary": "Empirical CDF mean/variance/MSE/weak & strong consistency, arbitrary-law Glivenko–Cantelli (`quantileGrid`), Massart sharp DKW inequality, plug-in & linear functionals.",
       "items": [
         {
           "ref": "7.1",
@@ -732,7 +733,8 @@
           "kind": "Theorem",
           "topic": "Dvoretzky–Kiefer–Wolfowitz (DKW) Inequality",
           "status": "proved",
-          "lean": ["dkw_massart_finite", "dkw_massart", "dkw_one_sided_upper_finite", "dkw_one_sided_lower_finite", "dkw_massart_confidence_band", "dkw_inequality_finite", "dkw_inequality", "dkw_inequality_tendsto_zero"]
+          "lean": ["dkw_massart_finite", "dkw_massart", "dkw_one_sided_upper_finite", "dkw_one_sided_lower_finite", "dkw_massart_confidence_band", "dkw_inequality_finite", "dkw_inequality", "dkw_inequality_tendsto_zero"],
+          "note": "Massart sharp `2 exp(-2nε²)` constant"
         },
         {
           "ref": "7.7",
@@ -869,7 +871,8 @@
           "kind": "Theorem",
           "topic": "Asymptotic efficiency / optimality of the MLE (ARE ≤ 1)",
           "status": "proved",
-          "lean": ["asymptoticRelativeEfficiency", "are_le_one_of_le", "are_le_one_of_cramer_rao", "cramer_rao_isMinimumVarianceUnbiasedEstimator", "SmoothRegularModelOn", "van_trees_inequality_bounded", "van_trees_inequality_iid", "van_trees_inequality_iid_clipped", "hajek_leCam_local_asymptotic_minimax_fixed_radius", "hajek_leCam_local_asymptotic_minimax", "hajek_leCam_local_asymptotic_minimax_mse", "are_le_one_of_regular_estimator", "are_le_one_of_regular_asymptotically_normal", "leCam_superefficiency_ae", "leCam_superefficiency_volume_zero", "hajek_convolution_bowl_loss_le", "hajek_convolution_bowl_loss_le_real", "hajek_convolution_second_moment_le_real"]
+          "lean": ["asymptoticRelativeEfficiency", "are_le_one_of_le", "are_le_one_of_cramer_rao", "cramer_rao_isMinimumVarianceUnbiasedEstimator", "SmoothRegularModelOn", "van_trees_inequality_bounded", "van_trees_inequality_iid", "van_trees_inequality_iid_clipped", "hajek_leCam_local_asymptotic_minimax_fixed_radius", "hajek_leCam_local_asymptotic_minimax", "hajek_leCam_local_asymptotic_minimax_mse", "are_le_one_of_regular_estimator", "are_le_one_of_regular_asymptotically_normal", "leCam_superefficiency_ae", "leCam_superefficiency_volume_zero", "hajek_convolution_bowl_loss_le", "hajek_convolution_bowl_loss_le_real", "hajek_convolution_second_moment_le_real"],
+          "note": "Van Trees, Hájek–Le Cam LAM, regular-estimator ARE ≤ 1, Le Cam superefficiency, & Anderson convolution"
         },
         {
           "ref": "9.24",
@@ -911,14 +914,16 @@
           "kind": "Definition",
           "topic": "Minimal sufficient statistic",
           "status": "proved",
-          "lean": ["IsMinimalSufficientStatistic", "likelihoodRatio_isMinimalSufficient", "isMinimalSufficientStatistic_of_likelihoodEquiv_of_countable"]
+          "lean": ["IsMinimalSufficientStatistic", "likelihoodRatio_isMinimalSufficient", "isMinimalSufficientStatistic_of_likelihoodEquiv_of_countable", "countableMixtureDensity", "countableMixtureDensity_pos_ae", "countableMixture_dominates_of_dense_continuous", "likelihoodRatio_isMinimalSufficient_of_separable"],
+          "note": "Countable/discrete and separable/uncountable-Θ continuous-X families"
         },
         {
           "ref": "9.36",
           "kind": "Theorem",
           "topic": "Minimal sufficiency partition characterization",
           "status": "proved",
-          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization"]
+          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization", "isMinimalSufficientStatistic_of_countable_subfamily_factor", "isMinimalSufficientStatistic_of_factorization_and_countable_recovery", "minimalSufficient_iff_likelihoodRatio_of_separable", "exists_countable_subfamily_minimalSufficient_of_separableSpace"],
+          "note": "Countable and uncountable separable-Θ / continuous-X likelihood-ratio characterizations"
         },
         {
           "ref": "9.40",
@@ -983,7 +988,8 @@
           "kind": "Theorem",
           "topic": "Approximate power of the Wald test at θ_* ≠ θ_0",
           "status": "proved",
-          "lean": ["waldTest_exact_normal_power", "waldTest_asymptotic_power_local", "waldTest_consistent"]
+          "lean": ["waldTest_exact_normal_power", "waldTest_asymptotic_power_local", "waldTest_consistent", "waldTest_asymptotic_power_local_indexed", "waldTest_asymptotic_power_local_indexed_of_slutsky", "waldTest_consistent_indexed", "waldTest_consistent_indexed_of_slutsky"],
+          "note": "Fixed-space and ℕ-indexed product-space versions, including Slutsky SE & null-only `se_n > 0`"
         },
         {
           "ref": "10.10",
@@ -1032,8 +1038,8 @@
           "kind": "Theorem",
           "topic": "Asymptotic χ²_{k-1} null distribution & test for Pearson's χ²",
           "status": "proved",
-          "lean": ["pearsonGoF_tendstoInDistribution", "pearsonGoFRejectionRegion", "pearsonGoFTest", "pearsonGoFTest_asymptotic_size"],
-          "note": "i.i.d. one-hot `Multinomial(1, p)` sums; fixed `(Ω, μ)`"
+          "lean": ["pearsonGoF_tendstoInDistribution", "pearsonGoFRejectionRegion", "pearsonGoFTest", "pearsonGoFTest_asymptotic_size", "hasLaw_sum_multinomialMeasure_one_fintype", "pearsonGoF_tendstoInDistribution_of_hasLaw", "pearsonGoFTest_asymptotic_size_of_hasLaw"],
+          "note": "Both i.i.d. one-hot sums and general `HasLaw (multinomialMeasure n p)` counts"
         },
         {
           "ref": "10.21",
@@ -1054,7 +1060,8 @@
           "kind": "Theorem",
           "topic": "Bonferroni FWER control at level α",
           "status": "proved",
-          "lean": ["bonferroni_fwer_control"]
+          "lean": ["bonferroni_fwer_control", "bonferroni_fwer_control_subset"],
+          "note": "Subset-null H₀ and all-null Bonferroni FWER control"
         },
         {
           "ref": "10.26",
@@ -1068,7 +1075,8 @@
           "kind": "Theorem",
           "topic": "Goodness-of-fit χ² test with s estimated parameters (χ²_{k-1-s})",
           "status": "proved",
-          "lean": ["pearsonGoFCompositeRejectionRegion", "pearsonGoFCompositeTest", "pearsonGoF_composite_tendstoInDistribution", "pearsonGoF_composite_test_asymptotic_size"]
+          "lean": ["pearsonGoFCompositeRejectionRegion", "pearsonGoFCompositeTest", "pearsonGoF_composite_tendstoInDistribution", "pearsonGoF_composite_test_asymptotic_size", "pearsonGoF_composite_tendstoInDistribution_of_hasLaw", "pearsonGoF_composite_test_asymptotic_size_of_hasLaw"],
+          "note": "Fixed-space and general `HasLaw (multinomialMeasure n p)` composite χ² tests"
         },
         {
           "ref": "10.30",
@@ -1367,7 +1375,7 @@
       "title": "Inference About Independence",
       "part": 3,
       "module": "AllOfStatistics/Ch15_ContingencyTables.lean",
-      "summary": "2×2 and general finite I×J contingency table χ²/G² independence tests, delta-method odds ratios, discrete–continuous CDFs, two-sample KS distance, rare-disease limit.",
+      "summary": "2×2 and general finite I×J contingency table χ²/G² independence tests, delta-method odds ratios, discrete–continuous CDFs, two-sample KS Brownian-bridge limit & asymptotic level-α test, rare-disease limit.",
       "items": [
         {
           "ref": "15.1",
@@ -1422,9 +1430,9 @@
           "ref": "15.12",
           "kind": "Theorem",
           "topic": "Two-sample Kolmogorov–Smirnov test limiting distribution",
-          "status": "partial",
-          "lean": ["ksTwoSampleDist", "ksTwoSampleDist_eq_iSup", "ksTwoSampleDist_le_add_kolmogorovDist", "measurable_ksTwoSampleDist"],
-          "note": "Two-sample KS distance, measurability & finite-sample triangle bounds formalized; Brownian-bridge limit pending"
+          "status": "proved",
+          "lean": ["kolmogorovCDF", "brownianBridgeSup", "ksTwoSampleDist", "ksTwoSampleScaled", "ksOneSampleScaled", "empiricalBridgePath", "ksTwoSampleDist_le_add_kolmogorovDist", "measurable_ksTwoSampleDist", "ksTwoSampleScaled_equal_tendsto_kolmogorovCDF", "empiricalBridgePath_tendstoInDistribution_brownianBridge", "brownianBridgeSup_cdf_eq_kolmogorovCDF", "continuous_kolmogorovCDF", "ksTwoSampleScaled_tendstoInDistribution_brownianBridgeSup", "ksTwoSampleScaled_tendsto_kolmogorovCDF", "ksTwoSampleScaled_seq_tendsto_kolmogorovCDF", "ksTwoSample_asymptotic_tail", "ksTwoSample_asymptotic_level", "ksOneSampleScaled_tendstoInDistribution_brownianBridgeSup", "ksOneSampleScaled_tendsto_kolmogorovCDF"],
+          "note": "Functional Donsker bridge convergence, exact alternating Kolmogorov series CDF for ‖B‖_∞, general unbalanced (n₁, n₂ → ∞) convergence & asymptotic level-α test calibration for arbitrary continuous atomless ν, plus one-sample KS limit"
         },
         {
           "ref": "15.13",
@@ -1468,7 +1476,8 @@
           "kind": "Theorem",
           "topic": "Back-door / conditional ignorability adjustment formula for θ(x)",
           "status": "proved",
-          "lean": ["backdoor_adjustment_formula", "backdoor_adjustment_cate", "condIndep_isMissingAtRandom_of_finite", "backdoor_adjustment_general", "backdoorPlugInEst", "backdoor_plugIn_consistent", "backdoor_plugIn_consistent_of_uniform"]
+          "lean": ["backdoor_adjustment_formula", "backdoor_adjustment_cate", "condIndep_isMissingAtRandom_of_finite", "backdoor_adjustment_general", "backdoorPlugInEst", "backdoor_plugIn_consistent", "backdoor_plugIn_consistent_of_uniform", "condCausalRegression", "stronglyMeasurable_condCausalRegression", "setIntegral_obsOutcome_eq_condCausalRegression", "condExp_obsOutcome_eq_condCausalRegression", "backdoor_adjustment_continuous", "backdoor_adjustment_continuous_of_condExp", "backdoor_adjustment_continuous_of_pos_density", "backdoor_adjustment_continuous_everywhere"],
+          "note": "Discrete, continuous/atomless treatments via `condDistrib` + `CondIndepFun`, & random `rHat_n` plug-in"
         },
         {
           "ref": "§16.4",
@@ -1830,7 +1839,7 @@
       "title": "Classification",
       "part": 3,
       "module": "AllOfStatistics/Ch22_Classification.lean",
-      "summary": "Binary & multiclass Bayes optimality, QDA/LDA optimality & Fisher's LDA, finite PAC bounds, VC dimension & Sauer–Shelah, Rademacher VC inequality, Radon VC dim `d + 1`, SVM margin uniqueness/weak duality/KKT.",
+      "summary": "Binary & multiclass Bayes optimality, QDA/LDA optimality & Fisher's LDA, finite PAC bounds, VC dimension & Sauer–Shelah, separable/outer-measure Rademacher VC inequality & ERM bounds, linear halfspaces (VC dim `d + 1`), SVM margin uniqueness/duality/KKT.",
       "items": [
         {
           "ref": "22.3",
@@ -1899,17 +1908,17 @@
           "ref": "22.18",
           "kind": "Theorem",
           "topic": "Vapnik–Chervonenkis (VC) inequality for set systems",
-          "status": "partial",
-          "lean": ["vc_inequality_of_measurable", "vc_inequality_countable"],
-          "note": "Proves full Rademacher symmetrization VC bound for countable `H` and measurability-assumed supremum version; uncountable outer-measure extension pending"
+          "status": "proved",
+          "lean": ["HasCountableSetApproximant", "vc_inequality_of_measurable", "vc_inequality_countable", "vc_symmetrization_outer", "vc_inequality_setSystem_of_separable", "vc_inequality_setSystem_countable", "vc_inequality_setSystem_of_vcDim", "vc_inequality_setSystem_iSup_of_separable", "hasCountableSetApproximant_linearHalfspaces", "linearHalfspaces_vc_inequality_setSystem"],
+          "note": "Full countable, measurable-ghost-supremum, outer-measure (`iSup`/arbitrary uncountable separable classes via `HasCountableSetApproximant`), and uncountable `ℝ^d` linear-halfspace VC inequalities"
         },
         {
           "ref": "22.19",
           "kind": "Theorem",
           "topic": "VC generalization error bound and confidence interval for classifiers",
-          "status": "partial",
-          "lean": ["vc_generalization_bound"],
-          "note": "Proves uniform polynomial VC bound & ERM oracle bound for countable classes `H`"
+          "status": "proved",
+          "lean": ["HasCountableSampleApproximant", "vc_generalization_bound", "vc_inequality_of_separable", "vc_inequality_iSup_of_separable", "vc_generalization_bound_of_separable", "linearHalfspaceClassifiers", "euclideanHalfspaceClassifiers", "linearHalfspaceClassifiers_vc_generalization_bound", "euclideanHalfspaceClassifiers_vc_generalization_bound"],
+          "note": "Countable, separable-class (`HasCountableSampleApproximant`), outer-measure (`iSup`), and uncountable `ℝ^d`/Euclidean linear halfspace VC generalization bounds"
         },
         {
           "ref": "22.20",

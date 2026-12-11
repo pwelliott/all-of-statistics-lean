@@ -1195,16 +1195,18 @@ and joint MLE optimality, and Multinomial moments, MLE, and asymptotic Normality
 This chapter formalizes $2\times 2$ and general finite $I\times J$ contingency table independence tests,
 exact nonnegativity and $\chi^2_{(I-1)(J-1)}$ asymptotics for Pearson's $\chi^2$ and likelihood ratio
 $G^2$, delta-method asymptotics for odds ratios, discrete--continuous CDF equivalence,
-two-sample Kolmogorov--Smirnov distance bounds, and the rare-disease odds-ratio approximation.
+two-sample and one-sample Kolmogorov--Smirnov Brownian-bridge convergence and asymptotic level-$\alpha$
+calibration, and the rare-disease odds-ratio approximation.
 
-\begin{definition}[Contingency Table Odds Ratio, $\chi^2$, LRT $G^2$, and Relative Risk]
+\begin{definition}[Contingency Table Odds Ratio, $\chi^2$, LRT $G^2$, KS Statistics, and Relative Risk]
   \label{def:contingency_stats}
-  \lean{AllOfStatistics.Ch15.rowSum, AllOfStatistics.Ch15.colSum, AllOfStatistics.Ch15.tableTotal, AllOfStatistics.Ch15.expectedCount, AllOfStatistics.Ch15.oddsRatio, AllOfStatistics.Ch15.logOddsRatio, AllOfStatistics.Ch15.pearsonChiSq, AllOfStatistics.Ch15.lrtStatistic, AllOfStatistics.Ch15.indepLogLinearSubspace, AllOfStatistics.Ch15.pTildeIndep, AllOfStatistics.Ch15.condCDF, AllOfStatistics.Ch15.ksTwoSampleDist, AllOfStatistics.Ch15.relativeRisk}
+  \lean{AllOfStatistics.Ch15.rowSum, AllOfStatistics.Ch15.colSum, AllOfStatistics.Ch15.tableTotal, AllOfStatistics.Ch15.expectedCount, AllOfStatistics.Ch15.oddsRatio, AllOfStatistics.Ch15.logOddsRatio, AllOfStatistics.Ch15.pearsonChiSq, AllOfStatistics.Ch15.lrtStatistic, AllOfStatistics.Ch15.indepLogLinearSubspace, AllOfStatistics.Ch15.pTildeIndep, AllOfStatistics.Ch15.condCDF, AllOfStatistics.Ch15.ksTwoSampleDist, AllOfStatistics.Ch15.kolmogorovCDF, AllOfStatistics.Ch15.brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled, AllOfStatistics.Ch15.ksOneSampleScaled, AllOfStatistics.Ch15.empiricalBridgePath, AllOfStatistics.Ch15.relativeRisk}
   \leanok
   Defines $2\times 2$ odds ratio $\psi$ and log-odds ratio $\gamma = \log\psi$, Pearson
   $\chi^2$ and LRT $G^2$ statistics against expected counts $E_{ij} = r_i c_j / N$,
   the additive independence log-linear subspace and fitted marginals $\tilde{p}$,
-  conditional CDFs, two-sample KS distance $\sup_t |\hat{F}_1(t) - \hat{F}_2(t)|$, and relative risk.
+  conditional CDFs, two-sample KS distance $\sup_t |\hat{F}_1(t) - \hat{F}_2(t)|$,
+  scaled KS statistics, alternating Kolmogorov CDF $K(t)$, empirical bridge paths, and relative risk.
 \end{definition}
 
 \begin{theorem}[Contingency Table Independence, General $I\times J$ $\chi^2$ Limits, and Odds-Ratio Delta Method]
@@ -1238,6 +1240,27 @@ two-sample Kolmogorov--Smirnov distance bounds, and the rare-disease odds-ratio 
   \leanok
   Unpack conditional measures on finite fibers, apply triangle inequality on $\mathrm{kolmogorovDist}$,
   and bound healthy-arm conditional ratios by disease prevalence.
+\end{proof}
+
+\begin{theorem}[Two-Sample and One-Sample Kolmogorov--Smirnov Brownian-Bridge Limit]
+  \label{thm:ks_two_sample_limit}
+  \lean{AllOfStatistics.Ch15.measurable_brownianBridgeSup, AllOfStatistics.Ch15.aemeasurable_ksTwoSampleDist, AllOfStatistics.Ch15.aemeasurable_ksTwoSampleScaled, AllOfStatistics.Ch15.aemeasurable_ksOneSampleScaled, AllOfStatistics.Ch15.ksTwoSampleScaled_equal_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.empiricalBridgePath_tendstoInDistribution_brownianBridge, AllOfStatistics.Ch15.ksOneSampleScaled_uniform_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_uniform_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.continuousOn_kolmogorovCDF_Ioi, AllOfStatistics.Ch15.brownianBridgeSup_cdf_eq_kolmogorovCDF, AllOfStatistics.Ch15.continuous_kolmogorovCDF, AllOfStatistics.Ch15.nullSingletonClass_map_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksTwoSampleScaled_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.ksTwoSampleScaled_seq_tendsto_kolmogorovCDF, AllOfStatistics.Ch15.ksTwoSample_asymptotic_tail, AllOfStatistics.Ch15.ksTwoSample_asymptotic_level, AllOfStatistics.Ch15.ksOneSampleScaled_tendstoInDistribution_brownianBridgeSup, AllOfStatistics.Ch15.ksOneSampleScaled_tendsto_kolmogorovCDF}
+  \uses{def:contingency_stats}
+  \leanok
+  Establishes weak convergence of the uniform empirical bridge path in $C([0,1], \R)$ to the
+  standard Brownian bridge $B$, exact equality $P(\|B\|_\infty \le t) = K(t)$ against the
+  classical alternating Kolmogorov series for all $t \in \R$, global continuity of $K$, and full
+  general-unbalanced ($n_1, n_2 \to \infty$) weak convergence, CDF convergence, and asymptotic
+  level-$\alpha$ test calibration of the scaled two-sample and one-sample KS statistics for
+  arbitrary continuous atomless laws $\nu$ (Theorem~15.12).
+\end{theorem}
+\begin{proof}
+  \leanok
+  Prove equal-sample Smirnov limit via Andr\'e reflection binomial sums; combine fourth-moment
+  Prokhorov tightness on $C([0,1],\R)$ with finite-dimensional multivariate CLT and Cram\'er--Wold
+  characteristic-function asymptotics along product ultrafilters; identify the limit law of
+  $\|B\|_\infty$ with $K(t)$ via equal-sample convergence; and lift from $\mathrm{Uniform}[0,1]$
+  to general atomless $\nu$ via the probability integral transform.
 \end{proof}
 
 \chapter{Causal Inference}
@@ -1541,16 +1564,18 @@ wavelet thresholding zeroing pure Gaussian noise.
 
 This chapter formalizes binary and multiclass $0$--$1$ classification risk, Bayes classifier
 optimality, Gaussian QDA/LDA optimality and Fisher's linear discriminant, finite-class PAC
-bounds, VC dimension, Sauer--Shelah, symmetrized VC inequalities, Radon's theorem giving
-$\mathrm{VC}(\text{linear}) = d + 1$, and SVM margin geometry, weak duality, and KKT sufficiency.
+bounds, VC dimension, Sauer--Shelah, general separable/outer-measure VC inequalities, Radon's
+theorem giving $\mathrm{VC}(\text{linear}) = d + 1$, and SVM margin geometry, strong duality, and
+support-vector KKT optimality.
 
 \begin{definition}[Binary and Multiclass Classification Risk, Bayes Classifiers, QDA/LDA, VC, and SVM]
   \label{def:bayes_classifier}
-  \lean{AllOfStatistics.Ch22.classRisk, AllOfStatistics.Ch22.bayesClassifier, AllOfStatistics.Ch22.measurable_bayesClassifier, AllOfStatistics.Ch22.classLoss, AllOfStatistics.Ch22.empiricalClassRisk, AllOfStatistics.Ch22.multiclassRisk, AllOfStatistics.Ch22.IsMulticlassCondProb, AllOfStatistics.Ch22.argMaxFin, AllOfStatistics.Ch22.multiclassBayesClassifier, AllOfStatistics.Ch22.qdaScore, AllOfStatistics.Ch22.ldaScore, AllOfStatistics.Ch22.qdaClassifier, AllOfStatistics.Ch22.ldaClassifier, AllOfStatistics.Ch22.gaussianMixJointMeasure, AllOfStatistics.Ch22.gaussianPosteriorProb, AllOfStatistics.Ch22.fisherRayleighQuotient, AllOfStatistics.Ch22.Shatters, AllOfStatistics.Ch22.traceFamily, AllOfStatistics.Ch22.shatterCoeff, AllOfStatistics.Ch22.vcDim, AllOfStatistics.Ch22.classErrorSets, AllOfStatistics.Ch22.classGraphSets, AllOfStatistics.Ch22.empRiskSample, AllOfStatistics.Ch22.halfspaceSet, AllOfStatistics.Ch22.linearHalfspaces, AllOfStatistics.Ch22.euclideanHalfspaces, AllOfStatistics.Ch22.LinearlySeparable, AllOfStatistics.Ch22.SvmFeasible, AllOfStatistics.Ch22.MarginSeparable, AllOfStatistics.Ch22.svmDualObj}
+  \lean{AllOfStatistics.Ch22.classRisk, AllOfStatistics.Ch22.bayesClassifier, AllOfStatistics.Ch22.measurable_bayesClassifier, AllOfStatistics.Ch22.classLoss, AllOfStatistics.Ch22.empiricalClassRisk, AllOfStatistics.Ch22.multiclassRisk, AllOfStatistics.Ch22.IsMulticlassCondProb, AllOfStatistics.Ch22.argMaxFin, AllOfStatistics.Ch22.multiclassBayesClassifier, AllOfStatistics.Ch22.qdaScore, AllOfStatistics.Ch22.ldaScore, AllOfStatistics.Ch22.qdaClassifier, AllOfStatistics.Ch22.ldaClassifier, AllOfStatistics.Ch22.gaussianMixJointMeasure, AllOfStatistics.Ch22.gaussianPosteriorProb, AllOfStatistics.Ch22.fisherRayleighQuotient, AllOfStatistics.Ch22.Shatters, AllOfStatistics.Ch22.traceFamily, AllOfStatistics.Ch22.shatterCoeff, AllOfStatistics.Ch22.vcDim, AllOfStatistics.Ch22.classErrorSets, AllOfStatistics.Ch22.classGraphSets, AllOfStatistics.Ch22.empRiskSample, AllOfStatistics.Ch22.HasCountableSampleApproximant, AllOfStatistics.Ch22.HasCountableSetApproximant, AllOfStatistics.Ch22.halfspaceSet, AllOfStatistics.Ch22.linearHalfspaces, AllOfStatistics.Ch22.euclideanHalfspaces, AllOfStatistics.Ch22.linearHalfspaceClassifiers, AllOfStatistics.Ch22.euclideanHalfspaceClassifiers, AllOfStatistics.Ch22.LinearlySeparable, AllOfStatistics.Ch22.SvmFeasible, AllOfStatistics.Ch22.MarginSeparable, AllOfStatistics.Ch22.svmDualObj}
   \leanok
   Defines binary and multiclass classification risk, empirical risk $\hat{L}_n$, Bayes
   classifiers, QDA/LDA scores, Fisher's Rayleigh quotient, shattering coefficients and VC
-  dimension in $\mathbb{N}_\infty$, linear halfspaces, and primal/dual SVM formulations.
+  dimension in $\mathbb{N}_\infty$, countable-approximant separability interfaces, linear
+  halfspaces and classifiers, and primal/dual SVM formulations.
 \end{definition}
 
 \begin{theorem}[Bayes Classifier, QDA/LDA, and Fisher's LDA Optimality]
@@ -1570,20 +1595,21 @@ $\mathrm{VC}(\text{linear}) = d + 1$, and SVM margin geometry, weak duality, and
 
 \begin{theorem}[PAC Bounds, Sauer--Shelah, VC Inequality, Radon VC Dim, and SVM Duality]
   \label{thm:vc_svm}
-  \lean{AllOfStatistics.Ch22.finite_class_uniform_hoeffding, AllOfStatistics.Ch22.finite_class_pac_bound, AllOfStatistics.Ch22.shatters_iff_traceFamily_eq_powerset, AllOfStatistics.Ch22.card_traceFamily_le_two_pow, AllOfStatistics.Ch22.bddAbove_shatterCoeff_set, AllOfStatistics.Ch22.card_traceFamily_le_shatterCoeff, AllOfStatistics.Ch22.card_le_vcDim_of_shatters, AllOfStatistics.Ch22.card_le_of_shatters_of_vcDim_le, AllOfStatistics.Ch22.sauer_shelah_bound, AllOfStatistics.Ch22.shatterCoeff_classErrorSets_le, AllOfStatistics.Ch22.measurable_empRiskSample, AllOfStatistics.Ch22.vc_inequality_of_measurable, AllOfStatistics.Ch22.vc_inequality_countable, AllOfStatistics.Ch22.vc_generalization_bound, AllOfStatistics.Ch22.vcDim_linearClassifiers, AllOfStatistics.Ch22.vcDim_euclideanHalfspaces, AllOfStatistics.Ch22.linearlySeparable_iff_margin_ge_one, AllOfStatistics.Ch22.svm_geometric_margin_bound, AllOfStatistics.Ch22.maxMargin_unique, AllOfStatistics.Ch22.maxMargin_bias_unique, AllOfStatistics.Ch22.exists_maxMargin_minimizer, AllOfStatistics.Ch22.svmDualObj_eq_gram, AllOfStatistics.Ch22.svm_weak_duality, AllOfStatistics.Ch22.svm_kkt_dual_optimal}
+  \lean{AllOfStatistics.Ch22.finite_class_uniform_hoeffding, AllOfStatistics.Ch22.finite_class_pac_bound, AllOfStatistics.Ch22.shatters_iff_traceFamily_eq_powerset, AllOfStatistics.Ch22.card_traceFamily_le_two_pow, AllOfStatistics.Ch22.bddAbove_shatterCoeff_set, AllOfStatistics.Ch22.card_traceFamily_le_shatterCoeff, AllOfStatistics.Ch22.card_le_vcDim_of_shatters, AllOfStatistics.Ch22.card_le_of_shatters_of_vcDim_le, AllOfStatistics.Ch22.sauer_shelah_bound, AllOfStatistics.Ch22.shatterCoeff_classErrorSets_le, AllOfStatistics.Ch22.measurable_empRiskSample, AllOfStatistics.Ch22.vc_inequality_of_measurable, AllOfStatistics.Ch22.vc_inequality_countable, AllOfStatistics.Ch22.vc_generalization_bound, AllOfStatistics.Ch22.vc_symmetrization_outer, AllOfStatistics.Ch22.vc_inequality_of_separable, AllOfStatistics.Ch22.vc_inequality_setSystem_of_separable, AllOfStatistics.Ch22.vc_inequality_setSystem_countable, AllOfStatistics.Ch22.vc_inequality_setSystem_of_vcDim, AllOfStatistics.Ch22.vc_generalization_bound_of_separable, AllOfStatistics.Ch22.linearHalfspaces_vc_inequality_setSystem, AllOfStatistics.Ch22.linearHalfspaceClassifiers_vc_generalization_bound, AllOfStatistics.Ch22.euclideanHalfspaceClassifiers_vc_generalization_bound, AllOfStatistics.Ch22.vcDim_linearClassifiers, AllOfStatistics.Ch22.vcDim_euclideanHalfspaces, AllOfStatistics.Ch22.linearlySeparable_iff_margin_ge_one, AllOfStatistics.Ch22.svm_geometric_margin_bound, AllOfStatistics.Ch22.maxMargin_unique, AllOfStatistics.Ch22.maxMargin_bias_unique, AllOfStatistics.Ch22.exists_maxMargin_minimizer, AllOfStatistics.Ch22.svmDualObj_eq_gram, AllOfStatistics.Ch22.svm_weak_duality, AllOfStatistics.Ch22.svm_kkt_dual_optimal, AllOfStatistics.Ch22.svm_strong_duality, AllOfStatistics.Ch22.svm_support_vector_bias, AllOfStatistics.Ch22.svm_exists_support_vector, AllOfStatistics.Ch22.svm_dual_classifier_eq}
   \uses{def:bayes_classifier, thm:ch04_concentration}
   \leanok
   Proves finite-class Hoeffding/PAC bounds, Sauer--Shelah $s(\mathcal{A}, n) \le n^v + 1$,
   symmetrization + Rademacher VC inequality $4 s(\cdot, 2n) e^{-n\varepsilon^2/8}$ and
-  countable ERM generalization bounds, exact $\mathrm{vcDim} = d + 1$ for linear classifiers
-  in $\R^d$ via Radon's theorem, and max-margin existence, uniqueness, geometric separation,
-  weak duality, and KKT sufficiency.
+  generalization bounds for both countable and uncountable separable hypothesis classes (including
+  outer-measure suprema and uncountable linear halfspaces), exact $\mathrm{vcDim} = d + 1$ for
+  linear classifiers in $\R^d$ via Radon's theorem, and max-margin existence, uniqueness, geometric
+  separation, strong duality, and KKT support-vector optimality.
 \end{theorem}
 \begin{proof}
   \leanok
   Bridges Mathlib's \texttt{Finset.card\_shatterer\_le\_sum\_vcDim} and Radon partition theorem,
-  applies ghost-sample Rademacher symmetrization with Hoeffding, and uses strict convexity and
-  quadratic dual completion for SVM optimality.
+  applies ghost-sample Rademacher symmetrization with countable-approximant reduction and
+  Hoeffding, and uses strict convexity and KKT quadratic dual completion for SVM optimality.
 \end{proof}
 
 \chapter{Stochastic Processes}

@@ -109,6 +109,96 @@ theorem prob_singleton_eq_cdf_sub_leftLim (μ : Measure ℝ) [IsProbabilityMeasu
     μ.real {x} = cdf μ x - Function.leftLim (cdf μ) x :=
   Measure.measureReal_singleton_eq_cdf_sub_leftLim μ x
 
+/-- **Open interval probability under continuous CDF** (Wasserman, Lemma 2.15 (iv)):
+When `cdf μ` is continuous, `ℙ(a < X < b) = F(b) - F(a)` for all `a ≤ b`. -/
+theorem prob_Ioo_eq_cdf_sub_of_continuous_cdf (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (hcont : Continuous (cdf μ)) {a b : ℝ} (hab : a ≤ b) :
+    μ.real (Set.Ioo a b) = cdf μ b - cdf μ a := by
+  have : NullSingletonClass μ := (Measure.continuous_cdf_iff μ).mp hcont
+  rcases hab.eq_or_lt with rfl | hlt
+  · simp
+  · have hunion : Set.Ioc a b = Set.Ioo a b ∪ {b} := by
+      ext x
+      simp only [Set.mem_Ioc, Set.mem_union, Set.mem_Ioo, Set.mem_singleton_iff]
+      constructor
+      · rintro ⟨hx1, hx2⟩
+        rcases hx2.lt_or_eq with hx2' | rfl
+        · exact Or.inl ⟨hx1, hx2'⟩
+        · exact Or.inr rfl
+      · rintro (⟨hx1, hx2⟩ | rfl)
+        · exact ⟨hx1, hx2.le⟩
+        · exact ⟨hlt, le_rfl⟩
+    have hdisj : Disjoint (Set.Ioo a b) {b} :=
+      Set.disjoint_singleton_right.mpr (Set.notMem_Ioo_of_ge le_rfl)
+    have hsing : μ.real {b} = 0 := by simp [measureReal_def, measure_singleton b]
+    rw [← prob_Ioc_eq_cdf_sub μ hab, hunion,
+      measureReal_union hdisj (measurableSet_singleton b), hsing, add_zero]
+
+/-- **Left-closed, right-open interval probability under continuous CDF**
+(Wasserman, Lemma 2.15 (iv)): when `cdf μ` is continuous, `ℙ(a ≤ X < b) = F(b) - F(a)`
+for all `a ≤ b`. -/
+theorem prob_Ico_eq_cdf_sub_of_continuous_cdf (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (hcont : Continuous (cdf μ)) {a b : ℝ} (hab : a ≤ b) :
+    μ.real (Set.Ico a b) = cdf μ b - cdf μ a := by
+  have : NullSingletonClass μ := (Measure.continuous_cdf_iff μ).mp hcont
+  rcases hab.eq_or_lt with rfl | hlt
+  · simp
+  · have hunion : Set.Ico a b = {a} ∪ Set.Ioo a b := by
+      ext x
+      simp only [Set.mem_Ico, Set.mem_union, Set.mem_singleton_iff, Set.mem_Ioo]
+      constructor
+      · rintro ⟨hx1, hx2⟩
+        rcases hx1.eq_or_lt with rfl | hx1'
+        · exact Or.inl rfl
+        · exact Or.inr ⟨hx1', hx2⟩
+      · rintro (rfl | ⟨hx1, hx2⟩)
+        · exact ⟨le_rfl, hlt⟩
+        · exact ⟨hx1.le, hx2⟩
+    have hdisj : Disjoint {a} (Set.Ioo a b) :=
+      Set.disjoint_singleton_left.mpr (Set.notMem_Ioo_of_le le_rfl)
+    have hsing : μ.real {a} = 0 := by simp [measureReal_def, measure_singleton a]
+    rw [hunion, measureReal_union hdisj measurableSet_Ioo, hsing, zero_add,
+      prob_Ioo_eq_cdf_sub_of_continuous_cdf μ hcont hab]
+
+/-- **Closed interval probability under continuous CDF** (Wasserman, Lemma 2.15 (iv)):
+When `cdf μ` is continuous, `ℙ(a ≤ X ≤ b) = F(b) - F(a)` for all `a ≤ b`. -/
+theorem prob_Icc_eq_cdf_sub_of_continuous_cdf (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (hcont : Continuous (cdf μ)) {a b : ℝ} (hab : a ≤ b) :
+    μ.real (Set.Icc a b) = cdf μ b - cdf μ a := by
+  have : NullSingletonClass μ := (Measure.continuous_cdf_iff μ).mp hcont
+  have hsing : μ.real {a} = 0 := by simp [measureReal_def, measure_singleton a]
+  rcases hab.eq_or_lt with rfl | hlt
+  · simpa using hsing
+  · have hunion : Set.Icc a b = {a} ∪ Set.Ioc a b := by
+      ext x
+      simp only [Set.mem_Icc, Set.mem_union, Set.mem_singleton_iff, Set.mem_Ioc]
+      constructor
+      · rintro ⟨hx1, hx2⟩
+        rcases hx1.eq_or_lt with rfl | hx1'
+        · exact Or.inl rfl
+        · exact Or.inr ⟨hx1', hx2⟩
+      · rintro (rfl | ⟨hx1, hx2⟩)
+        · exact ⟨le_rfl, hlt.le⟩
+        · exact ⟨hx1.le, hx2⟩
+    have hdisj : Disjoint {a} (Set.Ioc a b) :=
+      Set.disjoint_singleton_left.mpr (Set.notMem_Ioc_of_le le_rfl)
+    rw [hunion, measureReal_union hdisj measurableSet_Ioc, hsing, zero_add,
+      prob_Ioc_eq_cdf_sub μ hab]
+
+/-- **All four interval probabilities coincide under continuous CDF**
+(Wasserman, Lemma 2.15 (iv)): for continuous `cdf μ` and `a ≤ b`,
+`ℙ(a < X < b) = ℙ(a ≤ X < b) = ℙ(a < X ≤ b) = ℙ(a ≤ X ≤ b) = F(b) - F(a)`. -/
+theorem prob_intervals_eq_cdf_sub_of_continuous_cdf (μ : Measure ℝ) [IsProbabilityMeasure μ]
+    (hcont : Continuous (cdf μ)) {a b : ℝ} (hab : a ≤ b) :
+    μ.real (Set.Ioo a b) = cdf μ b - cdf μ a ∧
+      μ.real (Set.Ico a b) = cdf μ b - cdf μ a ∧
+      μ.real (Set.Ioc a b) = cdf μ b - cdf μ a ∧
+      μ.real (Set.Icc a b) = cdf μ b - cdf μ a :=
+  ⟨prob_Ioo_eq_cdf_sub_of_continuous_cdf μ hcont hab,
+    prob_Ico_eq_cdf_sub_of_continuous_cdf μ hcont hab,
+    prob_Ioc_eq_cdf_sub μ hab,
+    prob_Icc_eq_cdf_sub_of_continuous_cdf μ hcont hab⟩
+
 /-- A probability measure on `ℝ` admitting a Lebesgue density has a globally continuous CDF. -/
 theorem cdf_continuous_of_hasDensity {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → ℝ}
     (hf : TauCeti.HasDensity μ volume f) : Continuous (cdf μ) := by
@@ -535,10 +625,11 @@ noncomputable def pmf {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
   (μ.map X).real {x}
 
 /-- **Discrete Random Variable** (Wasserman, Definition 2.9):
-`X` is discrete if its law is concentrated on a countable set `s`. -/
+`X` is discrete under `μ` if `μ` is a probability measure, `X` is `μ`-a.e. measurable,
+and its pushforward law `μ.map X` is concentrated on a countable set `s`. -/
 def IsDiscreteRV {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
     (μ : Measure Ω) (X : Ω → α) : Prop :=
-  ∃ s : Set α, s.Countable ∧ (μ.map X) sᶜ = 0
+  IsProbabilityMeasure μ ∧ AEMeasurable X μ ∧ ∃ s : Set α, s.Countable ∧ (μ.map X) sᶜ = 0
 
 theorem pmf_nonneg {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
     (μ : Measure Ω) (X : Ω → α) (x : α) : 0 ≤ pmf μ X x :=
@@ -597,6 +688,57 @@ theorem tsum_pmf_of_countable_support {Ω α : Type*} [MeasurableSpace Ω] [Meas
     (hs_null : (μ.map X) sᶜ = 0) :
     (∑' x : s, pmf μ X x.val) = 1 :=
   (hasSum_pmf_of_countable_support hX hs_count hs_null).tsum_eq
+
+theorem IsDiscreteRV.isProbabilityMeasure {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} {X : Ω → α} (h : IsDiscreteRV μ X) : IsProbabilityMeasure μ :=
+  h.1
+
+theorem IsDiscreteRV.aemeasurable {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} {X : Ω → α} (h : IsDiscreteRV μ X) : AEMeasurable X μ :=
+  h.2.1
+
+/-- **PMF Normalization Directly from `IsDiscreteRV`** (Wasserman, Definition 2.9):
+For any discrete random variable `X`, `HasSum (fun x : α ↦ pmf μ X x) 1`. -/
+theorem hasSum_pmf_of_isDiscreteRV {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    [MeasurableSingletonClass α] {μ : Measure Ω} {X : Ω → α} (h : IsDiscreteRV μ X) :
+    HasSum (fun x : α ↦ pmf μ X x) 1 := by
+  obtain ⟨hprob, hX, s, hs_count, hs_null⟩ := h
+  have : IsProbabilityMeasure μ := hprob
+  have hsub := hasSum_pmf_of_countable_support hX hs_count hs_null
+  refine (hasSum_subtype_iff_of_support_subset ?_).mp hsub
+  intro x hx
+  by_contra hxs
+  have h0 : (μ.map X) {x} = 0 :=
+    measure_mono_null (Set.singleton_subset_iff.mpr hxs) hs_null
+  exact hx (by simp [pmf, measureReal_def, h0])
+
+/-- **PMF Total Mass One Directly from `IsDiscreteRV`** (Wasserman, Definition 2.9):
+For any discrete random variable `X`, `∑' x : α, pmf μ X x = 1`. -/
+theorem tsum_pmf_of_isDiscreteRV {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    [MeasurableSingletonClass α] {μ : Measure Ω} {X : Ω → α} (h : IsDiscreteRV μ X) :
+    (∑' x : α, pmf μ X x) = 1 :=
+  (hasSum_pmf_of_isDiscreteRV h).tsum_eq
+
+/-- A function that is not `μ`-a.e. measurable is not a discrete random variable. -/
+theorem not_isDiscreteRV_of_not_aemeasurable {Ω α : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace α] {μ : Measure Ω} {X : Ω → α} (hX : ¬ AEMeasurable X μ) :
+    ¬ IsDiscreteRV μ X :=
+  fun h ↦ hX h.2.1
+
+/-- A random variable whose law has no atoms is not discrete. -/
+theorem not_isDiscreteRV_of_noAtoms {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} {X : Ω → α} [NullSingletonClass (μ.map X)] :
+    ¬ IsDiscreteRV μ X := by
+  rintro ⟨hprob, hX, s, hs_count, hs_null⟩
+  have : IsProbabilityMeasure μ := hprob
+  have : IsProbabilityMeasure (μ.map X) :=
+    (Measure.isProbabilityMeasure_map_iff hX).mpr hprob
+  have hs_zero : (μ.map X) s = 0 := hs_count.measure_zero (μ.map X)
+  have h1 : (1 : ℝ≥0∞) ≤ (μ.map X) s + (μ.map X) sᶜ := by
+    calc (1 : ℝ≥0∞) = (μ.map X) Set.univ := measure_univ.symm
+      _ ≤ (μ.map X) (s ∪ sᶜ) := measure_mono (Set.union_compl_self s).symm.subset
+      _ ≤ (μ.map X) s + (μ.map X) sᶜ := measure_union_le s sᶜ
+  simp [hs_zero, hs_null] at h1
 
 /-- **Joint PMF** of `(X, Y)` under `μ` (Wasserman, Definition 2.22). -/
 noncomputable def jointPMF {Ω α β : Type*} [MeasurableSpace Ω]

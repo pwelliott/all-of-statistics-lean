@@ -132,6 +132,33 @@ theorem prob_inter_eq_mul_of_indepSet {A B : Set Ω} (h : IndepSet A B μ) :
     μ (A ∩ B) = μ A * μ B :=
   h.measure_inter_eq_mul
 
+/-- **Characterization of Two Independent Events** (Wasserman, Definition 1.9):
+Measurable events `A` and `B` are independent (`IndepSet A B μ`) if and only if
+`ℙ(A ∩ B) = ℙ(A) * ℙ(B)`. -/
+theorem indepSet_iff_prob_inter_eq_mul {A B : Set Ω} (hA : MeasurableSet A)
+    (hB : MeasurableSet B) :
+    IndepSet A B μ ↔ μ (A ∩ B) = μ A * μ B :=
+  indepSet_iff_measure_inter_eq_mul hA hB μ
+
+omit [IsProbabilityMeasure μ] in
+/-- **Characterization of Mutually Independent Events** (Wasserman, Definition 1.9):
+A family of measurable events `(A i)_{i ∈ ι}` is mutually independent (`iIndepSet A μ`)
+if and only if every finite subcollection `s : Finset ι` satisfies
+`ℙ(⋂ i ∈ s, A i) = ∏ i ∈ s, ℙ(A i)`. -/
+theorem iIndepSet_iff_prob_biInter_eq_prod {ι : Type*} {A : ι → Set Ω}
+    (hA : ∀ i, MeasurableSet (A i)) :
+    iIndepSet A μ ↔ ∀ s : Finset ι, μ (⋂ i ∈ s, A i) = ∏ i ∈ s, μ (A i) :=
+  iIndepSet_iff_meas_biInter hA
+
+omit [IsProbabilityMeasure μ] in
+/-- **Finite Intersection Factorization for Mutually Independent Events** (Wasserman, Def. 1.9):
+If `(A i)` is mutually independent (`iIndepSet A μ`), then for any `s : Finset ι`,
+`ℙ(⋂ i ∈ s, A i) = ∏ i ∈ s, ℙ(A i)`. -/
+theorem prob_biInter_eq_prod_of_iIndepSet {ι : Type*} {A : ι → Set Ω}
+    (h : iIndepSet A μ) (s : Finset ι) :
+    μ (⋂ i ∈ s, A i) = ∏ i ∈ s, μ (A i) :=
+  h.meas_biInter s
+
 /-- **Independence Preserved under Right Complement** (Wasserman, Section 1.5):
 If `A` and `B` are measurable independent events, then `A` and `Bᶜ` are independent. -/
 theorem indepSet_compl_right {A B : Set Ω} (hA : MeasurableSet A) (hB : MeasurableSet B)
@@ -161,6 +188,22 @@ theorem prob_cond_eq_of_indepSet {A B : Set Ω} (hB : MeasurableSet B) (hB0 : μ
 end Independence
 
 section ConditionalAndBayes
+
+omit [IsProbabilityMeasure μ] in
+/-- **Conditional Probability Ratio Formula (`ℝ≥0∞`)** (Wasserman, Definition 1.12):
+For any event `A` and measurable event `B`, `ℙ(A | B) = ℙ(A ∩ B) / ℙ(B)` (which equals `0`
+under Mathlib's `ENNReal` convention when `ℙ(B) = 0`). -/
+theorem prob_cond_eq_div {A B : Set Ω} (hB : MeasurableSet B) :
+    μ[A | B] = μ (A ∩ B) / μ B := by
+  rw [ProbabilityTheory.cond_apply hB, Set.inter_comm, div_eq_mul_inv, mul_comm]
+
+omit [IsProbabilityMeasure μ] in
+/-- **Conditional Probability Ratio Formula (`ℝ`)** (Wasserman, Definition 1.12):
+For any event `A` and measurable event `B`, `(μ[|B]).real A = μ.real (A ∩ B) / μ.real B`
+(giving the classical ratio when `ℙ(B) > 0` and `0` when `ℙ(B) = 0`). -/
+theorem prob_cond_real_eq_div {A B : Set Ω} (hB : MeasurableSet B) :
+    (μ[|B]).real A = μ.real (A ∩ B) / μ.real B := by
+  rw [measureReal_def, measureReal_def, measureReal_def, prob_cond_eq_div hB, ENNReal.toReal_div]
 
 /-- **Multiplication Rule** (Wasserman, Lemma 1.14 / Section 1.4):
 For any event `A` and measurable event `B`, `ℙ(A ∩ B) = ℙ(A | B) * ℙ(B)`. -/
