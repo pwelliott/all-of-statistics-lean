@@ -340,7 +340,8 @@ theorem hasAsymptoticCoverage_normalConfidenceInterval {X : ℕ → Type*}
   · have hcov := normalConfidenceInterval_asymptotic_coverage_indexed hα hse_pos (hnorm θ)
     exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
 
-private lemma tendstoInDistribution_of_sub_tendsto_zero_indexed {X : ℕ → Type*}
+/-- Slutsky-style indexed transfer: if `Aₙ →ᵈ Z` and `‖Bₙ - Aₙ‖ →ᵖ 0`, then `Bₙ →ᵈ Z`. -/
+theorem tendstoInDistribution_of_sub_tendsto_zero_indexed {X : ℕ → Type*}
     [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
     {Ω' E : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
     [MeasurableSpace E] [SeminormedAddCommGroup E] [SecondCountableTopology E] [BorelSpace E]
@@ -511,42 +512,129 @@ theorem isAsymptoticallyNormal_of_slutsky {Ω : Type*} [MeasurableSpace Ω] {μ 
   isAsymptoticallyNormalIndexed_of_slutsky hnorm hse_pos hse_meas hse_hat_meas
     fun ε hε ↦ (tendstoInMeasure_iff_measureReal_dist.mp hratio) ε hε
 
+/-- **Indexed-Space Asymptotic Coverage under Eventual Positivity of `se`**
+(Wasserman, Theorem 6.16): relaxes global `∀ n x, 0 < se n x` to
+`(P n).real {x | se n x ≤ 0} → 0`. -/
+theorem normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se : ∀ n, X n → ℝ} {θ α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hnorm : IsAsymptoticallyNormalIndexed P θ_hat se θ)
+    (hse_pos : Tendsto (fun n ↦ (P n).real {x | se n x ≤ 0}) Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real {x | θ ∈ normalConfidenceInterval (θ_hat n x) (se n x) α})
+      Filter.atTop (𝓝 (1 - α)) := by
+  let z := normalQuantile (1 - α / 2)
+  have hz_pos : 0 < z := normalQuantile_pos (by linarith [hα.2]) (by linarith [hα.1])
+  have hfront : gaussianReal 0 1 (frontier (Set.Ioo (-z) z)) = 0 :=
+    gaussianReal_frontier_Ioo_eq_zero (by linarith)
+  have hlim := tendsto_measureReal_of_null_frontier_gaussianReal (X := X) (μ := P) hnorm
+    measurableSet_Ioo hfront
+  rw [measureReal_gaussianReal_Ioo_quantile hα] at hlim
+  let A : ∀ n, Set (X n) := fun n ↦ {x | θ ∈ normalConfidenceInterval (θ_hat n x) (se n x) α}
+  let B : ∀ n, Set (X n) := fun n ↦ {x | (θ_hat n x - θ) / se n x ∈ Set.Ioo (-z) z}
+  let E : ∀ n, Set (X n) := fun n ↦ {x | se n x ≤ 0}
+  have hmem_iff : ∀ n x, 0 < se n x → (x ∈ A n ↔ x ∈ B n) :=
+    fun n x hse ↦ mem_normalCI_iff_div_mem_Ioo hse
+  have hle_AB : ∀ n, (P n).real (A n) ≤ (P n).real (B n) + (P n).real (E n) := fun n ↦ by
+    have hsub : A n ⊆ B n ∪ E n := fun x hx ↦ by
+      by_cases hpos : 0 < se n x
+      · exact Or.inl ((hmem_iff n x hpos).mp hx)
+      · exact Or.inr (not_lt.mp hpos)
+    exact (measureReal_mono hsub).trans (measureReal_union_le _ _)
+  have hle_BA : ∀ n, (P n).real (B n) - (P n).real (E n) ≤ (P n).real (A n) := fun n ↦ by
+    have hsub : B n ⊆ A n ∪ E n := fun x hx ↦ by
+      by_cases hpos : 0 < se n x
+      · exact Or.inl ((hmem_iff n x hpos).mpr hx)
+      · exact Or.inr (not_lt.mp hpos)
+    have h1 : (P n).real (B n) ≤ (P n).real (A n) + (P n).real (E n) :=
+      (measureReal_mono hsub).trans (measureReal_union_le _ _)
+    linarith
+  have hlo : Tendsto (fun n ↦ (P n).real (B n) - (P n).real (E n)) Filter.atTop (𝓝 (1 - α)) := by
+    simpa only [sub_zero] using hlim.sub hse_pos
+  have hhi : Tendsto (fun n ↦ (P n).real (B n) + (P n).real (E n)) Filter.atTop (𝓝 (1 - α)) := by
+    simpa only [add_zero] using hlim.add hse_pos
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le hlo hhi hle_BA hle_AB
+
+private lemma tendsto_measureReal_nonpos_of_ratio_tendsto_one_indexed {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {se se_hat : ∀ n, X n → ℝ} (hse_pos : ∀ n x, 0 < se n x)
+    (hratio : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (se_hat n x / se n x) 1}) Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real {x | se_hat n x ≤ 0}) Filter.atTop (𝓝 0) := by
+  have hsub : ∀ n, {x | se_hat n x ≤ 0} ⊆ {x | (1 / 2 : ℝ) ≤ dist (se_hat n x / se n x) 1} := by
+    intro n x hx
+    change se_hat n x ≤ 0 at hx
+    change (1 / 2 : ℝ) ≤ dist (se_hat n x / se n x) 1
+    rw [Real.dist_eq]
+    have hneg : se_hat n x / se n x ≤ 0 := div_nonpos_of_nonpos_of_nonneg hx (hse_pos n x).le
+    have h1 : 1 ≤ |se_hat n x / se n x - 1| := by
+      rw [abs_of_nonpos (by linarith)]
+      linarith
+    linarith
+  exact squeeze_zero (fun _ ↦ measureReal_nonneg) (fun n ↦ measureReal_mono (hsub n))
+    (hratio (1 / 2) (by norm_num))
+
+/-- **Indexed-Space Slutsky Normal Confidence Interval Coverage** (Wasserman, Theorem 6.16):
+derives coverage from `(θ_hat - θ)/se →ᵈ N(0, 1)` and `se_hat / se →^P 1` without requiring
+global pointwise positivity of `se_hat`. -/
+theorem normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)} [∀ n, IsProbabilityMeasure (P n)]
+    {θ_hat se se_hat : ∀ n, X n → ℝ} {θ α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hse_pos : ∀ n x, 0 < se n x)
+    (hse_meas : ∀ n, AEMeasurable (se n) (P n))
+    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) (P n))
+    (hnorm : IsAsymptoticallyNormalIndexed P θ_hat se θ)
+    (hratio : ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n).real {x | ε ≤ dist (se_hat n x / se n x) 1}) Filter.atTop (𝓝 0)) :
+    Tendsto (fun n ↦ (P n).real {x | θ ∈ normalConfidenceInterval (θ_hat n x) (se_hat n x) α})
+      Filter.atTop (𝓝 (1 - α)) :=
+  normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed hα
+    (isAsymptoticallyNormalIndexed_of_slutsky hnorm hse_pos hse_meas hse_hat_meas hratio)
+    (tendsto_measureReal_nonpos_of_ratio_tendsto_one_indexed hse_pos hratio)
+
 /-- **Slutsky Normal Confidence Interval Coverage (Fixed Space)** (Wasserman, Theorem 6.16):
 given asymptotic normality with standard error `se > 0` and consistent ratio `se_hat / se →^P 1`,
 the plug-in interval `(θ_hat - z_{α/2} se_hat, θ_hat + z_{α/2} se_hat)` has asymptotic coverage
-`1 - α`. -/
+`1 - α` (without requiring global positivity of `se_hat`). -/
 theorem normalConfidenceInterval_asymptotic_coverage_of_slutsky {Ω : Type*} [MeasurableSpace Ω]
     {μ : Measure Ω} [IsProbabilityMeasure μ] {θ_hat se se_hat : ℕ → Ω → ℝ} {θ α : ℝ}
-    (hα : α ∈ Set.Ioo (0 : ℝ) 1)
-    (hse_pos : ∀ n ω, 0 < se n ω) (hse_hat_pos : ∀ n ω, 0 < se_hat n ω)
-    (hse_meas : ∀ n, AEMeasurable (se n) μ)
-    (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) μ)
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse_pos : ∀ n ω, 0 < se n ω)
+    (hse_meas : ∀ n, AEMeasurable (se n) μ) (hse_hat_meas : ∀ n, AEMeasurable (se_hat n) μ)
     (hnorm : IsAsymptoticallyNormal μ θ_hat se θ)
     (hratio : TendstoInMeasure μ (fun n ω ↦ se_hat n ω / se n ω) Filter.atTop (fun _ ↦ (1 : ℝ))) :
     Tendsto (fun n ↦ μ.real {ω | θ ∈ normalConfidenceInterval (θ_hat n ω) (se_hat n ω) α})
       Filter.atTop (𝓝 (1 - α)) :=
-  normalConfidenceInterval_asymptotic_coverage hα hse_hat_pos
-    (isAsymptoticallyNormal_of_slutsky hnorm hse_pos hse_meas hse_hat_meas hratio)
+  normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed hα hse_pos hse_meas hse_hat_meas
+    hnorm (fun ε hε ↦ (tendstoInMeasure_iff_measureReal_dist.mp hratio) ε hε)
 
 /-- **Slutsky Normal Confidence Interval Has Asymptotic Coverage `1 - α`**
 (Wasserman, Theorem 6.16): packaged `HasAsymptoticCoverage` statement deriving coverage of the
 plug-in interval `θ_hat ± z_{α/2} se_hat` via Slutsky's theorem from `(θ_hat - θ)/se →ᵈ N(0,1)`
-and consistent `se_hat / se →^P 1` on `ℕ`-indexed sample spaces `(X n, P n)`. -/
+and consistent `se_hat / se →^P 1` on `ℕ`-indexed sample spaces `(X n, P n)` (without requiring
+global positivity of `se_hat`). -/
 theorem hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky {X : ℕ → Type*}
     [∀ n, MeasurableSpace (X n)] {P : ∀ n, ℝ → Measure (X n)}
     [∀ n θ, IsProbabilityMeasure (P n θ)] {θ_hat se se_hat : ∀ n, X n → ℝ} {α : ℝ}
-    (hα : α ∈ Set.Ioo (0 : ℝ) 1)
-    (hse_pos : ∀ n x, 0 < se n x) (hse_hat_pos : ∀ n x, 0 < se_hat n x)
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse_pos : ∀ n x, 0 < se n x)
     (hmeas_hat : ∀ n, Measurable (θ_hat n)) (hmeas_se : ∀ n, Measurable (se n))
     (hmeas_se_hat : ∀ n, Measurable (se_hat n))
     (hnorm : ∀ θ : ℝ, IsAsymptoticallyNormalIndexed (fun n ↦ P n θ) θ_hat se θ)
     (hratio : ∀ θ : ℝ, ∀ ε : ℝ, 0 < ε →
       Tendsto (fun n ↦ (P n θ).real {x | ε ≤ dist (se_hat n x / se n x) 1})
         Filter.atTop (𝓝 0)) :
-    HasAsymptoticCoverage P (fun n x ↦ normalConfidenceInterval (θ_hat n x) (se_hat n x) α) α :=
-  hasAsymptoticCoverage_normalConfidenceInterval hα hse_hat_pos hmeas_hat hmeas_se_hat
-    fun θ ↦ isAsymptoticallyNormalIndexed_of_slutsky (hnorm θ) hse_pos
-      (fun n ↦ (hmeas_se n).aemeasurable) (fun n ↦ (hmeas_se_hat n).aemeasurable) (hratio θ)
+    HasAsymptoticCoverage P (fun n x ↦ normalConfidenceInterval (θ_hat n x) (se_hat n x) α) α := by
+  refine ⟨inferInstance, fun n θ ↦ ?_, fun θ ε hε ↦ ?_⟩
+  · have hm_lo : Measurable fun x ↦ θ_hat n x - normalQuantile (1 - α / 2) * se_hat n x :=
+      (hmeas_hat n).sub (measurable_const.mul (hmeas_se_hat n))
+    have hm_hi : Measurable fun x ↦ θ_hat n x + normalQuantile (1 - α / 2) * se_hat n x :=
+      (hmeas_hat n).add (measurable_const.mul (hmeas_se_hat n))
+    change MeasurableSet {x | θ_hat n x - normalQuantile (1 - α / 2) * se_hat n x < θ ∧
+      θ < θ_hat n x + normalQuantile (1 - α / 2) * se_hat n x}
+    exact (measurableSet_lt hm_lo measurable_const).inter
+      (measurableSet_lt measurable_const hm_hi)
+  · have hcov := normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed hα hse_pos
+      (fun n ↦ (hmeas_se n).aemeasurable) (fun n ↦ (hmeas_se_hat n).aemeasurable)
+      (hnorm θ) (hratio θ)
+    exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
 
 end Asymptotics
 
