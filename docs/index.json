@@ -1881,14 +1881,14 @@
           "kind": "Theorem",
           "topic": "Multiclass QDA and linear discriminant analysis (LDA) rules",
           "status": "proved",
-          "lean": ["ldaScore", "ldaClassifier", "lda_eq_qda_of_shared_cov", "ldaClassifier_eq_qdaClassifier", "lda_optimal_of_gaussian"]
+          "lean": ["ldaScore", "ldaClassifier", "lda_eq_qda_of_shared_cov", "ldaClassifier_eq_qdaClassifier", "lda_optimal_of_gaussian", "binaryLdaLinear"]
         },
         {
           "ref": "22.10",
           "kind": "Theorem",
           "topic": "Fisher's linear discriminant direction w = S_W⁻¹ (X̄_0 - X̄_1)",
           "status": "proved",
-          "lean": ["binaryLdaLinear", "fisherRayleighQuotient", "fisher_lda_maximizer"]
+          "lean": ["empiricalClassMean", "empiricalScatterMatrix", "withinClassScatter", "inner_empiricalScatterMatrix_eq", "withinClassScatter_posSemidef", "fisherRayleighQuotient", "fisherRayleighQuotient_withinClassScatter_eq", "fisher_lda_maximizer", "fisher_lda_maximizer_eq_iff", "fisher_lda_empirical_maximizer"]
         },
         {
           "ref": "22.16",

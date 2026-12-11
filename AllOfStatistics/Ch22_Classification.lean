@@ -961,6 +961,207 @@ theorem fisher_lda_maximizer {ι : Type*} [Fintype ι] [DecidableEq ι]
     rw [fisherRayleighQuotient, hq_star, div_le_iff₀ hden_w]
     exact (div_le_iff₀ hstar_inner_pos).mp hnn |>.trans_eq (mul_comm _ _)
 
+/-- **Empirical Class Mean** `X̄_c = |κ|⁻¹ ∑_{k : κ} x_k` (Wasserman, Section 22.5). -/
+noncomputable def empiricalClassMean {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) : EuclideanSpace ℝ ι :=
+  ((Fintype.card κ : ℝ)⁻¹) • ∑ k : κ, x k
+
+/-- Inner product against `empiricalClassMean` equals the sample average of inner products. -/
+theorem inner_empiricalClassMean {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) (w : EuclideanSpace ℝ ι) :
+    ⟪w, empiricalClassMean x⟫ = (Fintype.card κ : ℝ)⁻¹ * ∑ k : κ, ⟪w, x k⟫ := by
+  simp only [empiricalClassMean, inner_smul_right, inner_sum]
+
+/-- **Empirical Class Scatter Matrix** `S_c = ∑_{k : κ} (x_k - X̄_c)(x_k - X̄_c)ᵀ`
+(Wasserman, Section 22.5). -/
+noncomputable def empiricalScatterMatrix {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) : Matrix ι ι ℝ :=
+  let μ := empiricalClassMean x
+  Matrix.of fun i j ↦ ∑ k : κ, (x k i - μ i) * (x k j - μ j)
+
+/-- **Fisher Within-Class Scatter Matrix** `S_W = S_0 + S_1` (Wasserman, Section 22.5 &
+eq. 22.10). -/
+noncomputable def withinClassScatter {ι κ₀ κ₁ : Type*} [Fintype ι] [Fintype κ₀] [Fintype κ₁]
+    (x₀ : κ₀ → EuclideanSpace ℝ ι) (x₁ : κ₁ → EuclideanSpace ℝ ι) : Matrix ι ι ℝ :=
+  empiricalScatterMatrix x₀ + empiricalScatterMatrix x₁
+
+/-- Quadratic form of the empirical class scatter matrix:
+`wᵀ S_c w = ∑_{k : κ} ⟪w, x_k - X̄_c⟫²` (Wasserman, Section 22.5). -/
+theorem inner_empiricalScatterMatrix_eq {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) (w : EuclideanSpace ℝ ι) :
+    ⟪w, (empiricalScatterMatrix x).toEuclideanLin w⟫ =
+      ∑ k : κ, ⟪w, x k - empiricalClassMean x⟫ ^ 2 := by
+  let μ := empiricalClassMean x
+  have hinner (z : EuclideanSpace ℝ ι) : ⟪w, z⟫ = ∑ i : ι, w i * z i := by
+    simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, mul_comm]
+  calc ⟪w, (empiricalScatterMatrix x).toEuclideanLin w⟫
+      = ∑ i : ι, w i * ∑ j : ι, (∑ k : κ, (x k i - μ i) * (x k j - μ j)) * w j := by
+        simp only [hinner, Matrix.toEuclideanLin, Matrix.toLpLin_apply, empiricalScatterMatrix]
+        rfl
+    _ = ∑ i : ι, ∑ k : κ, ∑ j : ι,
+          w i * (((x k i - μ i) * (x k j - μ j)) * w j) := by
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        simp_rw [Finset.sum_mul, Finset.mul_sum]
+        exact Finset.sum_comm
+    _ = ∑ k : κ, ∑ i : ι, ∑ j : ι,
+          (w i * (x k i - μ i)) * (w j * (x k j - μ j)) := by
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun k _ ↦ Finset.sum_congr rfl fun i _ ↦
+          Finset.sum_congr rfl fun j _ ↦ ?_
+        ring
+    _ = ∑ k : κ, (∑ i : ι, w i * (x k i - μ i)) * (∑ j : ι, w j * (x k j - μ j)) := by
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        simp_rw [Finset.sum_mul, Finset.mul_sum]
+    _ = ∑ k : κ, ⟪w, x k - μ⟫ ^ 2 := by
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        rw [sq, hinner]
+        simp only [PiLp.sub_apply]
+
+/-- Every empirical class scatter matrix `S_c` is symmetric positive semidefinite. -/
+theorem empiricalScatterMatrix_posSemidef {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) : (empiricalScatterMatrix x).PosSemidef := by
+  classical
+  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
+  refine ⟨?_, fun z ↦ ?_⟩
+  · ext i j
+    simp only [Matrix.conjTranspose_apply, empiricalScatterMatrix, Matrix.of_apply, star_trivial]
+    refine Finset.sum_congr rfl fun k _ ↦ mul_comm _ _
+  · let w : EuclideanSpace ℝ ι := (EuclideanSpace.equiv ι ℝ).symm z
+    have hquad : star z ⬝ᵥ (empiricalScatterMatrix x).mulVec z =
+        ⟪w, (empiricalScatterMatrix x).toEuclideanLin w⟫ := by
+      simp only [dotProduct, star_trivial, Matrix.mulVec, Matrix.toEuclideanLin,
+        Matrix.toLpLin_apply, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      change z i * ∑ j : ι, empiricalScatterMatrix x i j * z j =
+        (∑ j : ι, empiricalScatterMatrix x i j * w.ofLp j) * w.ofLp i
+      rw [mul_comm]
+      rfl
+    rw [hquad, inner_empiricalScatterMatrix_eq]
+    exact Finset.sum_nonneg fun k _ ↦ sq_nonneg _
+
+/-- The Fisher within-class scatter matrix `S_W = S_0 + S_1` is symmetric positive semidefinite. -/
+theorem withinClassScatter_posSemidef {ι κ₀ κ₁ : Type*}
+    [Fintype ι] [Fintype κ₀] [Fintype κ₁]
+    (x₀ : κ₀ → EuclideanSpace ℝ ι) (x₁ : κ₁ → EuclideanSpace ℝ ι) :
+    (withinClassScatter x₀ x₁).PosSemidef :=
+  (empiricalScatterMatrix_posSemidef x₀).add (empiricalScatterMatrix_posSemidef x₁)
+
+/-- Explicit sample-projection formula for Fisher's Rayleigh quotient with empirical within-class
+scatter `S_W = S_0 + S_1` and class mean difference `δ = X̄_0 - X̄_1` (Wasserman, Section 22.5
+& eq. 22.10). -/
+theorem fisherRayleighQuotient_withinClassScatter_eq {ι κ₀ κ₁ : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype κ₀] [Fintype κ₁]
+    (x₀ : κ₀ → EuclideanSpace ℝ ι) (x₁ : κ₁ → EuclideanSpace ℝ ι) (w : EuclideanSpace ℝ ι) :
+    fisherRayleighQuotient (withinClassScatter x₀ x₁)
+        (empiricalClassMean x₀ - empiricalClassMean x₁) w =
+      (⟪w, empiricalClassMean x₀⟫ - ⟪w, empiricalClassMean x₁⟫) ^ 2 /
+        (∑ k : κ₀, (⟪w, x₀ k⟫ - ⟪w, empiricalClassMean x₀⟫) ^ 2 +
+          ∑ k : κ₁, (⟪w, x₁ k⟫ - ⟪w, empiricalClassMean x₁⟫) ^ 2) := by
+  simp only [fisherRayleighQuotient, withinClassScatter, map_add, LinearMap.add_apply,
+    inner_add_right, inner_sub_right, inner_empiricalScatterMatrix_eq]
+
+/-- **Uniqueness up to Nonzero Scalar Multiples in Fisher's LDA** (Wasserman, eq. 22.10):
+when `S_W` is positive definite and `δ ≠ 0`, `w` maximizes Fisher's Rayleigh quotient
+`J(w) = ⟪w, δ⟫² / ⟪w, S_W w⟫` if and only if `w = c • S_W⁻¹ δ` for some `c ≠ 0`. -/
+theorem fisher_lda_maximizer_eq_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {S_W : Matrix ι ι ℝ} (hS : S_W.PosDef) {δ : EuclideanSpace ℝ ι} (hδ : δ ≠ 0)
+    (w : EuclideanSpace ℝ ι) :
+    fisherRayleighQuotient S_W δ w =
+        fisherRayleighQuotient S_W δ (S_W⁻¹.toEuclideanLin δ) ↔
+      ∃ c : ℝ, c ≠ 0 ∧ w = c • S_W⁻¹.toEuclideanLin δ := by
+  let w_star := S_W⁻¹.toEuclideanLin δ
+  have hSSinv : S_W * S_W⁻¹ = 1 := by
+    let _ := hS.isUnit.invertible
+    exact Matrix.mul_inv_of_invertible S_W
+  have hSw_star : S_W.toEuclideanLin w_star = δ := by
+    have hcomp :
+        (S_W.toEuclideanLin).comp (S_W⁻¹.toEuclideanLin) = LinearMap.id := by
+      rw [Matrix.toEuclideanLin, ← Matrix.toLpLin_mul_same, hSSinv, Matrix.toLpLin_one]
+    simpa [LinearMap.comp_apply] using LinearMap.congr_fun hcomp δ
+  have hw_star_ne : w_star ≠ 0 := by
+    intro h0
+    rw [h0, map_zero] at hSw_star
+    exact hδ hSw_star.symm
+  have hden_pos (u : EuclideanSpace ℝ ι) (hu : u ≠ 0) :
+      0 < ⟪u, S_W.toEuclideanLin u⟫ := by
+    have hof : u.ofLp ≠ 0 := fun h0 ↦ hu (by ext i; exact congrFun h0 i)
+    have hdot := hS.dotProduct_mulVec_pos hof
+    simpa [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, dotProduct,
+      Matrix.toLpLin_apply, mul_comm] using hdot
+  have hstar_val : ⟪w_star, δ⟫ = ⟪w_star, S_W.toEuclideanLin w_star⟫ := by
+    rw [hSw_star]
+  have hstar_inner_pos : 0 < ⟪w_star, δ⟫ :=
+    hstar_val ▸ hden_pos w_star hw_star_ne
+  have hq_star : fisherRayleighQuotient S_W δ w_star = ⟪w_star, δ⟫ := by
+    rw [fisherRayleighQuotient, ← hstar_val, sq, mul_div_cancel_right₀ _ hstar_inner_pos.ne']
+  constructor
+  · intro heq
+    change fisherRayleighQuotient S_W δ w = fisherRayleighQuotient S_W δ w_star at heq
+    have hw : w ≠ 0 := by
+      intro h0
+      rw [h0, hq_star] at heq
+      simp only [fisherRayleighQuotient, inner_zero_left, ne_eq, OfNat.ofNat_ne_zero,
+        not_false_eq_true, zero_pow, zero_div] at heq
+      linarith [hstar_inner_pos]
+    have hden_w : 0 < ⟪w, S_W.toEuclideanLin w⟫ := hden_pos w hw
+    let c : ℝ := ⟪w, δ⟫ / ⟪w_star, δ⟫
+    have hsym_w : ⟪w_star, S_W.toEuclideanLin w⟫ = ⟪w, S_W.toEuclideanLin w_star⟫ :=
+      inner_toEuclideanLin_comm hS.isHermitian w_star w
+    have hexp :
+        ⟪w - c • w_star, S_W.toEuclideanLin (w - c • w_star)⟫ =
+          ⟪w, S_W.toEuclideanLin w⟫ - ⟪w, δ⟫ ^ 2 / ⟪w_star, δ⟫ := by
+      rw [map_sub, map_smul, inner_sub_left, inner_sub_right, inner_sub_right,
+        inner_smul_left, inner_smul_right, inner_smul_left, inner_smul_right, hsym_w,
+        hSw_star]
+      dsimp only [c, starRingEnd_apply, star_trivial]
+      field_simp [hstar_inner_pos.ne']
+      ring
+    have hsq_eq : ⟪w, δ⟫ ^ 2 = ⟪w_star, δ⟫ * ⟪w, S_W.toEuclideanLin w⟫ := by
+      rw [hq_star, fisherRayleighQuotient, div_eq_iff hden_w.ne'] at heq
+      linarith
+    have hzero : ⟪w - c • w_star, S_W.toEuclideanLin (w - c • w_star)⟫ = 0 := by
+      rw [hexp, hsq_eq, mul_div_cancel_left₀ _ hstar_inner_pos.ne', sub_self]
+    have hdiff0 : w - c • w_star = 0 := by
+      by_contra hne
+      exact (hden_pos _ hne).ne' hzero
+    have hw_eq : w = c • w_star := sub_eq_zero.mp hdiff0
+    have hc_ne : c ≠ 0 := by
+      intro hc0
+      rw [hc0, zero_smul] at hw_eq
+      exact hw hw_eq
+    exact ⟨c, hc_ne, hw_eq⟩
+  · rintro ⟨c, hc, rfl⟩
+    change fisherRayleighQuotient S_W δ (c • w_star) = fisherRayleighQuotient S_W δ w_star
+    simp only [fisherRayleighQuotient, map_smul, inner_smul_left, inner_smul_right,
+      starRingEnd_apply, star_trivial, mul_pow]
+    have hcc : c * (c * ⟪w_star, S_W.toEuclideanLin w_star⟫) =
+        c ^ 2 * ⟪w_star, S_W.toEuclideanLin w_star⟫ := by ring
+    rw [hcc, mul_div_mul_left _ _ (pow_ne_zero 2 hc)]
+
+/-- **Fisher's Empirical Linear Discriminant Direction** (Wasserman, eq. 22.10):
+for sample classes `x₀, x₁` with positive definite within-class scatter `S_W = S_0 + S_1` and
+distinct class means `δ = X̄_0 - X̄_1 ≠ 0`, `w_* = S_W⁻¹(X̄_0 - X̄_1)` maximizes Fisher's
+Rayleigh quotient over all `w`, uniquely up to nonzero scalar multiples. -/
+theorem fisher_lda_empirical_maximizer {ι κ₀ κ₁ : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype κ₀] [Fintype κ₁]
+    {x₀ : κ₀ → EuclideanSpace ℝ ι} {x₁ : κ₁ → EuclideanSpace ℝ ι}
+    (hS : (withinClassScatter x₀ x₁).PosDef)
+    (hδ : empiricalClassMean x₀ ≠ empiricalClassMean x₁) :
+    let S_W := withinClassScatter x₀ x₁
+    let δ := empiricalClassMean x₀ - empiricalClassMean x₁
+    let w_star := S_W⁻¹.toEuclideanLin δ
+    0 < ⟪w_star, S_W.toEuclideanLin w_star⟫ ∧
+      (∀ w : EuclideanSpace ℝ ι,
+        fisherRayleighQuotient S_W δ w ≤ fisherRayleighQuotient S_W δ w_star) ∧
+      fisherRayleighQuotient S_W δ w_star = ⟪w_star, δ⟫ ∧
+      (∀ w : EuclideanSpace ℝ ι,
+        fisherRayleighQuotient S_W δ w = fisherRayleighQuotient S_W δ w_star ↔
+          ∃ c : ℝ, c ≠ 0 ∧ w = c • w_star) := by
+  intro S_W δ w_star
+  have hδ_ne : δ ≠ 0 := sub_ne_zero.mpr hδ
+  obtain ⟨hpos, hle, hval⟩ := fisher_lda_maximizer hS hδ_ne
+  exact ⟨hpos, hle, hval, fisher_lda_maximizer_eq_iff hS hδ_ne⟩
+
 end QDAAndLDA
 
 section FiniteClassPAC
