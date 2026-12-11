@@ -1777,13 +1777,16 @@ noncomputable def posteriorExpectedLoss {Θ X A : Type*} [MeasurableSpace Θ] [M
   ∫ θ, L θ a ∂((P†π) x)
 
 /-- A measurable decision rule `f : X → A` is a **posterior risk minimizer** if `(P ∘ₘ π)`-a.e.
-`f x` minimizes `posteriorExpectedLoss P π L x a` over all `a : A` (Wasserman, Theorem 12.7). -/
+`f x` has `(P†π) x`-integrable loss and minimizes `posteriorExpectedLoss P π L x a` over all
+actions `a : A` with `(P†π) x`-integrable loss (Wasserman, Theorem 12.7). -/
 def IsPosteriorRiskMinimizer {Θ X A : Type*} [MeasurableSpace Θ] [MeasurableSpace X]
     [MeasurableSpace A] [StandardBorelSpace Θ] [Nonempty Θ] (P : Kernel Θ X)
     [IsFiniteKernel P] (π : Measure Θ) [IsFiniteMeasure π] (L : Θ → A → ℝ)
     (f : X → A) : Prop :=
-  Measurable f ∧ ∀ᵐ x ∂(P ∘ₘ π), ∀ a,
-    posteriorExpectedLoss P π L x (f x) ≤ posteriorExpectedLoss P π L x a
+  Measurable f ∧ ∀ᵐ x ∂(P ∘ₘ π),
+    Integrable (fun θ ↦ L θ (f x)) ((P†π) x) ∧
+    ∀ a, Integrable (fun θ ↦ L θ a) ((P†π) x) →
+      posteriorExpectedLoss P π L x (f x) ≤ posteriorExpectedLoss P π L x a
 
 /-- Any Mathlib `IsArgminEstimator` under `ENNReal.ofReal ∘ L` yields a `TauCeti.IsBayesRule`
 for bounded nonnegative measurable losses (Wasserman, Theorem 12.7). -/
@@ -1817,6 +1820,21 @@ private lemma integrable_swap_compProd_posterior {Θ X : Type*} [MeasurableSpace
   rw [ProbabilityTheory.compProd_posterior_eq_map_swap]
   exact (integrable_map_measure (hgm.comp measurable_swap).aestronglyMeasurable
     measurable_swap.aemeasurable).mpr (by simpa [Function.comp_def] using hg)
+
+private lemma ae_integrable_fiber_of_compProd {Θ X A : Type*} [MeasurableSpace Θ]
+    [MeasurableSpace X] [MeasurableSpace A] [StandardBorelSpace Θ] [Nonempty Θ]
+    (P : Kernel Θ X) [IsFiniteKernel P] (π : Measure Θ) [IsFiniteMeasure π]
+    {L : Θ → A → ℝ} (hL : Measurable (Function.uncurry L))
+    {δ : X → A} (hδ : Measurable δ)
+    (hint : Integrable (fun z : Θ × X ↦ L z.1 (δ z.2)) (π ⊗ₘ P)) :
+    ∀ᵐ x ∂(P ∘ₘ π), Integrable (fun θ ↦ L θ (δ x)) ((P†π) x) := by
+  have hgm : Measurable (fun z : Θ × X ↦ L z.1 (δ z.2)) :=
+    hL.comp (measurable_fst.prodMk (hδ.comp measurable_snd))
+  have hint_post := integrable_swap_compProd_posterior P π hgm hint
+  have hint_prod : Integrable (fun w : X × Θ ↦ L w.2 (δ w.1))
+      ((Kernel.const Unit (P ∘ₘ π) ⊗ₖ (P†π).prodMkLeft Unit) ()) := by
+    simpa only [Measure.compProd] using hint_post
+  simpa only [Kernel.prodMkLeft_apply, Kernel.const_apply] using hint_prod.ae_of_compProd
 
 /-- **Disintegration of Bayes Risk as Expected Posterior Expected Loss**
 (Wasserman, Theorem 12.7): for ANY (possibly unbounded) measurable loss `L` and deterministic
@@ -1892,10 +1910,11 @@ theorem isBayesRule_of_isPosteriorRiskMinimizer {Θ X A : Type*} [MeasurableSpac
     intro δ hδ hδ_int
     obtain ⟨_, hδ_post, hδ_eq⟩ :=
       bayesRisk_eq_integral_posteriorExpectedLoss P π hL hδ hδ_int
+    have hae_δ := ae_integrable_fiber_of_compProd P π hL hδ hδ_int
     rw [hf_eq, hδ_eq]
     refine integral_mono_ae hf_post hδ_post ?_
-    filter_upwards [hf.2] with x hx
-    exact hx (δ x)
+    filter_upwards [hf.2, hae_δ] with x hx hδx
+    exact hx.2 (δ x) hδx
   refine ⟨hle_det, hf_risk, fun d _ ↦ hle_det d.val d.property.1 d.property.2⟩
 
 /-- **Posterior Risk Minimization Implies Markov-Kernel Bayes Optimality for Nonnegative Loss**
@@ -1930,7 +1949,7 @@ theorem isBayesRule_of_isPosteriorRiskMinimizer_markov {Θ X A : Type*} [Measura
     by_cases ha_int : Integrable (fun θ ↦ L θ a) ((P†π) x)
     · rw [← ofReal_integral_eq_lintegral_ofReal hx_int (ae_of_all _ fun θ ↦ hL_nn θ (f x)),
         ← ofReal_integral_eq_lintegral_ofReal ha_int (ae_of_all _ fun θ ↦ hL_nn θ a)]
-      exact ENNReal.ofReal_le_ofReal (hx_min a)
+      exact ENNReal.ofReal_le_ofReal (hx_min.2 a ha_int)
     · have htop : ∫⁻ θ, ENNReal.ofReal (L θ a) ∂((P†π) x) = ⊤ := by
         by_contra hne
         apply ha_int
@@ -1996,9 +2015,10 @@ theorem ae_isPosteriorRiskMinimizer_of_isBayesRule {Θ X A : Type*} [MeasurableS
     bayesRisk_eq_integral_posteriorExpectedLoss P π hL hf_star.1 hf_star_int
   let g : X → ℝ := fun x ↦
     posteriorExpectedLoss P π L x (f x) - posteriorExpectedLoss P π L x (f_star x)
+  have hae_f := ae_integrable_fiber_of_compProd P π hL hf hf_int
   have hg_nn : 0 ≤ᵐ[P ∘ₘ π] g := by
-    filter_upwards [hf_star.2] with x hx
-    exact sub_nonneg.mpr (hx (f x))
+    filter_upwards [hf_star.2, hae_f] with x hx hfx
+    exact sub_nonneg.mpr (hx.2 (f x) hfx)
   have hg_int : Integrable g (P ∘ₘ π) := hpost_f.sub hpost_star
   have hg_int_zero : ∫ x, g x ∂(P ∘ₘ π) = 0 := by
     refine le_antisymm ?_ (integral_nonneg_of_ae hg_nn)
@@ -2006,11 +2026,142 @@ theorem ae_isPosteriorRiskMinimizer_of_isBayesRule {Θ X A : Type*} [MeasurableS
     linarith
   have hg_ae : g =ᵐ[P ∘ₘ π] 0 := (integral_eq_zero_iff_of_nonneg_ae hg_nn hg_int).mp hg_int_zero
   refine ⟨hf, ?_⟩
-  filter_upwards [hf_star.2, hg_ae] with x hx hgx a
+  filter_upwards [hf_star.2, hg_ae, hae_f] with x hx hgx hfx
+  refine ⟨hfx, fun a ha_int ↦ ?_⟩
   have heq : posteriorExpectedLoss P π L x (f x) = posteriorExpectedLoss P π L x (f_star x) :=
     sub_eq_zero.mp hgx
   rw [heq]
-  exact hx a
+  exact hx.2 a ha_int
+
+/-- **Pointwise Actionwise Converse of Theorem 12.7 (No `f_star` Witness Required)**:
+if `f` is Bayes-optimal among deterministic measurable rules of integrable joint loss, then for
+any action `a` whose joint loss `(θ, x) ↦ L θ a` is `(π ⊗ₘ P)`-integrable,
+`posteriorExpectedLoss P π L x (f x) ≤ posteriorExpectedLoss P π L x a` holds
+`(P ∘ₘ π)`-almost everywhere (Wasserman, Theorem 12.7). -/
+theorem ae_posteriorExpectedLoss_le_of_isBayesRule {Θ X A : Type*} [MeasurableSpace Θ]
+    [MeasurableSpace X] [MeasurableSpace A] [StandardBorelSpace Θ] [Nonempty Θ]
+    (P : Kernel Θ X) [IsFiniteKernel P] (π : Measure Θ) [IsFiniteMeasure π]
+    {L : Θ → A → ℝ} (hL : Measurable (Function.uncurry L)) {f : X → A} (hf : Measurable f)
+    (hf_int : Integrable (fun z : Θ × X ↦ L z.1 (f z.2)) (π ⊗ₘ P))
+    (hbayes : ∀ (δ : X → A) (hδ : Measurable δ),
+      Integrable (fun z : Θ × X ↦ L z.1 (δ z.2)) (π ⊗ₘ P) →
+      bayesRisk (frequentistRisk P L) π (Kernel.deterministic f hf) ≤
+        bayesRisk (frequentistRisk P L) π (Kernel.deterministic δ hδ))
+    (a : A) (ha_int : Integrable (fun z : Θ × X ↦ L z.1 a) (π ⊗ₘ P)) :
+    ∀ᵐ x ∂(P ∘ₘ π), posteriorExpectedLoss P π L x (f x) ≤ posteriorExpectedLoss P π L x a := by
+  have hrf_sm : StronglyMeasurable fun x ↦ posteriorExpectedLoss P π L x (f x) := by
+    have hsm : StronglyMeasurable fun w : X × Θ ↦ L w.2 (f w.1) :=
+      (hL.comp (measurable_snd.prodMk (hf.comp measurable_fst))).stronglyMeasurable
+    exact hsm.integral_kernel_prod_right' (κ := P†π)
+  have hra_sm : StronglyMeasurable fun x ↦ posteriorExpectedLoss P π L x a := by
+    have hsm : StronglyMeasurable fun w : X × Θ ↦ L w.2 a :=
+      (hL.comp (measurable_snd.prodMk measurable_const)).stronglyMeasurable
+    exact hsm.integral_kernel_prod_right' (κ := P†π)
+  let S : Set X := {x | posteriorExpectedLoss P π L x a < posteriorExpectedLoss P π L x (f x)}
+  have hS : MeasurableSet S := measurableSet_lt hra_sm.measurable hrf_sm.measurable
+  let δa : X → A := fun x ↦ if x ∈ S then a else f x
+  have hδa : Measurable δa := Measurable.ite hS measurable_const hf
+  have hδa_int : Integrable (fun z : Θ × X ↦ L z.1 (δa z.2)) (π ⊗ₘ P) := by
+    have hmeas : Measurable fun z : Θ × X ↦ L z.1 (δa z.2) :=
+      hL.comp (measurable_fst.prodMk (hδa.comp measurable_snd))
+    refine (ha_int.abs.add hf_int.abs).mono' hmeas.aestronglyMeasurable (ae_of_all _ fun z ↦ ?_)
+    rw [Real.norm_eq_abs]
+    dsimp only [δa]
+    split_ifs
+    · exact le_add_of_nonneg_right (abs_nonneg _)
+    · exact le_add_of_nonneg_left (abs_nonneg _)
+  obtain ⟨_, hpost_f, heq_f⟩ := bayesRisk_eq_integral_posteriorExpectedLoss P π hL hf hf_int
+  obtain ⟨_, hpost_δ, heq_δ⟩ := bayesRisk_eq_integral_posteriorExpectedLoss P π hL hδa hδa_int
+  have hle_risk := hbayes δa hδa hδa_int
+  let g : X → ℝ := fun x ↦
+    posteriorExpectedLoss P π L x (f x) - posteriorExpectedLoss P π L x (δa x)
+  have hg_nn : ∀ x, 0 ≤ g x := fun x ↦ by
+    dsimp only [g, δa]
+    split_ifs with hx
+    · exact sub_nonneg.mpr (le_of_lt hx)
+    · rw [sub_self]
+  have hg_int : Integrable g (P ∘ₘ π) := hpost_f.sub hpost_δ
+  have hg_int_nonpos : ∫ x, g x ∂(P ∘ₘ π) ≤ 0 := by
+    rw [integral_sub hpost_f hpost_δ, ← heq_f, ← heq_δ]
+    linarith
+  have hg_ae : g =ᵐ[P ∘ₘ π] 0 := (integral_eq_zero_iff_of_nonneg_ae (ae_of_all _ hg_nn) hg_int).mp
+    (le_antisymm hg_int_nonpos (integral_nonneg hg_nn))
+  filter_upwards [hg_ae] with x hgx
+  by_contra hnot
+  have hlt : posteriorExpectedLoss P π L x a < posteriorExpectedLoss P π L x (f x) := not_le.mp hnot
+  have hx_eq : g x = 0 := hgx
+  dsimp only [g, δa] at hx_eq
+  split_ifs at hx_eq with h
+  · linarith
+  · exact False.elim (h hlt)
+
+/-- **Converse Characterization of Bayes Rules for Countable Action Spaces (No `f_star` Needed)**
+(Wasserman, Theorem 12.7): on a countable action space `A`, if `f` is Bayes-optimal against
+deterministic rules and each constant action has integrable joint loss, then `f` minimizes posterior
+expected loss `(P ∘ₘ π)`-a.e. -/
+theorem ae_isPosteriorRiskMinimizer_of_isBayesRule_of_countable {Θ X A : Type*}
+    [MeasurableSpace Θ] [MeasurableSpace X] [MeasurableSpace A] [Countable A]
+    [StandardBorelSpace Θ] [Nonempty Θ] (P : Kernel Θ X) [IsFiniteKernel P]
+    (π : Measure Θ) [IsFiniteMeasure π] {L : Θ → A → ℝ} (hL : Measurable (Function.uncurry L))
+    {f : X → A} (hf : Measurable f)
+    (hf_int : Integrable (fun z : Θ × X ↦ L z.1 (f z.2)) (π ⊗ₘ P))
+    (ha_int : ∀ a : A, Integrable (fun z : Θ × X ↦ L z.1 a) (π ⊗ₘ P))
+    (hbayes : ∀ (δ : X → A) (hδ : Measurable δ),
+      Integrable (fun z : Θ × X ↦ L z.1 (δ z.2)) (π ⊗ₘ P) →
+      bayesRisk (frequentistRisk P L) π (Kernel.deterministic f hf) ≤
+        bayesRisk (frequentistRisk P L) π (Kernel.deterministic δ hδ)) :
+    IsPosteriorRiskMinimizer P π L f := by
+  have hae_f := ae_integrable_fiber_of_compProd P π hL hf hf_int
+  have hae_all : ∀ᵐ x ∂(P ∘ₘ π),
+      ∀ a : A, posteriorExpectedLoss P π L x (f x) ≤ posteriorExpectedLoss P π L x a :=
+    ae_all_iff.mpr fun a ↦
+      ae_posteriorExpectedLoss_le_of_isBayesRule P π hL hf hf_int hbayes a (ha_int a)
+  refine ⟨hf, ?_⟩
+  filter_upwards [hae_f, hae_all] with x hfx hx_all
+  exact ⟨hfx, fun a _ ↦ hx_all a⟩
+
+/-- **Converse Characterization of Bayes Rules for Separable Action Spaces (No `f_star` Needed)**
+(Wasserman, Theorem 12.7): on a separable topological action space `A`, if `f` is Bayes-optimal
+against deterministic rules, each constant action has integrable joint loss, and `a ↦ r(a | x)`
+is continuous `(P ∘ₘ π)`-a.e., then `f` minimizes posterior expected loss `(P ∘ₘ π)`-a.e. -/
+theorem ae_isPosteriorRiskMinimizer_of_isBayesRule_of_separable {Θ X A : Type*}
+    [MeasurableSpace Θ] [MeasurableSpace X] [TopologicalSpace A]
+    [TopologicalSpace.SeparableSpace A] [MeasurableSpace A] [StandardBorelSpace Θ] [Nonempty Θ]
+    (P : Kernel Θ X) [IsFiniteKernel P] (π : Measure Θ) [IsFiniteMeasure π]
+    {L : Θ → A → ℝ} (hL : Measurable (Function.uncurry L))
+    {f : X → A} (hf : Measurable f)
+    (hf_int : Integrable (fun z : Θ × X ↦ L z.1 (f z.2)) (π ⊗ₘ P))
+    (ha_int : ∀ a : A, Integrable (fun z : Θ × X ↦ L z.1 a) (π ⊗ₘ P))
+    (hcont : ∀ᵐ x ∂(P ∘ₘ π), Continuous fun a ↦ posteriorExpectedLoss P π L x a)
+    (hbayes : ∀ (δ : X → A) (hδ : Measurable δ),
+      Integrable (fun z : Θ × X ↦ L z.1 (δ z.2)) (π ⊗ₘ P) →
+      bayesRisk (frequentistRisk P L) π (Kernel.deterministic f hf) ≤
+        bayesRisk (frequentistRisk P L) π (Kernel.deterministic δ hδ)) :
+    IsPosteriorRiskMinimizer P π L f := by
+  have hae_f := ae_integrable_fiber_of_compProd P π hL hf hf_int
+  by_cases hne : Nonempty A
+  · let _ : Nonempty A := hne
+    obtain ⟨s, hs⟩ := TopologicalSpace.exists_dense_seq A
+    have hae_seq : ∀ᵐ x ∂(P ∘ₘ π),
+        ∀ n : ℕ, posteriorExpectedLoss P π L x (f x) ≤ posteriorExpectedLoss P π L x (s n) :=
+      ae_all_iff.mpr fun n ↦
+        ae_posteriorExpectedLoss_le_of_isBayesRule P π hL hf hf_int hbayes (s n) (ha_int (s n))
+    refine ⟨hf, ?_⟩
+    filter_upwards [hae_f, hcont, hae_seq] with x hfx hx_cont hx_seq
+    refine ⟨hfx, fun a _ ↦ ?_⟩
+    have hclosed : IsClosed {b : A | posteriorExpectedLoss P π L x (f x) ≤
+        posteriorExpectedLoss P π L x b} :=
+      isClosed_le continuous_const hx_cont
+    have hsub : Set.range s ⊆ {b : A | posteriorExpectedLoss P π L x (f x) ≤
+        posteriorExpectedLoss P π L x b} := by
+      rintro _ ⟨n, rfl⟩
+      exact hx_seq n
+    have hcl := hclosed.closure_subset_iff.mpr hsub
+    rw [hs.closure_eq] at hcl
+    exact hcl (Set.mem_univ a)
+  · refine ⟨hf, ?_⟩
+    filter_upwards [hae_f] with x hfx
+    exact ⟨hfx, fun a _ ↦ False.elim (hne ⟨a⟩)⟩
 
 /-- **Posterior Mean Minimizes Squared-Error Bayes Risk** (Wasserman, Theorem 12.8). -/
 theorem posteriorMean_isBayesRule_sqLoss {X : Type*} [MeasurableSpace X]
@@ -2182,7 +2333,10 @@ theorem posteriorMedian_isBayesRule_absLoss {X : Type*} [MeasurableSpace X]
     exact hx.mono continuous_id.aestronglyMeasurable (ae_of_all _ fun θ ↦ by simp)
   have hmin : IsPosteriorRiskMinimizer P π (fun θ a ↦ |a - θ|) δ_star := by
     refine ⟨hδ_star, ?_⟩
-    filter_upwards [hmed, hae_int] with x hxm hxi a
+    filter_upwards [hmed, hae_int] with x hxm hxi
+    have hint_abs (a : ℝ) : Integrable (fun θ ↦ |a - θ|) ((P†π) x) :=
+      ((integrable_const a).sub hxi).abs
+    refine ⟨hint_abs (δ_star x), fun a _ ↦ ?_⟩
     simpa only [posteriorExpectedLoss, abs_sub_comm] using
       integral_abs_sub_median_le hxi hxm a
   have h1 := (isBayesRule_of_isPosteriorRiskMinimizer P π hL hmin hδ_star_int).1
@@ -2238,7 +2392,14 @@ theorem posteriorMode_isBayesRule_zeroOneLoss {Θ X : Type*} [MeasurableSpace Θ
     dsimp only [zeroOneLoss]; split_ifs <;> norm_num
   have h_min : IsPosteriorRiskMinimizer P π zeroOneLoss δ_star := by
     refine ⟨hδ_star, ?_⟩
-    filter_upwards [hmode] with x hx a
+    filter_upwards [hmode] with x hx
+    have hint_ZO (a : Θ) : Integrable (fun θ ↦ zeroOneLoss θ a) ((P†π) x) :=
+      Integrable.of_bound
+        (hL.comp (measurable_id.prodMk measurable_const)).aestronglyMeasurable 1
+        (ae_of_all _ fun θ ↦ by
+          rw [Real.norm_eq_abs, abs_of_nonneg (h₀ θ a)]
+          exact hC θ a)
+    refine ⟨hint_ZO (δ_star x), fun a _ ↦ ?_⟩
     exact (posteriorMode_minimizes_zeroOneLoss ((P†π) x) (δ_star x) a).mpr (hx a)
   have hf_int : Integrable (fun z : Θ × X ↦ zeroOneLoss z.1 (δ_star z.2)) (π ⊗ₘ P) :=
     Integrable.of_bound

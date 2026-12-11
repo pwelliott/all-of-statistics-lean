@@ -189,6 +189,38 @@ theorem isWeaklyConsistent_of_mse_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
     (fun _ ↦ measureReal_nonneg) hbound
   simpa using hmse.div_const (ε ^ 2)
 
+/-- **Consistency from Vanishing Bias and Variance** (Wasserman, Theorem 6.10):
+if `T_n` is square-integrable under probability measure `μ` for every `n`,
+`Bias(T_n) → 0`, and `Var(T_n) → 0` as `n → ∞`, then `T_n` is weakly consistent for `θ`. -/
+theorem isWeaklyConsistent_of_bias_and_variance_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {T : ℕ → Ω → ℝ} {θ : ℝ}
+    (hT : ∀ n, MemLp (T n) 2 μ)
+    (hbias : Tendsto (fun n ↦ bias μ (T n) θ) Filter.atTop (𝓝 0))
+    (hvar : Tendsto (fun n ↦ Var[T n; μ]) Filter.atTop (𝓝 0)) :
+    IsWeaklyConsistent μ T θ := by
+  refine isWeaklyConsistent_of_mse_tendsto_zero hT ?_
+  have h_eq : (fun n ↦ mse μ (T n) θ) = fun n ↦ (bias μ (T n) θ) ^ 2 + Var[T n; μ] :=
+    funext fun n ↦ mse_eq_bias_sq_add_variance (hT n) θ
+  rw [h_eq]
+  simpa using (hbias.pow 2).add hvar
+
+/-- **Consistency from Vanishing Bias and Standard Error** (Wasserman, Theorem 6.10):
+if `T_n` is square-integrable under probability measure `μ` for every `n`,
+`Bias(T_n) → 0`, and `se(T_n) = √Var(T_n) → 0` as `n → ∞`, then `T_n` is weakly consistent
+for `θ`. -/
+theorem isWeaklyConsistent_of_bias_and_se_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {T : ℕ → Ω → ℝ} {θ : ℝ}
+    (hT : ∀ n, MemLp (T n) 2 μ)
+    (hbias : Tendsto (fun n ↦ bias μ (T n) θ) Filter.atTop (𝓝 0))
+    (hse : Tendsto (fun n ↦ √Var[T n; μ]) Filter.atTop (𝓝 0)) :
+    IsWeaklyConsistent μ T θ := by
+  have hvar : Tendsto (fun n ↦ Var[T n; μ]) Filter.atTop (𝓝 0) := by
+    have hsq : (fun n ↦ Var[T n; μ]) = fun n ↦ (√Var[T n; μ]) ^ 2 :=
+      funext fun n ↦ (Real.sq_sqrt (variance_nonneg (T n) μ)).symm
+    rw [hsq]
+    simpa using hse.pow 2
+  exact isWeaklyConsistent_of_bias_and_variance_tendsto_zero hT hbias hvar
+
 /-- **Asymptotic Normality of an Estimator** (Wasserman, Definition 6.12):
 `θ_hat` is asymptotically Normal with standard error `se` under `μ` if
 `(θ_hat n - θ) / se n →ᵈ N(0, 1)`. -/

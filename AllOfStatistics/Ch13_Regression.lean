@@ -3647,14 +3647,14 @@ private lemma slr_weight0_measurable {n : ℕ} (i : Fin n) :
 
 /-- **Random-Design Conditional Mean and Conditional Covariance of Simple OLS**
 (Wasserman, Theorem 13.8): under `IsSimpleLinearRegression μ X Y β₀ β₁ σ` with
-`0 < slrSxx (X ω)` everywhere and square-integrable weighted errors `wₖ(X) εᵢ ∈ L²(μ)`,
+`0 < slrSxx (X ω)` a.s. and square-integrable weighted errors `wₖ(X) εᵢ ∈ L²(μ)`,
 `𝔼[β̂ | X] = (β₀, β₁)` a.s., `𝔼[(β̂₁ - β₁)² | X] = σ² / S_xx(X)` a.s.,
 `𝔼[(β̂₀ - β₀)² | X] = σ² (n⁻¹ + X̄² / S_xx(X))` a.s., and
 `𝔼[(β̂₀ - β₀)(β̂₁ - β₁) | X] = -X̄ σ² / S_xx(X)` a.s. -/
 theorem slr_ols_condMean_and_condCov {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
     [IsProbabilityMeasure μ] {n : ℕ} {X Y : Ω → Fin n → ℝ} {β₀ β₁ σ : ℝ}
     (hslr : IsSimpleLinearRegression μ X Y β₀ β₁ σ)
-    (hx_pos : ∀ ω, 0 < slrSxx (X ω))
+    (hx_pos : ∀ᵐ ω ∂μ, 0 < slrSxx (X ω))
     (hmem_w0 : ∀ i, MemLp (fun ω ↦
       ((n : ℝ)⁻¹ - sampleMeanVec (X ω) * ((X ω i - sampleMeanVec (X ω)) / slrSxx (X ω))) *
         (Y ω i - (β₀ + β₁ * X ω i))) 2 μ)
@@ -3683,21 +3683,22 @@ theorem slr_ols_condMean_and_condCov {Ω : Type*} [MeasurableSpace Ω] {μ : Mea
     (hslr.hε_L2 i).integrable one_le_two
   have hε_prod_int : ∀ i j, Integrable (fun ω ↦ ε ω i * ε ω j) μ := fun i j ↦
     (hslr.hε_L2 i).integrable_mul (hslr.hε_L2 j)
-  have hb1_eq (ω : Ω) : slrBeta1 (X ω) (Y ω) = β₁ + ∑ i : Fin n, w₁ ω i * ε ω i := by
+  have hb1_eq (ω : Ω) (hx : 0 < slrSxx (X ω)) :
+      slrBeta1 (X ω) (Y ω) = β₁ + ∑ i : Fin n, w₁ ω i * ε ω i := by
     have hy : Y ω = fun i ↦ β₀ + β₁ * X ω i + ε ω i := by
       ext i; simp only [ε]; ring
-    rw [hy, slrBeta1_linear (X ω) (hx_pos ω)]
+    rw [hy, slrBeta1_linear (X ω) hx]
     congr 1
-    simp only [slrBeta1, slrSxy_eq_sum_dev_mul (pos_of_slrSxx_pos (hx_pos ω)), w₁,
-      Finset.sum_div]
+    simp only [slrBeta1, slrSxy_eq_sum_dev_mul (pos_of_slrSxx_pos hx), w₁, Finset.sum_div]
     refine Finset.sum_congr rfl fun i _ ↦ by ring
-  have hb0_eq (ω : Ω) : slrBeta0 (X ω) (Y ω) = β₀ + ∑ i : Fin n, w₀ ω i * ε ω i := by
+  have hb0_eq (ω : Ω) (hx : 0 < slrSxx (X ω)) :
+      slrBeta0 (X ω) (Y ω) = β₀ + ∑ i : Fin n, w₀ ω i * ε ω i := by
     have hy : Y ω = fun i ↦ β₀ + β₁ * X ω i + ε ω i := by
       ext i; simp only [ε]; ring
-    rw [hy, slrBeta0_linear (X ω) (hx_pos ω)]
+    rw [hy, slrBeta0_linear (X ω) hx]
     congr 1
     simp only [slrBeta0, sampleMeanVec, slrBeta1,
-      slrSxy_eq_sum_dev_mul (pos_of_slrSxx_pos (hx_pos ω)), w₀, w₁]
+      slrSxy_eq_sum_dev_mul (pos_of_slrSxx_pos hx), w₀, w₁]
     rw [Finset.sum_div, Finset.mul_sum, Finset.sum_mul, ← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun i _ ↦ by ring
   have hw1ε_cond : ∀ i,
@@ -3744,11 +3745,10 @@ theorem slr_ols_condMean_and_condCov {Ω : Type*} [MeasurableSpace Ω] {μ : Mea
       funext fun ω' ↦ by simp only [Finset.sum_apply]
     rw [hfun]
     exact hωc.trans (Finset.sum_eq_zero fun i hi ↦ hωa i hi)
-  have hsum_w1 (ω : Ω) : ∑ i : Fin n, w₁ ω i = 0 := by
-    simp only [w₁, ← Finset.sum_div, sum_sub_sampleMeanVec (pos_of_slrSxx_pos (hx_pos ω)),
-      zero_div]
-  have hdot11 (ω : Ω) : ∑ i : Fin n, w₁ ω i * w₁ ω i = (slrSxx (X ω))⁻¹ := by
-    have hx := hx_pos ω
+  have hsum_w1 (ω : Ω) (hx : 0 < slrSxx (X ω)) : ∑ i : Fin n, w₁ ω i = 0 := by
+    simp only [w₁, ← Finset.sum_div, sum_sub_sampleMeanVec (pos_of_slrSxx_pos hx), zero_div]
+  have hdot11 (ω : Ω) (hx : 0 < slrSxx (X ω)) :
+      ∑ i : Fin n, w₁ ω i * w₁ ω i = (slrSxx (X ω))⁻¹ := by
     have hs : ∑ i : Fin n, w₁ ω i * w₁ ω i =
         (∑ i : Fin n, (X ω i - sampleMeanVec (X ω)) ^ 2) / (slrSxx (X ω)) ^ 2 := by
       simp only [w₁, Finset.sum_div]
@@ -3756,16 +3756,17 @@ theorem slr_ols_condMean_and_condCov {Ω : Type*} [MeasurableSpace Ω] {μ : Mea
     rw [hs]
     change slrSxx (X ω) / (slrSxx (X ω)) ^ 2 = (slrSxx (X ω))⁻¹
     field_simp [hx.ne']
-  have hdot01 (ω : Ω) : ∑ i : Fin n, w₀ ω i * w₁ ω i = -(sampleMeanVec (X ω)) / slrSxx (X ω) := by
+  have hdot01 (ω : Ω) (hx : 0 < slrSxx (X ω)) :
+      ∑ i : Fin n, w₀ ω i * w₁ ω i = -(sampleMeanVec (X ω)) / slrSxx (X ω) := by
     have hpt : ∀ i : Fin n, w₀ ω i * w₁ ω i =
         (n : ℝ)⁻¹ * w₁ ω i - sampleMeanVec (X ω) * (w₁ ω i * w₁ ω i) := fun i ↦ by
       simp only [w₀]; ring
     rw [Finset.sum_congr rfl fun i _ ↦ hpt i, Finset.sum_sub_distrib, ← Finset.mul_sum,
-      ← Finset.mul_sum, hsum_w1 ω, mul_zero, zero_sub, hdot11 ω]
+      ← Finset.mul_sum, hsum_w1 ω hx, mul_zero, zero_sub, hdot11 ω hx]
     ring
-  have hdot00 (ω : Ω) :
+  have hdot00 (ω : Ω) (hx : 0 < slrSxx (X ω)) :
       ∑ i : Fin n, w₀ ω i * w₀ ω i = (n : ℝ)⁻¹ + (sampleMeanVec (X ω)) ^ 2 / slrSxx (X ω) := by
-    have hn := pos_of_slrSxx_pos (hx_pos ω)
+    have hn := pos_of_slrSxx_pos hx
     have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
     have hpt : ∀ i : Fin n, w₀ ω i * w₀ ω i =
         (n : ℝ)⁻¹ ^ 2 - 2 * ((n : ℝ)⁻¹ * sampleMeanVec (X ω)) * w₁ ω i +
@@ -3773,8 +3774,8 @@ theorem slr_ols_condMean_and_condCov {Ω : Type*} [MeasurableSpace Ω] {μ : Mea
       simp only [w₀]; ring
     rw [Finset.sum_congr rfl fun i _ ↦ hpt i, Finset.sum_add_distrib, Finset.sum_sub_distrib,
       Finset.sum_const, Finset.card_fin, nsmul_eq_mul, ← Finset.mul_sum, ← Finset.mul_sum,
-      hsum_w1 ω, mul_zero, sub_zero, hdot11 ω]
-    field_simp [hn_ne, (hx_pos ω).ne']
+      hsum_w1 ω hx, mul_zero, sub_zero, hdot11 ω hx]
+    field_simp [hn_ne, hx.ne']
   have hcov_pull (wa wb : Ω → Fin n → ℝ)
       (hwa : ∀ i, StronglyMeasurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ wa ω i))
       (hwb : ∀ i, StronglyMeasurable[MeasurableSpace.comap X inferInstance] (fun ω ↦ wb ω i))
@@ -3834,44 +3835,51 @@ theorem slr_ols_condMean_and_condCov {Ω : Type*} [MeasurableSpace Ω] {μ : Mea
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · have hb1_sum_int : Integrable (fun ω ↦ ∑ i : Fin n, w₁ ω i * ε ω i) μ :=
       integrable_finset_sum' fun i _ ↦ (hmem_w1 i).integrable one_le_two
-    have heq : (fun ω ↦ slrBeta1 (X ω) (Y ω)) = (fun _ ↦ β₁) +
-        fun ω ↦ ∑ i : Fin n, w₁ ω i * ε ω i := funext fun ω ↦ hb1_eq ω
+    have hae : (fun ω ↦ slrBeta1 (X ω) (Y ω)) =ᵐ[μ] (fun _ ↦ β₁) +
+        fun ω ↦ ∑ i : Fin n, w₁ ω i * ε ω i := by
+      filter_upwards [hx_pos] with ω hx
+      exact hb1_eq ω hx
     have hc1 : μ[fun _ : Ω ↦ β₁ | MeasurableSpace.comap X inferInstance] =ᵐ[μ] fun _ ↦ β₁ :=
       .of_forall (congrFun (condExp_const hmX β₁))
-    rw [heq]
+    refine (condExp_congr_ae hae).trans ?_
     filter_upwards [condExp_add (integrable_const β₁) hb1_sum_int
       (MeasurableSpace.comap X inferInstance), hc1, hw1_sum_cond] with ω h1 h2 h3
     simp only [Pi.add_apply, Pi.zero_apply] at h1 h2 h3 ⊢
     rw [h1, h2, h3, add_zero]
   · have hb0_sum_int : Integrable (fun ω ↦ ∑ i : Fin n, w₀ ω i * ε ω i) μ :=
       integrable_finset_sum' fun i _ ↦ (hmem_w0 i).integrable one_le_two
-    have heq : (fun ω ↦ slrBeta0 (X ω) (Y ω)) = (fun _ ↦ β₀) +
-        fun ω ↦ ∑ i : Fin n, w₀ ω i * ε ω i := funext fun ω ↦ hb0_eq ω
+    have hae : (fun ω ↦ slrBeta0 (X ω) (Y ω)) =ᵐ[μ] (fun _ ↦ β₀) +
+        fun ω ↦ ∑ i : Fin n, w₀ ω i * ε ω i := by
+      filter_upwards [hx_pos] with ω hx
+      exact hb0_eq ω hx
     have hc0 : μ[fun _ : Ω ↦ β₀ | MeasurableSpace.comap X inferInstance] =ᵐ[μ] fun _ ↦ β₀ :=
       .of_forall (congrFun (condExp_const hmX β₀))
-    rw [heq]
+    refine (condExp_congr_ae hae).trans ?_
     filter_upwards [condExp_add (integrable_const β₀) hb0_sum_int
       (MeasurableSpace.comap X inferInstance), hc0, hw0_sum_cond] with ω h1 h2 h3
     simp only [Pi.add_apply, Pi.zero_apply] at h1 h2 h3 ⊢
     rw [h1, h2, h3, add_zero]
-  · have heq : (fun ω ↦ (slrBeta1 (X ω) (Y ω) - β₁) ^ 2) =
+  · have hae : (fun ω ↦ (slrBeta1 (X ω) (Y ω) - β₁) ^ 2) =ᵐ[μ]
         fun ω ↦ (∑ i : Fin n, w₁ ω i * ε ω i) * (∑ j : Fin n, w₁ ω j * ε ω j) := by
-      ext ω; rw [hb1_eq ω]; ring
-    rw [heq]
-    filter_upwards [hcov_pull w₁ w₁ hw₁_sm hw₁_sm hmem_w1 hmem_w1] with ω hω
-    rw [hω, hdot11 ω, div_eq_mul_inv]
-  · have heq : (fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) ^ 2) =
+      filter_upwards [hx_pos] with ω hx
+      rw [hb1_eq ω hx]; ring
+    refine (condExp_congr_ae hae).trans ?_
+    filter_upwards [hcov_pull w₁ w₁ hw₁_sm hw₁_sm hmem_w1 hmem_w1, hx_pos] with ω hω hx
+    rw [hω, hdot11 ω hx, div_eq_mul_inv]
+  · have hae : (fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) ^ 2) =ᵐ[μ]
         fun ω ↦ (∑ i : Fin n, w₀ ω i * ε ω i) * (∑ j : Fin n, w₀ ω j * ε ω j) := by
-      ext ω; rw [hb0_eq ω]; ring
-    rw [heq]
-    filter_upwards [hcov_pull w₀ w₀ hw₀_sm hw₀_sm hmem_w0 hmem_w0] with ω hω
-    rw [hω, hdot00 ω]
-  · have heq : (fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) * (slrBeta1 (X ω) (Y ω) - β₁)) =
+      filter_upwards [hx_pos] with ω hx
+      rw [hb0_eq ω hx]; ring
+    refine (condExp_congr_ae hae).trans ?_
+    filter_upwards [hcov_pull w₀ w₀ hw₀_sm hw₀_sm hmem_w0 hmem_w0, hx_pos] with ω hω hx
+    rw [hω, hdot00 ω hx]
+  · have hae : (fun ω ↦ (slrBeta0 (X ω) (Y ω) - β₀) * (slrBeta1 (X ω) (Y ω) - β₁)) =ᵐ[μ]
         fun ω ↦ (∑ i : Fin n, w₀ ω i * ε ω i) * (∑ j : Fin n, w₁ ω j * ε ω j) := by
-      ext ω; rw [hb0_eq ω, hb1_eq ω]; ring
-    rw [heq]
-    filter_upwards [hcov_pull w₀ w₁ hw₀_sm hw₁_sm hmem_w0 hmem_w1] with ω hω
-    rw [hω, hdot01 ω]
+      filter_upwards [hx_pos] with ω hx
+      rw [hb0_eq ω hx, hb1_eq ω hx]; ring
+    refine (condExp_congr_ae hae).trans ?_
+    filter_upwards [hcov_pull w₀ w₁ hw₀_sm hw₁_sm hmem_w0 hmem_w1, hx_pos] with ω hω hx
+    rw [hω, hdot01 ω hx]
     ring
 
 /-! ### Ref 13.7: Joint Gaussian OLS/MLE Uniqueness and `Ch09.IsMLE` Bridge -/
@@ -5785,9 +5793,13 @@ theorem aic_optimism_tendstoInDistribution_chiSquared {Ω Ω' α : Type*} {p : �
 
 /-- **Asymptotic Unbiasedness of AIC for Expected Out-of-Sample Log-Likelihood**
 (Wasserman, Theorem 13.18 / Eq. (13.19)):
-under multiparameter MLE regularity and asymptotic uniform integrability of the centered optimism
-discrepancy `D_n`, `𝔼[aicScore f p (θ̂_n) X - n · expectedLogLik P f θ₀ (θ̂_n)] → 0` as `n → ∞`.
--/
+under multiparameter MLE regularity (yielding `log (f u ·)` integrability inside
+`Metric.ball θ₀ r_ball`, which holds with probability `→ 1` by consistency `hcons`) and
+asymptotic uniform integrability of the centered optimism discrepancy `D_n`,
+`𝔼[aicScore f p (θ̂_n) X - n · expectedLogLik P f θ₀ (θ̂_n)] → 0` as `n → ∞`.
+For the specialization carrying explicit global log-integrability at `θ̂_n ω` everywhere, see
+`aic_asymptotically_unbiased_of_hessian_lipschitz_of_integrable` and
+`aic_klDiv_asymptotically_unbiased`. -/
 theorem aic_asymptotically_unbiased_of_hessian_lipschitz {Ω α : Type*} {p : ℕ}
     [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
     {P : EuclideanSpace ℝ (Fin p) → Measure α}
@@ -5910,6 +5922,55 @@ theorem aic_asymptotically_unbiased_of_hessian_lipschitz {Ω α : Type*} {p : �
   have h1 : Integrable (fun ω ↦ D_n n ω - (p : ℝ)) μ := hDn_int.sub (integrable_const _)
   rw [integral_add h1 (hcen_int n), integral_sub hDn_int (integrable_const _),
     integral_const, probReal_univ, smul_eq_mul, one_mul, hcen_mean n, add_zero]
+
+/-- **Asymptotic Unbiasedness of AIC with Explicit Global Log-Integrability at `θ̂_n`**
+(Wasserman, Theorem 13.18 / Eq. (13.19)): variant of
+`aic_asymptotically_unbiased_of_hessian_lipschitz` explicitly assuming
+`Integrable (fun a ↦ Real.log (f (θ_hat n ω) a)) (P θ₀)` globally so the expected
+out-of-sample log-likelihood `expectedLogLik P f θ₀ (θ_hat n ω)` is everywhere non-defaulting
+even off `Metric.ball θ₀ r_ball`. -/
+theorem aic_asymptotically_unbiased_of_hessian_lipschitz_of_integrable {Ω α : Type*} {p : ℕ}
+    [MeasurableSpace Ω] [MeasurableSpace α] {μ : Measure Ω} [IsProbabilityMeasure μ]
+    {P : EuclideanSpace ℝ (Fin p) → Measure α}
+    {f : EuclideanSpace ℝ (Fin p) → α → ℝ} {θ₀ : EuclideanSpace ℝ (Fin p)}
+    (hI₀ : (Ch09.fisherInfoMatrix P f θ₀).PosDef)
+    (hmem : MemLp (Ch09.vecScore f θ₀) 2 (P θ₀))
+    (hzero : ∫ a, Ch09.vecScore f θ₀ a ∂(P θ₀) = 0)
+    {X : ℕ → Ω → α} (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) (P θ₀) μ)
+    {θ_hat : ℕ → Ω → EuclideanSpace ℝ (Fin p)}
+    (hlog_hat_int : ∀ n ω, Integrable (fun a ↦ Real.log (f (θ_hat n ω) a)) (P θ₀))
+    (hθ_meas : ∀ n, AEMeasurable (θ_hat n) μ)
+    (hll_hat_meas : ∀ n, AEMeasurable
+      (fun ω ↦ Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω)) μ)
+    (hg_hat_meas : ∀ n, AEMeasurable (fun ω ↦ expectedLogLik P f θ₀ (θ_hat n ω)) μ)
+    (hcons : Ch06.IsWeaklyConsistent μ θ_hat θ₀)
+    (hscore_eq : Tendsto
+      (fun n ↦ μ {ω | ∑ i ∈ Finset.range n, Ch09.vecScore f (θ_hat n ω) (X i ω) ≠ 0})
+      atTop (𝓝 0))
+    {r_ball : ℝ} (hr_ball : 0 < r_ball)
+    (hdiff_log : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a, DifferentiableAt ℝ (fun w ↦ Real.log (f w a)) u)
+    (hdiff_score : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k : Fin p),
+      DifferentiableAt ℝ (fun w ↦ (Ch09.vecScore f w a) k) u)
+    (hlog0_int : Integrable (fun a ↦ Real.log (f θ₀ a)) (P θ₀))
+    (hlog_meas : ∀ u ∈ Metric.ball θ₀ r_ball,
+      AEStronglyMeasurable (fun a ↦ Real.log (f u a)) (P θ₀))
+    (hhess_int : ∀ k l : Fin p, Integrable (fun a ↦ Ch09.vecHessianEntry f θ₀ a k l) (P θ₀))
+    (hhess_mean : ∀ k l : Fin p,
+      ∫ a, Ch09.vecHessianEntry f θ₀ a k l ∂(P θ₀) = -Ch09.fisherInfoMatrix P f θ₀ k l)
+    {M : α → ℝ} (hM_int : Integrable M (P θ₀))
+    (hM_lip : ∀ u ∈ Metric.ball θ₀ r_ball, ∀ a (k l : Fin p),
+      |Ch09.vecHessianEntry f u a k l - Ch09.vecHessianEntry f θ₀ a k l| ≤ M a * dist u θ₀)
+    (hUI : Ch05.AsympUnifIntegrable (fun (n : ℕ) ω ↦
+      (Ch09.logLikelihoodSum f (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) -
+      (Ch09.logLikelihoodSum f θ₀ (fun i : Fin n ↦ X i.val ω) -
+        (n : ℝ) * expectedLogLik P f θ₀ θ₀)) atTop μ) :
+    Tendsto (fun (n : ℕ) ↦ ∫ ω, (aicScore f p (θ_hat n ω) (fun i : Fin n ↦ X i.val ω) -
+      (n : ℝ) * expectedLogLik P f θ₀ (θ_hat n ω)) ∂μ) atTop (𝓝 0) :=
+  let _ := hlog_hat_int
+  aic_asymptotically_unbiased_of_hessian_lipschitz hI₀ hmem hzero hindep hX hθ_meas
+    hll_hat_meas hg_hat_meas hcons hscore_eq hr_ball hdiff_log hdiff_score hlog0_int hlog_meas
+    hhess_int hhess_mean hM_int hM_lip hUI
 
 /-- **KL Predictive Risk Form of AIC Asymptotic Unbiasedness** (Wasserman, Theorem 13.18 / Eq.
 (13.19)): rewriting `expectedLogLik P f θ₀ (θ̂_n)` via `expectedLogLik_sub_eq_klDiv`,
