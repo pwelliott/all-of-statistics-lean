@@ -77,15 +77,15 @@
           "kind": "Definition",
           "topic": "Independent events (pairwise and mutual)",
           "status": "proved",
-          "lean": ["prob_inter_eq_mul_of_indepSet", "indepSet_compl_right", "indepSet_compl_left"],
-          "note": "Via `ProbabilityTheory.IndepSet` + complement closure"
+          "lean": ["prob_inter_eq_mul_of_indepSet", "indepSet_iff_prob_inter_eq_mul", "iIndepSet_iff_prob_biInter_eq_prod", "prob_biInter_eq_prod_of_iIndepSet", "indepSet_compl_right", "indepSet_compl_left"],
+          "note": "Via `ProbabilityTheory.IndepSet` & `ProbabilityTheory.iIndepSet` + complement closure"
         },
         {
           "ref": "1.12",
           "kind": "Definition",
           "topic": "Conditional probability P(A | B)",
           "status": "proved",
-          "lean": ["prob_inter_eq_cond_mul"],
+          "lean": ["prob_cond_eq_div", "prob_cond_real_eq_div", "prob_inter_eq_cond_mul"],
           "note": "Via `ProbabilityTheory.cond`"
         },
         {
@@ -159,7 +159,7 @@
           "kind": "Definition",
           "topic": "Discrete random variable & probability mass function (PMF)",
           "status": "proved",
-          "lean": ["pmf", "IsDiscreteRV", "hasSum_pmf_of_countable_support", "tsum_pmf_of_countable_support"]
+          "lean": ["pmf", "IsDiscreteRV", "hasSum_pmf_of_countable_support", "tsum_pmf_of_countable_support", "hasSum_pmf_of_isDiscreteRV", "tsum_pmf_of_isDiscreteRV", "not_isDiscreteRV_of_noAtoms"]
         },
         {
           "ref": "2.11",
@@ -174,7 +174,7 @@
           "kind": "Lemma",
           "topic": "Point-mass jumps, interval probabilities & upper tails via CDF",
           "status": "proved",
-          "lean": ["prob_Ioc_eq_cdf_sub", "prob_Ioi_eq_one_sub_cdf", "prob_singleton_eq_cdf_sub_leftLim"]
+          "lean": ["prob_Ioc_eq_cdf_sub", "prob_Ioi_eq_one_sub_cdf", "prob_singleton_eq_cdf_sub_leftLim", "prob_Ioo_eq_cdf_sub_of_continuous_cdf", "prob_Ico_eq_cdf_sub_of_continuous_cdf", "prob_Icc_eq_cdf_sub_of_continuous_cdf", "prob_intervals_eq_cdf_sub_of_continuous_cdf"]
         },
         {
           "ref": "2.16",
@@ -331,7 +331,7 @@
           "kind": "Theorem",
           "topic": "Expectation of product of independent random variables",
           "status": "proved",
-          "lean": ["expectation_mul_of_indepFun"]
+          "lean": ["expectation_mul_of_indepFun", "expectation_finset_prod_of_iIndepFun", "expectation_prod_of_iIndepFun"]
         },
         {
           "ref": "3.14",
@@ -380,7 +380,7 @@
           "kind": "Lemma",
           "topic": "Mean and covariance matrix of aᵀX and AX",
           "status": "proved",
-          "lean": ["expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv", "posSemidef_covMatrix_map"]
+          "lean": ["expectation_dotProduct_rv", "variance_dotProduct_rv", "expectation_mulVec_rv", "covMatrix_mulVec_rv", "posSemidef_covMatrix_map", "AllOfStatistics/Ch14_Multivariate.lean:expectation_dotProduct_add_rv", "AllOfStatistics/Ch14_Multivariate.lean:variance_dotProduct_add_rv", "AllOfStatistics/Ch14_Multivariate.lean:expectation_affine_rv", "AllOfStatistics/Ch14_Multivariate.lean:covMatrix_affine_rv"]
         },
         {
           "ref": "3.22",
@@ -422,7 +422,7 @@
           "kind": "Lemma",
           "topic": "MGF properties: affine transformation & sum of independent variables",
           "status": "proved",
-          "lean": ["mgf_affine", "mgf_add_of_indepFun"]
+          "lean": ["mgf_affine", "mgf_add_of_indepFun", "mgf_finset_sum_of_iIndepFun", "mgf_finset_sum_of_identDistrib"]
         },
         {
           "ref": "3.33",
@@ -480,7 +480,7 @@
           "kind": "Theorem",
           "topic": "Hoeffding's Inequality (Bernoulli sample mean & confidence band)",
           "status": "proved",
-          "lean": ["hoeffding_inequality_mean_const_mean"]
+          "lean": ["hoeffding_inequality_mean_const_mean", "hoeffding_inequality_bernoulli", "hoeffding_confidence_interval", "hoeffding_confidence_interval_bernoulli"]
         },
         {
           "ref": "4.7",
@@ -501,7 +501,7 @@
           "kind": "Theorem",
           "topic": "Jensen's Inequality for convex and concave functions",
           "status": "proved",
-          "lean": ["jensen_inequality", "sq_expectation_le_expectation_sq"]
+          "lean": ["jensen_inequality", "jensen_inequality_concave", "jensen_inequality_real", "jensen_inequality_concave_real", "expectation_log_le_log_expectation", "inv_expectation_le_expectation_inv", "sq_expectation_le_expectation_sq"]
         },
         {
           "ref": "§4.1 / §4.4",
@@ -545,7 +545,7 @@
           "kind": "Definition",
           "topic": "Modes of convergence (in probability, in distribution, almost sure)",
           "status": "proved",
-          "lean": ["TendstoInProb", "TendstoInDist", "TendstoAE", "tendstoInProb_iff_forall_eps"]
+          "lean": ["TendstoInProb", "TendstoInDist", "TendstoInDistIndexed", "TendstoAE", "tendstoInProb_iff_forall_eps", "tendstoInDistIndexed_iff_tendsto_cdf", "tendstoInDist_iff_tendsto_cdf", "tendstoInDistIndexed_iff_tendsto_cdf_of_noAtoms"]
         },
         {
           "ref": "5.2",
@@ -615,7 +615,7 @@
           "kind": "Theorem",
           "topic": "Multivariate Delta Method",
           "status": "proved",
-          "lean": ["delta_method"]
+          "lean": ["delta_method", "delta_method_multivariateGaussian_real", "delta_method_multivariateGaussian"]
         },
         {
           "ref": "5.17",
