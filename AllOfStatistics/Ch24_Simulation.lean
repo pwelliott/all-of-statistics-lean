@@ -403,6 +403,47 @@ theorem importanceSampling_variance {Ω α : Type*} [MeasurableSpace Ω] [Measur
     rfl
   rw [hvar0]
 
+/-- **Second Moment of Importance Sampling Weight** (Wasserman, Section 24.3):
+`∫ (h * f / g)² dμ_g = ∫ h² f² / g dν` when `g > 0` `ν`-a.e. on `{h * f ≠ 0}`. -/
+theorem importanceSampling_second_moment_eq {α : Type*} [MeasurableSpace α]
+    {μ_g ν : Measure α} {h f g : α → ℝ}
+    (hg : TauCeti.HasDensity μ_g ν g)
+    (h_supp : ∀ᵐ x ∂ν, h x * f x ≠ 0 → 0 < g x) :
+    ∫ x, (importanceWeight h f g x) ^ 2 ∂μ_g =
+      ∫ x, (h x) ^ 2 * (f x) ^ 2 / g x ∂ν := by
+  rw [hg.integral_mul_eq]
+  refine integral_congr_ae ?_
+  filter_upwards [h_supp] with x hx
+  by_cases hzero : h x * f x = 0
+  · rcases mul_eq_zero.mp hzero with hh | hf
+    · simp [importanceWeight, hh]
+    · simp [importanceWeight, hf]
+  · have hgpos : g x ≠ 0 := (hx hzero).ne'
+    simp only [importanceWeight, div_pow, mul_pow]
+    field_simp [hgpos]
+
+/-- **Explicit Integral Variance Formula for Importance Sampling** (Wasserman, Section 24.3):
+for i.i.d. draws `X_i ~ μ_g` with `h * f / g ∈ L²(μ_g)`, `g > 0` `ν`-a.e. on `{h * f ≠ 0}`,
+and `n ≥ 1`, `Var(Î_n) = ((∫ h² f² / g dν) - (∫ h f dν)²) / n`. -/
+theorem importanceSampling_variance_eq_integral {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {μ_g ν : Measure α} {h f g : α → ℝ}
+    {X : ℕ → Ω → α} (hh : Measurable h) (hf : Measurable f)
+    (hg : TauCeti.HasDensity μ_g ν g) (hindep : iIndepFun X μ)
+    (hX : ∀ i, HasLaw (X i) μ_g μ)
+    (h_supp : ∀ᵐ x ∂ν, h x * f x ≠ 0 → 0 < g x)
+    (hmem : MemLp (importanceWeight h f g) 2 μ_g)
+    {n : ℕ} (hn : 0 < n) :
+    Var[importanceEstimate h f g X n; μ] =
+      ((∫ x, (h x) ^ 2 * (f x) ^ 2 / g x ∂ν) - (∫ x, h x * f x ∂ν) ^ 2) / (n : ℝ) := by
+  have : IsProbabilityMeasure μ_g := ⟨by
+    rw [← (hX 0).map_eq, Measure.map_apply_of_aemeasurable (hX 0).aemeasurable .univ,
+      Set.preimage_univ, measure_univ]⟩
+  rw [importanceSampling_variance hh hf hg hindep hX hmem hn, variance_eq_sub hmem]
+  change ((∫ x, importanceWeight h f g x ^ 2 ∂μ_g) -
+      (∫ x, importanceWeight h f g x ∂μ_g) ^ 2) / (n : ℝ) = _
+  rw [importanceSampling_second_moment_eq hg h_supp, importanceSampling_integral_eq hg h_supp]
+
 /-- **Almost Sure Convergence of Importance Sampling (SLLN)** (Wasserman, Section 24.3):
 for i.i.d. draws `X_i ~ μ_g` with `importanceWeight h f g ∈ L¹(μ_g)` and `h f ≠ 0 → g > 0`
 `ν`-a.e., `importanceEstimate h f g X n → ∫ h f dν` almost surely. -/
