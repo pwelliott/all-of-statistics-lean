@@ -1493,50 +1493,50 @@
       "title": "Directed Graphs and Conditional Independence",
       "part": 3,
       "module": "AllOfStatistics/Ch17_GraphicalModels.lean",
-      "summary": "Graphoid axioms, recursive DAG factorization ↔ local Markov equivalence, d-separation soundness & completeness + faithfulness, Verma–Pearl Markov equivalence.",
+      "summary": "Graphoid axioms, recursive DAG factorization ↔ local Markov equivalence, d-separation soundness & completeness + faithfulness, and Verma–Pearl Markov equivalence — for finite discrete tables, general `σ`-finite product-measure densities (`CondIndepFun`), and continuous ℝ^p linear Gaussian DAGs.",
       "items": [
         {
           "ref": "17.1",
           "kind": "Definition",
           "topic": "Conditional independence X ⫫ Y | Z",
           "status": "proved",
-          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms"],
-          "note": "Via `TauCeti.GraphicalModel.CondIndep`"
+          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms", "ProbCondIndep", "densityCondIndep_imp_probCondIndep", "densityCondIndep_count_iff"],
+          "note": "Via `TauCeti.GraphicalModel.CondIndep` (finite tables), `Ch18.DensityCondIndep` (`σ`-finite product densities), and `ProbCondIndep` (`ProbabilityTheory.CondIndepFun` on standard Borel product spaces)"
         },
         {
           "ref": "17.2",
           "kind": "Theorem",
           "topic": "Graphoid / conditional independence axioms",
           "status": "proved",
-          "lean": ["IsSemiGraphoid", "IsGraphoid", "condIndep_semigraphoid", "condIndep_intersection_pos", "condIndep_graphoid_axioms"]
+          "lean": ["IsSemiGraphoid", "IsGraphoid", "condIndep_semigraphoid", "condIndep_intersection_pos", "condIndep_graphoid_axioms", "probCondIndep_semigraphoid", "IsDisjointGraphoid", "densityCondIndep_disjoint_graphoid"]
         },
         {
           "ref": "17.3",
           "kind": "Definition",
           "topic": "Distribution Markov (factorizes) over a DAG G",
           "status": "proved",
-          "lean": ["DAG", "FactorsOverDAG", "factorsOverDAG_sum_eq_one"]
+          "lean": ["DAG", "FactorsOverDAG", "factorsOverDAG_sum_eq_one", "MeasurableFactorsOverDAG", "MeasurableFactorsOverDAG.measurable", "densityMargin_of_measurableFactorsOverDAG_ancestral", "measurableFactorsOverDAG_lintegral_eq_one", "isProbabilityMeasure_of_measurableFactorsOverDAG", "isFiniteMeasure_of_measurableFactorsOverDAG", "measurableFactorsOverDAG_count_iff"]
         },
         {
           "ref": "17.6",
           "kind": "Theorem",
           "topic": "Local Markov condition equivalence to DAG factorization",
           "status": "proved",
-          "lean": ["IsLocalMarkovDAG", "factorsOverDAG_iff_localMarkov"]
+          "lean": ["IsLocalMarkovDAG", "factorsOverDAG_iff_localMarkov", "DensityIsLocalMarkovDAG", "densityIsLocalMarkovDAG_iff_sdiff", "measurableFactorsOverDAG_implies_densityLocalMarkov", "densityLocalMarkov_implies_measurableFactorsOverDAG", "measurableFactorsOverDAG_iff_densityLocalMarkov", "probCondIndep_localMarkov_of_measurableFactorsOverDAG"]
         },
         {
           "ref": "17.10",
           "kind": "Theorem",
           "topic": "d-separation theorem (faithful Markov distributions)",
           "status": "proved",
-          "lean": ["IsDSeparated", "isDSeparated_iff_isMoralSeparated", "d_separation_sound", "d_separation_complete", "d_separation_iff_forall_factorsOverDAG", "d_separation_iff_forall_factorsOverDAG_pi", "IsFaithful", "IsFaithfulPi", "IsFaithfulDisjoint", "d_separation_iff_condIndep_of_faithful", "d_separation_iff_condIndep_of_faithful_pi", "d_separation_iff_condIndep_of_faithfulDisjoint", "exists_pos_nonfaithful_distribution_iff"]
+          "lean": ["IsDSeparated", "isDSeparated_iff_isMoralSeparated", "d_separation_sound", "d_separation_complete", "d_separation_iff_forall_factorsOverDAG", "d_separation_iff_forall_factorsOverDAG_pi", "IsFaithful", "IsFaithfulPi", "IsFaithfulDisjoint", "d_separation_iff_condIndep_of_faithful", "d_separation_iff_condIndep_of_faithful_pi", "d_separation_iff_condIndep_of_faithfulDisjoint", "exists_pos_nonfaithful_distribution_iff", "density_d_separation_sound", "probCondIndep_of_isDSeparated", "DensityIsFaithful", "DensityIsFaithfulDisjoint", "density_d_separation_iff_of_faithful", "density_d_separation_iff_of_faithfulDisjoint", "density_d_separation_iff_forall_measurableFactorsOverDAG", "densityMargin_le_prod_of_bounded_kernels", "densityMargin_ne_top_of_bounded_kernels", "gaussianDAGKernel", "gaussianDAGDensity", "gaussianDAG_measurableFactorsOverDAG", "gaussianDAG_pos", "gaussianDAG_densityMargin_ne_top", "gaussianDAG_isProbabilityMeasure", "gaussianDAG_d_separation_sound", "gaussianDAG_probCondIndep_of_isDSeparated"]
         },
         {
           "ref": "17.13",
           "kind": "Theorem",
           "topic": "Markov equivalence of DAGs via skeleton & unshielded colliders",
           "status": "proved",
-          "lean": ["IsUnshieldedCollider", "MarkovEquivalent", "markovEquivalent_iff_sameSkeletonAndColliders", "sameDSeparations_iff_sameSkeletonAndColliders"]
+          "lean": ["IsUnshieldedCollider", "MarkovEquivalent", "markovEquivalent_iff_sameSkeletonAndColliders", "sameDSeparations_iff_sameSkeletonAndColliders", "markovEquivalent_iff_sameDSeparations", "factorsOverDAG_iff_of_markovEquivalent", "MeasurableMarkovEquivalent", "measurableFactorsOverDAG_iff_of_sameDSeparations", "measurableMarkovEquivalent_of_sameDSeparations", "sameSkeletonAndUnshieldedColliders_of_measurableMarkovEquivalent", "measurableMarkovEquivalent_iff_sameSkeletonAndColliders", "measurableMarkovEquivalent_iff_sameDSeparations", "measurableMarkovEquivalent_iff_markovEquivalent", "measurableFactorsOverDAG_iff_of_measurableMarkovEquivalent"]
         },
         {
           "ref": "§17.3",
