@@ -1500,15 +1500,15 @@
           "kind": "Definition",
           "topic": "Conditional independence X ⫫ Y | Z",
           "status": "proved",
-          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms", "ProbCondIndep", "densityCondIndep_imp_probCondIndep", "densityCondIndep_count_iff"],
-          "note": "Via `TauCeti.GraphicalModel.CondIndep` (finite tables), `Ch18.DensityCondIndep` (`σ`-finite product densities), and `ProbCondIndep` (`ProbabilityTheory.CondIndepFun` on standard Borel product spaces)"
+          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms", "ProbCondIndep", "CondIndepRV", "probCondIndep_iff_condIndepRV", "probCondIndep_iff_densityCondIndepAE", "probCondIndep_count_iff_condIndep", "densityCondIndep_imp_probCondIndep", "densityCondIndep_count_iff"],
+          "note": "Via `TauCeti.GraphicalModel.CondIndep` (finite tables), `Ch18.DensityCondIndep` / `Ch18.DensityCondIndepAE` (`σ`-finite product densities), `ProbCondIndep` (coordinate projections), and `CondIndepRV` (general random variables via `ProbabilityTheory.CondIndepFun`), with bidirectional equivalences between `ProbCondIndep`, `DensityCondIndepAE`, and finite `CondIndep`"
         },
         {
           "ref": "17.2",
           "kind": "Theorem",
           "topic": "Graphoid / conditional independence axioms",
           "status": "proved",
-          "lean": ["IsSemiGraphoid", "IsGraphoid", "condIndep_semigraphoid", "condIndep_intersection_pos", "condIndep_graphoid_axioms", "probCondIndep_semigraphoid", "IsDisjointGraphoid", "densityCondIndep_disjoint_graphoid"]
+          "lean": ["IsSemiGraphoid", "IsGraphoid", "condIndep_semigraphoid", "condIndep_intersection_pos", "condIndep_graphoid_axioms", "probCondIndep_semigraphoid", "IsDisjointGraphoid", "densityCondIndep_disjoint_graphoid", "condIndepRV_symm", "condIndepRV_comp_left", "condIndepRV_comp_right", "condIndepRV_comp", "condIndepRV_weakUnion_comp_left", "condIndepRV_weakUnion_comp_right", "condIndepRV_weakUnion_prod_right", "condIndepRV_contraction", "condIndepRV_comp_map_iff", "probCondIndep_intersection_of_pos_density", "probCondIndep_disjoint_graphoid", "condIndepRV_intersection_of_pos_density"]
         },
         {
           "ref": "17.3",
@@ -1559,7 +1559,7 @@
           "kind": "Theorem",
           "topic": "Graph separation implies conditional independence under pairwise Markov",
           "status": "proved",
-          "lean": ["IsSeparated", "IsPairwiseMarkov", "IsGlobalMarkov", "IsPairwiseMarkov.isGlobalMarkov_of_pos", "GibbsFactorizes.isGlobalMarkov", "DensityIsPairwiseMarkov", "DensityIsGlobalMarkov", "DensityIsPairwiseMarkov.isGlobalMarkov_of_pos", "densityCondIndep_imp_condIndepFun"]
+          "lean": ["IsSeparated", "IsPairwiseMarkov", "IsGlobalMarkov", "IsPairwiseMarkov.isGlobalMarkov_of_pos", "GibbsFactorizes.isGlobalMarkov", "DensityIsPairwiseMarkov", "DensityIsGlobalMarkov", "DensityIsPairwiseMarkov.isGlobalMarkov_of_pos", "DensityCondIndepAE", "densityCondIndepAE_iff_condIndepFun", "densityCondIndepAE_intersection_of_pos", "densityCondIndep_imp_condIndepFun"]
         },
         {
           "ref": "18.3",
