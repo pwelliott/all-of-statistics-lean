@@ -19,6 +19,7 @@ import AllOfStatistics.Ch04_Inequalities
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.Prod
+import Mathlib.MeasureTheory.Measure.Portmanteau
 import Mathlib.MeasureTheory.Measure.Prokhorov
 import Mathlib.Probability.Independence.Integration
 import TauCeti.MeasureTheory.Measure.FiniteMeasure.UniformIntegrable
@@ -291,6 +292,342 @@ theorem delta_method_multivariateGaussian {Ω'' : Type*} [MeasurableSpace Ω'']
   exact h_eq ▸ hdelta.tendsto
 
 end DeltaMethod
+
+section IndexedDeltaMethod
+
+private theorem tendstoInDistribution_of_isLittleOPIndexed_sub {ι : Type*} {Ω : ι → Type*}
+    [∀ i, MeasurableSpace (Ω i)] {μ : ∀ i, Measure (Ω i)}
+    [∀ i, IsProbabilityMeasure (μ i)] {Ω' F : Type*} [MeasurableSpace Ω']
+    {μ' : Measure Ω'} [IsProbabilityMeasure μ'] [MeasurableSpace F] [SeminormedAddCommGroup F]
+    [SecondCountableTopology F] [BorelSpace F] {l : Filter ι} [l.IsCountablyGenerated]
+    {A B : ∀ i, Ω i → F} {Z : Ω' → F}
+    (hAZ : TendstoInDistribution A l Z μ μ')
+    (hsub : IsLittleOPIndexed μ (fun i ω ↦ B i ω - A i ω) l (fun _ ↦ 1))
+    (hB : ∀ i, AEMeasurable (B i) (μ i)) :
+    TendstoInDistribution B l Z μ μ' := by
+  have hZ : AEMeasurable Z μ' := hAZ.aemeasurable_limit
+  have hA : ∀ i, AEMeasurable (A i) (μ i) := hAZ.forall_aemeasurable
+  let x₀ : F := 0
+  let μB : ι → ProbabilityMeasure F := fun i ↦
+    ⟨(μ i).map (B i), (Measure.isProbabilityMeasure_map_iff (hB i)).mpr inferInstance⟩
+  let μZ : ProbabilityMeasure F :=
+    ⟨μ'.map Z, (Measure.isProbabilityMeasure_map_iff hZ).mpr inferInstance⟩
+  suffices hlim : Tendsto μB l (𝓝 μZ) from ⟨hB, hZ, hlim⟩
+  rw [tendsto_iff_forall_lipschitz_integral_tendsto]
+  rintro F_lip ⟨M, hF_bd⟩ ⟨L, hF_lip⟩
+  change Tendsto (fun i ↦ ∫ ω, F_lip ω ∂((μ i).map (B i))) l
+    (𝓝 (∫ ω, F_lip ω ∂(μ'.map Z)))
+  have hF_cont : Continuous F_lip := hF_lip.continuous
+  obtain rfl | hL := eq_zero_or_pos L
+  · simp only [LipschitzWith.zero_iff] at hF_lip
+    have hconst : F_lip = fun _ ↦ F_lip x₀ := funext fun y ↦ hF_lip y x₀
+    rw [hconst]
+    simp only [integral_const, probReal_univ, one_smul, tendsto_const_nhds]
+  simp_rw [Metric.tendsto_nhds, Real.dist_eq]
+  suffices ∀ ε : ℝ, 0 < ε → ∀ᶠ i in l,
+      |∫ ω, F_lip ω ∂((μ i).map (B i)) - ∫ ω, F_lip ω ∂(μ'.map Z)| < L * ε by
+    intro ε hε
+    convert this (ε / L) (by positivity) using 2
+    field_simp
+  intro ε hε
+  have h_bd_val : ∀ y : F, ‖F_lip y‖ ≤ ‖F_lip x₀‖ + M := fun y ↦ by
+    have h1 := hF_bd y x₀
+    rw [Real.dist_eq] at h1
+    rw [Real.norm_eq_abs, Real.norm_eq_abs]
+    linarith [abs_sub_abs_le_abs_sub (F_lip y) (F_lip x₀)]
+  have h_le : ∀ i, |∫ ω, F_lip ω ∂((μ i).map (B i)) - ∫ ω, F_lip ω ∂(μ'.map Z)| ≤
+      (L : ℝ) * (ε / 2) + M * (μ i).real {x | ε / 2 ≤ ‖B i x - A i x‖} +
+        |∫ ω, F_lip ω ∂((μ i).map (A i)) - ∫ ω, F_lip ω ∂(μ'.map Z)| := by
+    intro i
+    refine (abs_sub_le (∫ ω, F_lip ω ∂((μ i).map (B i)))
+      (∫ ω, F_lip ω ∂((μ i).map (A i))) (∫ ω, F_lip ω ∂(μ'.map Z))).trans ?_
+    gcongr
+    have h_int_B : Integrable (fun x ↦ F_lip (B i x)) (μ i) :=
+      Integrable.of_bound (hF_cont.measurable.comp_aemeasurable (hB i)).aestronglyMeasurable
+        (‖F_lip x₀‖ + M) (ae_of_all _ fun a ↦ h_bd_val (B i a))
+    have h_int_A : Integrable (fun x ↦ F_lip (A i x)) (μ i) :=
+      Integrable.of_bound (hF_cont.measurable.comp_aemeasurable (hA i)).aestronglyMeasurable
+        (‖F_lip x₀‖ + M) (ae_of_all _ fun a ↦ h_bd_val (A i a))
+    have h_int_sub : Integrable (fun a ↦ ‖F_lip (B i a) - F_lip (A i a)‖) (μ i) :=
+      (h_int_B.sub h_int_A).norm
+    have hS : NullMeasurableSet {x | ‖B i x - A i x‖ < ε / 2} (μ i) :=
+      nullMeasurableSet_lt (continuous_norm.measurable.comp_aemeasurable ((hB i).sub (hA i)))
+        aemeasurable_const
+    rw [integral_map (hB i) hF_cont.aestronglyMeasurable,
+      integral_map (hA i) hF_cont.aestronglyMeasurable,
+      ← integral_sub h_int_B h_int_A, ← Real.norm_eq_abs]
+    calc ‖∫ a, (F_lip (B i a) - F_lip (A i a)) ∂(μ i)‖
+        ≤ ∫ a, ‖F_lip (B i a) - F_lip (A i a)‖ ∂(μ i) := norm_integral_le_integral_norm _
+      _ = ∫ a in {x | ‖B i x - A i x‖ < ε / 2}, ‖F_lip (B i a) - F_lip (A i a)‖ ∂(μ i) +
+            ∫ a in {x | ε / 2 ≤ ‖B i x - A i x‖},
+              ‖F_lip (B i a) - F_lip (A i a)‖ ∂(μ i) := by
+          symm
+          simp_rw [← not_lt]
+          exact integral_add_compl₀ hS h_int_sub
+      _ ≤ ∫ _ in {x | ‖B i x - A i x‖ < ε / 2}, (L : ℝ) * (ε / 2) ∂(μ i) +
+            ∫ _ in {x | ε / 2 ≤ ‖B i x - A i x‖}, M ∂(μ i) := by
+          refine add_le_add ?_ ?_
+          · refine setIntegral_mono_on₀ h_int_sub.integrableOn integrableOn_const hS fun x hx ↦ ?_
+            exact hF_lip.norm_sub_le_of_le hx.le
+          · refine setIntegral_mono h_int_sub.integrableOn integrableOn_const fun a ↦ ?_
+            rw [Real.norm_eq_abs, ← Real.dist_eq]
+            exact hF_bd (B i a) (A i a)
+      _ = (L : ℝ) * (ε / 2) * (μ i).real {x | ‖B i x - A i x‖ < ε / 2} +
+            M * (μ i).real {x | ε / 2 ≤ ‖B i x - A i x‖} := by
+          simp only [integral_const, MeasurableSet.univ, measureReal_restrict_apply,
+            Set.univ_inter, smul_eq_mul]
+          ring
+      _ ≤ (L : ℝ) * (ε / 2) + M * (μ i).real {x | ε / 2 ≤ ‖B i x - A i x‖} := by
+          have hle1 : (μ i).real {x | ‖B i x - A i x‖ < ε / 2} ≤ 1 := measureReal_le_one
+          have hnn : (0 : ℝ) ≤ (L : ℝ) * (ε / 2) := by positivity
+          exact add_le_add (mul_le_of_le_one_right hnn hle1) le_rfl
+  let μA : ι → ProbabilityMeasure F := fun i ↦
+    ⟨(μ i).map (A i), (Measure.isProbabilityMeasure_map_iff (hA i)).mpr inferInstance⟩
+  have hXZ_tend : Tendsto μA l (𝓝 μZ) := hAZ.tendsto
+  rw [tendsto_iff_forall_lipschitz_integral_tendsto] at hXZ_tend
+  have hF_tend : Tendsto
+      (fun i ↦ |∫ ω, F_lip ω ∂((μ i).map (A i)) - ∫ ω, F_lip ω ∂(μ'.map Z)|) l (𝓝 0) :=
+    tendsto_iff_dist_tendsto_zero.mp (hXZ_tend F_lip ⟨M, hF_bd⟩ ⟨L, hF_lip⟩)
+  have h_sub_real :
+      Tendsto (fun i ↦ (μ i).real {x | ε / 2 ≤ ‖B i x - A i x‖}) l (𝓝 0) := by
+    have h4 : Tendsto (fun i ↦ (μ i).real {x | (ε / 4) * |(1 : ℝ)| < ‖B i x - A i x‖})
+        l (𝓝 0) := by
+      simp_rw [measureReal_def]
+      rw [← ENNReal.toReal_zero]
+      exact (ENNReal.tendsto_toReal ENNReal.zero_ne_top).comp (hsub (ε / 4) (by linarith))
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds h4
+      (fun _ ↦ measureReal_nonneg) (fun i ↦ measureReal_mono fun x hx ↦ ?_)
+    simp only [mem_ofPred_eq, abs_one, mul_one] at hx ⊢
+    linarith
+  have h_tend : Tendsto (fun i ↦ (L : ℝ) * (ε / 2) +
+      M * (μ i).real {x | ε / 2 ≤ ‖B i x - A i x‖} +
+        |∫ ω, F_lip ω ∂((μ i).map (A i)) - ∫ ω, F_lip ω ∂(μ'.map Z)|)
+      l (𝓝 ((L : ℝ) * ε / 2)) := by
+    have hlim_eq : (L : ℝ) * (ε / 2) + M * 0 + 0 = (L : ℝ) * ε / 2 := by ring
+    rw [← hlim_eq]
+    exact (tendsto_const_nhds.add (h_sub_real.const_mul M)).add hF_tend
+  have hlt : (L : ℝ) * ε / 2 < L * ε := half_lt_self (by positivity)
+  filter_upwards [h_tend.eventually_lt_const hlt] with i hi using (h_le i).trans_lt hi
+
+/-- **Indexed-Space General (Multivariate / Normed-Space) Delta Method** (Wasserman, Theorem 5.15):
+on arbitrary `ι`-indexed probability spaces `(Ωᵢ, μᵢ)` (including `ℕ`-indexed sample spaces), if
+`aᵢ → +∞`, `aᵢ • (Tᵢ - θ) → Z` in distribution, `g : E → F` has Fréchet derivative `L` at `θ`,
+and each `g ∘ Tᵢ` is `μᵢ`-a.e. measurable, then `aᵢ • (g (Tᵢ) - g θ) → L (Z)` in distribution. -/
+theorem delta_method_indexed {ι : Type*} {Ω : ι → Type*} [∀ i, MeasurableSpace (Ω i)]
+    {μ : ∀ i, Measure (Ω i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {Ω' E F : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    [NormedAddCommGroup E] [NormedSpace ℝ E] [MeasurableSpace E] [BorelSpace E]
+    [NormedAddCommGroup F] [NormedSpace ℝ F] [SecondCountableTopology F] [MeasurableSpace F]
+    [BorelSpace F] {l : Filter ι} [l.IsCountablyGenerated] {a : ι → ℝ} {T : ∀ i, Ω i → E}
+    {θ : E} {Z : Ω' → E} {g : E → F} {L : E →L[ℝ] F}
+    (ha : Tendsto a l atTop)
+    (hT : TendstoInDistribution (fun i ω ↦ a i • (T i ω - θ)) l Z μ μ')
+    (hg : HasFDerivAt g L θ)
+    (hgT : ∀ i, AEMeasurable (fun ω ↦ g (T i ω)) (μ i)) :
+    TendstoInDistribution (fun i ω ↦ a i • (g (T i ω) - g θ)) l (fun ω ↦ L (Z ω)) μ μ' := by
+  have hL_dist : TendstoInDistribution (fun i ω ↦ L (a i • (T i ω - θ))) l
+      (fun ω ↦ L (Z ω)) μ μ' :=
+    hT.continuous_comp L.continuous
+  have hBigO : IsBigOPIndexed μ (fun i ω ↦ a i • (T i ω - θ)) l (fun _ ↦ 1) :=
+    IsBigOPIndexed.of_tendstoInDistribution hT
+  have ha_pos : ∀ᶠ i in l, 0 < a i := ha.eventually (Ioi_mem_atTop 0)
+  have h_inv_zero : Tendsto (fun i ↦ (a i)⁻¹) l (𝓝 0) :=
+    tendsto_inv_atTop_zero.comp ha
+  have h_sub_o1 : IsLittleOPIndexed μ (fun i ω ↦ T i ω - θ) l (fun _ ↦ 1) := by
+    have hsmul := hBigO.smul_tendsto_zero h_inv_zero
+    intro δ hδ
+    refine (hsmul δ hδ).congr' ?_
+    filter_upwards [ha_pos] with i hi
+    congr 1; ext ω
+    simp [inv_smul_smul₀ hi.ne']
+  have h_rem_o1 : IsLittleOPIndexed μ
+      (fun i ω ↦ a i • (g (T i ω) - g θ) - L (a i • (T i ω - θ))) l (fun _ ↦ 1) := by
+    intro ε hε
+    rw [ENNReal.tendsto_nhds_zero]
+    intro γ hγ
+    by_cases hγ_top : γ = ∞
+    · exact Eventually.of_forall fun _ ↦ hγ_top ▸ le_top
+    have hγ_pos : 0 < γ.toReal := ENNReal.toReal_pos hγ.ne' hγ_top
+    obtain ⟨M, hM, hFM⟩ := hBigO (γ.toReal / 2) (half_pos hγ_pos)
+    have h_fderiv := Asymptotics.isLittleO_iff.mp hg.isLittleO (div_pos hε hM)
+    rw [Metric.eventually_nhds_iff] at h_fderiv
+    obtain ⟨δ, hδ, hδ_bound⟩ := h_fderiv
+    have hFδ := (h_sub_o1 (δ / 2) (half_pos hδ)).eventually
+      (Iio_mem_nhds (ENNReal.ofReal_pos.mpr (half_pos hγ_pos)))
+    filter_upwards [ha_pos, hFM, hFδ] with i hai hiM hiδ
+    have hsub : {ω | ε * |(1 : ℝ)| < ‖a i • (g (T i ω) - g θ) - L (a i • (T i ω - θ))‖} ⊆
+        {ω | M * |(1 : ℝ)| < ‖a i • (T i ω - θ)‖} ∪
+        {ω | (δ / 2) * |(1 : ℝ)| < ‖T i ω - θ‖} := by
+      intro ω hω
+      simp only [mem_union, mem_ofPred_eq, abs_one, mul_one] at hω ⊢
+      by_contra hnot
+      push Not at hnot
+      have hdist : dist (T i ω) θ < δ := by
+        rw [dist_eq_norm]
+        linarith
+      have hrem := hδ_bound hdist
+      have h_eq : a i • (g (T i ω) - g θ) - L (a i • (T i ω - θ)) =
+          a i • (g (T i ω) - g θ - L (T i ω - θ)) := by
+        rw [map_smul, ← smul_sub]
+      rw [h_eq, norm_smul, Real.norm_eq_abs, abs_of_pos hai] at hω
+      have hbound : a i * ‖g (T i ω) - g θ - L (T i ω - θ)‖ ≤ ε := by
+        calc a i * ‖g (T i ω) - g θ - L (T i ω - θ)‖
+          _ ≤ a i * ((ε / M) * ‖T i ω - θ‖) :=
+            mul_le_mul_of_nonneg_left hrem hai.le
+          _ = (ε / M) * (a i * ‖T i ω - θ‖) := by ring
+          _ = (ε / M) * ‖a i • (T i ω - θ)‖ := by
+            rw [norm_smul, Real.norm_eq_abs, abs_of_pos hai]
+          _ ≤ (ε / M) * M := mul_le_mul_of_nonneg_left hnot.1 (by positivity)
+          _ = ε := div_mul_cancel₀ ε hM.ne'
+      linarith
+    calc μ i {ω | ε * |(1 : ℝ)| < ‖a i • (g (T i ω) - g θ) - L (a i • (T i ω - θ))‖}
+      _ ≤ μ i ({ω | M * |(1 : ℝ)| < ‖a i • (T i ω - θ)‖} ∪
+            {ω | (δ / 2) * |(1 : ℝ)| < ‖T i ω - θ‖}) := measure_mono hsub
+      _ ≤ μ i {ω | M * |(1 : ℝ)| < ‖a i • (T i ω - θ)‖} +
+            μ i {ω | (δ / 2) * |(1 : ℝ)| < ‖T i ω - θ‖} := measure_union_le _ _
+      _ ≤ ENNReal.ofReal (γ.toReal / 2) + ENNReal.ofReal (γ.toReal / 2) := add_le_add hiM hiδ.le
+      _ = γ := by
+        rw [← ENNReal.ofReal_add (half_pos hγ_pos).le (half_pos hγ_pos).le, add_halves,
+          ENNReal.ofReal_toReal hγ_top]
+  exact tendstoInDistribution_of_isLittleOPIndexed_sub hL_dist h_rem_o1 fun i ↦
+    ((hgT i).sub aemeasurable_const).const_smul (a i)
+
+/-- **Indexed-Space Univariate Delta Method** (Wasserman, Theorem 5.13):
+across `(Ωᵢ, μᵢ)`, if `aᵢ → +∞`, `aᵢ * (Tᵢ - θ) → Z` in distribution in `ℝ`, and `g : ℝ → ℝ` has
+derivative `g'` at `θ`, then `aᵢ * (g (Tᵢ) - g θ) → g' * Z` in distribution. -/
+theorem delta_method_real_indexed {ι : Type*} {Ω : ι → Type*} [∀ i, MeasurableSpace (Ω i)]
+    {μ : ∀ i, Measure (Ω i)} [∀ i, IsProbabilityMeasure (μ i)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    {l : Filter ι} [l.IsCountablyGenerated] {a : ι → ℝ} {T : ∀ i, Ω i → ℝ} {θ : ℝ}
+    {Z : Ω' → ℝ} {g : ℝ → ℝ} {g' : ℝ}
+    (ha : Tendsto a l atTop)
+    (hT : TendstoInDistribution (fun i ω ↦ a i * (T i ω - θ)) l Z μ μ')
+    (hg : HasDerivAt g g' θ)
+    (hgT : ∀ i, AEMeasurable (fun ω ↦ g (T i ω)) (μ i)) :
+    TendstoInDistribution (fun i ω ↦ a i * (g (T i ω) - g θ)) l (fun ω ↦ g' * Z ω) μ μ' := by
+  have h := delta_method_indexed (E := ℝ) (F := ℝ) ha
+    (by simpa [smul_eq_mul] using hT) hg.hasFDerivAt hgT
+  simpa [smul_eq_mul, mul_comm] using h
+
+/-- **Indexed-Space Univariate Gaussian Delta Method** (Wasserman, Theorem 5.13):
+across `(Ωₙ, μₙ)`, if `√n * (Tₙ - θ) →ᵈ N(0, v)` and `g` is differentiable at `θ` with
+derivative `g'`, then `√n * (g(Tₙ) - g θ) →ᵈ N(0, (g')² * v)`. -/
+theorem delta_method_gaussianReal_indexed {Ω : ℕ → Type*} [∀ n, MeasurableSpace (Ω n)]
+    {μ : ∀ n, Measure (Ω n)} [∀ n, IsProbabilityMeasure (μ n)]
+    {Ω' Ω'' : Type*} [MeasurableSpace Ω'] [MeasurableSpace Ω'']
+    {μ' : Measure Ω'} {μ'' : Measure Ω''} [IsProbabilityMeasure μ'] [IsProbabilityMeasure μ'']
+    {T : ∀ n, Ω n → ℝ} {θ : ℝ} {Z : Ω' → ℝ} {W : Ω'' → ℝ}
+    {v : ℝ≥0} {g : ℝ → ℝ} {g' : ℝ}
+    (hZ : HasLaw Z (gaussianReal 0 v) μ')
+    (hW : HasLaw W (gaussianReal 0 (NNReal.mk (g' ^ 2) (sq_nonneg _) * v)) μ'')
+    (hT : TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) * (T n ω - θ)) atTop Z μ μ')
+    (hg : HasDerivAt g g' θ)
+    (hgT : ∀ n, AEMeasurable (fun ω ↦ g (T n ω)) (μ n)) :
+    TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) * (g (T n ω) - g θ)) atTop W μ μ'' := by
+  have ha : Tendsto (fun n : ℕ ↦ √(n : ℝ)) atTop atTop :=
+    Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop
+  have h1 := delta_method_real_indexed ha hT hg hgT
+  have h_law_mul : μ'.map (fun ω ↦ g' * Z ω) = μ''.map W := by
+    change Measure.map ((fun x ↦ g' * x) ∘ Z) μ' = μ''.map W
+    rw [hW.map_eq, ← AEMeasurable.map_map_of_aemeasurable (measurable_const_mul g').aemeasurable
+      hZ.aemeasurable, hZ.map_eq, gaussianReal_map_const_mul]
+    simp [mul_zero]
+  refine ⟨h1.forall_aemeasurable, hW.aemeasurable, ?_⟩
+  have h_eq : (⟨μ'.map (fun ω ↦ g' * Z ω), inferInstance⟩ : ProbabilityMeasure ℝ) =
+      ⟨μ''.map W, inferInstance⟩ := Subtype.ext h_law_mul
+  exact h_eq ▸ h1.tendsto
+
+/-- **Indexed-Space Scalar Multivariate Gaussian Delta Method** (Wasserman, Theorem 5.15):
+across `(Ωₙ, μₙ)`, if `√n • (Tₙ - θ) →ᵈ N(0, Σ)` in `ℝᵖ` and `g : ℝᵖ → ℝ` has Fréchet
+derivative `L` at `θ`, then `√n * (g(Tₙ) - g θ) →ᵈ N(0, ∇gᵀ Σ ∇g)`. -/
+theorem delta_method_multivariateGaussian_real_indexed {Ω : ℕ → Type*}
+    [∀ n, MeasurableSpace (Ω n)] {μ : ∀ n, Measure (Ω n)} [∀ n, IsProbabilityMeasure (μ n)]
+    {Ω' Ω'' : Type*} [MeasurableSpace Ω'] [MeasurableSpace Ω'']
+    {μ' : Measure Ω'} {μ'' : Measure Ω''} [IsProbabilityMeasure μ'] [IsProbabilityMeasure μ'']
+    {p : ℕ} {T : ∀ n, Ω n → EuclideanSpace ℝ (Fin p)} {θ : EuclideanSpace ℝ (Fin p)}
+    {S : Matrix (Fin p) (Fin p) ℝ} (hS : S.PosSemidef)
+    {W : Ω' → EuclideanSpace ℝ (Fin p)} (hW : HasLaw W (multivariateGaussian 0 S) μ')
+    (hT : TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) • (T n ω - θ)) atTop W μ μ')
+    {g : EuclideanSpace ℝ (Fin p) → ℝ} {L : EuclideanSpace ℝ (Fin p) →L[ℝ] ℝ}
+    (hg : HasFDerivAt g L θ) (hgT : ∀ n, AEMeasurable (fun ω ↦ g (T n ω)) (μ n))
+    {Z : Ω'' → ℝ}
+    (hZ : HasLaw Z (gaussianReal 0
+      (((fun j : Fin p ↦ L (EuclideanSpace.single j 1)) ⬝ᵥ
+        (S *ᵥ fun j : Fin p ↦ L (EuclideanSpace.single j 1)))).toNNReal) μ'') :
+    TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) * (g (T n ω) - g θ)) atTop Z μ μ'' := by
+  have ha : Tendsto (fun n : ℕ ↦ √(n : ℝ)) atTop atTop :=
+    Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop
+  have hdelta := delta_method_indexed ha hT hg hgT
+  let grad : Fin p → ℝ := fun j ↦ L (EuclideanSpace.single j 1)
+  let J : Matrix (Fin 1) (Fin p) ℝ := Matrix.of fun _ j ↦ grad j
+  have hL_eq : ∀ x : EuclideanSpace ℝ (Fin p), L x = (J.toEuclideanLin x) 0 := by
+    intro x
+    have hx : x = ∑ j : Fin p, x j • EuclideanSpace.single j (1 : ℝ) := by
+      ext i
+      simp [EuclideanSpace.single, Pi.single_apply]
+    conv_lhs => rw [hx, map_sum]
+    simp only [map_smul, smul_eq_mul, J, Matrix.toEuclideanLin, grad]
+    change ∑ j : Fin p, x j * L (EuclideanSpace.single j 1) =
+      ((Matrix.of fun (_ : Fin 1) j ↦ L (EuclideanSpace.single j 1)) *ᵥ x.ofLp) 0
+    simp only [Matrix.mulVec, dotProduct, Matrix.of_apply]
+    exact Finset.sum_congr rfl fun j _ ↦ mul_comm _ _
+  have haff := hW.affine_multivariateGaussian hS J 0
+  have hS_J : (J * S * Jᵀ).PosSemidef := by
+    simpa only [Matrix.conjTranspose_eq_transpose_of_trivial] using
+      hS.mul_mul_conjTranspose_same J
+  have hvar_eq : (J * S * Jᵀ) 0 0 = grad ⬝ᵥ (S *ᵥ grad) := by
+    simp only [Matrix.mul_apply, Matrix.transpose_apply, J, Matrix.of_apply, dotProduct,
+      Matrix.mulVec, Finset.sum_mul]
+    rw [Finset.sum_comm]
+    simp_rw [mul_assoc, ← Finset.mul_sum]
+  have hlaw_L : μ'.map (fun ω ↦ L (W ω)) = μ''.map Z := by
+    have hfun : (fun ω ↦ L (W ω)) = (fun y : EuclideanSpace ℝ (Fin 1) ↦ y 0) ∘
+        (fun ω ↦ J.toEuclideanLin (W ω) + 0) := by
+      ext ω; simp [hL_eq]
+    rw [hfun]
+    have hcont0 : Continuous (fun y : EuclideanSpace ℝ (Fin 1) ↦ y 0) :=
+      (EuclideanSpace.proj 0).continuous
+    rw [← AEMeasurable.map_map_of_aemeasurable hcont0.measurable.aemeasurable
+      haff.aemeasurable, haff.map_eq]
+    have hm := (measurePreserving_eval_multivariateGaussian
+      (μ := J.toEuclideanLin 0 + 0) hS_J (i := 0)).map_eq
+    simpa [hvar_eq, hZ.map_eq] using hm
+  refine ⟨by simpa [smul_eq_mul] using hdelta.forall_aemeasurable, hZ.aemeasurable, ?_⟩
+  have h_eq : (⟨μ'.map (fun ω ↦ L (W ω)), inferInstance⟩ : ProbabilityMeasure ℝ) =
+      ⟨μ''.map Z, inferInstance⟩ := Subtype.ext hlaw_L
+  simpa [smul_eq_mul] using h_eq ▸ hdelta.tendsto
+
+/-- **Indexed-Space Vector Multivariate Gaussian Delta Method** (Wasserman, Theorem 5.15):
+across `(Ωₙ, μₙ)`, if `√n • (Tₙ - θ) →ᵈ N(0, Σ)` in `ℝᵖ` and `g : ℝᵖ → ℝ^q` is Fréchet
+differentiable at `θ` with Jacobian `J`, then `√n • (g(Tₙ) - g θ) →ᵈ N(0, J Σ Jᵀ)`. -/
+theorem delta_method_multivariateGaussian_indexed {Ω : ℕ → Type*}
+    [∀ n, MeasurableSpace (Ω n)] {μ : ∀ n, Measure (Ω n)} [∀ n, IsProbabilityMeasure (μ n)]
+    {Ω' Ω'' : Type*} [MeasurableSpace Ω'] [MeasurableSpace Ω'']
+    {μ' : Measure Ω'} {μ'' : Measure Ω''} [IsProbabilityMeasure μ'] [IsProbabilityMeasure μ'']
+    {p q : ℕ} {T : ∀ n, Ω n → EuclideanSpace ℝ (Fin p)} {θ : EuclideanSpace ℝ (Fin p)}
+    {S : Matrix (Fin p) (Fin p) ℝ} (hS : S.PosSemidef)
+    {W : Ω' → EuclideanSpace ℝ (Fin p)} (hW : HasLaw W (multivariateGaussian 0 S) μ')
+    (hT : TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) • (T n ω - θ)) atTop W μ μ')
+    {g : EuclideanSpace ℝ (Fin p) → EuclideanSpace ℝ (Fin q)}
+    {J : Matrix (Fin q) (Fin p) ℝ}
+    (hg : HasFDerivAt g J.toEuclideanLin.toContinuousLinearMap θ)
+    (hgT : ∀ n, AEMeasurable (fun ω ↦ g (T n ω)) (μ n))
+    {Z : Ω'' → EuclideanSpace ℝ (Fin q)}
+    (hZ : HasLaw Z (multivariateGaussian 0 (J * S * Jᵀ)) μ'') :
+    TendstoInDistribution (fun (n : ℕ) ω ↦ √(n : ℝ) • (g (T n ω) - g θ)) atTop Z μ μ'' := by
+  have ha : Tendsto (fun n : ℕ ↦ √(n : ℝ)) atTop atTop :=
+    Real.tendsto_sqrt_atTop.comp tendsto_natCast_atTop_atTop
+  have hdelta := delta_method_indexed ha hT hg hgT
+  have haff := hW.affine_multivariateGaussian hS J 0
+  have hlaw : μ'.map (fun ω ↦ J.toEuclideanLin.toContinuousLinearMap (W ω)) = μ''.map Z := by
+    simpa [hZ.map_eq] using haff.map_eq
+  refine ⟨hdelta.forall_aemeasurable, hZ.aemeasurable, ?_⟩
+  have h_eq : (⟨μ'.map (fun ω ↦ J.toEuclideanLin.toContinuousLinearMap (W ω)),
+      inferInstance⟩ : ProbabilityMeasure (EuclideanSpace ℝ (Fin q))) =
+      ⟨μ''.map Z, inferInstance⟩ := Subtype.ext hlaw
+  exact h_eq ▸ hdelta.tendsto
+
+end IndexedDeltaMethod
 
 section SlutskyAndLLN
 

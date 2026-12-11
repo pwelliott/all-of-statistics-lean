@@ -6064,6 +6064,84 @@ theorem pValueFromNested_ge_threshold_eq_tailSup {Θ X : Type*} [MeasurableSpace
       rwa [hSc α hα] at hS_le
     · exact hp_mem.2
 
+/-- **Simple-Null Tail p-Value Equals `1 - F(T x)` Under a Continuous CDF**
+(Wasserman, Theorem 10.14 bridge): for a point null `H₀ = {θ₀}` where `cdf ((P θ₀).map T)` is
+continuous, `tailSupPValue P {θ₀} T x = 1 - cdf ((P θ₀).map T) (T x)` pointwise. -/
+theorem tailSupPValue_singleton_eq_one_sub_cdf {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} (θ₀ : Θ) [IsProbabilityMeasure (P θ₀)]
+    {T : X → ℝ} (hT : Measurable T) (hcont : Continuous (cdf ((P θ₀).map T))) (x : X) :
+    tailSupPValue P {θ₀} T x = 1 - cdf ((P θ₀).map T) (T x) := by
+  let _ : Unique ({θ₀} : Set Θ) := Set.uniqueSingleton θ₀
+  have hsup : tailSupPValue P {θ₀} T x = (P θ₀).real {y | T x ≤ T y} := by
+    rw [tailSupPValue, ciSup_unique]
+    rfl
+  have hprobT : IsProbabilityMeasure ((P θ₀).map T) := ⟨by
+    rw [Measure.map_apply hT .univ]; simp⟩
+  have h0 : ((P θ₀).map T).real {T x} = 0 := by
+    rw [AllOfStatistics.Ch02.prob_singleton_eq_cdf_sub_leftLim,
+      hcont.continuousAt.continuousWithinAt.leftLim_eq, sub_self]
+  have heq_mass : (P θ₀).real {y | T x = T y} = 0 := by
+    rw [← h0]
+    have hpre : T ⁻¹' {T x} = {y | T x = T y} := by
+      ext y
+      exact eq_comm
+    rw [← hpre, measureReal_def, measureReal_def,
+      Measure.map_apply hT (measurableSet_singleton (T x))]
+  have hlt_eq_le : {y | T x < T y} ∪ {y | T x = T y} = {y | T x ≤ T y} := by
+    ext y
+    change T x < T y ∨ T x = T y ↔ T x ≤ T y
+    exact le_iff_lt_or_eq.symm
+  have hdisj : Disjoint {y | T x < T y} {y | T x = T y} := by
+    rw [Set.disjoint_left]
+    intro y hy1 hy2
+    change T x < T y at hy1
+    change T x = T y at hy2
+    exact hy1.ne hy2
+  have hm_eq : MeasurableSet {y | T x = T y} := by
+    have hpre : {y | T x = T y} = T ⁻¹' {T x} := by
+      ext y
+      exact eq_comm
+    rw [hpre]
+    exact hT (measurableSet_singleton (T x))
+  have hunion : (P θ₀).real {y | T x ≤ T y} = (P θ₀).real {y | T x < T y} := by
+    rw [← hlt_eq_le, measureReal_union hdisj hm_eq, heq_mass, add_zero]
+  have hcompl : {y | T x < T y} = (T ⁻¹' Set.Iic (T x))ᶜ := by
+    ext y
+    simp only [Set.mem_compl_iff, Set.mem_preimage, Set.mem_Iic, not_le]
+    rfl
+  have hmap_ic : (P θ₀).real (T ⁻¹' Set.Iic (T x)) = cdf ((P θ₀).map T) (T x) := by
+    rw [measureReal_def, ← Measure.map_apply hT measurableSet_Iic, ← measureReal_def,
+      ← ProbabilityTheory.cdf_eq_real]
+  rw [hsup, hunion, hcompl, probReal_compl_eq (hT measurableSet_Iic), hmap_ic]
+
+/-- **Uniform(0, 1) Null Distribution of `tailSupPValue P {θ₀} T`**
+(Wasserman, Theorems 10.12 & 10.14): under a continuous test-statistic CDF at `θ₀`,
+`tailSupPValue P {θ₀} T` is distributed as `Uniform(0, 1)`. -/
+theorem tailSupPValue_singleton_uniform_of_continuous_cdf {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} (θ₀ : Θ) [IsProbabilityMeasure (P θ₀)]
+    {T : X → ℝ} (hT : Measurable T) (hcont : Continuous (cdf ((P θ₀).map T))) :
+    HasLaw (tailSupPValue P {θ₀} T) (volume.restrict (Set.Icc (0 : ℝ) 1)) (P θ₀) := by
+  have hlaw := pvalue_uniform_of_continuous_cdf hT.aemeasurable hcont
+  have hfun : (fun ω ↦ 1 - cdf ((P θ₀).map T) (T ω)) = tailSupPValue P {θ₀} T :=
+    funext fun x ↦ (tailSupPValue_singleton_eq_one_sub_cdf θ₀ hT hcont x).symm
+  rwa [hfun] at hlaw
+
+/-- **Exact Uniform Type-I Error Rate for `tailSupPValue P {θ₀} T`**
+(Wasserman, Theorems 10.12 & 10.14): for any `α ∈ [0, 1]`,
+`(P θ₀).real {x | tailSupPValue P {θ₀} T x ≤ α} = α`. -/
+theorem tailSupPValue_singleton_cdf_eq_self {Θ X : Type*} [MeasurableSpace X]
+    {P : Θ → Measure X} (θ₀ : Θ) [IsProbabilityMeasure (P θ₀)]
+    {T : X → ℝ} (hT : Measurable T) (hcont : Continuous (cdf ((P θ₀).map T)))
+    {α : ℝ} (hα : α ∈ Set.Icc (0 : ℝ) 1) :
+    (P θ₀).real {x | tailSupPValue P {θ₀} T x ≤ α} = α := by
+  have heq : {x | tailSupPValue P {θ₀} T x ≤ α} =
+      {x | 1 - cdf ((P θ₀).map T) (T x) ≤ α} := by
+    ext x
+    change tailSupPValue P {θ₀} T x ≤ α ↔ 1 - cdf ((P θ₀).map T) (T x) ≤ α
+    rw [tailSupPValue_singleton_eq_one_sub_cdf θ₀ hT hcont x]
+  rw [heq]
+  exact pvalue_cdf_eq_self hT.aemeasurable hcont hα
+
 /-- The two-sided Wald rejection regions are nested in significance level `α ∈ (0, 1)`
 (Wasserman, Theorem 10.13). -/
 theorem isNestedRejectionRegions_waldRejectionRegion {X : Type*}

@@ -7,6 +7,8 @@ module
 
 public import AllOfStatistics.Ch05_Convergence
 public import AllOfStatistics.Ch07_EmpiricalCDF
+public import AllOfStatistics.Ch09_Parametric
+public import AllOfStatistics.Ch10_Testing
 public import AllOfStatistics.Ch14_Multivariate
 public import AllOfStatistics.Ch19_LogLinearModels
 public import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -360,7 +362,7 @@ theorem chiSq_lrt_nonneg {ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → �
   exact chiSq_lrt_nonneg_of_expected_pos (fun i j ↦ (hX i j).le)
     (expectedCount_pos_of_pos hX)
 
-/-- **Zero Characterization of Pearson `χ²`** (Wasserman, Theorem 15.3):
+/-- **Zero Characterization of Pearson `χ²`** (Wasserman, Theorem 15.4):
 When expected counts are strictly positive, `pearsonChiSq X = 0` iff `X_{ij} = E_{ij}` for all
 cells `(i, j)`. -/
 theorem chiSq_eq_zero_iff_indep {ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → κ → ℝ}
@@ -380,7 +382,7 @@ theorem chiSq_eq_zero_iff_indep {ι κ : Type*} [Fintype ι] [Fintype κ] {X : �
   · intro h i
     exact Finset.sum_eq_zero fun j _ ↦ by simp [h i j]
 
-/-- **Zero Characterization of Likelihood Ratio `G²`** (Wasserman, Theorem 15.4):
+/-- **Zero Characterization of Likelihood Ratio `G²`** (Wasserman, Theorem 15.3):
 For nonnegative tables with positive expected counts, `lrtStatistic X = 0` iff `X_{ij} = E_{ij}`
 for all cells `(i, j)`. -/
 theorem lrt_eq_zero_iff_indep {ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → κ → ℝ}
@@ -1005,6 +1007,337 @@ theorem oddsRatio_mle_asymptotically_normal {Ω Ω' : Type*} [MeasurableSpace Ω
     exact hm.comp_aemeasurable (aemeasurable_pHatVec (fun i ↦ (hY i).aemeasurable) n)
   exact tendstoInDistribution_of_tendstoInMeasure_sub _ W hdelta_congr hdiff_prob hor_meas
 
+/-- **Empirical Standard Error of the 2×2 Log-Odds Ratio** (Wasserman, Theorem 15.6 / Eq. (15.7)):
+for a cell-count (or proportion) table `t`, `sê(γ̂) = √(t₀₀⁻¹ + t₀₁⁻¹ + t₁₀⁻¹ + t₁₁⁻¹)`. -/
+noncomputable def logOddsRatioStdErrHat (t : Fin 2 → Fin 2 → ℝ) : ℝ :=
+  √((t 0 0)⁻¹ + (t 0 1)⁻¹ + (t 1 0)⁻¹ + (t 1 1)⁻¹)
+
+/-- **Empirical Delta-Method Standard Error of the 2×2 Odds Ratio** (Wasserman, Theorem 15.6):
+`sê(ψ̂) = ψ̂ * √(t₀₀⁻¹ + t₀₁⁻¹ + t₁₀⁻¹ + t₁₁⁻¹)`. -/
+noncomputable def oddsRatioStdErrHat (t : Fin 2 → Fin 2 → ℝ) : ℝ :=
+  oddsRatio t * logOddsRatioStdErrHat t
+
+/-- Scale invariance of the 2×2 odds ratio under nonzero positive scaling `c • t`. -/
+theorem oddsRatio_const_mul {c : ℝ} (hc : c ≠ 0) (t : Fin 2 → Fin 2 → ℝ) :
+    oddsRatio (fun i j ↦ c * t i j) = oddsRatio t := by
+  simp only [oddsRatio]
+  have hnum : c * t 0 0 * (c * t 1 1) = (t 0 0 * t 1 1) * (c * c) := by ring
+  have hden : c * t 0 1 * (c * t 1 0) = (t 0 1 * t 1 0) * (c * c) := by ring
+  rw [hnum, hden, mul_div_mul_right _ _ (mul_ne_zero hc hc)]
+
+/-- Scale invariance of the 2×2 log-odds ratio under nonzero scaling `c • t`. -/
+theorem logOddsRatio_const_mul {c : ℝ} (hc : c ≠ 0) (t : Fin 2 → Fin 2 → ℝ) :
+    logOddsRatio (fun i j ↦ c * t i j) = logOddsRatio t := by
+  rw [logOddsRatio, logOddsRatio, oddsRatio_const_mul hc]
+
+/-- Scaling law `√c * logOddsRatioStdErrHat (c • t) = logOddsRatioStdErrHat t` for `0 < c`. -/
+theorem sqrt_mul_logOddsRatioStdErrHat_const_mul {c : ℝ} (hc : 0 < c)
+    (t : Fin 2 → Fin 2 → ℝ) :
+    √c * logOddsRatioStdErrHat (fun i j ↦ c * t i j) = logOddsRatioStdErrHat t := by
+  simp only [logOddsRatioStdErrHat]
+  have hinv (x : ℝ) : (c * x)⁻¹ = c⁻¹ * x⁻¹ := by rw [_root_.mul_inv_rev, mul_comm]
+  simp_rw [hinv, ← mul_add]
+  rw [Real.sqrt_mul (inv_nonneg.mpr hc.le), ← mul_assoc, Real.sqrt_inv,
+    mul_inv_cancel₀ (Real.sqrt_ne_zero'.mpr hc), one_mul]
+
+/-- Scaling law `√c * oddsRatioStdErrHat (c • t) = oddsRatioStdErrHat t` for `0 < c`. -/
+theorem sqrt_mul_oddsRatioStdErrHat_const_mul {c : ℝ} (hc : 0 < c)
+    (t : Fin 2 → Fin 2 → ℝ) :
+    √c * oddsRatioStdErrHat (fun i j ↦ c * t i j) = oddsRatioStdErrHat t := by
+  simp only [oddsRatioStdErrHat, oddsRatio_const_mul hc.ne']
+  rw [mul_left_comm, sqrt_mul_logOddsRatioStdErrHat_const_mul hc t]
+
+theorem logOddsRatioStdErrHat_pos {t : Fin 2 → Fin 2 → ℝ} (ht : ∀ i j, 0 < t i j) :
+    0 < logOddsRatioStdErrHat t := by
+  rw [logOddsRatioStdErrHat, Real.sqrt_pos]
+  exact add_pos (add_pos (add_pos (inv_pos.mpr (ht 0 0)) (inv_pos.mpr (ht 0 1)))
+    (inv_pos.mpr (ht 1 0))) (inv_pos.mpr (ht 1 1))
+
+theorem oddsRatioStdErrHat_pos {t : Fin 2 → Fin 2 → ℝ} (ht : ∀ i j, 0 < t i j) :
+    0 < oddsRatioStdErrHat t :=
+  mul_pos (oddsRatio_pos ht) (logOddsRatioStdErrHat_pos ht)
+
+private lemma tendstoInMeasure_comp_continuousAt {Ω E F : Type*} [MeasurableSpace Ω]
+    [MetricSpace E] [MetricSpace F] {μ : Measure Ω}
+    {Y : ℕ → Ω → E} {y₀ : E} {g : E → F}
+    (hY : TendstoInMeasure μ Y atTop (fun _ ↦ y₀)) (hg : ContinuousAt g y₀) :
+    TendstoInMeasure μ (fun n ω ↦ g (Y n ω)) atTop (fun _ ↦ g y₀) := by
+  rw [tendstoInMeasure_iff_dist] at hY ⊢
+  intro ε hε
+  obtain ⟨δ, hδ, hδ_cont⟩ := Metric.continuousAt_iff.mp hg ε hε
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds (hY δ hδ)
+    (fun _ ↦ bot_le) fun n ↦ measure_mono fun ω hω ↦ ?_
+  by_contra hlt
+  exact (hδ_cont (not_le.mp hlt)).not_ge hω
+
+private lemma measurable_fin4ToTable :
+    Measurable (fin4ToTable : (Fin 4 → ℝ) → Fin 2 → Fin 2 → ℝ) :=
+  measurable_pi_iff.mpr fun i ↦ measurable_pi_iff.mpr fun j ↦
+    measurable_pi_apply (finProdFinEquiv (i, j))
+
+private lemma measurable_fin4ToTable_euclidean :
+    Measurable fun x : EuclideanSpace ℝ (Fin 4) ↦ fin4ToTable x :=
+  measurable_fin4ToTable.comp (EuclideanSpace.equiv (Fin 4) ℝ).continuous.measurable
+
+private lemma measurable_oddsRatio_fin4 :
+    Measurable fun x : Fin 4 → ℝ ↦ oddsRatio (fin4ToTable x) := by
+  have hc (k : Fin 4) : Measurable fun x : Fin 4 → ℝ ↦ x k := measurable_pi_apply k
+  exact ((hc 0).mul (hc 3)).div ((hc 1).mul (hc 2))
+
+private lemma measurable_logOddsRatio_fin4 :
+    Measurable fun x : Fin 4 → ℝ ↦ logOddsRatio (fin4ToTable x) :=
+  Real.measurable_log.comp measurable_oddsRatio_fin4
+
+private lemma measurable_logOddsRatioStdErrHat_fin4 :
+    Measurable fun x : Fin 4 → ℝ ↦ logOddsRatioStdErrHat (fin4ToTable x) := by
+  have hc (k : Fin 4) : Measurable fun x : Fin 4 → ℝ ↦ (x k)⁻¹ :=
+    (measurable_pi_apply k).inv
+  exact Real.continuous_sqrt.measurable.comp
+    ((((hc 0).add (hc 1)).add (hc 2)).add (hc 3))
+
+private lemma measurable_oddsRatioStdErrHat_fin4 :
+    Measurable fun x : Fin 4 → ℝ ↦ oddsRatioStdErrHat (fin4ToTable x) :=
+  measurable_oddsRatio_fin4.mul measurable_logOddsRatioStdErrHat_fin4
+
+private lemma isAsymptoticallyNormal_of_slutsky_scaled_se {Ω Ω' : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace Ω'] {μ : Measure Ω} {μ' : Measure Ω'}
+    [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4))
+    {Y : ℕ → Ω → EuclideanSpace ℝ (Fin 4)} {Z : Ω' → ℝ}
+    (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ)
+    {θ_fn se_fn : (Fin 2 → Fin 2 → ℝ) → ℝ}
+    (v : ℝ≥0) (hv : (v : ℝ) = (se_fn (simplexToTable p)) ^ 2)
+    (hθ_norm : TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √(n : ℝ) * (θ_fn (pHatTable Y n ω) - θ_fn (simplexToTable p)))
+      atTop (id : ℝ → ℝ) (fun _ ↦ μ) (gaussianReal 0 v))
+    (hθ_meas : Measurable fun x : Fin 4 → ℝ ↦ θ_fn (fin4ToTable x))
+    (hse_meas : Measurable fun x : Fin 4 → ℝ ↦ se_fn (fin4ToTable x))
+    (hse_cont : ContinuousAt
+      (fun x : EuclideanSpace ℝ (Fin 4) ↦ se_fn (fin4ToTable x))
+      ((EuclideanSpace.equiv (Fin 4) ℝ).symm (fun i ↦ (p.weights i : ℝ))))
+    (hse_pos : 0 < se_fn (simplexToTable p))
+    (hse_scale : ∀ c : ℝ, 0 < c → ∀ t : Fin 2 → Fin 2 → ℝ,
+      √c * se_fn (fun i j ↦ c * t i j) = se_fn t)
+    (hZ : HasLaw Z (gaussianReal 0 1) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ (θ_fn (pHatTable Y n ω) - θ_fn (simplexToTable p)) /
+        se_fn (fun i j ↦ (n : ℝ) * pHatTable Y n ω i j))
+      atTop Z (fun _ ↦ μ) μ' := by
+  let pVec : EuclideanSpace ℝ (Fin 4) :=
+    (EuclideanSpace.equiv (Fin 4) ℝ).symm (fun i ↦ (p.weights i : ℝ))
+  let σ : ℝ := se_fn (simplexToTable p)
+  let se_true : ℕ → Ω → ℝ := fun n _ ↦ if n = 0 then 1 else σ / √(n : ℝ)
+  have hse_true_pos : ∀ n ω, 0 < se_true n ω := fun n _ ↦ by
+    dsimp only [se_true]
+    split_ifs with hn
+    · exact one_pos
+    · exact div_pos hse_pos (Real.sqrt_pos.mpr (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)))
+  have hθ_ae : ∀ n, AEMeasurable (fun ω ↦ θ_fn (pHatTable Y n ω)) μ := fun n ↦
+    (hθ_meas.comp (EuclideanSpace.equiv (Fin 4) ℝ).continuous.measurable).comp_aemeasurable
+      (aemeasurable_pHatVec (fun i ↦ (hY i).aemeasurable) n)
+  have hse_hat_ae : ∀ (n : ℕ),
+      AEMeasurable (fun ω ↦ se_fn (fun i j ↦ (n : ℝ) * pHatTable Y n ω i j)) μ := fun n ↦ by
+    have hm : Measurable fun x : Fin 4 → ℝ ↦ se_fn (fin4ToTable fun k ↦ (n : ℝ) * x k) :=
+      hse_meas.comp (measurable_pi_iff.mpr fun k ↦ measurable_const.mul (measurable_pi_apply k))
+    exact (hm.comp (EuclideanSpace.equiv (Fin 4) ℝ).continuous.measurable).comp_aemeasurable
+      (aemeasurable_pHatVec (fun i ↦ (hY i).aemeasurable) n)
+  have hZ₀ : HasLaw (fun z : ℝ ↦ z / σ) (gaussianReal 0 1) (gaussianReal 0 v) := by
+    refine ⟨(measurable_id.div_const σ).aemeasurable, ?_⟩
+    have hfun : (fun z : ℝ ↦ z / σ) = fun z ↦ σ⁻¹ * z := by
+      ext z; rw [div_eq_inv_mul]
+    change Measure.map (fun z : ℝ ↦ z / σ) (gaussianReal 0 v) = gaussianReal 0 1
+    rw [hfun, gaussianReal_map_const_mul, mul_zero]
+    congr 1
+    exact NNReal.eq (by
+      simp only [NNReal.coe_mul, NNReal.coe_mk, NNReal.coe_one, hv, inv_pow]
+      exact inv_mul_cancel₀ (pow_ne_zero 2 hse_pos.ne'))
+  have hdiv_dist := hθ_norm.continuous_comp (g := fun z : ℝ ↦ z / σ) (by fun_prop)
+  have hdiv_id := tendstoInDistribution_to_const_mean hdiv_dist hZ₀
+    (⟨aemeasurable_id, Measure.map_id⟩ : HasLaw id (gaussianReal 0 1) (gaussianReal 0 1))
+  have hmap_eq : ∀ᶠ (n : ℕ) in atTop,
+      μ.map (fun ω ↦ (√(n : ℝ) * (θ_fn (pHatTable Y n ω) - θ_fn (simplexToTable p))) / σ) =
+        μ.map (fun ω ↦ (θ_fn (pHatTable Y n ω) - θ_fn (simplexToTable p)) / se_true n ω) := by
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    have hn_ne : n ≠ 0 := by omega
+    have hsqrt_ne : √(n : ℝ) ≠ 0 :=
+      (Real.sqrt_pos.mpr (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn_ne))).ne'
+    congr 1
+    ext ω
+    dsimp only [se_true]
+    simp only [hn_ne, ↓reduceIte]
+    field_simp [hse_pos.ne', hsqrt_ne]
+  have htrue_norm :
+      Ch06.IsAsymptoticallyNormal μ (fun n ω ↦ θ_fn (pHatTable Y n ω))
+        se_true (θ_fn (simplexToTable p)) :=
+    { forall_aemeasurable := fun n ↦
+        ((hθ_ae n).sub_const _).div (aemeasurable_const)
+      aemeasurable_limit := aemeasurable_id
+      tendsto := hdiv_id.tendsto.congr' (hmap_eq.mono fun n hn ↦ Subtype.ext hn) }
+  have hpHat_sub := tendstoInMeasure_pHatVec p hindep hY
+  have hpHat : TendstoInMeasure μ (pHatVec Y) atTop (fun _ ↦ pVec) := by
+    rw [tendstoInMeasure_iff_dist] at hpHat_sub ⊢
+    intro ε hε
+    refine (hpHat_sub ε hε).congr fun n ↦ ?_
+    congr 1
+    ext ω
+    change (ε ≤ dist (pHatVec Y n ω - pVec) 0) ↔ (ε ≤ dist (pHatVec Y n ω) pVec)
+    rw [dist_zero_right, dist_eq_norm]
+  have hse_pHat : TendstoInMeasure μ (fun n ω ↦ se_fn (pHatTable Y n ω) / σ)
+      atTop (fun _ ↦ (1 : ℝ)) := by
+    have hcont : ContinuousAt
+        (fun x : EuclideanSpace ℝ (Fin 4) ↦ se_fn (fin4ToTable x) / σ) pVec :=
+      hse_cont.div_const σ
+    have hlim := tendstoInMeasure_comp_continuousAt hpHat hcont
+    have hσ1 : se_fn (fin4ToTable pVec) / σ = 1 :=
+      div_self hse_pos.ne'
+    simpa only [pHatTable, hσ1] using hlim
+  have hratio : TendstoInMeasure μ
+      (fun (n : ℕ) ω ↦ se_fn (fun i j ↦ (n : ℝ) * pHatTable Y n ω i j) / se_true n ω)
+      atTop (fun _ ↦ (1 : ℝ)) := by
+    rw [tendstoInMeasure_iff_dist] at hse_pHat ⊢
+    intro ε hε
+    refine (hse_pHat ε hε).congr' ?_
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+    have hn_ne : n ≠ 0 := by omega
+    have hsq_pos : 0 < √(n : ℝ) := Real.sqrt_pos.mpr hn_pos
+    congr 1
+    ext ω
+    change (ε ≤ dist (se_fn (pHatTable Y n ω) / σ) 1) ↔
+      (ε ≤ dist (se_fn (fun i j ↦ (n : ℝ) * pHatTable Y n ω i j) / se_true n ω) 1)
+    dsimp only [se_true]
+    simp only [hn_ne, ↓reduceIte]
+    have hsc := hse_scale (n : ℝ) hn_pos (pHatTable Y n ω)
+    have hdiv : se_fn (fun i j ↦ (n : ℝ) * pHatTable Y n ω i j) =
+        se_fn (pHatTable Y n ω) / √(n : ℝ) := by
+      rw [← hsc, mul_div_cancel_left₀ _ hsq_pos.ne']
+    rw [hdiv, div_div_div_cancel_right₀ hsq_pos.ne']
+  have hslut := Ch06.isAsymptoticallyNormal_of_slutsky htrue_norm hse_true_pos
+    (fun _ ↦ aemeasurable_const) hse_hat_ae hratio
+  exact tendstoInDistribution_to_const_mean hslut ⟨aemeasurable_id, Measure.map_id⟩ hZ
+
+/-- **Studentized Asymptotic Normality of the 2×2 Log-Odds Ratio** (Wasserman, Theorem 15.6):
+for i.i.d. one-hot `Yᵢ ~ Multinomial(1, p)` with `pᵢ > 0`, dividing `γ̂ₙ - γ` by the empirical
+delta-method standard error `sê(γ̂ₙ) = √(N₀₀⁻¹ + N₀₁⁻¹ + N₁₀⁻¹ + N₁₁⁻¹)` converges in
+distribution to `N(0, 1)`. -/
+theorem logOddsRatio_mle_studentized {Ω Ω' : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace Ω'] {μ : Measure Ω} {μ' : Measure Ω'}
+    [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {Y : ℕ → Ω → EuclideanSpace ℝ (Fin 4)} {Z : Ω' → ℝ}
+    (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ)
+    (hZ : HasLaw Z (gaussianReal 0 1) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ (logOddsRatio (pHatTable Y n ω) - logOddsRatio (simplexToTable p)) /
+        logOddsRatioStdErrHat (fun i j ↦ (n : ℝ) * pHatTable Y n ω i j))
+      atTop Z (fun _ ↦ μ) μ' := by
+  let pVec : EuclideanSpace ℝ (Fin 4) :=
+    (EuclideanSpace.equiv (Fin 4) ℝ).symm (fun i ↦ (p.weights i : ℝ))
+  let σ : ℝ := logOddsRatioStdErrHat (simplexToTable p)
+  have hσ_pos : 0 < σ := logOddsRatioStdErrHat_pos fun i j ↦ by
+    fin_cases i <;> fin_cases j <;> simp [simplexToTable, hp]
+  let v : ℝ≥0 := ⟨σ ^ 2, sq_nonneg σ⟩
+  have hvar_eq : v =
+      (⟨∑ i : Fin 4, (p.weights i : ℝ)⁻¹,
+        Finset.sum_nonneg fun i _ ↦ inv_nonneg.mpr (p.weights i).coe_nonneg⟩ : ℝ≥0) := by
+    ext
+    change (logOddsRatioStdErrHat (simplexToTable p)) ^ 2 = ∑ i : Fin 4, (p.weights i : ℝ)⁻¹
+    rw [logOddsRatioStdErrHat, Real.sq_sqrt (by
+      exact add_nonneg (add_nonneg (add_nonneg
+        (inv_nonneg.mpr (hp 0).le) (inv_nonneg.mpr (hp 1).le))
+        (inv_nonneg.mpr (hp 2).le)) (inv_nonneg.mpr (hp 3).le))]
+    simp only [simplexToTable, fin4ToTable_00, fin4ToTable_01, fin4ToTable_10, fin4ToTable_11,
+      Fin.sum_univ_four]
+  have hW₀ : HasLaw (id : ℝ → ℝ) (gaussianReal 0 v) (gaussianReal 0 v) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  have hW₀' : HasLaw (id : ℝ → ℝ)
+      (gaussianReal 0 ⟨∑ i : Fin 4, (p.weights i : ℝ)⁻¹,
+        Finset.sum_nonneg fun i _ ↦ inv_nonneg.mpr (p.weights i).coe_nonneg⟩)
+      (gaussianReal 0 v) := hvar_eq ▸ hW₀
+  have hnorm := logOddsRatio_mle_asymptotically_normal p hp hindep hY hW₀'
+  have hse_cont : ContinuousAt
+      (fun x : EuclideanSpace ℝ (Fin 4) ↦ logOddsRatioStdErrHat (fin4ToTable x)) pVec := by
+    have hc (k : Fin 4) : ContinuousAt
+        (fun x : EuclideanSpace ℝ (Fin 4) ↦ (x k)⁻¹) pVec :=
+      ((PiLp.continuous_apply 2 (fun _ : Fin 4 ↦ ℝ) k).continuousAt.inv₀
+        (by simpa [pVec] using (hp k).ne'))
+    exact (((hc 0).add (hc 1)).add (hc 2)).add (hc 3) |>.sqrt
+  exact isAsymptoticallyNormal_of_slutsky_scaled_se p hindep hY v rfl hnorm
+    measurable_logOddsRatio_fin4 measurable_logOddsRatioStdErrHat_fin4 hse_cont hσ_pos
+    (fun _ hc ↦ sqrt_mul_logOddsRatioStdErrHat_const_mul hc) hZ
+
+/-- **Studentized Asymptotic Normality of the 2×2 Odds Ratio** (Wasserman, Theorem 15.6):
+for i.i.d. one-hot `Yᵢ ~ Multinomial(1, p)` with `pᵢ > 0`, dividing `ψ̂ₙ - ψ` by the empirical
+delta-method standard error `sê(ψ̂ₙ) = ψ̂ₙ * √(N₀₀⁻¹ + N₀₁⁻¹ + N₁₀⁻¹ + N₁₁⁻¹)` converges in
+distribution to `N(0, 1)`. -/
+theorem oddsRatio_mle_studentized {Ω Ω' : Type*} [MeasurableSpace Ω]
+    [MeasurableSpace Ω'] {μ : Measure Ω} {μ' : Measure Ω'}
+    [IsProbabilityMeasure μ] [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {Y : ℕ → Ω → EuclideanSpace ℝ (Fin 4)} {Z : Ω' → ℝ}
+    (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) μ)
+    (hZ : HasLaw Z (gaussianReal 0 1) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ (oddsRatio (pHatTable Y n ω) - oddsRatio (simplexToTable p)) /
+        oddsRatioStdErrHat (fun i j ↦ (n : ℝ) * pHatTable Y n ω i j))
+      atTop Z (fun _ ↦ μ) μ' := by
+  let pVec : EuclideanSpace ℝ (Fin 4) :=
+    (EuclideanSpace.equiv (Fin 4) ℝ).symm (fun i ↦ (p.weights i : ℝ))
+  let σ : ℝ := oddsRatioStdErrHat (simplexToTable p)
+  have hσ_pos : 0 < σ := oddsRatioStdErrHat_pos fun i j ↦ by
+    fin_cases i <;> fin_cases j <;> simp [simplexToTable, hp]
+  let v : ℝ≥0 := ⟨σ ^ 2, sq_nonneg σ⟩
+  have hvar_eq : v =
+      (⟨(oddsRatio (simplexToTable p)) ^ 2, sq_nonneg _⟩ *
+        ⟨∑ i : Fin 4, (p.weights i : ℝ)⁻¹,
+          Finset.sum_nonneg fun i _ ↦ inv_nonneg.mpr (p.weights i).coe_nonneg⟩ : ℝ≥0) := by
+    ext
+    change (oddsRatioStdErrHat (simplexToTable p)) ^ 2 =
+      (oddsRatio (simplexToTable p)) ^ 2 * ∑ i : Fin 4, (p.weights i : ℝ)⁻¹
+    rw [oddsRatioStdErrHat, mul_pow, logOddsRatioStdErrHat, Real.sq_sqrt (by
+      exact add_nonneg (add_nonneg (add_nonneg
+        (inv_nonneg.mpr (hp 0).le) (inv_nonneg.mpr (hp 1).le))
+        (inv_nonneg.mpr (hp 2).le)) (inv_nonneg.mpr (hp 3).le))]
+    simp only [simplexToTable, fin4ToTable_00, fin4ToTable_01, fin4ToTable_10, fin4ToTable_11,
+      Fin.sum_univ_four]
+  have hW₀ : HasLaw (id : ℝ → ℝ) (gaussianReal 0 v) (gaussianReal 0 v) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  have hW₀' : HasLaw (id : ℝ → ℝ)
+      (gaussianReal 0
+        (⟨(oddsRatio (simplexToTable p)) ^ 2, sq_nonneg _⟩ *
+          ⟨∑ i : Fin 4, (p.weights i : ℝ)⁻¹,
+            Finset.sum_nonneg fun i _ ↦ inv_nonneg.mpr (p.weights i).coe_nonneg⟩))
+      (gaussianReal 0 v) := hvar_eq ▸ hW₀
+  have hnorm := oddsRatio_mle_asymptotically_normal p hp hindep hY hW₀'
+  have hse_cont : ContinuousAt
+      (fun x : EuclideanSpace ℝ (Fin 4) ↦ oddsRatioStdErrHat (fin4ToTable x)) pVec := by
+    have hc (k : Fin 4) : ContinuousAt (fun x : EuclideanSpace ℝ (Fin 4) ↦ x k) pVec :=
+      (PiLp.continuous_apply 2 (fun _ : Fin 4 ↦ ℝ) k).continuousAt
+    have hor : ContinuousAt
+        (fun x : EuclideanSpace ℝ (Fin 4) ↦ oddsRatio (fin4ToTable x)) pVec :=
+      ((hc 0).mul (hc 3)).div ((hc 1).mul (hc 2))
+        (mul_ne_zero (by simpa [pVec] using (hp 1).ne') (by simpa [pVec] using (hp 2).ne'))
+    have hinv (k : Fin 4) : ContinuousAt
+        (fun x : EuclideanSpace ℝ (Fin 4) ↦ (x k)⁻¹) pVec :=
+      (hc k).inv₀ (by simpa [pVec] using (hp k).ne')
+    have hse_log : ContinuousAt
+        (fun x : EuclideanSpace ℝ (Fin 4) ↦ logOddsRatioStdErrHat (fin4ToTable x)) pVec :=
+      (((hinv 0).add (hinv 1)).add (hinv 2)).add (hinv 3) |>.sqrt
+    exact hor.mul hse_log
+  exact isAsymptoticallyNormal_of_slutsky_scaled_se p hindep hY v rfl hnorm
+    measurable_oddsRatio_fin4
+    measurable_oddsRatioStdErrHat_fin4 hse_cont hσ_pos
+    (fun _ hc ↦ sqrt_mul_oddsRatioStdErrHat_const_mul hc) hZ
+
 private lemma pearsonChiSq_fin2_eq (q : Fin 2 → Fin 2 → ℝ) (htot : tableTotal q = 1)
     (_hE : ∀ i j, 0 < expectedCount q i j) :
     pearsonChiSq q = (q 0 0 * q 1 1 - q 0 1 * q 1 0) ^ 2 *
@@ -1208,7 +1541,7 @@ private lemma det_pHatVec_asymptotically_normal {Ω : Type*} [MeasurableSpace Ω
     hdelta_congr hL_law ⟨aemeasurable_id, Measure.map_id⟩
 
 /-- **Asymptotic `χ²(1)` Distribution of Pearson's `χ²` in a 2×2 Table**
-(Wasserman, Theorems 15.3 & 15.9):
+(Wasserman, Theorems 15.4 & 15.9):
 For i.i.d. one-hot multinomial draws `Y₀, Y₁, … ~ Multinomial(1, p)` from a strictly positive
 2×2 distribution `p` satisfying row–column independence,
 `n * pearsonChiSq (pHatTable Y n) →ᵈ chiSquaredMeasure 1`. -/
@@ -1530,7 +1863,7 @@ theorem pearsonChiSq_asymptotically_chiSq {Ω Ω' : Type*} [MeasurableSpace Ω]
     hchi_meas
 
 /-- **Asymptotic `χ²(1)` Distribution of Likelihood Ratio `G²` in a 2×2 Table**
-(Wasserman, Theorems 15.4 & 15.9):
+(Wasserman, Theorems 15.3 & 15.9):
 For i.i.d. one-hot multinomial draws `Y₀, Y₁, … ~ Multinomial(1, p)` from a strictly positive
 2×2 distribution `p` satisfying row–column independence,
 `n * lrtStatistic (pHatTable Y n) →ᵈ chiSquaredMeasure 1`. -/
@@ -3140,6 +3473,756 @@ theorem lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw
   }
 
 end GeneralContingencyTableWilks
+
+section HasLawMultinomial2x2
+
+private lemma hasLaw_sum_multinomialMeasure_one_fin4 {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} (p : StdSimplex NNReal (Fin 4))
+    {Y : ℕ → Ω → Fin 4 → ℕ} (hindep : iIndepFun Y μ)
+    (hY : ∀ i, HasLaw (Y i) (TauCeti.Probability.multinomialMeasure 1 p) μ) (n : ℕ) :
+    HasLaw (fun ω ↦ ∑ k ∈ Finset.range n, Y k ω)
+      (TauCeti.Probability.multinomialMeasure n p) μ := by
+  classical
+  let _ := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  have hsum := hindep.hasLaw_finset_sum_convolutionPower hY (Finset.range n)
+  rw [Finset.card_range, TauCeti.Probability.convolutionPower_multinomialMeasure_one] at hsum
+  convert hsum using 1
+  ext ω
+  simp
+
+private lemma n_mul_pHatTable_eq_sum {Ω : Type*} (Y : ℕ → Ω → Fin 4 → ℕ)
+    {n : ℕ} (hn : (n : ℝ) ≠ 0) (ω : Ω) :
+    fin4ToTable (fun k ↦ ((∑ j ∈ Finset.range n, Y j ω) k : ℝ)) =
+      fun i j ↦ (n : ℝ) *
+        pHatTable (fun j ω' ↦ TauCeti.Probability.multinomialToEuclidean (Y j ω')) n ω i j := by
+  ext i j
+  simp only [fin4ToTable, pHatTable, pHatVec, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum,
+    Finset.sum_apply, TauCeti.Probability.multinomialToEuclidean_apply]
+  rw [← mul_assoc, mul_inv_cancel₀ hn, one_mul, Nat.cast_sum]
+
+private lemma tendstoInDistribution_of_hasLaw_fin4
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ} {W : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (G H : ℕ → (Fin 2 → Fin 2 → ℝ) → ℝ)
+    (hG_meas : ∀ n, Measurable fun x : Fin 4 → ℝ ↦ G n (fin4ToTable x))
+    (hrel : ∀ n : ℕ, 1 ≤ n → ∀ t : Fin 2 → Fin 2 → ℝ,
+      G n (fun i j ↦ (n : ℝ) * t i j) = H n t)
+    (h_base : ∀ {Ω₀ : Type} [MeasurableSpace Ω₀] {P₀ : Measure Ω₀} [IsProbabilityMeasure P₀]
+      {Y₀ : ℕ → Ω₀ → EuclideanSpace ℝ (Fin 4)},
+      iIndepFun Y₀ P₀ →
+      (∀ i, HasLaw (Y₀ i) ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) P₀) →
+      TendstoInDistribution (fun n ω ↦ H n (pHatTable Y₀ n ω)) atTop W (fun _ ↦ P₀) μ') :
+    TendstoInDistribution
+      (fun n ω ↦ G n (fin4ToTable fun k ↦ (N n ω k : ℝ))) atTop W P μ' := by
+  let _ := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  let Ω₀ := ℕ → Fin 4 → ℕ
+  let P₀ : Measure Ω₀ := Measure.infinitePi fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p
+  let Y₀ : ℕ → Ω₀ → Fin 4 → ℕ := fun i ω ↦ ω i
+  have hY₀_law (i : ℕ) : HasLaw (Y₀ i) (TauCeti.Probability.multinomialMeasure 1 p) P₀ :=
+    (measurePreserving_eval_infinitePi
+      (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p) i).hasLaw
+  have hY₀_indep : iIndepFun Y₀ P₀ :=
+    iIndepFun_infinitePi (X := fun _ (x : Fin 4 → ℕ) ↦ x) fun _ ↦ measurable_id
+  let Y_euc : ℕ → Ω₀ → EuclideanSpace ℝ (Fin 4) :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (Y₀ i ω)
+  have hindep_euc : iIndepFun Y_euc P₀ :=
+    hY₀_indep.comp (fun _ ↦ TauCeti.Probability.multinomialToEuclidean)
+      fun _ ↦ TauCeti.Probability.measurable_multinomialToEuclidean
+  have hY_euc (i : ℕ) : HasLaw (Y_euc i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) P₀ :=
+    (HasLaw.mk TauCeti.Probability.measurable_multinomialToEuclidean.aemeasurable rfl).comp
+      (hY₀_law i)
+  have hbase := h_base hindep_euc hY_euc
+  let castVec : (Fin 4 → ℕ) → (Fin 4 → ℝ) := fun x k ↦ (x k : ℝ)
+  have hcast_meas : Measurable castVec :=
+    measurable_pi_iff.mpr fun k ↦ measurable_from_top.comp (measurable_pi_apply k)
+  have hN_meas (n : ℕ) :
+      AEMeasurable (fun ω ↦ G n (fin4ToTable fun k ↦ (N n ω k : ℝ))) (P n) :=
+    ((hG_meas n).comp hcast_meas).comp_aemeasurable (hN n).aemeasurable
+  have hmap_eq : ∀ᶠ (n : ℕ) in atTop,
+      P₀.map (fun ω ↦ H n (pHatTable Y_euc n ω)) =
+        (P n).map (fun ω ↦ G n (fin4ToTable fun k ↦ (N n ω k : ℝ))) := by
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 (by omega)
+    have hsum_law := hasLaw_sum_multinomialMeasure_one_fin4 p hY₀_indep hY₀_law n
+    have hg_nat : Measurable fun x : Fin 4 → ℕ ↦ G n (fin4ToTable (castVec x)) :=
+      (hG_meas n).comp hcast_meas
+    have hmul_eq : (fun ω ↦ H n (pHatTable Y_euc n ω)) =
+        (fun x : Fin 4 → ℕ ↦ G n (fin4ToTable (castVec x))) ∘
+          (fun ω ↦ ∑ k ∈ Finset.range n, Y₀ k ω) := by
+      ext ω
+      dsimp only [Function.comp_apply, castVec]
+      rw [n_mul_pHatTable_eq_sum Y₀ hn_pos.ne' ω, hrel n hn]
+    change P₀.map (fun ω ↦ H n (pHatTable Y_euc n ω)) =
+      (P n).map ((fun x : Fin 4 → ℕ ↦ G n (fin4ToTable (castVec x))) ∘ N n)
+    rw [hmul_eq,
+      ← AEMeasurable.map_map_of_aemeasurable hg_nat.aemeasurable hsum_law.aemeasurable,
+      hsum_law.map_eq, ← AEMeasurable.map_map_of_aemeasurable hg_nat.aemeasurable
+        (hN n).aemeasurable, (hN n).map_eq]
+  exact {
+    forall_aemeasurable := hN_meas
+    aemeasurable_limit := hbase.aemeasurable_limit
+    tendsto := hbase.tendsto.congr' (hmap_eq.mono fun n hn ↦ Subtype.ext hn)
+  }
+
+private lemma measurable_fin4ToTable_cell (i j : Fin 2) :
+    Measurable fun x : Fin 4 → ℝ ↦ fin4ToTable x i j :=
+  measurable_pi_apply (finProdFinEquiv (i, j))
+
+private lemma measurable_expectedCount_fin4 (i j : Fin 2) :
+    Measurable fun x : Fin 4 → ℝ ↦ expectedCount (fin4ToTable x) i j :=
+  ((Finset.measurable_sum _ fun b _ ↦ measurable_fin4ToTable_cell i b).mul
+    (Finset.measurable_sum _ fun a _ ↦ measurable_fin4ToTable_cell a j)).div
+    (Finset.measurable_sum _ fun a _ ↦
+      Finset.measurable_sum _ fun b _ ↦ measurable_fin4ToTable_cell a b)
+
+/-- **Asymptotic `χ²(1)` Distribution of 2×2 Pearson `χ²` (General `HasLaw` Form)**
+(Wasserman, Theorems 15.4 & 15.9): on arbitrary probability spaces `(Ωₙ, Pₙ)`, if
+`Nₙ ~ Multinomial(n, p)` for a strictly positive 2×2 independent law `p`, then
+`pearsonChiSq (fin4ToTable Nₙ) →ᵈ χ²(1)`. -/
+theorem pearsonChiSq_asymptotically_chiSq_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    (hindep_tbl : ∀ i j : Fin 2,
+      simplexToTable p i j = rowSum (simplexToTable p) i * colSum (simplexToTable p) j)
+    {N : ∀ n, Ωn n → Fin 4 → ℕ} {W : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hW : HasLaw W (TauCeti.Probability.chiSquaredMeasure 1) μ') :
+    TendstoInDistribution
+      (fun n ω ↦ pearsonChiSq (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      atTop W P μ' := by
+  have hm_table : Measurable fun x : Fin 4 → ℝ ↦ pearsonChiSq (fin4ToTable x) :=
+    Finset.measurable_sum _ fun i _ ↦ Finset.measurable_sum _ fun j _ ↦
+      (((measurable_fin4ToTable_cell i j).sub (measurable_expectedCount_fin4 i j)).pow_const
+        2).div (measurable_expectedCount_fin4 i j)
+  exact tendstoInDistribution_of_hasLaw_fin4 p hN
+    (fun _ t ↦ pearsonChiSq t) (fun n t ↦ (n : ℝ) * pearsonChiSq t) (fun _ ↦ hm_table)
+    (fun n hn t ↦ pearsonChiSq_const_mul (Nat.cast_pos.2 (by omega)) t)
+    (fun hindep hY ↦ pearsonChiSq_asymptotically_chiSq p hp hindep_tbl hindep hY hW)
+
+/-- **Asymptotic `χ²(1)` Distribution of 2×2 Likelihood Ratio `G²` (General `HasLaw` Form)**
+(Wasserman, Theorems 15.3 & 15.9): on arbitrary probability spaces `(Ωₙ, Pₙ)`, if
+`Nₙ ~ Multinomial(n, p)` for a strictly positive 2×2 independent law `p`, then
+`lrtStatistic (fin4ToTable Nₙ) →ᵈ χ²(1)`. -/
+theorem lrtStatistic_asymptotically_chiSq_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    (hindep_tbl : ∀ i j : Fin 2,
+      simplexToTable p i j = rowSum (simplexToTable p) i * colSum (simplexToTable p) j)
+    {N : ∀ n, Ωn n → Fin 4 → ℕ} {W : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hW : HasLaw W (TauCeti.Probability.chiSquaredMeasure 1) μ') :
+    TendstoInDistribution
+      (fun n ω ↦ lrtStatistic (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      atTop W P μ' := by
+  have hm_table : Measurable fun x : Fin 4 → ℝ ↦ lrtStatistic (fin4ToTable x) :=
+    (Finset.measurable_sum _ fun i _ ↦ Finset.measurable_sum _ fun j _ ↦
+      (measurable_fin4ToTable_cell i j).mul
+        (Real.measurable_log.comp
+          ((measurable_fin4ToTable_cell i j).div (measurable_expectedCount_fin4 i j)))).const_mul 2
+  exact tendstoInDistribution_of_hasLaw_fin4 p hN
+    (fun _ t ↦ lrtStatistic t) (fun n t ↦ (n : ℝ) * lrtStatistic t) (fun _ ↦ hm_table)
+    (fun n hn t ↦ lrtStatistic_const_mul (Nat.cast_pos.2 (by omega)) t)
+    (fun hindep hY ↦ lrtStatistic_asymptotically_chiSq p hp hindep_tbl hindep hY hW)
+
+/-- **Asymptotic Normality of 2×2 Log-Odds Ratio MLE (General `HasLaw` Form)**
+(Wasserman, Theorem 15.6). -/
+theorem logOddsRatio_mle_asymptotically_normal_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ} {W : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hW : HasLaw W (gaussianReal 0
+      ⟨∑ i : Fin 4, (p.weights i : ℝ)⁻¹,
+        Finset.sum_nonneg fun i _ ↦ inv_nonneg.mpr (p.weights i).coe_nonneg⟩) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √(n : ℝ) *
+        (logOddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)) - logOddsRatio (simplexToTable p)))
+      atTop W P μ' :=
+  tendstoInDistribution_of_hasLaw_fin4 p hN
+    (fun n t ↦ √(n : ℝ) * (logOddsRatio t - logOddsRatio (simplexToTable p)))
+    (fun n t ↦ √(n : ℝ) * (logOddsRatio t - logOddsRatio (simplexToTable p)))
+    (fun n ↦ (measurable_logOddsRatio_fin4.sub_const _).const_mul _)
+    (fun n hn t ↦ by rw [logOddsRatio_const_mul (Nat.cast_pos.2 (by omega)).ne'])
+    (fun hindep hY ↦ logOddsRatio_mle_asymptotically_normal p hp hindep hY hW)
+
+/-- **Asymptotic Normality of 2×2 Odds Ratio MLE (General `HasLaw` Form)**
+(Wasserman, Theorem 15.6). -/
+theorem oddsRatio_mle_asymptotically_normal_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ} {W : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hW : HasLaw W (gaussianReal 0
+      (⟨(oddsRatio (simplexToTable p)) ^ 2, sq_nonneg _⟩ *
+        ⟨∑ i : Fin 4, (p.weights i : ℝ)⁻¹,
+          Finset.sum_nonneg fun i _ ↦ inv_nonneg.mpr (p.weights i).coe_nonneg⟩)) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √(n : ℝ) *
+        (oddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)) - oddsRatio (simplexToTable p)))
+      atTop W P μ' :=
+  tendstoInDistribution_of_hasLaw_fin4 p hN
+    (fun n t ↦ √(n : ℝ) * (oddsRatio t - oddsRatio (simplexToTable p)))
+    (fun n t ↦ √(n : ℝ) * (oddsRatio t - oddsRatio (simplexToTable p)))
+    (fun n ↦ (measurable_oddsRatio_fin4.sub_const _).const_mul _)
+    (fun n hn t ↦ by rw [oddsRatio_const_mul (Nat.cast_pos.2 (by omega)).ne'])
+    (fun hindep hY ↦ oddsRatio_mle_asymptotically_normal p hp hindep hY hW)
+
+/-- **Studentized Asymptotic Normality of 2×2 Log-Odds Ratio (General `HasLaw` Form)**
+(Wasserman, Theorem 15.6): for any triangular-array multinomial counts `Nₙ ~ Multinomial(n, p)`
+on `(Ωₙ, Pₙ)`, `(γ̂ₙ - γ) / sê(γ̂ₙ) →ᵈ N(0, 1)`. -/
+theorem logOddsRatio_mle_studentized_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ} {Z : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hZ : HasLaw Z (gaussianReal 0 1) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦
+        (logOddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)) - logOddsRatio (simplexToTable p)) /
+          logOddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      atTop Z P μ' :=
+  tendstoInDistribution_of_hasLaw_fin4 p hN
+    (fun _ t ↦ (logOddsRatio t - logOddsRatio (simplexToTable p)) / logOddsRatioStdErrHat t)
+    (fun n t ↦ (logOddsRatio t - logOddsRatio (simplexToTable p)) /
+      logOddsRatioStdErrHat (fun i j ↦ (n : ℝ) * t i j))
+    (fun _ ↦ (measurable_logOddsRatio_fin4.sub_const _).div measurable_logOddsRatioStdErrHat_fin4)
+    (fun n hn t ↦ by rw [logOddsRatio_const_mul (Nat.cast_pos.2 (by omega)).ne'])
+    (fun hindep hY ↦ logOddsRatio_mle_studentized p hp hindep hY hZ)
+
+/-- **Studentized Asymptotic Normality of 2×2 Odds Ratio (General `HasLaw` Form)**
+(Wasserman, Theorem 15.6): for any triangular-array multinomial counts `Nₙ ~ Multinomial(n, p)`
+on `(Ωₙ, Pₙ)`, `(ψ̂ₙ - ψ) / sê(ψ̂ₙ) →ᵈ N(0, 1)`. -/
+theorem oddsRatio_mle_studentized_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {Ω' : Type*} [MeasurableSpace Ω'] {μ' : Measure Ω'} [IsProbabilityMeasure μ']
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ} {Z : Ω' → ℝ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    (hZ : HasLaw Z (gaussianReal 0 1) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦
+        (oddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)) - oddsRatio (simplexToTable p)) /
+          oddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      atTop Z P μ' :=
+  tendstoInDistribution_of_hasLaw_fin4 p hN
+    (fun _ t ↦ (oddsRatio t - oddsRatio (simplexToTable p)) / oddsRatioStdErrHat t)
+    (fun n t ↦ (oddsRatio t - oddsRatio (simplexToTable p)) /
+      oddsRatioStdErrHat (fun i j ↦ (n : ℝ) * t i j))
+    (fun _ ↦ (measurable_oddsRatio_fin4.sub_const _).div measurable_oddsRatioStdErrHat_fin4)
+    (fun n hn t ↦ by rw [oddsRatio_const_mul (Nat.cast_pos.2 (by omega)).ne'])
+    (fun hindep hY ↦ oddsRatio_mle_studentized p hp hindep hY hZ)
+
+private lemma tendsto_exists_cell_zero_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n)) :
+    Tendsto (fun n ↦ (P n).real {ω | ∃ k : Fin 4, N n ω k = 0}) atTop (𝓝 0) := by
+  let _ := TauCeti.Probability.isProbabilityMeasure_multinomialMeasure 1 p
+  let Ω₀ := ℕ → Fin 4 → ℕ
+  let P₀ : Measure Ω₀ := Measure.infinitePi fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p
+  let Y₀ : ℕ → Ω₀ → Fin 4 → ℕ := fun i ω ↦ ω i
+  have hY₀_law (i : ℕ) : HasLaw (Y₀ i) (TauCeti.Probability.multinomialMeasure 1 p) P₀ :=
+    (measurePreserving_eval_infinitePi
+      (fun _ : ℕ ↦ TauCeti.Probability.multinomialMeasure 1 p) i).hasLaw
+  have hY₀_indep : iIndepFun Y₀ P₀ :=
+    iIndepFun_infinitePi (X := fun _ (x : Fin 4 → ℕ) ↦ x) fun _ ↦ measurable_id
+  let Y_euc : ℕ → Ω₀ → EuclideanSpace ℝ (Fin 4) :=
+    fun i ω ↦ TauCeti.Probability.multinomialToEuclidean (Y₀ i ω)
+  have hindep_euc : iIndepFun Y_euc P₀ :=
+    hY₀_indep.comp (fun _ ↦ TauCeti.Probability.multinomialToEuclidean)
+      fun _ ↦ TauCeti.Probability.measurable_multinomialToEuclidean
+  have hY_euc (i : ℕ) : HasLaw (Y_euc i)
+      ((TauCeti.Probability.multinomialMeasure 1 p).map
+        TauCeti.Probability.multinomialToEuclidean) P₀ :=
+    (HasLaw.mk TauCeti.Probability.measurable_multinomialToEuclidean.aemeasurable rfl).comp
+      (hY₀_law i)
+  let pVec : EuclideanSpace ℝ (Fin 4) :=
+    (EuclideanSpace.equiv (Fin 4) ℝ).symm (fun i ↦ (p.weights i : ℝ))
+  let δ : ℝ := min (p.weights 0 : ℝ) (min (p.weights 1 : ℝ)
+    (min (p.weights 2 : ℝ) (p.weights 3 : ℝ)))
+  have hδ_pos : 0 < δ := lt_min (hp 0) (lt_min (hp 1) (lt_min (hp 2) (hp 3)))
+  have hpHat_lim := (tendstoInMeasure_iff_measureReal_norm.mp
+    (tendstoInMeasure_pHatVec p hindep_euc hY_euc)) δ hδ_pos
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hpHat_lim
+    (Eventually.of_forall fun _ ↦ measureReal_nonneg) ?_
+  filter_upwards [eventually_ge_atTop 1] with n hn
+  let S : Set (Fin 4 → ℕ) := {v | ∃ k : Fin 4, v k = 0}
+  have hS : MeasurableSet S := by
+    have hEq : S = ⋃ k : Fin 4, {v : Fin 4 → ℕ | v k = 0} := by
+      ext v
+      simp [S]
+    rw [hEq]
+    exact MeasurableSet.iUnion fun k ↦ measurable_pi_apply k (measurableSet_singleton 0)
+  have hsum_law := hasLaw_sum_multinomialMeasure_one_fin4 p hY₀_indep hY₀_law n
+  have hlaw_eq :
+      (P n).real {ω | ∃ k : Fin 4, N n ω k = 0} =
+        P₀.real {ω | ∃ k : Fin 4, (∑ j ∈ Finset.range n, Y₀ j ω) k = 0} := by
+    change (P n).real (N n ⁻¹' S) = P₀.real ((fun ω ↦ ∑ j ∈ Finset.range n, Y₀ j ω) ⁻¹' S)
+    rw [measureReal_def, measureReal_def,
+      ← Measure.map_apply_of_aemeasurable (hN n).aemeasurable hS, (hN n).map_eq,
+      ← Measure.map_apply_of_aemeasurable hsum_law.aemeasurable hS, hsum_law.map_eq]
+  rw [hlaw_eq]
+  refine measureReal_mono fun ω ⟨k, hk⟩ ↦ ?_
+  change δ ≤ ‖(pHatVec Y_euc n ω - pVec) - 0‖
+  rw [sub_zero]
+  have hpHat0 : pHatVec Y_euc n ω k = 0 := by
+    simp only [pHatVec, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum, Finset.sum_apply,
+      Y_euc, TauCeti.Probability.multinomialToEuclidean_apply]
+    have hsum0 : ∑ j ∈ Finset.range n, (Y₀ j ω k : ℝ) = 0 := by
+      rw [Finset.sum_apply] at hk
+      rw [← Nat.cast_sum]
+      exact_mod_cast hk
+    rw [hsum0, mul_zero]
+  have hnorm_ge : |(p.weights k : ℝ)| ≤ ‖pHatVec Y_euc n ω - pVec‖ := by
+    have h1 : |pHatVec Y_euc n ω k - pVec k| ≤ ‖pHatVec Y_euc n ω - pVec‖ := by
+      simpa [PiLp.sub_apply] using PiLp.norm_apply_le (pHatVec Y_euc n ω - pVec) k
+    have hpVec_k : pVec k = (p.weights k : ℝ) := rfl
+    rwa [hpHat0, zero_sub, abs_neg, hpVec_k] at h1
+  have hδk : δ ≤ (p.weights k : ℝ) := by
+    fin_cases k
+    · exact min_le_left _ _
+    · exact (min_le_right _ _).trans (min_le_left _ _)
+    · exact (min_le_right _ _).trans ((min_le_right _ _).trans (min_le_left _ _))
+    · exact (min_le_right _ _).trans ((min_le_right _ _).trans (min_le_right _ _))
+  exact hδk.trans (le_trans (le_abs_self _) hnorm_ge)
+
+/-- **Asymptotic `1 - α` Coverage of Log-Odds Ratio Wald Confidence Intervals**
+(Wasserman, Theorem 15.6 / Eq. (15.8)):
+on arbitrary probability spaces `(Ωₙ, Pₙ)` with `Nₙ ~ Multinomial(n, p)` and strictly positive
+`p`, the plug-in normal confidence interval `γ̂ₙ ± z_{α/2} sê(γ̂ₙ)` achieves asymptotic coverage
+`1 - α`. -/
+theorem logOddsRatio_ci_asymptotic_coverage_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) :
+    Tendsto (fun n ↦ (P n).real {ω | logOddsRatio (simplexToTable p) ∈
+        Ch06.normalConfidenceInterval
+          (logOddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+          (logOddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ))) α})
+      atTop (𝓝 (1 - α)) := by
+  have hnorm : Ch06.IsAsymptoticallyNormalIndexed P
+      (fun n ω ↦ logOddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      (fun n ω ↦ logOddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      (logOddsRatio (simplexToTable p)) :=
+    logOddsRatio_mle_studentized_of_hasLaw p hp hN ⟨aemeasurable_id, Measure.map_id⟩
+  have hse_nonpos : Tendsto (fun n ↦ (P n).real
+      {ω | logOddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)) ≤ 0}) atTop (𝓝 0) := by
+    refine squeeze_zero (fun _ ↦ measureReal_nonneg) (fun n ↦ measureReal_mono fun ω hω ↦ ?_)
+      (tendsto_exists_cell_zero_of_hasLaw p hp hN)
+    by_contra hnone
+    have hpos : ∀ k : Fin 4, 0 < (N n ω k : ℝ) := fun k ↦
+      Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun hk ↦ hnone ⟨k, hk⟩)
+    have hse_pos : 0 < logOddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)) :=
+      logOddsRatioStdErrHat_pos fun i j ↦ hpos (finProdFinEquiv (i, j))
+    exact hse_pos.not_ge hω
+  exact Ch06.normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed hα hnorm
+    hse_nonpos
+
+/-- **Asymptotic `1 - α` Coverage of Odds Ratio Wald Confidence Intervals**
+(Wasserman, Theorem 15.6):
+on arbitrary probability spaces `(Ωₙ, Pₙ)` with `Nₙ ~ Multinomial(n, p)` and strictly positive
+`p`, the delta-method normal confidence interval `ψ̂ₙ ± z_{α/2} sê(ψ̂ₙ)` achieves asymptotic
+coverage `1 - α`. -/
+theorem oddsRatio_ci_asymptotic_coverage_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    {N : ∀ n, Ωn n → Fin 4 → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) :
+    Tendsto (fun n ↦ (P n).real {ω | oddsRatio (simplexToTable p) ∈
+        Ch06.normalConfidenceInterval
+          (oddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+          (oddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ))) α})
+      atTop (𝓝 (1 - α)) := by
+  have hnorm : Ch06.IsAsymptoticallyNormalIndexed P
+      (fun n ω ↦ oddsRatio (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      (fun n ω ↦ oddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)))
+      (oddsRatio (simplexToTable p)) :=
+    oddsRatio_mle_studentized_of_hasLaw p hp hN ⟨aemeasurable_id, Measure.map_id⟩
+  have hse_nonpos : Tendsto (fun n ↦ (P n).real
+      {ω | oddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)) ≤ 0}) atTop (𝓝 0) := by
+    refine squeeze_zero (fun _ ↦ measureReal_nonneg) (fun n ↦ measureReal_mono fun ω hω ↦ ?_)
+      (tendsto_exists_cell_zero_of_hasLaw p hp hN)
+    by_contra hnone
+    have hpos : ∀ k : Fin 4, 0 < (N n ω k : ℝ) := fun k ↦
+      Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun hk ↦ hnone ⟨k, hk⟩)
+    have hse_pos : 0 < oddsRatioStdErrHat (fin4ToTable fun k ↦ (N n ω k : ℝ)) :=
+      oddsRatioStdErrHat_pos fun i j ↦ hpos (finProdFinEquiv (i, j))
+    exact hse_pos.not_ge hω
+  exact Ch06.normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed hα hnorm
+    hse_nonpos
+
+private theorem multinomial_mle_maximizes_logLik_fintype {α : Type*} [Fintype α]
+    (x : α → ℕ) (hx : 0 < ∑ a : α, x a) {q : α → ℝ} (hq_nn : ∀ a, 0 ≤ q a)
+    (hq_sum : ∑ a : α, q a = 1) (hq_supp : ∀ a, x a ≠ 0 → 0 < q a) :
+    ∑ a : α, (x a : ℝ) * Real.log (q a) ≤
+      ∑ a : α, (x a : ℝ) * Real.log ((x a : ℝ) / ((∑ b : α, x b : ℕ) : ℝ)) := by
+  classical
+  let e : Fin (Fintype.card α) ≃ α := (Fintype.equivFin α).symm
+  let x' : Fin (Fintype.card α) → ℕ := fun l ↦ x (e l)
+  let q' : Fin (Fintype.card α) → ℝ := fun l ↦ q (e l)
+  have hsum_x : ∑ l : Fin (Fintype.card α), x' l = ∑ a : α, x a := Equiv.sum_comp e x
+  have hx' : 0 < ∑ l : Fin (Fintype.card α), x' l := hsum_x.symm ▸ hx
+  have hq'_nn : ∀ l, 0 ≤ q' l := fun l ↦ hq_nn (e l)
+  have hq'_sum : ∑ l : Fin (Fintype.card α), q' l = 1 := by
+    simpa only [q'] using (Equiv.sum_comp e q).trans hq_sum
+  have hq'_supp : ∀ l, x' l ≠ 0 → 0 < q' l := fun l hl ↦ hq_supp (e l) hl
+  have hmle := Ch14.multinomial_mle_maximizes_logLik x' hx' hq'_nn hq'_sum hq'_supp
+  have hfilt (f : Fin (Fintype.card α) → ℝ) :
+      ∑ l ∈ Finset.univ.filter (fun l : Fin (Fintype.card α) ↦ x' l ≠ 0),
+          (x' l : ℝ) * Real.log (f l) =
+        ∑ l : Fin (Fintype.card α), (x' l : ℝ) * Real.log (f l) := by
+    refine Finset.sum_subset (Finset.filter_subset _ _) fun l _ hl ↦ ?_
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not] at hl
+    simp [hl]
+  rw [hfilt q', hfilt (Ch14.multinomialMLE x' (∑ l, x' l))] at hmle
+  have hL : ∑ a : α, (x a : ℝ) * Real.log (q a) =
+      ∑ l : Fin (Fintype.card α), (x' l : ℝ) * Real.log (q' l) :=
+    (Equiv.sum_comp e fun a ↦ (x a : ℝ) * Real.log (q a)).symm
+  have hR :
+      ∑ a : α, (x a : ℝ) * Real.log ((x a : ℝ) / ((∑ b : α, x b : ℕ) : ℝ)) =
+        ∑ l : Fin (Fintype.card α),
+          (x' l : ℝ) * Real.log (Ch14.multinomialMLE x' (∑ l', x' l') l) := by
+    rw [← Equiv.sum_comp e fun a ↦
+      (x a : ℝ) * Real.log ((x a : ℝ) / ((∑ b : α, x b : ℕ) : ℝ))]
+    refine Finset.sum_congr rfl fun l _ ↦ ?_
+    simp only [Ch14.multinomialMLE, x', hsum_x]
+  rw [hL, hR]
+  exact hmle
+
+/-- **Independence-Model Multinomial MLE for Contingency Tables** (Wasserman, §§15.2–15.3):
+under the null hypothesis `p_{ij} = r_i c_j` of independent row and column marginals `r, c`, the
+independence expected proportions `E_{ij} / n = (R_i / n)(C_j / n)` maximize the multinomial
+log-likelihood `∑_{i, j} X_{ij} log(r_i c_j)`. -/
+theorem multinomial_independence_mle_maximizes_logLik {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (X : ι → κ → ℕ) (hX : 0 < ∑ i : ι, ∑ j : κ, X i j)
+    {r : ι → ℝ} {c : κ → ℝ} (hr_nn : ∀ i, 0 ≤ r i) (hr_sum : ∑ i : ι, r i = 1)
+    (hc_nn : ∀ j, 0 ≤ c j) (hc_sum : ∑ j : κ, c j = 1)
+    (hr_supp : ∀ i, (∑ j : κ, X i j) ≠ 0 → 0 < r i)
+    (hc_supp : ∀ j, (∑ i : ι, X i j) ≠ 0 → 0 < c j) :
+    let Xℝ : ι → κ → ℝ := fun i j ↦ (X i j : ℝ)
+    let n : ℝ := ((∑ i : ι, ∑ j : κ, X i j : ℕ) : ℝ)
+    ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (r i * c j) ≤
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (expectedCount Xℝ i j / n) := by
+  intro Xℝ n
+  let R : ι → ℕ := fun i ↦ ∑ j : κ, X i j
+  let C : κ → ℕ := fun j ↦ ∑ i : ι, X i j
+  have hsum_R : ∑ i : ι, R i = ∑ i : ι, ∑ j : κ, X i j := rfl
+  have hsum_C : ∑ j : κ, C j = ∑ i : ι, ∑ j : κ, X i j := Finset.sum_comm
+  have hn_pos : 0 < n := Nat.cast_pos.mpr hX
+  have htot : tableTotal Xℝ = n := by
+    simp only [tableTotal, Xℝ, n, Nat.cast_sum]
+  have hrow_sum (i : ι) : ∑ j : κ, Xℝ i j = (R i : ℝ) := by
+    simp only [Xℝ, R, Nat.cast_sum]
+  have hcol_sum (j : κ) : ∑ i : ι, Xℝ i j = (C j : ℝ) := by
+    simp only [Xℝ, C, Nat.cast_sum]
+  have hrow_eq (i : ι) : rowSum Xℝ i = (R i : ℝ) := hrow_sum i
+  have hcol_eq (j : κ) : colSum Xℝ j = (C j : ℝ) := hcol_sum j
+  have h_lhs_split :
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (r i * c j) =
+        ∑ i : ι, (R i : ℝ) * Real.log (r i) + ∑ j : κ, (C j : ℝ) * Real.log (c j) := by
+    have hpt (i : ι) (j : κ) :
+        Xℝ i j * Real.log (r i * c j) = Xℝ i j * Real.log (r i) + Xℝ i j * Real.log (c j) := by
+      by_cases hij : X i j = 0
+      · simp [Xℝ, hij]
+      · have hri_ne : R i ≠ 0 := fun h0 ↦ hij <| by
+          have := Finset.sum_eq_zero_iff.mp h0 j (Finset.mem_univ j)
+          exact this
+        have hcj_ne : C j ≠ 0 := fun h0 ↦ hij <| by
+          have := Finset.sum_eq_zero_iff.mp h0 i (Finset.mem_univ i)
+          exact this
+        rw [Real.log_mul (hr_supp i hri_ne).ne' (hc_supp j hcj_ne).ne', mul_add]
+    simp_rw [hpt, Finset.sum_add_distrib]
+    congr 1
+    · refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rw [← Finset.sum_mul, hrow_sum]
+    · rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun j _ ↦ ?_
+      rw [← Finset.sum_mul, hcol_sum]
+  have h_rhs_split :
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (expectedCount Xℝ i j / n) =
+        ∑ i : ι, (R i : ℝ) * Real.log ((R i : ℝ) / n) +
+          ∑ j : κ, (C j : ℝ) * Real.log ((C j : ℝ) / n) := by
+    have hpt (i : ι) (j : κ) :
+        Xℝ i j * Real.log (expectedCount Xℝ i j / n) =
+          Xℝ i j * Real.log ((R i : ℝ) / n) + Xℝ i j * Real.log ((C j : ℝ) / n) := by
+      by_cases hij : X i j = 0
+      · simp [Xℝ, hij]
+      · have hri_pos : 0 < (R i : ℝ) := Nat.cast_pos.mpr <| Nat.pos_of_ne_zero fun h0 ↦
+          hij (Finset.sum_eq_zero_iff.mp h0 j (Finset.mem_univ j))
+        have hcj_pos : 0 < (C j : ℝ) := Nat.cast_pos.mpr <| Nat.pos_of_ne_zero fun h0 ↦
+          hij (Finset.sum_eq_zero_iff.mp h0 i (Finset.mem_univ i))
+        have hexp_eq :
+            expectedCount Xℝ i j / n = ((R i : ℝ) / n) * ((C j : ℝ) / n) := by
+          rw [expectedCount, hrow_eq, hcol_eq, htot]
+          field_simp [hn_pos.ne']
+        rw [hexp_eq, Real.log_mul (div_pos hri_pos hn_pos).ne' (div_pos hcj_pos hn_pos).ne',
+          mul_add]
+    simp_rw [hpt, Finset.sum_add_distrib]
+    congr 1
+    · refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rw [← Finset.sum_mul, hrow_sum]
+    · rw [Finset.sum_comm]
+      refine Finset.sum_congr rfl fun j _ ↦ ?_
+      rw [← Finset.sum_mul, hcol_sum]
+  rw [h_lhs_split, h_rhs_split]
+  refine add_le_add ?_ ?_
+  · simpa only [n, ← hsum_R] using
+      multinomial_mle_maximizes_logLik_fintype R (hsum_R.symm ▸ hX) hr_nn hr_sum hr_supp
+  · simpa only [n, ← hsum_C] using
+      multinomial_mle_maximizes_logLik_fintype C (hsum_C.symm ▸ hX) hc_nn hc_sum hc_supp
+
+/-- **LRT Statistic Derivation via Multinomial Log-Likelihood Ratio** (Wasserman, Theorem 15.3):
+twice the difference between the unrestricted multinomial log-likelihood at `p̂_{ij} = X_{ij} / n`
+and the independence-model maximized log-likelihood at `p̂_{0,ij} = E_{ij} / n` equals
+`lrtStatistic X`. -/
+theorem lrtStatistic_eq_two_mul_logLik_sub {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (X : ι → κ → ℕ) (hX : 0 < ∑ i : ι, ∑ j : κ, X i j) :
+    let Xℝ : ι → κ → ℝ := fun i j ↦ (X i j : ℝ)
+    let n : ℝ := ((∑ i : ι, ∑ j : κ, X i j : ℕ) : ℝ)
+    2 * (∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (Xℝ i j / n) -
+      ∑ i : ι, ∑ j : κ, Xℝ i j * Real.log (expectedCount Xℝ i j / n)) =
+      lrtStatistic Xℝ := by
+  intro Xℝ n
+  have hn_pos : 0 < n := Nat.cast_pos.mpr hX
+  have htot : tableTotal Xℝ = n := by
+    simp only [tableTotal, Xℝ, n, Nat.cast_sum]
+  rw [← Finset.sum_sub_distrib, lrtStatistic]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ ↦ ?_
+  rw [← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun j _ ↦ ?_
+  by_cases hij : X i j = 0
+  · simp [Xℝ, hij]
+  · have hx_pos : 0 < Xℝ i j := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hij)
+    have hrow_pos : 0 < rowSum Xℝ i := by
+      change (0 : ℝ) < ∑ b : κ, (X i b : ℝ)
+      exact hx_pos.trans_le
+        (Finset.single_le_sum (fun b _ ↦ Nat.cast_nonneg (X i b)) (Finset.mem_univ j))
+    have hcol_pos : 0 < colSum Xℝ j := by
+      change (0 : ℝ) < ∑ a : ι, (X a j : ℝ)
+      exact hx_pos.trans_le
+        (Finset.single_le_sum (fun a _ ↦ Nat.cast_nonneg (X a j)) (Finset.mem_univ i))
+    have hE_pos : 0 < expectedCount Xℝ i j := by
+      rw [expectedCount, htot]
+      exact div_pos (mul_pos hrow_pos hcol_pos) hn_pos
+    rw [← mul_sub, Real.log_div hx_pos.ne' hn_pos.ne', Real.log_div hE_pos.ne' hn_pos.ne',
+      sub_sub_sub_cancel_right, ← Real.log_div hx_pos.ne' hE_pos.ne']
+
+private theorem tendsto_prob_gt_chiSquaredQuantile_indexed
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    {T : ∀ n, Ωn n → ℝ} {df α : ℝ} (hdf : 0 < df) (hα : α ∈ Set.Ioo (0 : ℝ) 1)
+    (hT : let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure df) :=
+        TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure hdf.le
+      TendstoInDistribution T atTop (id : ℝ → ℝ) P
+        (TauCeti.Probability.chiSquaredMeasure df)) :
+    Tendsto (fun n ↦ (P n).real {ω | Ch10.chiSquaredQuantile df (1 - α) < T n ω})
+      atTop (𝓝 α) := by
+  let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure df) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure hdf.le
+  let c : ℝ := Ch10.chiSquaredQuantile df (1 - α)
+  let s : Set ℝ := Set.Ioi c
+  have hfront : ((TauCeti.Probability.chiSquaredMeasure df).map (id : ℝ → ℝ)) (frontier s) = 0 := by
+    rw [Measure.map_id, frontier_Ioi]
+    exact TauCeti.Probability.chiSquaredMeasure_singleton hdf c
+  have hlim := MeasureTheory.ProbabilityMeasure.tendsto_measure_of_null_frontier_of_tendsto'
+    hT.tendsto hfront
+  have hreal := (ENNReal.tendsto_toReal
+    (measure_ne_top ((TauCeti.Probability.chiSquaredMeasure df).map (id : ℝ → ℝ)) s)).comp hlim
+  have hmass : (((TauCeti.Probability.chiSquaredMeasure df).map (id : ℝ → ℝ)) s).toReal = α := by
+    rw [← measureReal_def, Measure.map_id]
+    change (TauCeti.Probability.chiSquaredMeasure df).real (Set.Ioi c) = α
+    rw [← Set.compl_Iic, measureReal_compl measurableSet_Iic, measureReal_def, measure_univ,
+      ENNReal.toReal_one, ← ProbabilityTheory.cdf_eq_real]
+    have hcdf := Ch10.cdf_chiSquaredQuantile hdf (u := 1 - α)
+      ⟨by linarith [hα.2], by linarith [hα.1]⟩
+    change 1 - ProbabilityTheory.cdf (TauCeti.Probability.chiSquaredMeasure df)
+      (Ch10.chiSquaredQuantile df (1 - α)) = α
+    rw [hcdf]
+    ring
+  rw [hmass] at hreal
+  refine hreal.congr fun n ↦ ?_
+  change ((P n).map (T n)).real s = (P n).real {ω | c < T n ω}
+  rw [measureReal_def, Measure.map_apply_of_aemeasurable (hT.forall_aemeasurable n)
+    measurableSet_Ioi]
+  rfl
+
+/-- **Asymptotic Level-`α` 2×2 Pearson `χ²` Test for Independence** (Wasserman, Theorem 15.4):
+on arbitrary probability spaces `(Ωₙ, Pₙ)` with `Nₙ ~ Multinomial(n, p)` under a strictly
+positive independent 2×2 distribution `p`, rejecting `H₀` when `pearsonChiSq Nₙ > χ²_{1, 1 - α}`
+has asymptotic type I error probability `α`. -/
+theorem pearsonChiSqTest2x2_asymptotic_size_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    (hindep_tbl : ∀ i j : Fin 2,
+      simplexToTable p i j = rowSum (simplexToTable p) i * colSum (simplexToTable p) j)
+    {N : ∀ n, Ωn n → Fin 4 → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) :
+    Tendsto (fun n ↦ (P n).real {ω | Ch10.chiSquaredQuantile 1 (1 - α) <
+      pearsonChiSq (fin4ToTable fun k ↦ (N n ω k : ℝ))}) atTop (𝓝 α) := by
+  let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure 1) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure zero_le_one
+  have hW : HasLaw (id : ℝ → ℝ) (TauCeti.Probability.chiSquaredMeasure 1)
+      (TauCeti.Probability.chiSquaredMeasure 1) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  exact tendsto_prob_gt_chiSquaredQuantile_indexed zero_lt_one hα
+    (pearsonChiSq_asymptotically_chiSq_of_hasLaw p hp hindep_tbl hN hW)
+
+/-- **Asymptotic Level-`α` 2×2 Likelihood Ratio Test for Independence** (Wasserman, Theorem 15.3):
+on arbitrary probability spaces `(Ωₙ, Pₙ)` with `Nₙ ~ Multinomial(n, p)` under a strictly
+positive independent 2×2 distribution `p`, rejecting `H₀` when `lrtStatistic Nₙ > χ²_{1, 1 - α}`
+has asymptotic type I error probability `α`. -/
+theorem lrtTest2x2_asymptotic_size_of_hasLaw
+    {Ωn : ℕ → Type*} [∀ n, MeasurableSpace (Ωn n)]
+    {P : ∀ n, Measure (Ωn n)} [∀ n, IsProbabilityMeasure (P n)]
+    (p : StdSimplex NNReal (Fin 4)) (hp : ∀ i : Fin 4, 0 < (p.weights i : ℝ))
+    (hindep_tbl : ∀ i j : Fin 2,
+      simplexToTable p i j = rowSum (simplexToTable p) i * colSum (simplexToTable p) j)
+    {N : ∀ n, Ωn n → Fin 4 → ℕ}
+    (hN : ∀ n, HasLaw (N n) (TauCeti.Probability.multinomialMeasure n p) (P n))
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) :
+    Tendsto (fun n ↦ (P n).real {ω | Ch10.chiSquaredQuantile 1 (1 - α) <
+      lrtStatistic (fin4ToTable fun k ↦ (N n ω k : ℝ))}) atTop (𝓝 α) := by
+  let : IsProbabilityMeasure (TauCeti.Probability.chiSquaredMeasure 1) :=
+    TauCeti.Probability.isProbabilityMeasure_chiSquaredMeasure zero_le_one
+  have hW : HasLaw (id : ℝ → ℝ) (TauCeti.Probability.chiSquaredMeasure 1)
+      (TauCeti.Probability.chiSquaredMeasure 1) :=
+    ⟨aemeasurable_id, Measure.map_id⟩
+  exact tendsto_prob_gt_chiSquaredQuantile_indexed zero_lt_one hα
+    (lrtStatistic_asymptotically_chiSq_of_hasLaw p hp hindep_tbl hN hW)
+
+/-- **Four-Cell Multinomial Likelihood Function** for positive 2×2 count tables (Wasserman,
+Theorem 15.6): `L(q; x) = ∏_{i ∈ Fin 4} q_i^{x_i}`. -/
+noncomputable def multinomialLikelihood4
+    (q : {q : Fin 4 → ℝ // (∀ i, 0 < q i) ∧ ∑ i, q i = 1})
+    (x : {x : Fin 4 → ℕ // ∀ i, 0 < x i}) : ℝ :=
+  ∏ i : Fin 4, (q.val i) ^ (x.val i)
+
+/-- **Four-Cell Multinomial MLE `p̂_i = X_i / n`** packaged on the positive simplex (Wasserman,
+Theorems 14.5 & 15.6). -/
+noncomputable def multinomialMLE4 (x : {x : Fin 4 → ℕ // ∀ i, 0 < x i}) :
+    {q : Fin 4 → ℝ // (∀ i, 0 < q i) ∧ ∑ i, q i = 1} :=
+  let n : ℕ := ∑ l : Fin 4, x.val l
+  have hn_pos : 0 < n := by
+    refine Nat.lt_of_lt_of_le (x.property 0) ?_
+    exact Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _) (Finset.mem_univ 0)
+  ⟨Ch14.multinomialMLE x.val n,
+    ⟨fun i ↦ div_pos (Nat.cast_pos.mpr (x.property i)) (Nat.cast_pos.mpr hn_pos),
+      Ch14.multinomialMLE_sum_eq_one x.val hn_pos⟩⟩
+
+/-- **Maximality of `multinomialMLE4`** (Wasserman, Theorems 14.5 & 15.6):
+`multinomialMLE4` satisfies `Ch09.IsMLE multinomialLikelihood4`. -/
+theorem multinomialMLE4_isMLE : Ch09.IsMLE multinomialLikelihood4 multinomialMLE4 := by
+  intro x q
+  have hn_pos : 0 < ∑ l : Fin 4, x.val l :=
+    Nat.lt_of_lt_of_le (x.property 0) <| Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _)
+      (Finset.mem_univ 0)
+  have hmle := Ch14.multinomial_mle_maximizes_logLik x.val hn_pos
+    (fun i ↦ (q.property.left i).le) q.property.right (fun i _ ↦ q.property.left i)
+  have hfilt : Finset.univ.filter (fun i : Fin 4 ↦ x.val i ≠ 0) = Finset.univ :=
+    Finset.filter_true_of_mem fun i _ ↦ (x.property i).ne'
+  rw [hfilt] at hmle
+  have hexp (u : Fin 4 → ℝ) (hu : ∀ i, 0 < u i) :
+      ∏ i : Fin 4, (u i) ^ (x.val i) =
+        Real.exp (∑ i : Fin 4, (x.val i : ℝ) * Real.log (u i)) := by
+    rw [Real.exp_sum]
+    refine Finset.prod_congr rfl fun i _ ↦ ?_
+    rw [← Real.log_pow, Real.exp_log (pow_pos (hu i) _)]
+  simp only [multinomialLikelihood4]
+  rw [hexp q.val q.property.left, hexp (multinomialMLE4 x).val (multinomialMLE4 x).property.left]
+  exact Real.exp_le_exp.mpr hmle
+
+/-- **Plug-In Odds Ratio `ψ̂` Equals Odds Ratio of Multinomial MLE `p̂`** (Wasserman,
+Theorem 15.6). -/
+theorem oddsRatio_multinomialMLE_eq (x : Fin 4 → ℕ) (hx : 0 < ∑ l : Fin 4, x l) :
+    oddsRatio (fin4ToTable (Ch14.multinomialMLE x (∑ l : Fin 4, x l))) =
+      oddsRatio (fin4ToTable fun k ↦ (x k : ℝ)) := by
+  have hn_ne : ((∑ l : Fin 4, x l : ℕ) : ℝ) ≠ 0 := (Nat.cast_pos.mpr hx).ne'
+  have hsc :
+      fin4ToTable (Ch14.multinomialMLE x (∑ l : Fin 4, x l)) =
+        fun i j ↦ ((∑ l : Fin 4, x l : ℕ) : ℝ)⁻¹ * fin4ToTable (fun k ↦ (x k : ℝ)) i j := by
+    ext i j
+    simp only [fin4ToTable, Ch14.multinomialMLE, div_eq_inv_mul]
+  rw [hsc]
+  exact oddsRatio_const_mul (inv_ne_zero hn_ne) _
+
+/-- **Plug-In Log-Odds Ratio `γ̂` Equals Log-Odds Ratio of Multinomial MLE `p̂`** (Wasserman,
+Theorem 15.6). -/
+theorem logOddsRatio_multinomialMLE_eq (x : Fin 4 → ℕ) (hx : 0 < ∑ l : Fin 4, x l) :
+    logOddsRatio (fin4ToTable (Ch14.multinomialMLE x (∑ l : Fin 4, x l))) =
+      logOddsRatio (fin4ToTable fun k ↦ (x k : ℝ)) := by
+  simp only [logOddsRatio, oddsRatio_multinomialMLE_eq x hx]
+
+/-- **MLE Equivariance for the 2×2 Odds Ratio `ψ̂`** (Wasserman, Theorems 9.14 & 15.6):
+via `Ch09.profileLikelihood`, `ψ̂ = (X₀₀ X₁₁)/(X₀₁ X₁₀)` is an MLE of the profile likelihood
+induced from `multinomialLikelihood4` by `q ↦ oddsRatio (fin4ToTable q)`. -/
+theorem oddsRatio_isMLE_profileLikelihood :
+    Ch09.IsMLE
+      (Ch09.profileLikelihood multinomialLikelihood4 fun q ↦ oddsRatio (fin4ToTable q.val))
+      fun x ↦ oddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+  have heq :
+      (fun x : {x : Fin 4 → ℕ // ∀ i, 0 < x i} ↦
+          oddsRatio (fin4ToTable (multinomialMLE4 x).val)) =
+        fun x ↦ oddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+    ext x
+    have hn_pos : 0 < ∑ l : Fin 4, x.val l :=
+      Nat.lt_of_lt_of_le (x.property 0) <| Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _)
+        (Finset.mem_univ 0)
+    exact oddsRatio_multinomialMLE_eq x.val hn_pos
+  rw [← heq]
+  exact Ch09.isMLE_profileLikelihood_of_nonneg multinomialMLE4_isMLE
+    (fun x ↦ Finset.prod_nonneg fun i _ ↦
+      (pow_pos ((multinomialMLE4 x).property.left i) _).le) _
+
+/-- **MLE Equivariance for the 2×2 Log-Odds Ratio `γ̂`** (Wasserman, Theorems 9.14 & 15.6):
+via `Ch09.profileLikelihood`, `γ̂ = log ψ̂` is an MLE of the profile likelihood induced from
+`multinomialLikelihood4` by `q ↦ logOddsRatio (fin4ToTable q)`. -/
+theorem logOddsRatio_isMLE_profileLikelihood :
+    Ch09.IsMLE
+      (Ch09.profileLikelihood multinomialLikelihood4 fun q ↦ logOddsRatio (fin4ToTable q.val))
+      fun x ↦ logOddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+  have heq :
+      (fun x : {x : Fin 4 → ℕ // ∀ i, 0 < x i} ↦
+          logOddsRatio (fin4ToTable (multinomialMLE4 x).val)) =
+        fun x ↦ logOddsRatio (fin4ToTable fun k ↦ (x.val k : ℝ)) := by
+    ext x
+    have hn_pos : 0 < ∑ l : Fin 4, x.val l :=
+      Nat.lt_of_lt_of_le (x.property 0) <| Finset.single_le_sum (fun _ _ ↦ Nat.zero_le _)
+        (Finset.mem_univ 0)
+    exact logOddsRatio_multinomialMLE_eq x.val hn_pos
+  rw [← heq]
+  exact Ch09.isMLE_profileLikelihood_of_nonneg multinomialMLE4_isMLE
+    (fun x ↦ Finset.prod_nonneg fun i _ ↦
+      (pow_pos ((multinomialMLE4 x).property.left i) _).le) _
+
+end HasLawMultinomial2x2
 
 section TwoSampleKSLimit
 

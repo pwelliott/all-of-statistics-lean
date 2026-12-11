@@ -13,7 +13,12 @@ public import TauCeti.Probability.Kernel.Invariance
 public import TauCeti.Probability.Kernel.MetropolisHastings
 public import TauCeti.Statistics.Bayes.MetropolisHastings
 
+import Mathlib.Analysis.PSeries
 import Mathlib.MeasureTheory.Integral.Prod
+import TauCeti.MeasureTheory.Measure.TotalVariation.Integral
+import TauCeti.Probability.Kernel.Composition.IntegralCompProd
+import TauCeti.Probability.Kernel.Composition.MeasureCompProd
+import TauCeti.Probability.Kernel.Composition.Power
 
 /-!
 # Chapter 24: Simulation Methods
@@ -25,14 +30,14 @@ Formalization of foundational Monte Carlo and MCMC results from Chapter 24 of La
   unbiasedness, variance reduction `Var(Î) = σ² / n`, almost sure convergence via SLLN, and
   asymptotic normality via the CLT.
 * **Importance Sampling** (Wasserman, Section 24.3 & Theorem 24.5): importance-weighted estimator,
-  unbiasedness under support domination, and optimality of the proposal density
-  `g*(x) = |h(x)| f(x) / ∫ |h(s)| f(s) dν` minimizing both second moment and variance.
+  unbiasedness, variance `Var(Î) = Var_g(h f / g) / n`, SLLN, CLT, and optimality of the
+  proposal density `g*(x) = |h(x)| f(x) / ∫ |h(s)| f(s) dν`.
 * **Metropolis–Hastings MCMC** (Wasserman, Section 24.4): general-kernel acceptance and
   reversibility (`ProbabilityTheory.Kernel.metropolisHastings`), continuous-density MH kernels
-  (`mhDensityKernel`, detailed balance & stationarity w.r.t. density `f dν`, symmetric and
-  independence proposal specializations), and finite-state MH acceptance, detailed balance,
-  Markovicity, stationarity (`TauCeti.metropolisHastingsKernel`), and ergodic convergence
-  (`mh_ergodic_convergence`).
+  (`mhDensityKernel`, detailed balance, stationarity & normalization w.r.t. density `f dν`,
+  symmetric and independence proposal specializations, continuous-space Doeblin minorization
+  total-variation geometric ergodicity and sample-average SLLN, countable discrete `L¹(π)`
+  ergodicity), and finite-state MH ergodic convergence (`mh_ergodic_convergence`).
 -/
 
 @[expose] public section
@@ -373,6 +378,130 @@ theorem importanceSampling_optimal_variance {α : Type*} [MeasurableSpace α]
   rw [hmeanStar, hmean, importanceSampling_optimal_second_moment hh hf hf_nn hc]
   exact sub_le_sub_right (importanceSampling_second_moment_ge hg hf_nn h_supp hw) _
 
+/-- **Variance of Importance Sampling Estimator** (Wasserman, Section 24.3):
+for i.i.d. draws `X_i ~ μ_g` with `importanceWeight h f g ∈ L²(μ_g)` and `n ≥ 1`,
+`Var(Î_n) = Var_{μ_g}(h f / g) / n`. -/
+theorem importanceSampling_variance {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {μ_g ν : Measure α} {h f g : α → ℝ}
+    {X : ℕ → Ω → α} (hh : Measurable h) (hf : Measurable f)
+    (hg : TauCeti.HasDensity μ_g ν g) (hindep : iIndepFun X μ)
+    (hX : ∀ i, HasLaw (X i) μ_g μ) (hmem : MemLp (importanceWeight h f g) 2 μ_g)
+    {n : ℕ} (hn : 0 < n) :
+    Var[importanceEstimate h f g X n; μ] = Var[importanceWeight h f g; μ_g] / (n : ℝ) := by
+  have hw_meas : Measurable (importanceWeight h f g) := (hh.mul hf).div hg.measurable
+  have hident : ∀ i, IdentDistrib (X i) (X 0) μ μ := fun i ↦
+    ⟨(hX i).aemeasurable, (hX 0).aemeasurable, by rw [(hX i).map_eq, (hX 0).map_eq]⟩
+  have hmem0 : MemLp (fun ω ↦ importanceWeight h f g (X 0 ω)) 2 μ := by
+    rw [← Function.comp_def, ← memLp_map_measure_iff hw_meas.aestronglyMeasurable
+      (hX 0).aemeasurable, (hX 0).map_eq]
+    exact hmem
+  change Var[mcEstimate (importanceWeight h f g) X n; μ] = _
+  rw [mcEstimate_variance hw_meas hindep hident hmem0 hn]
+  have hvar0 : Var[fun ω ↦ importanceWeight h f g (X 0 ω); μ] =
+      Var[importanceWeight h f g; μ_g] := by
+    rw [← (hX 0).map_eq, variance_map hw_meas.aemeasurable (hX 0).aemeasurable]
+    rfl
+  rw [hvar0]
+
+/-- **Second Moment of Importance Sampling Weight** (Wasserman, Section 24.3):
+`∫ (h * f / g)² dμ_g = ∫ h² f² / g dν` when `g > 0` `ν`-a.e. on `{h * f ≠ 0}`. -/
+theorem importanceSampling_second_moment_eq {α : Type*} [MeasurableSpace α]
+    {μ_g ν : Measure α} {h f g : α → ℝ}
+    (hg : TauCeti.HasDensity μ_g ν g)
+    (h_supp : ∀ᵐ x ∂ν, h x * f x ≠ 0 → 0 < g x) :
+    ∫ x, (importanceWeight h f g x) ^ 2 ∂μ_g =
+      ∫ x, (h x) ^ 2 * (f x) ^ 2 / g x ∂ν := by
+  rw [hg.integral_mul_eq]
+  refine integral_congr_ae ?_
+  filter_upwards [h_supp] with x hx
+  by_cases hzero : h x * f x = 0
+  · rcases mul_eq_zero.mp hzero with hh | hf
+    · simp [importanceWeight, hh]
+    · simp [importanceWeight, hf]
+  · have hgpos : g x ≠ 0 := (hx hzero).ne'
+    simp only [importanceWeight, div_pow, mul_pow]
+    field_simp [hgpos]
+
+/-- **Explicit Integral Variance Formula for Importance Sampling** (Wasserman, Section 24.3):
+for i.i.d. draws `X_i ~ μ_g` with `h * f / g ∈ L²(μ_g)`, `g > 0` `ν`-a.e. on `{h * f ≠ 0}`,
+and `n ≥ 1`, `Var(Î_n) = ((∫ h² f² / g dν) - (∫ h f dν)²) / n`. -/
+theorem importanceSampling_variance_eq_integral {Ω α : Type*}
+    [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {μ_g ν : Measure α} {h f g : α → ℝ}
+    {X : ℕ → Ω → α} (hh : Measurable h) (hf : Measurable f)
+    (hg : TauCeti.HasDensity μ_g ν g) (hindep : iIndepFun X μ)
+    (hX : ∀ i, HasLaw (X i) μ_g μ)
+    (h_supp : ∀ᵐ x ∂ν, h x * f x ≠ 0 → 0 < g x)
+    (hmem : MemLp (importanceWeight h f g) 2 μ_g)
+    {n : ℕ} (hn : 0 < n) :
+    Var[importanceEstimate h f g X n; μ] =
+      ((∫ x, (h x) ^ 2 * (f x) ^ 2 / g x ∂ν) - (∫ x, h x * f x ∂ν) ^ 2) / (n : ℝ) := by
+  have : IsProbabilityMeasure μ_g := ⟨by
+    rw [← (hX 0).map_eq, Measure.map_apply_of_aemeasurable (hX 0).aemeasurable .univ,
+      Set.preimage_univ, measure_univ]⟩
+  rw [importanceSampling_variance hh hf hg hindep hX hmem hn, variance_eq_sub hmem]
+  change ((∫ x, importanceWeight h f g x ^ 2 ∂μ_g) -
+      (∫ x, importanceWeight h f g x ∂μ_g) ^ 2) / (n : ℝ) = _
+  rw [importanceSampling_second_moment_eq hg h_supp, importanceSampling_integral_eq hg h_supp]
+
+/-- **Almost Sure Convergence of Importance Sampling (SLLN)** (Wasserman, Section 24.3):
+for i.i.d. draws `X_i ~ μ_g` with `importanceWeight h f g ∈ L¹(μ_g)` and `h f ≠ 0 → g > 0`
+`ν`-a.e., `importanceEstimate h f g X n → ∫ h f dν` almost surely. -/
+theorem importanceSampling_tendsto_ae {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {μ_g ν : Measure α} {h f g : α → ℝ}
+    {X : ℕ → Ω → α} (hh : Measurable h) (hf : Measurable f)
+    (hg : TauCeti.HasDensity μ_g ν g) (hindep : iIndepFun X μ)
+    (hX : ∀ i, HasLaw (X i) μ_g μ)
+    (h_supp : ∀ᵐ x ∂ν, h x * f x ≠ 0 → 0 < g x)
+    (hint : Integrable (importanceWeight h f g) μ_g) :
+    ∀ᵐ ω ∂μ, Tendsto (fun n ↦ importanceEstimate h f g X n ω) atTop
+      (𝓝 (∫ x, h x * f x ∂ν)) := by
+  have hw_meas : Measurable (importanceWeight h f g) := (hh.mul hf).div hg.measurable
+  have hident : ∀ i, IdentDistrib (X i) (X 0) μ μ := fun i ↦
+    ⟨(hX i).aemeasurable, (hX 0).aemeasurable, by rw [(hX i).map_eq, (hX 0).map_eq]⟩
+  have hint0 : Integrable (fun ω ↦ importanceWeight h f g (X 0 ω)) μ :=
+    (integrable_map_measure hw_meas.aestronglyMeasurable (hX 0).aemeasurable).mp
+      (by rwa [(hX 0).map_eq])
+  have hmean0 : μ[fun ω ↦ importanceWeight h f g (X 0 ω)] = ∫ x, h x * f x ∂ν := by
+    change ∫ ω, importanceWeight h f g (X 0 ω) ∂μ = ∫ x, h x * f x ∂ν
+    rw [← integral_map (hX 0).aemeasurable hw_meas.aestronglyMeasurable, (hX 0).map_eq]
+    exact importanceSampling_integral_eq hg h_supp
+  simpa only [importanceEstimate, hmean0] using mcEstimate_tendsto_ae hw_meas hindep hident hint0
+
+/-- **Central Limit Theorem for Importance Sampling** (Wasserman, Section 24.3):
+for i.i.d. draws `X_i ~ μ_g` with `importanceWeight h f g ∈ L²(μ_g)` and `h f ≠ 0 → g > 0`
+`ν`-a.e., `√n * (importanceEstimate h f g X n - ∫ h f dν) →ᵈ N(0, Var_{μ_g}(h f / g))`. -/
+theorem importanceSampling_clt {Ω Ω' α : Type*} [MeasurableSpace Ω] [MeasurableSpace Ω']
+    [MeasurableSpace α] {μ : Measure Ω} {μ' : Measure Ω'}
+    [IsProbabilityMeasure μ] [IsProbabilityMeasure μ'] {μ_g ν : Measure α}
+    {h f g : α → ℝ} {X : ℕ → Ω → α} {Z : Ω' → ℝ}
+    (hh : Measurable h) (hf : Measurable f) (hg : TauCeti.HasDensity μ_g ν g)
+    (hindep : iIndepFun X μ) (hX : ∀ i, HasLaw (X i) μ_g μ)
+    (h_supp : ∀ᵐ x ∂ν, h x * f x ≠ 0 → 0 < g x)
+    (hmem : MemLp (importanceWeight h f g) 2 μ_g)
+    (hZ : HasLaw Z (gaussianReal 0 Var[importanceWeight h f g; μ_g].toNNReal) μ') :
+    TendstoInDistribution
+      (fun (n : ℕ) ω ↦ √(n : ℝ) * (importanceEstimate h f g X n ω - ∫ x, h x * f x ∂ν))
+      atTop Z (fun _ ↦ μ) μ' := by
+  have hw_meas : Measurable (importanceWeight h f g) := (hh.mul hf).div hg.measurable
+  have hident : ∀ i, IdentDistrib (X i) (X 0) μ μ := fun i ↦
+    ⟨(hX i).aemeasurable, (hX 0).aemeasurable, by rw [(hX i).map_eq, (hX 0).map_eq]⟩
+  have hmem0 : MemLp (fun ω ↦ importanceWeight h f g (X 0 ω)) 2 μ := by
+    rw [← Function.comp_def, ← memLp_map_measure_iff hw_meas.aestronglyMeasurable
+      (hX 0).aemeasurable, (hX 0).map_eq]
+    exact hmem
+  have hmean0 : μ[fun ω ↦ importanceWeight h f g (X 0 ω)] = ∫ x, h x * f x ∂ν := by
+    change ∫ ω, importanceWeight h f g (X 0 ω) ∂μ = ∫ x, h x * f x ∂ν
+    rw [← integral_map (hX 0).aemeasurable hw_meas.aestronglyMeasurable, (hX 0).map_eq]
+    exact importanceSampling_integral_eq hg h_supp
+  have hvar0 : Var[fun ω ↦ importanceWeight h f g (X 0 ω); μ] =
+      Var[importanceWeight h f g; μ_g] := by
+    rw [← (hX 0).map_eq, variance_map hw_meas.aemeasurable (hX 0).aemeasurable]
+    rfl
+  rw [← hvar0] at hZ
+  have hclt := mcEstimate_clt hw_meas hindep hident hmem0 hZ
+  simpa only [importanceEstimate, hmean0] using hclt
+
 end ImportanceSampling
 
 section MetropolisHastings
@@ -672,6 +801,730 @@ theorem mh_ergodic_convergence {ι : Type*} [Fintype ι] [Nonempty ι] [Decidabl
   refine ⟨hprob, hinv, hlim, htv, fun ν _ g ↦ ?_⟩
   let M : ℝ := Finset.univ.sup' Finset.univ_nonempty (fun x ↦ |g x|)
   exact herg_avg ν g M fun x ↦ Finset.le_sup' (fun y ↦ |g y|) (Finset.mem_univ x)
+
+/-- **Normalized Continuous-Density Stationarity** (Wasserman, Section 24.4):
+when `f` integrates to `1` under `σ`-finite `ν` and `q(x, ·)` integrates to `1`,
+`π = ν.withDensity (ofReal ∘ f)` is an invariant probability measure for `mhDensityKernel ν f q`.
+-/
+theorem mhDensityKernel_invariant_prob {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f : X → ℝ} {q : X → X → ℝ}
+    (hf_meas : Measurable f) (hf_nn : ∀ x, 0 ≤ f x)
+    (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂ν = 1)
+    (hq_meas : Measurable (Function.uncurry q)) (hq_nn : ∀ x y, 0 ≤ q x y)
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂ν = 1) :
+    let π := ν.withDensity fun x ↦ ENNReal.ofReal (f x)
+    IsProbabilityMeasure π ∧ (mhDensityKernel ν f q).Invariant π := by
+  intro π
+  refine ⟨⟨?_⟩, mhDensityKernel_invariant ν hf_meas hf_nn hq_meas hq_nn hq_int⟩
+  change (ν.withDensity fun x ↦ ENNReal.ofReal (f x)) univ = 1
+  rw [withDensity_apply _ .univ, Measure.restrict_univ, hf_int]
+
+/-- **Normalized Continuous-Density Stationary Distribution** (Wasserman, Section 24.4):
+packages `mhDensityKernel_invariant_prob` as `Ch23.IsStationaryDistribution`. -/
+theorem mhDensityKernel_isStationaryDistribution {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f : X → ℝ} {q : X → X → ℝ}
+    (hf_meas : Measurable f) (hf_nn : ∀ x, 0 ≤ f x)
+    (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂ν = 1)
+    (hq_meas : Measurable (Function.uncurry q)) (hq_nn : ∀ x y, 0 ≤ q x y)
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂ν = 1) :
+    Ch23.IsStationaryDistribution (mhDensityKernel ν f q)
+      (ν.withDensity fun x ↦ ENNReal.ofReal (f x)) :=
+  mhDensityKernel_invariant_prob ν hf_meas hf_nn hf_int hq_meas hq_nn hq_int
+
+private theorem measureReal_comp_apply {X : Type*} [MeasurableSpace X]
+    (κ : Kernel X X) [IsMarkovKernel κ] (μ : Measure X) [IsProbabilityMeasure μ]
+    {A : Set X} (hA : MeasurableSet A) :
+    (κ ∘ₘ μ).real A = ∫ x, (κ x).real A ∂μ := by
+  rw [measureReal_def, Measure.bind_apply hA κ.aemeasurable]
+  simp only [measureReal_def]
+  symm
+  exact integral_toReal (κ.measurable_coe hA).aemeasurable (ae_of_all _ fun x ↦ measure_lt_top _ _)
+
+/-- **One-Step Total-Variation Contraction under Doeblin Minorization** (Wasserman, §24.4):
+if a Markov kernel `κ` satisfies `κ(x, A) ≥ ε · ψ(A)` for every `x` and measurable `A` (with
+probability measure `ψ` and `0 < ε ≤ 1`), then
+`tvDist (κ ∘ₘ μ₁) (κ ∘ₘ μ₂) ≤ (1 - ε) * tvDist μ₁ μ₂`. -/
+theorem tvDist_comp_le_of_minorization {X : Type*} [MeasurableSpace X]
+    (κ : Kernel X X) [IsMarkovKernel κ] {μ₁ μ₂ ψ : Measure X}
+    [IsProbabilityMeasure μ₁] [IsProbabilityMeasure μ₂] [IsProbabilityMeasure ψ]
+    {ε : ℝ} (hε_pos : 0 < ε) (hε_le : ε ≤ 1)
+    (hmin : ∀ x A, MeasurableSet A → ENNReal.ofReal ε * ψ A ≤ κ x A) :
+    tvDist (κ ∘ₘ μ₁) (κ ∘ₘ μ₂) ≤ (1 - ε) * tvDist μ₁ μ₂ := by
+  let d : ℝ := ((1 - ε) / 2) * tvDist μ₁ μ₂
+  have hd_nn : 0 ≤ d := mul_nonneg (div_nonneg (sub_nonneg.mpr hε_le) zero_le_two) tvDist_nonneg
+  have hset : ∀ A : Set X, MeasurableSet A →
+      |(κ ∘ₘ μ₁).real A - (κ ∘ₘ μ₂).real A| ≤ d := by
+    intro A hA
+    have hlow (x : X) : ε * ψ.real A ≤ (κ x).real A := by
+      have h1 := ENNReal.toReal_mono (measure_ne_top (κ x) A) (hmin x A hA)
+      rwa [ENNReal.toReal_mul, ENNReal.toReal_ofReal hε_pos.le,
+        ← measureReal_def, ← measureReal_def] at h1
+    have hlow_compl (x : X) : ε * ψ.real Aᶜ ≤ (κ x).real Aᶜ := by
+      have h1 := ENNReal.toReal_mono (measure_ne_top (κ x) Aᶜ) (hmin x Aᶜ hA.compl)
+      rwa [ENNReal.toReal_mul, ENNReal.toReal_ofReal hε_pos.le,
+        ← measureReal_def, ← measureReal_def] at h1
+    have hhigh (x : X) : (κ x).real A ≤ 1 - ε + ε * ψ.real A := by
+      have hck : (κ x).real Aᶜ = 1 - (κ x).real A := by
+        simpa [measureReal_def] using measureReal_compl (μ := κ x) hA
+      have hcψ : ψ.real Aᶜ = 1 - ψ.real A := by
+        simpa [measureReal_def] using measureReal_compl (μ := ψ) hA
+      have h2 := hlow_compl x
+      rw [hck, hcψ] at h2
+      linarith
+    let c : ℝ := ε * ψ.real A + (1 - ε) / 2
+    let f : X → ℝ := fun x ↦ (κ x).real A - c
+    have hf_meas : Measurable f := (κ.measurable_coe hA).ennreal_toReal.sub_const c
+    have hbound : ∀ x, ‖f x‖ ≤ (1 - ε) / 2 := fun x ↦ by
+      rw [Real.norm_eq_abs, abs_le]
+      exact ⟨by dsimp only [f, c]; linarith [hlow x], by dsimp only [f, c]; linarith [hhigh x]⟩
+    have hint1 : Integrable (fun x ↦ (κ x).real A) μ₁ :=
+      Integrable.of_bound (κ.measurable_coe hA).ennreal_toReal.aestronglyMeasurable 1
+        (ae_of_all _ fun x ↦ by
+          rw [Real.norm_eq_abs, abs_of_nonneg measureReal_nonneg]
+          exact measureReal_le_one)
+    have hint2 : Integrable (fun x ↦ (κ x).real A) μ₂ :=
+      Integrable.of_bound (κ.measurable_coe hA).ennreal_toReal.aestronglyMeasurable 1
+        (ae_of_all _ fun x ↦ by
+          rw [Real.norm_eq_abs, abs_of_nonneg measureReal_nonneg]
+          exact measureReal_le_one)
+    have heq1 : ∫ x, f x ∂μ₁ = (κ ∘ₘ μ₁).real A - c := by
+      dsimp only [f]
+      rw [integral_sub hint1 (integrable_const c), measureReal_comp_apply κ μ₁ hA,
+        integral_const, smul_eq_mul, (by simp [measureReal_def] : μ₁.real univ = 1), one_mul]
+    have heq2 : ∫ x, f x ∂μ₂ = (κ ∘ₘ μ₂).real A - c := by
+      dsimp only [f]
+      rw [integral_sub hint2 (integrable_const c), measureReal_comp_apply κ μ₂ hA,
+        integral_const, smul_eq_mul, (by simp [measureReal_def] : μ₂.real univ = 1), one_mul]
+    have htv := norm_integral_sub_integral_le_mul_tvDist
+      (μ := μ₁) (ν := μ₂) (f := f) (C := (1 - ε) / 2)
+      hf_meas.aestronglyMeasurable hf_meas.aestronglyMeasurable
+      (ae_of_all _ hbound) (ae_of_all _ hbound)
+    rw [heq1, heq2, sub_sub_sub_cancel_right, Real.norm_eq_abs] at htv
+    exact htv
+  have hetv : etvDist (κ ∘ₘ μ₁) (κ ∘ₘ μ₂) ≤ 2 * ENNReal.ofReal d := by
+    refine (etvDist_le_two_mul_iff (by simp)).2 fun A hA ↦ ?_
+    have hle : (κ ∘ₘ μ₁).real A ≤ (κ ∘ₘ μ₂).real A + d := by
+      linarith [(abs_le.mp (hset A hA)).2]
+    have hof := ENNReal.ofReal_le_ofReal hle
+    rwa [ENNReal.ofReal_add measureReal_nonneg hd_nn,
+      MeasureTheory.ofReal_measureReal, MeasureTheory.ofReal_measureReal] at hof
+  have htop : (2 : ℝ≥0∞) * ENNReal.ofReal d ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.ofNat_ne_top ENNReal.ofReal_ne_top
+  have hreal : tvDist (κ ∘ₘ μ₁) (κ ∘ₘ μ₂) ≤ ((2 : ℝ≥0∞) * ENNReal.ofReal d).toReal := by
+    rw [tvDist]
+    exact ENNReal.toReal_mono htop hetv
+  rw [ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_ofReal hd_nn] at hreal
+  exact hreal.trans_eq (by dsimp only [d]; ring)
+
+/-- **Geometric Total-Variation Decay under Doeblin Minorization** (Wasserman, §24.4):
+if `κ(x, A) ≥ ε · ψ(A)` (`0 < ε ≤ 1`), then
+`tvDist ((κ ^ n) ∘ₘ μ₁) ((κ ^ n) ∘ₘ μ₂) ≤ (1 - ε) ^ n * tvDist μ₁ μ₂`. -/
+theorem tvDist_pow_comp_le_of_minorization {X : Type*} [MeasurableSpace X]
+    (κ : Kernel X X) [IsMarkovKernel κ] {μ₁ μ₂ ψ : Measure X}
+    [IsProbabilityMeasure μ₁] [IsProbabilityMeasure μ₂] [IsProbabilityMeasure ψ]
+    {ε : ℝ} (hε_pos : 0 < ε) (hε_le : ε ≤ 1)
+    (hmin : ∀ x A, MeasurableSet A → ENNReal.ofReal ε * ψ A ≤ κ x A) (n : ℕ) :
+    tvDist ((κ ^ n : Kernel X X) ∘ₘ μ₁) ((κ ^ n : Kernel X X) ∘ₘ μ₂) ≤
+      (1 - ε) ^ n * tvDist μ₁ μ₂ := by
+  induction n with
+  | zero =>
+    simp only [pow_zero, Kernel.one_def, Measure.id_comp, one_mul, le_refl]
+  | succ n ih =>
+    rw [pow_succ', Kernel.mul_def, ← Measure.comp_assoc, ← Measure.comp_assoc]
+    calc tvDist (κ ∘ₘ ((κ ^ n : Kernel X X) ∘ₘ μ₁)) (κ ∘ₘ ((κ ^ n : Kernel X X) ∘ₘ μ₂))
+        ≤ (1 - ε) * tvDist ((κ ^ n : Kernel X X) ∘ₘ μ₁) ((κ ^ n : Kernel X X) ∘ₘ μ₂) :=
+          tvDist_comp_le_of_minorization κ hε_pos hε_le hmin
+      _ ≤ (1 - ε) * ((1 - ε) ^ n * tvDist μ₁ μ₂) :=
+          mul_le_mul_of_nonneg_left ih (sub_nonneg.mpr hε_le)
+      _ = (1 - ε) ^ (n + 1) * tvDist μ₁ μ₂ := by ring
+
+/-- **Total-Variation Convergence to Stationarity under Doeblin Minorization**
+(Wasserman, §24.4): if `π` is invariant for a uniformly minorized Markov kernel `κ`
+(`κ(x, A) ≥ ε · ψ(A)`, `0 < ε ≤ 1`), then for every initial probability measure `ν`,
+`tvDist ((κ ^ n) ∘ₘ ν) π ≤ 2 * (1 - ε) ^ n → 0`. -/
+theorem tendsto_tvDist_pow_comp_of_minorization {X : Type*} [MeasurableSpace X]
+    (κ : Kernel X X) [IsMarkovKernel κ] {π ψ : Measure X}
+    [IsProbabilityMeasure π] [IsProbabilityMeasure ψ]
+    (hπ : κ.Invariant π) {ε : ℝ} (hε_pos : 0 < ε) (hε_le : ε ≤ 1)
+    (hmin : ∀ x A, MeasurableSet A → ENNReal.ofReal ε * ψ A ≤ κ x A)
+    (ν : Measure X) [IsProbabilityMeasure ν] :
+    (∀ n : ℕ, tvDist ((κ ^ n : Kernel X X) ∘ₘ ν) π ≤ 2 * (1 - ε) ^ n) ∧
+      Tendsto (fun n : ℕ ↦ tvDist ((κ ^ n : Kernel X X) ∘ₘ ν) π) atTop (𝓝 0) := by
+  have hbound (n : ℕ) : tvDist ((κ ^ n : Kernel X X) ∘ₘ ν) π ≤ 2 * (1 - ε) ^ n := by
+    have h1 := tvDist_pow_comp_le_of_minorization κ hε_pos hε_le hmin (μ₁ := ν) (μ₂ := π) n
+    rw [hπ.pow_comp n] at h1
+    have h2 : tvDist ν π ≤ 2 := by linarith [tvDist_div_two_le_one (μ := ν) (ν := π)]
+    exact h1.trans (calc (1 - ε) ^ n * tvDist ν π
+        ≤ (1 - ε) ^ n * 2 := mul_le_mul_of_nonneg_left h2 (pow_nonneg (sub_nonneg.mpr hε_le) n)
+      _ = 2 * (1 - ε) ^ n := mul_comm _ _)
+  refine ⟨hbound, ?_⟩
+  have hlim : Tendsto (fun n : ℕ ↦ 2 * (1 - ε) ^ n) atTop (𝓝 0) := by
+    simpa only [mul_zero] using tendsto_const_nhds.mul
+      (tendsto_pow_atTop_nhds_zero_of_lt_one (sub_nonneg.mpr hε_le) (by linarith))
+  exact squeeze_zero (fun _ ↦ tvDist_nonneg) hbound hlim
+
+/-- **Ergodic SLLN for Markov Chains under Doeblin Minorization** (Wasserman, §24.4):
+on an arbitrary measurable state space `X`, if a Markov kernel `κ` with invariant probability
+measure `π` satisfies uniform minorization `κ(x, A) ≥ ε · ψ(A)` (`0 < ε ≤ 1`), then for every
+bounded measurable observable `g : X → ℝ` and initial probability measure `ν`,
+`N⁻¹ ∑_{n < N} g(ω n) → ∫ g dπ` almost surely under `markovChainLaw ν κ`. -/
+theorem ergodic_average_tendsto_ae_of_minorization {X : Type*} [MeasurableSpace X]
+    (κ : Kernel X X) [IsMarkovKernel κ] {π ψ : Measure X}
+    [IsProbabilityMeasure π] [IsProbabilityMeasure ψ]
+    (hπ : κ.Invariant π) {ε : ℝ} (hε_pos : 0 < ε) (hε_le : ε ≤ 1)
+    (hmin : ∀ x A, MeasurableSet A → ENNReal.ofReal ε * ψ A ≤ κ x A)
+    (ν : Measure X) [IsProbabilityMeasure ν]
+    {g : X → ℝ} (hg_meas : Measurable g) {M : ℝ} (hM : ∀ x, |g x| ≤ M) :
+    ∀ᵐ ω ∂TauCeti.Probability.markovChainLaw ν κ,
+      Tendsto (fun N : ℕ ↦ (∑ n ∈ Finset.range N, g (ω n)) / (N : ℝ))
+        atTop (𝓝 (∫ x, g x ∂π)) := by
+  let P := TauCeti.Probability.markovChainLaw ν κ
+  have hX : Nonempty X := by
+    by_contra h
+    rw [not_nonempty_iff] at h
+    have h0 : (1 : ℝ≥0∞) = 0 := by
+      simpa [univ_eq_empty_iff.mpr h] using (IsProbabilityMeasure.measure_univ (μ := π))
+    exact one_ne_zero h0
+  obtain ⟨x₀⟩ := hX
+  have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM x₀)
+  let m₀ : ℝ := ∫ x, g x ∂π
+  let g₀ : X → ℝ := fun x ↦ g x - m₀
+  let B : ℝ := 2 * M
+  have hB0 : 0 ≤ B := by positivity
+  have hg_int : Integrable g π :=
+    Integrable.of_bound hg_meas.aestronglyMeasurable M
+      (ae_of_all _ fun x ↦ by simpa [Real.norm_eq_abs] using hM x)
+  have hm₀_le : |m₀| ≤ M :=
+    abs_integral_le_integral_abs.trans
+      ((integral_mono hg_int.abs (integrable_const M) hM).trans (by simp))
+  have hg₀_meas : Measurable g₀ := hg_meas.sub_const m₀
+  have hg₀_bound (x : X) : |g₀ x| ≤ B :=
+    (abs_sub _ _).trans (by dsimp only [B]; linarith [hM x, hm₀_le])
+  have hg₀_int0 : ∫ x, g₀ x ∂π = 0 := by
+    simp [g₀, integral_sub hg_int (integrable_const m₀), measureReal_def, m₀]
+  have hpair_law (n k : ℕ) :
+      P.map (fun ω ↦ (ω n, ω (n + k))) = ((κ ^ n : Kernel X X) ∘ₘ ν) ⊗ₘ (κ ^ k) := by
+    let pre : (ℕ → X) → Fin (n + 1) → X := fun x i ↦ x i.val
+    let last : (Fin (n + 1) → X) → X := fun w ↦ w (Fin.last n)
+    have hpre : Measurable pre := by fun_prop
+    have hlast : Measurable last := measurable_pi_apply _
+    have heq_fn : (fun ω : ℕ → X ↦ (ω n, ω (n + k))) =
+        Prod.map last id ∘ (fun ω ↦ (pre ω, ω (n + k))) := by
+      ext ω <;> rfl
+    rw [heq_fn, ← Measure.map_map (hlast.prodMap measurable_id)
+        (hpre.prodMk (measurable_pi_apply _)),
+      Measure.markovChainLaw_map_prefix_eval_add_eq_compProd ν κ n k,
+      Measure.map_prodMap_compProd_comap _ (κ ^ k) hlast]
+    congr 1
+    rw [Measure.map_map hlast hpre]
+    exact Measure.markovChainLaw_map_eval ν κ n
+  have hcov (n k : ℕ) :
+      |∫ ω, g₀ (ω n) * g₀ (ω (n + k)) ∂P| ≤ 2 * B ^ 2 * (1 - ε) ^ k := by
+    let pfn : (ℕ → X) → X × X := fun ω ↦ (ω n, ω (n + k))
+    have hp_meas : Measurable pfn :=
+      (measurable_pi_apply n).prodMk (measurable_pi_apply (n + k))
+    let f2 : X × X → ℝ := fun p ↦ g₀ p.1 * g₀ p.2
+    have hf2_meas : Measurable f2 :=
+      (hg₀_meas.comp measurable_fst).mul (hg₀_meas.comp measurable_snd)
+    have hf2_int : Integrable f2 (((κ ^ n : Kernel X X) ∘ₘ ν) ⊗ₘ (κ ^ k)) :=
+      Integrable.of_bound hf2_meas.aestronglyMeasurable (B ^ 2) (ae_of_all _ fun p ↦ by
+        rw [Real.norm_eq_abs, abs_mul, sq]
+        exact mul_le_mul (hg₀_bound p.1) (hg₀_bound p.2) (abs_nonneg _) hB0)
+    have heq_map : ∫ ω, g₀ (ω n) * g₀ (ω (n + k)) ∂P =
+        ∫ a, g₀ a * ∫ b, g₀ b ∂((κ ^ k) a) ∂((κ ^ n : Kernel X X) ∘ₘ ν) := by
+      change ∫ ω, f2 (pfn ω) ∂P = _
+      rw [← integral_map hp_meas.aemeasurable hf2_meas.aestronglyMeasurable, hpair_law n k,
+        Measure.integral_compProd hf2_int]
+      refine integral_congr_ae (ae_of_all _ fun a ↦ ?_)
+      exact integral_const_mul (g₀ a) g₀
+    rw [heq_map]
+    have hfib_int :
+        Integrable (fun a ↦ ∫ b, g₀ a * g₀ b ∂((κ ^ k) a)) ((κ ^ n : Kernel X X) ∘ₘ ν) :=
+      hf2_int.integral_measure_compProd
+    have hfib_eq : (fun a ↦ g₀ a * ∫ b, g₀ b ∂((κ ^ k) a)) =
+        fun a ↦ ∫ b, g₀ a * g₀ b ∂((κ ^ k) a) :=
+      funext fun a ↦ (integral_const_mul _ _).symm
+    have hfib_bound (a : X) : |g₀ a * ∫ b, g₀ b ∂((κ ^ k) a)| ≤ 2 * B ^ 2 * (1 - ε) ^ k := by
+      have hinner : |∫ b, g₀ b ∂((κ ^ k) a)| ≤ 2 * B * (1 - ε) ^ k := by
+        have hdirac : ((κ ^ k : Kernel X X) ∘ₘ Measure.dirac a) = (κ ^ k) a :=
+          Measure.dirac_bind (κ ^ k).measurable a
+        have htv1 := norm_integral_sub_integral_le_mul_tvDist
+          (μ := (κ ^ k : Kernel X X) ∘ₘ Measure.dirac a) (ν := π) (f := g₀) (C := B)
+          hg₀_meas.aestronglyMeasurable hg₀_meas.aestronglyMeasurable
+          (ae_of_all _ fun y ↦ by simpa [Real.norm_eq_abs] using hg₀_bound y)
+          (ae_of_all _ fun y ↦ by simpa [Real.norm_eq_abs] using hg₀_bound y)
+        rw [hg₀_int0, sub_zero, Real.norm_eq_abs, hdirac] at htv1
+        have htv2 := tvDist_pow_comp_le_of_minorization κ hε_pos hε_le hmin
+          (μ₁ := Measure.dirac a) (μ₂ := π) k
+        rw [hπ.pow_comp k] at htv2
+        have htv3 : tvDist (Measure.dirac a) π ≤ 2 := by
+          linarith [tvDist_div_two_le_one (μ := Measure.dirac a) (ν := π)]
+        calc |∫ b, g₀ b ∂((κ ^ k) a)|
+            ≤ B * tvDist ((κ ^ k : Kernel X X) ∘ₘ Measure.dirac a) π := by
+              simpa [hdirac] using htv1
+          _ ≤ B * ((1 - ε) ^ k * tvDist (Measure.dirac a) π) :=
+              mul_le_mul_of_nonneg_left htv2 hB0
+          _ ≤ B * ((1 - ε) ^ k * 2) :=
+              mul_le_mul_of_nonneg_left
+                (mul_le_mul_of_nonneg_left htv3 (pow_nonneg (sub_nonneg.mpr hε_le) k)) hB0
+          _ = 2 * B * (1 - ε) ^ k := by ring
+      rw [abs_mul]
+      calc |g₀ a| * |∫ b, g₀ b ∂((κ ^ k) a)|
+          ≤ B * (2 * B * (1 - ε) ^ k) :=
+            mul_le_mul (hg₀_bound a) hinner (abs_nonneg _) hB0
+        _ = 2 * B ^ 2 * (1 - ε) ^ k := by ring
+    refine abs_integral_le_integral_abs.trans ?_
+    have hint_abs :
+        Integrable (fun a ↦ |g₀ a * ∫ b, g₀ b ∂((κ ^ k) a)|) ((κ ^ n : Kernel X X) ∘ₘ ν) := by
+      have hint_eq : (fun a ↦ |g₀ a * ∫ b, g₀ b ∂((κ ^ k) a)|) =
+          fun a ↦ |∫ b, g₀ a * g₀ b ∂((κ ^ k) a)| := by
+        ext a
+        rw [integral_const_mul]
+      rw [hint_eq]
+      exact hfib_int.abs
+    calc ∫ a, |g₀ a * ∫ b, g₀ b ∂((κ ^ k) a)| ∂((κ ^ n : Kernel X X) ∘ₘ ν)
+        ≤ ∫ _ : X, 2 * B ^ 2 * (1 - ε) ^ k ∂((κ ^ n : Kernel X X) ∘ₘ ν) :=
+          integral_mono hint_abs (integrable_const _) hfib_bound
+      _ = 2 * B ^ 2 * (1 - ε) ^ k := by simp
+  have hgeom (K : ℕ) : ∑ k ∈ Finset.range K, (1 - ε) ^ k ≤ 1 / ε := by
+    have htel : ε * ∑ k ∈ Finset.range K, (1 - ε) ^ k = 1 - (1 - ε) ^ K := by
+      rw [Finset.mul_sum]
+      have hterm (k : ℕ) : ε * (1 - ε) ^ k = (1 - ε) ^ k - (1 - ε) ^ (k + 1) := by ring
+      simp_rw [hterm]
+      exact Finset.sum_range_sub' (fun k ↦ (1 - ε) ^ k) K
+    have hpow_nn : 0 ≤ (1 - ε) ^ K := pow_nonneg (sub_nonneg.mpr hε_le) K
+    exact (le_div_iff₀' hε_pos).mpr (by linarith)
+  let S : ℕ → (ℕ → X) → ℝ := fun N ω ↦ ∑ n ∈ Finset.range N, g₀ (ω n)
+  let C : ℝ := 4 * B ^ 2 / ε
+  have hC0 : 0 ≤ C := by positivity
+  have hint_ij (i j : ℕ) : Integrable (fun ω ↦ g₀ (ω i) * g₀ (ω j)) P :=
+    Integrable.of_bound (((hg₀_meas.comp (measurable_pi_apply i)).mul
+      (hg₀_meas.comp (measurable_pi_apply j))).aestronglyMeasurable) (B ^ 2)
+      (ae_of_all _ fun ω ↦ by
+        rw [Real.norm_eq_abs, abs_mul, sq]
+        exact mul_le_mul (hg₀_bound _) (hg₀_bound _) (abs_nonneg _) hB0)
+  have hS_meas (N : ℕ) : Measurable (S N) :=
+    Finset.measurable_sum _ fun n _ ↦ hg₀_meas.comp (measurable_pi_apply n)
+  have hS_mem (N : ℕ) : MemLp (S N) 2 P :=
+    memLp_finsetSum _ fun n _ ↦ MemLp.of_bound
+      (hg₀_meas.comp (measurable_pi_apply n)).aestronglyMeasurable B
+      (ae_of_all _ fun ω ↦ by simpa [Real.norm_eq_abs] using hg₀_bound (ω n))
+  have hS_sq (N : ℕ) : ∫ ω, S N ω ^ 2 ∂P ≤ C * (N : ℝ) := by
+    have hsq_eq : (fun ω ↦ S N ω ^ 2) =
+        fun ω ↦ ∑ i ∈ Finset.range N, ∑ j ∈ Finset.range N, g₀ (ω i) * g₀ (ω j) := by
+      ext ω
+      dsimp only [S]
+      rw [sq, Finset.sum_mul]
+      refine Finset.sum_congr rfl fun i _ ↦ Finset.mul_sum _ _ _
+    rw [hsq_eq, integral_finsetSum _ (fun i _ ↦ integrable_finsetSum _ fun j _ ↦ hint_ij i j)]
+    calc ∑ i ∈ Finset.range N, ∫ ω, ∑ j ∈ Finset.range N, g₀ (ω i) * g₀ (ω j) ∂P
+        = ∑ i ∈ Finset.range N, ∑ j ∈ Finset.range N, ∫ ω, g₀ (ω i) * g₀ (ω j) ∂P :=
+          Finset.sum_congr rfl fun i _ ↦ integral_finsetSum _ fun j _ ↦ hint_ij i j
+      _ ≤ ∑ i ∈ Finset.range N, ∑ j ∈ Finset.range N, |∫ ω, g₀ (ω i) * g₀ (ω j) ∂P| :=
+          Finset.sum_le_sum fun i _ ↦ Finset.sum_le_sum fun j _ ↦ le_abs_self _
+      _ ≤ ∑ _i ∈ Finset.range N, C := by
+          refine Finset.sum_le_sum fun i hi ↦ ?_
+          have hi_lt : i < N := Finset.mem_range.mp hi
+          rw [← Finset.sum_range_add_sum_Ico
+            (fun j ↦ |∫ ω, g₀ (ω i) * g₀ (ω j) ∂P|) hi_lt.le]
+          have hleft :
+              ∑ j ∈ Finset.range i, |∫ ω, g₀ (ω i) * g₀ (ω j) ∂P| ≤ 2 * B ^ 2 * (1 / ε) := by
+            calc ∑ j ∈ Finset.range i, |∫ ω, g₀ (ω i) * g₀ (ω j) ∂P|
+                ≤ ∑ j ∈ Finset.range i, 2 * B ^ 2 * (1 - ε) ^ (i - j) := by
+                  refine Finset.sum_le_sum fun j hj ↦ ?_
+                  have hj_lt : j < i := Finset.mem_range.mp hj
+                  have heq (ω : ℕ → X) : g₀ (ω i) * g₀ (ω j) =
+                      g₀ (ω j) * g₀ (ω (j + (i - j))) := by
+                    rw [Nat.add_sub_cancel' hj_lt.le, mul_comm]
+                  simp_rw [heq]
+                  exact hcov j (i - j)
+              _ = 2 * B ^ 2 * ∑ j ∈ Finset.range i, (1 - ε) ^ (i - j) := by
+                  rw [Finset.mul_sum]
+              _ = 2 * B ^ 2 * ∑ k ∈ Finset.range i, (1 - ε) ^ (k + 1) := by
+                  congr 1
+                  rw [← Finset.sum_range_reflect (fun k ↦ (1 - ε) ^ (k + 1)) i]
+                  refine Finset.sum_congr rfl fun j hj ↦ ?_
+                  have hj_lt : j < i := Finset.mem_range.mp hj
+                  have hidx : i - 1 - j + 1 = i - j := by omega
+                  rw [hidx]
+              _ ≤ 2 * B ^ 2 * ∑ k ∈ Finset.range i, (1 - ε) ^ k := by
+                  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ ↦ ?_)
+                    (by positivity)
+                  rw [pow_succ]
+                  exact mul_le_of_le_one_right (pow_nonneg (sub_nonneg.mpr hε_le) k) (by linarith)
+              _ ≤ 2 * B ^ 2 * (1 / ε) :=
+                  mul_le_mul_of_nonneg_left (hgeom i) (by positivity)
+          have hright :
+              ∑ j ∈ Finset.Ico i N, |∫ ω, g₀ (ω i) * g₀ (ω j) ∂P| ≤ 2 * B ^ 2 * (1 / ε) := by
+            calc ∑ j ∈ Finset.Ico i N, |∫ ω, g₀ (ω i) * g₀ (ω j) ∂P|
+                ≤ ∑ j ∈ Finset.Ico i N, 2 * B ^ 2 * (1 - ε) ^ (j - i) := by
+                  refine Finset.sum_le_sum fun j hj ↦ ?_
+                  have hj_ge : i ≤ j := (Finset.mem_Ico.mp hj).1
+                  have heq (ω : ℕ → X) : g₀ (ω i) * g₀ (ω j) =
+                      g₀ (ω i) * g₀ (ω (i + (j - i))) := by
+                    rw [Nat.add_sub_cancel' hj_ge]
+                  simp_rw [heq]
+                  exact hcov i (j - i)
+              _ = 2 * B ^ 2 * ∑ j ∈ Finset.Ico i N, (1 - ε) ^ (j - i) := by
+                  rw [Finset.mul_sum]
+              _ = 2 * B ^ 2 * ∑ k ∈ Finset.range (N - i), (1 - ε) ^ k := by
+                  congr 1
+                  rw [Finset.sum_Ico_eq_sum_range]
+                  simp only [add_tsub_cancel_left]
+              _ ≤ 2 * B ^ 2 * (1 / ε) :=
+                  mul_le_mul_of_nonneg_left (hgeom (N - i)) (by positivity)
+          have hsum_c : 2 * B ^ 2 * (1 / ε) + 2 * B ^ 2 * (1 / ε) = C := by
+            dsimp only [C]
+            ring
+          linarith
+      _ = C * (N : ℝ) := by simp [mul_comm]
+  have hsq_ae :
+      ∀ᵐ ω ∂P, Tendsto (fun k : ℕ ↦ S (k ^ 2) ω / (k ^ 2 : ℝ)) atTop (𝓝 0) := by
+    have h_eps : ∀ m : ℕ, ∀ᵐ ω ∂P,
+        ∀ᶠ k in atTop, |S (k ^ 2) ω / (k ^ 2 : ℝ)| < ((m : ℝ) + 1)⁻¹ := by
+      intro m
+      let δ : ℝ := ((m : ℝ) + 1)⁻¹
+      have hδ : 0 < δ := by positivity
+      let A : ℕ → Set (ℕ → X) := fun k ↦ {ω | δ ≤ |S (k ^ 2) ω / (k ^ 2 : ℝ)|}
+      have hA_le (k : ℕ) :
+          P.real (A k) ≤ (C / δ ^ 2) * ((k : ℝ) ^ 2)⁻¹ := by
+        by_cases hk : k = 0
+        · simp [A, hk, S, hδ.not_ge]
+        · have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hk)
+          have h_int : Integrable (fun ω ↦ (S (k ^ 2) ω / (k ^ 2 : ℝ)) ^ 2) P := by
+            have h_eq : (fun ω ↦ (S (k ^ 2) ω / (k ^ 2 : ℝ)) ^ 2) =
+                fun ω ↦ S (k ^ 2) ω ^ 2 / ((k : ℝ) ^ 4) := by
+              ext ω
+              ring
+            rw [h_eq]
+            exact (hS_mem (k ^ 2)).integrable_sq.div_const _
+          have hmarkov := mul_meas_ge_le_integral_of_nonneg (ae_of_all _ fun _ ↦ sq_nonneg _)
+            h_int (δ ^ 2)
+          have hset : A k ⊆ {ω | δ ^ 2 ≤ (S (k ^ 2) ω / (k ^ 2 : ℝ)) ^ 2} := fun ω hω ↦ by
+            simp only [A, Set.mem_ofPred_eq] at hω ⊢
+            rw [← sq_abs (S (k ^ 2) ω / (k ^ 2 : ℝ))]
+            exact pow_le_pow_left₀ hδ.le hω 2
+          have h_le1 : δ ^ 2 * P.real (A k) ≤ ∫ ω, (S (k ^ 2) ω / (k ^ 2 : ℝ)) ^ 2 ∂P :=
+            (mul_le_mul_of_nonneg_left (measureReal_mono hset) (sq_nonneg δ)).trans hmarkov
+          have h_int_eq : ∫ ω, (S (k ^ 2) ω / (k ^ 2 : ℝ)) ^ 2 ∂P =
+              (∫ ω, S (k ^ 2) ω ^ 2 ∂P) / ((k : ℝ) ^ 4) := by
+            have hfun : (fun ω ↦ (S (k ^ 2) ω / (k ^ 2 : ℝ)) ^ 2) =
+                fun ω ↦ S (k ^ 2) ω ^ 2 / ((k : ℝ) ^ 4) := by
+              ext ω
+              ring
+            rw [hfun, integral_div]
+          rw [h_int_eq] at h_le1
+          have h_le2 : (∫ ω, S (k ^ 2) ω ^ 2 ∂P) / ((k : ℝ) ^ 4) ≤
+              (C * (k : ℝ) ^ 2) / ((k : ℝ) ^ 4) := by
+            refine div_le_div_of_nonneg_right ?_ (by positivity)
+            have h2 := hS_sq (k ^ 2)
+            rw [Nat.cast_pow] at h2
+            exact h2
+          have h_le3 : P.real (A k) ≤ (C * (k : ℝ) ^ 2) / ((k : ℝ) ^ 4) / δ ^ 2 :=
+            (le_div_iff₀' (sq_pos_of_pos hδ)).2 (h_le1.trans h_le2)
+          refine h_le3.trans_eq ?_
+          field_simp [hk_pos.ne', hδ.ne']
+      have hsumm : Summable (fun k : ℕ ↦ (C / δ ^ 2) * ((k : ℝ) ^ 2)⁻¹) :=
+        (Real.summable_nat_pow_inv.mpr one_lt_two).mul_left _
+      have htsum_ne_top : ∑' k : ℕ, P (A k) ≠ ∞ := by
+        have hle : ∑' k : ℕ, P (A k) ≤
+            ∑' k : ℕ, ENNReal.ofReal ((C / δ ^ 2) * ((k : ℝ) ^ 2)⁻¹) := by
+          refine tsum_le_tsum fun k ↦ ?_
+          rw [← MeasureTheory.ofReal_measureReal (s := A k)]
+          exact ENNReal.ofReal_le_ofReal (hA_le k)
+        refine ne_top_of_le_ne_top ?_ hle
+        rw [← ENNReal.ofReal_tsum_of_nonneg (fun k ↦ by positivity) hsumm]
+        exact ENNReal.ofReal_ne_top
+      have hbc := measure_limsup_atTop_eq_zero htsum_ne_top
+      have hae_not : ∀ᵐ ω ∂P, ¬ (ω ∈ Filter.limsup A atTop) :=
+        compl_mem_ae_iff.mpr (by simpa using hbc)
+      filter_upwards [hae_not] with ω hω
+      simp only [Filter.mem_limsup_iff_frequently_mem, Filter.not_frequently,
+        Set.mem_ofPred_eq, not_le, A] at hω
+      exact hω
+    filter_upwards [ae_all_iff.mpr h_eps] with ω hω
+    rw [Metric.tendsto_atTop]
+    intro δ hδ
+    obtain ⟨m, hm⟩ := exists_nat_one_div_lt hδ
+    rw [one_div] at hm
+    obtain ⟨K, hK⟩ := Filter.eventually_atTop.mp (hω m)
+    refine ⟨K, fun k hk ↦ ?_⟩
+    simpa only [Real.dist_eq, sub_zero, Nat.cast_pow] using (hK k hk).trans hm
+  filter_upwards [hsq_ae] with ω hω
+  have hbound : ∀ N : ℕ, 1 ≤ N →
+      |S N ω / (N : ℝ)| ≤
+        |S ((Nat.sqrt N) ^ 2) ω / ((Nat.sqrt N : ℝ) ^ 2)| + (2 * B) / (Nat.sqrt N : ℝ) := by
+    intro N hN
+    set k := Nat.sqrt N
+    have hk_pos : 1 ≤ k := Nat.sqrt_pos.mpr hN
+    have hkR_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr hk_pos
+    have hk_le : k ^ 2 ≤ N := by simpa only [sq] using Nat.sqrt_le N
+    have hN_lt : N < (k + 1) ^ 2 := by
+      simpa only [sq, Nat.succ_eq_add_one] using Nat.lt_succ_sqrt N
+    have hdiff_S : |S N ω - S (k ^ 2) ω| ≤ (N - k ^ 2 : ℝ) * B := by
+      have hsplit : S N ω - S (k ^ 2) ω = ∑ t ∈ Finset.Ico (k ^ 2) N, g₀ (ω t) := by
+        dsimp only [S]
+        have := Finset.sum_range_add_sum_Ico (fun t ↦ g₀ (ω t)) hk_le
+        linarith
+      rw [hsplit]
+      refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+      calc ∑ t ∈ Finset.Ico (k ^ 2) N, |g₀ (ω t)|
+          ≤ ∑ _t ∈ Finset.Ico (k ^ 2) N, B := Finset.sum_le_sum fun t _ ↦ hg₀_bound (ω t)
+        _ = ((N - k ^ 2 : ℕ) : ℝ) * B := by simp [nsmul_eq_mul]
+        _ = ((N : ℝ) - (k : ℝ) ^ 2) * B := by rw [Nat.cast_sub hk_le, Nat.cast_pow]
+    have hdiff_le : (N : ℝ) - (k : ℝ) ^ 2 ≤ 2 * (k : ℝ) := by
+      have h1 : N ≤ k ^ 2 + 2 * k := by
+        have hpow : (k + 1) ^ 2 = k ^ 2 + 2 * k + 1 := by ring
+        omega
+      have h1R : (N : ℝ) ≤ (k : ℝ) ^ 2 + 2 * (k : ℝ) := by exact_mod_cast h1
+      linarith
+    have hNR_pos : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN
+    have hk2_le_N : (k : ℝ) ^ 2 ≤ (N : ℝ) := by exact_mod_cast hk_le
+    have hpart1 : |S (k ^ 2) ω / (N : ℝ)| ≤ |S (k ^ 2) ω / ((k : ℝ) ^ 2)| := by
+      rw [abs_div, abs_div, abs_of_pos hNR_pos, abs_of_pos (sq_pos_of_pos hkR_pos)]
+      exact div_le_div_of_nonneg_left (abs_nonneg _) (sq_pos_of_pos hkR_pos) hk2_le_N
+    have hpart2 : |(S N ω - S (k ^ 2) ω) / (N : ℝ)| ≤ (2 * B) / (k : ℝ) := by
+      rw [abs_div, abs_of_pos hNR_pos]
+      calc |S N ω - S (k ^ 2) ω| / (N : ℝ)
+          ≤ (2 * (k : ℝ) * B) / (N : ℝ) :=
+            div_le_div_of_nonneg_right
+              (hdiff_S.trans (mul_le_mul_of_nonneg_right hdiff_le hB0)) hNR_pos.le
+        _ ≤ (2 * (k : ℝ) * B) / ((k : ℝ) ^ 2) :=
+            div_le_div_of_nonneg_left (by positivity) (sq_pos_of_pos hkR_pos) hk2_le_N
+        _ = (2 * B) / (k : ℝ) := by field_simp [hkR_pos.ne']
+    have htri : |S N ω / (N : ℝ)| ≤
+        |S (k ^ 2) ω / (N : ℝ)| + |(S N ω - S (k ^ 2) ω) / (N : ℝ)| := by
+      have heq : S N ω / (N : ℝ) = S (k ^ 2) ω / (N : ℝ) + (S N ω - S (k ^ 2) ω) / (N : ℝ) := by
+        ring
+      rw [heq]
+      exact abs_add_le _ _
+    linarith
+  have hsqrt_tendsto : Tendsto Nat.sqrt atTop atTop :=
+    tendsto_atTop_atTop.mpr fun b ↦
+      ⟨b ^ 2, fun n hn ↦ Nat.le_sqrt.mpr (by simpa only [sq] using hn)⟩
+  have h1 : Tendsto (fun n : ℕ ↦
+      |S ((Nat.sqrt n) ^ 2) ω / ((Nat.sqrt n : ℝ) ^ 2)|) atTop (𝓝 0) := by
+    have hnorm := hω.abs
+    simpa only [Function.comp_def, abs_zero, Nat.cast_pow] using hnorm.comp hsqrt_tendsto
+  have h2 : Tendsto (fun n : ℕ ↦ (2 * B) / (Nat.sqrt n : ℝ)) atTop (𝓝 0) :=
+    (tendsto_const_nhds.div_atTop tendsto_natCast_atTop_atTop).comp hsqrt_tendsto
+  have hsum : Tendsto (fun n : ℕ ↦
+      |S ((Nat.sqrt n) ^ 2) ω / ((Nat.sqrt n : ℝ) ^ 2)| + (2 * B) / (Nat.sqrt n : ℝ))
+      atTop (𝓝 0) := by
+    simpa only [add_zero] using h1.add h2
+  have hS_tendsto : Tendsto (fun N : ℕ ↦ S N ω / (N : ℝ)) atTop (𝓝 0) := by
+    refine squeeze_zero_norm' ?_ hsum
+    filter_upwards [eventually_ge_atTop 1] with N hN
+    simpa only [Real.norm_eq_abs] using hbound N hN
+  have hg_tendsto : Tendsto (fun N : ℕ ↦ S N ω / (N : ℝ) + m₀) atTop (𝓝 m₀) := by
+    simpa only [zero_add] using hS_tendsto.add_const m₀
+  refine hg_tendsto.congr' ?_
+  filter_upwards [eventually_ge_atTop 1] with N hN
+  have hNR_ne : (N : ℝ) ≠ 0 := (Nat.cast_pos.mpr hN).ne'
+  dsimp only [S, g₀]
+  rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul, sub_div,
+    mul_div_cancel_left₀ _ hNR_ne, sub_add_cancel]
+
+/-- **Continuous-Space Metropolis–Hastings Ergodic Convergence** (Wasserman, §24.4):
+for a `σ`-finite reference measure `ν`, normalized target density `f`, Markov proposal density
+`q`, and minorizing probability measure `ψ` with `mhDensityKernel ν f q x A ≥ ε · ψ(A)`
+(`0 < ε ≤ 1`), the chain converges geometrically in total variation to `π = f dν` from every
+initial probability law `ν₀`, and sample averages of bounded measurable observables converge
+almost surely to `∫ g dπ`. -/
+theorem mhDensityKernel_ergodic_of_minorization {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f : X → ℝ} {q : X → X → ℝ}
+    (hf_meas : Measurable f) (hf_nn : ∀ x, 0 ≤ f x)
+    (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂ν = 1)
+    (hq_meas : Measurable (Function.uncurry q)) (hq_nn : ∀ x y, 0 ≤ q x y)
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂ν = 1)
+    {ψ : Measure X} [IsProbabilityMeasure ψ] {ε : ℝ} (hε_pos : 0 < ε) (hε_le : ε ≤ 1)
+    (hmin : ∀ x A, MeasurableSet A → ENNReal.ofReal ε * ψ A ≤ mhDensityKernel ν f q x A) :
+    let κ := mhDensityKernel ν f q
+    let : IsMarkovKernel κ := mhDensityKernel_isMarkov ν f hq_meas hq_int
+    let π := ν.withDensity fun x ↦ ENNReal.ofReal (f x)
+    IsProbabilityMeasure π ∧
+      κ.Invariant π ∧
+      (∀ (ν₀ : Measure X) [IsProbabilityMeasure ν₀],
+        (∀ n : ℕ, tvDist ((κ ^ n : Kernel X X) ∘ₘ ν₀) π ≤ 2 * (1 - ε) ^ n) ∧
+          Tendsto (fun n : ℕ ↦ tvDist ((κ ^ n : Kernel X X) ∘ₘ ν₀) π) atTop (𝓝 0)) ∧
+      (∀ (ν₀ : Measure X) [IsProbabilityMeasure ν₀] {g : X → ℝ} {M : ℝ},
+        Measurable g → (∀ x, |g x| ≤ M) →
+          ∀ᵐ ω ∂TauCeti.Probability.markovChainLaw ν₀ κ,
+            Tendsto (fun N : ℕ ↦ (∑ n ∈ Finset.range N, g (ω n)) / (N : ℝ))
+              atTop (𝓝 (∫ x, g x ∂π))) := by
+  intro κ _ π
+  obtain ⟨hprob, hinv⟩ :=
+    mhDensityKernel_invariant_prob ν hf_meas hf_nn hf_int hq_meas hq_nn hq_int
+  refine ⟨hprob, hinv, fun ν₀ _ ↦
+    tendsto_tvDist_pow_comp_of_minorization κ hinv hε_pos hε_le hmin ν₀,
+    fun ν₀ _ g M hg hM ↦
+      ergodic_average_tendsto_ae_of_minorization κ hinv hε_pos hε_le hmin ν₀ hg hM⟩
+
+/-- **Doeblin Minorization for Independence Metropolis–Hastings** (Wasserman, §24.4;
+Mengersen–Tweedie 1996): when an independence proposal `g` dominates a positive target
+density `f` globally (`f ≤ M · g`), `1 ≤ M` and the independence Metropolis–Hastings kernel
+satisfies `mhDensityKernel ν f (fun _ y ↦ g y) x A ≥ M⁻¹ · π(A)` everywhere. -/
+theorem mhDensityKernel_independence_minorization {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f g : X → ℝ}
+    (hf_meas : Measurable f) (hf_pos : ∀ x, 0 < f x)
+    (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂ν = 1)
+    (hq_meas : Measurable g) (hq_int : ∫⁻ y, ENNReal.ofReal (g y) ∂ν = 1)
+    {M : ℝ} (hM_pos : 0 < M) (hdom : ∀ x, f x ≤ M * g x) :
+    1 ≤ M ∧
+      ∀ x A, MeasurableSet A →
+        ENNReal.ofReal M⁻¹ * (ν.withDensity fun y ↦ ENNReal.ofReal (f y)) A ≤
+          mhDensityKernel ν f (fun _ y ↦ g y) x A := by
+  have hg_pos (y : X) : 0 < g y := by
+    by_contra hle
+    push Not at hle
+    have : f y ≤ 0 := (hdom y).trans (mul_nonpos_of_nonneg_of_nonpos hM_pos.le hle)
+    linarith [hf_pos y]
+  have hf_enn : Measurable fun x ↦ ENNReal.ofReal (f x) := ENNReal.measurable_ofReal.comp hf_meas
+  have hq_enn_1d : Measurable fun x ↦ ENNReal.ofReal (g x) :=
+    ENNReal.measurable_ofReal.comp hq_meas
+  have hM_ge : 1 ≤ M := by
+    have hmono : ∫⁻ x, ENNReal.ofReal (f x) ∂ν ≤
+        ∫⁻ x, ENNReal.ofReal M * ENNReal.ofReal (g x) ∂ν := by
+      refine lintegral_mono fun x ↦ ?_
+      rw [← ENNReal.ofReal_mul hM_pos.le]
+      exact ENNReal.ofReal_le_ofReal (hdom x)
+    rw [hf_int, lintegral_const_mul _ hq_enn_1d, hq_int, mul_one] at hmono
+    exact ENNReal.one_le_ofReal.mp hmono
+  refine ⟨hM_ge, fun x A hA ↦ ?_⟩
+  let q : X → X → ℝ := fun _ y ↦ g y
+  let a : X → X → ℝ≥0∞ := fun u v ↦ ENNReal.ofReal (mhDensityAcceptance f q u v)
+  have hq_unc : Measurable (Function.uncurry q) := hq_meas.comp measurable_snd
+  have hq_enn : Measurable (Function.uncurry fun u v ↦ ENNReal.ofReal (q u v)) :=
+    ENNReal.measurable_ofReal.comp hq_unc
+  have ha_real : Measurable (Function.uncurry (mhDensityAcceptance f q)) :=
+    measurable_const.min (((hf_meas.comp measurable_snd).mul
+      (hq_unc.comp measurable_swap)).div ((hf_meas.comp measurable_fst).mul hq_unc))
+  have ha_enn : Measurable (Function.uncurry a) := ENNReal.measurable_ofReal.comp ha_real
+  have hpt (y : X) : ENNReal.ofReal M⁻¹ * ENNReal.ofReal (f y) ≤
+      ENNReal.ofReal (g y) * a x y := by
+    have hreal : M⁻¹ * f y ≤ g y * mhDensityAcceptance f q x y := by
+      have h1 : M⁻¹ * f y ≤ g y := by
+        calc M⁻¹ * f y ≤ M⁻¹ * (M * g y) :=
+              mul_le_mul_of_nonneg_left (hdom y) (inv_nonneg.mpr hM_pos.le)
+          _ = g y := by rw [← mul_assoc, inv_mul_cancel₀ hM_pos.ne', one_mul]
+      have h2 : M⁻¹ * f y ≤ f y * (g x / f x) := by
+        have hinv : M⁻¹ ≤ g x / f x := by
+          rw [inv_eq_one_div, div_le_div_iff₀ hM_pos (hf_pos x)]
+          linarith [hdom x]
+        simpa [mul_comm] using mul_le_mul_of_nonneg_left hinv (hf_pos y).le
+      have hac : g y * mhDensityAcceptance f q x y = min (g y) (f y * (g x / f x)) := by
+        rw [mhDensityAcceptance, mul_min_of_nonneg _ _ (hg_pos y).le, mul_one]
+        congr 1
+        dsimp only [q]
+        field_simp [(hg_pos y).ne', (hf_pos x).ne']
+      exact hac ▸ le_min h1 h2
+    rw [← ENNReal.ofReal_mul (inv_nonneg.mpr hM_pos.le), ← ENNReal.ofReal_mul (hg_pos y).le]
+    exact ENNReal.ofReal_le_ofReal hreal
+  calc ENNReal.ofReal M⁻¹ * (ν.withDensity fun y ↦ ENNReal.ofReal (f y)) A
+      = ENNReal.ofReal M⁻¹ * ∫⁻ y in A, ENNReal.ofReal (f y) ∂ν := by
+        rw [withDensity_apply _ hA]
+    _ = ∫⁻ y in A, ENNReal.ofReal M⁻¹ * ENNReal.ofReal (f y) ∂ν := by
+        rw [← lintegral_const_mul _ hf_enn]
+    _ ≤ ∫⁻ y in A, ENNReal.ofReal (g y) * a x y ∂ν :=
+        lintegral_mono fun y ↦ hpt y
+    _ = ((mhDensityProposalKernel ν q).withDensity a) x A := by
+        rw [Kernel.withDensity_apply' _ ha_enn, mhDensityProposalKernel,
+          Kernel.withDensity_apply _ hq_enn, Kernel.const_apply,
+          setLIntegral_withDensity_eq_setLIntegral_mul _
+            (Measurable.of_uncurry_left hq_enn (x := x))
+            (Measurable.of_uncurry_left ha_enn (x := x)) hA]
+        rfl
+    _ ≤ mhDensityKernel ν f q x A := by
+        rw [mhDensityKernel, Kernel.metropolisHastings_apply]
+        exact le_self_add
+
+/-- **Geometric Ergodicity of Independence Metropolis–Hastings** (Wasserman, §24.4):
+whenever a positive target probability density `f` satisfies `f ≤ M · g` (`M > 0`), the
+independence Metropolis–Hastings kernel `mhDensityKernel ν f (fun _ y ↦ g y)` converges in
+total variation at geometric rate `(1 - M⁻¹) ^ n` to `π = f dν` and obeys the ergodic SLLN. -/
+theorem mhDensityKernel_independence_ergodic {X : Type*} [MeasurableSpace X]
+    (ν : Measure X) [SigmaFinite ν] {f g : X → ℝ}
+    (hf_meas : Measurable f) (hf_pos : ∀ x, 0 < f x)
+    (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂ν = 1)
+    (hq_meas : Measurable g) (hq_int : ∫⁻ y, ENNReal.ofReal (g y) ∂ν = 1)
+    {M : ℝ} (hM_pos : 0 < M) (hdom : ∀ x, f x ≤ M * g x) :
+    let q : X → X → ℝ := fun _ y ↦ g y
+    let κ := mhDensityKernel ν f q
+    let hq_unc : Measurable (Function.uncurry q) := hq_meas.comp measurable_snd
+    let : IsMarkovKernel κ := mhDensityKernel_isMarkov ν f hq_unc (fun _ ↦ hq_int)
+    let π := ν.withDensity fun x ↦ ENNReal.ofReal (f x)
+    IsProbabilityMeasure π ∧
+      κ.Invariant π ∧
+      (∀ (ν₀ : Measure X) [IsProbabilityMeasure ν₀],
+        (∀ n : ℕ, tvDist ((κ ^ n : Kernel X X) ∘ₘ ν₀) π ≤ 2 * (1 - M⁻¹) ^ n) ∧
+          Tendsto (fun n : ℕ ↦ tvDist ((κ ^ n : Kernel X X) ∘ₘ ν₀) π) atTop (𝓝 0)) ∧
+      (∀ (ν₀ : Measure X) [IsProbabilityMeasure ν₀] {φ : X → ℝ} {B : ℝ},
+        Measurable φ → (∀ x, |φ x| ≤ B) →
+          ∀ᵐ ω ∂TauCeti.Probability.markovChainLaw ν₀ κ,
+            Tendsto (fun N : ℕ ↦ (∑ n ∈ Finset.range N, φ (ω n)) / (N : ℝ))
+              atTop (𝓝 (∫ x, φ x ∂π))) := by
+  intro q κ hq_unc _ π
+  have hf_nn (x : X) : 0 ≤ f x := (hf_pos x).le
+  have hq_nn (x y : X) : 0 ≤ q x y := by
+    by_contra hle
+    push Not at hle
+    dsimp only [q] at hle
+    have : f y ≤ 0 := (hdom y).trans (mul_nonpos_of_nonneg_of_nonpos hM_pos.le hle.le)
+    linarith [hf_pos y]
+  obtain ⟨hprob, _⟩ := mhDensityKernel_invariant_prob ν hf_meas hf_nn hf_int hq_unc hq_nn
+    (fun _ ↦ hq_int)
+  obtain ⟨hM_ge, hmin⟩ :=
+    mhDensityKernel_independence_minorization ν hf_meas hf_pos hf_int hq_meas hq_int hM_pos hdom
+  exact mhDensityKernel_ergodic_of_minorization ν hf_meas hf_nn hf_int hq_unc hq_nn
+    (fun _ ↦ hq_int) (ψ := π) (ε := M⁻¹) (inv_pos.mpr hM_pos)
+    (inv_le_one_of_one_le₀ hM_ge) hmin
+
+/-- **Countable-State Discrete `L¹(π)` Ergodicity of Metropolis–Hastings** (Wasserman, §24.4):
+on any countable discrete state space `ι`, pairing `mhDensityKernel_isStationaryDistribution` with
+`Ch23.ergodic_markov_chain_convergence_integrable`, an irreducible ergodic Metropolis–Hastings
+chain targeting normalized PMF `f` has `π = Measure.count.withDensity (ofReal ∘ f)` as its unique
+stationary distribution (with `π.real {j} = f j`), converges to `π` in total variation from every
+initial probability measure, and obeys `(1 / N) ∑_{n=1}^N g(X_n) → ∫ g dπ` almost surely for every
+`π`-integrable observable `g ∈ L¹(π)`. -/
+theorem mhDensityKernel_countable_ergodic_integrable {ι : Type*} [Countable ι] [Nonempty ι]
+    [MeasurableSpace ι] [DiscreteMeasurableSpace ι]
+    {f : ι → ℝ} {q : ι → ι → ℝ}
+    (hf_nn : ∀ x, 0 ≤ f x) (hf_int : ∫⁻ x, ENNReal.ofReal (f x) ∂Measure.count = 1)
+    (hq_nn : ∀ x y, 0 ≤ q x y)
+    (hq_int : ∀ x, ∫⁻ y, ENNReal.ofReal (q x y) ∂Measure.count = 1)
+    (hirr : let : IsMarkovKernel (mhDensityKernel Measure.count f q) :=
+        mhDensityKernel_isMarkov Measure.count f .of_discrete hq_int
+      Kernel.IsIrreducible Measure.count (mhDensityKernel Measure.count f q))
+    (herg : let : IsMarkovKernel (mhDensityKernel Measure.count f q) :=
+        mhDensityKernel_isMarkov Measure.count f .of_discrete hq_int
+      Ch23.IsErgodicChain (mhDensityKernel Measure.count f q)) :
+    let κ := mhDensityKernel Measure.count f q
+    let : IsMarkovKernel κ := mhDensityKernel_isMarkov Measure.count f .of_discrete hq_int
+    let π := Measure.count.withDensity fun x ↦ ENNReal.ofReal (f x)
+    Ch23.IsStationaryDistribution κ π ∧
+      (∀ π' : Measure ι, Ch23.IsStationaryDistribution κ π' → π' = π) ∧
+      (∀ j : ι, π.real {j} = f j) ∧
+      (∀ j : ι, π.real {j} = (κ.meanReturnTime j)⁻¹.toReal) ∧
+      Ch23.HasLimitingDistribution κ π ∧
+      (∀ (ν : Measure ι) [IsProbabilityMeasure ν],
+        Tendsto (fun n : ℕ ↦ tvDist ((κ ^ n) ∘ₘ ν) π) atTop (𝓝 0)) ∧
+      (∀ (ν : Measure ι) [IsFiniteMeasure ν] {g : ι → ℝ},
+        Integrable g π →
+          ∀ᵐ ω ∂TauCeti.Probability.markovChainLaw ν κ,
+            Tendsto (fun N : ℕ ↦ (∑ n ∈ Finset.range N, g (ω (n + 1))) / (N : ℝ))
+              atTop (𝓝 (∫ x, g x ∂π))) := by
+  intro κ _ π
+  have hstat : Ch23.IsStationaryDistribution κ π :=
+    mhDensityKernel_isStationaryDistribution Measure.count .of_discrete hf_nn hf_int
+      .of_discrete hq_nn hq_int
+  have : Kernel.IsIrreducible Measure.count κ := hirr
+  obtain ⟨π', _, hπ'_uniq, hret, hlim, htv, herg_avg⟩ :=
+    Ch23.ergodic_markov_chain_convergence_integrable κ herg
+  have huniq : π = π' := hπ'_uniq π hstat
+  subst huniq
+  refine ⟨hstat, hπ'_uniq, fun j ↦ ?_, hret, hlim, htv, herg_avg⟩
+  rw [measureReal_def, withDensity_apply _ (measurableSet_singleton j), lintegral_singleton,
+    Measure.count_singleton, mul_one, ENNReal.toReal_ofReal (hf_nn j)]
 
 end MetropolisHastings
 

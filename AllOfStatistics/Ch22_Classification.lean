@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.SetFamily.Shatter
 public import Mathlib.Data.Nat.Choose.Bounds
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Probability.HasLaw
+public import Mathlib.Topology.MetricSpace.HausdorffDistance
 import Mathlib.Analysis.Convex.Radon
 import Mathlib.Analysis.Matrix.Hermitian
 import Mathlib.Analysis.Matrix.PosDef
@@ -46,6 +47,9 @@ Wasserman's *All of Statistics*.
   `AllOfStatistics.Ch22.euclideanHalfspaceClassifiers`:
   the uncountable classes of affine halfspace classifiers in `ℝ^d` and
   `EuclideanSpace ℝ (Fin d)`.
+* `AllOfStatistics.Ch22.svmHyperplane`, `AllOfStatistics.Ch22.StrictlySeparates`,
+  `AllOfStatistics.Ch22.svmGeometricMargin`: hyperplane set, strict separation, and geometric
+  margin for hard-margin support vector machines.
 
 ## Main results
 
@@ -72,6 +76,13 @@ Wasserman's *All of Statistics*.
   `AllOfStatistics.Ch22.euclideanHalfspaceClassifiers_vc_generalization_bound`: **VC
   Generalization Bound** (Wasserman, Theorem 22.19) for sample-separable classes and all
   halfspaces in `ℝ^d` and `EuclideanSpace ℝ (Fin d)`.
+* `AllOfStatistics.Ch22.exists_unique_maxGeometricMargin_hyperplane`: **Maximum-Margin
+  Separating Hyperplane** (Wasserman, Theorem 22.28) — point-to-hyperplane distance formula,
+  bidirectional equivalence between maximizing geometric margin and solving the margin-1 QP, and
+  existence/uniqueness up to positive scaling.
+* `AllOfStatistics.Ch22.svm_dual_maximizer_recovers_maxGeometricMargin`: **SVM Dual Expansion**
+  (Wasserman, Theorem 22.29) — universal primal weight, support-vector bias, and geometric
+  max-margin recovery from *any* dual-feasible maximizer.
 -/
 
 @[expose] public section
@@ -949,6 +960,207 @@ theorem fisher_lda_maximizer {ι : Type*} [Fintype ι] [DecidableEq ι]
     rw [hexp, sub_nonneg] at hnn
     rw [fisherRayleighQuotient, hq_star, div_le_iff₀ hden_w]
     exact (div_le_iff₀ hstar_inner_pos).mp hnn |>.trans_eq (mul_comm _ _)
+
+/-- **Empirical Class Mean** `X̄_c = |κ|⁻¹ ∑_{k : κ} x_k` (Wasserman, Section 22.5). -/
+noncomputable def empiricalClassMean {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) : EuclideanSpace ℝ ι :=
+  ((Fintype.card κ : ℝ)⁻¹) • ∑ k : κ, x k
+
+/-- Inner product against `empiricalClassMean` equals the sample average of inner products. -/
+theorem inner_empiricalClassMean {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) (w : EuclideanSpace ℝ ι) :
+    ⟪w, empiricalClassMean x⟫ = (Fintype.card κ : ℝ)⁻¹ * ∑ k : κ, ⟪w, x k⟫ := by
+  simp only [empiricalClassMean, inner_smul_right, inner_sum]
+
+/-- **Empirical Class Scatter Matrix** `S_c = ∑_{k : κ} (x_k - X̄_c)(x_k - X̄_c)ᵀ`
+(Wasserman, Section 22.5). -/
+noncomputable def empiricalScatterMatrix {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) : Matrix ι ι ℝ :=
+  let μ := empiricalClassMean x
+  Matrix.of fun i j ↦ ∑ k : κ, (x k i - μ i) * (x k j - μ j)
+
+/-- **Fisher Within-Class Scatter Matrix** `S_W = S_0 + S_1` (Wasserman, Section 22.5 &
+eq. 22.10). -/
+noncomputable def withinClassScatter {ι κ₀ κ₁ : Type*} [Fintype ι] [Fintype κ₀] [Fintype κ₁]
+    (x₀ : κ₀ → EuclideanSpace ℝ ι) (x₁ : κ₁ → EuclideanSpace ℝ ι) : Matrix ι ι ℝ :=
+  empiricalScatterMatrix x₀ + empiricalScatterMatrix x₁
+
+/-- Quadratic form of the empirical class scatter matrix:
+`wᵀ S_c w = ∑_{k : κ} ⟪w, x_k - X̄_c⟫²` (Wasserman, Section 22.5). -/
+theorem inner_empiricalScatterMatrix_eq {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) (w : EuclideanSpace ℝ ι) :
+    ⟪w, (empiricalScatterMatrix x).toEuclideanLin w⟫ =
+      ∑ k : κ, ⟪w, x k - empiricalClassMean x⟫ ^ 2 := by
+  let μ := empiricalClassMean x
+  have hinner (z : EuclideanSpace ℝ ι) : ⟪w, z⟫ = ∑ i : ι, w i * z i := by
+    simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, mul_comm]
+  calc ⟪w, (empiricalScatterMatrix x).toEuclideanLin w⟫
+      = ∑ i : ι, w i * ∑ j : ι, (∑ k : κ, (x k i - μ i) * (x k j - μ j)) * w j := by
+        simp only [hinner, Matrix.toEuclideanLin, Matrix.toLpLin_apply, empiricalScatterMatrix]
+        rfl
+    _ = ∑ i : ι, ∑ k : κ, ∑ j : ι,
+          w i * (((x k i - μ i) * (x k j - μ j)) * w j) := by
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        simp_rw [Finset.sum_mul, Finset.mul_sum]
+        exact Finset.sum_comm
+    _ = ∑ k : κ, ∑ i : ι, ∑ j : ι,
+          (w i * (x k i - μ i)) * (w j * (x k j - μ j)) := by
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun k _ ↦ Finset.sum_congr rfl fun i _ ↦
+          Finset.sum_congr rfl fun j _ ↦ ?_
+        ring
+    _ = ∑ k : κ, (∑ i : ι, w i * (x k i - μ i)) * (∑ j : ι, w j * (x k j - μ j)) := by
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        simp_rw [Finset.sum_mul, Finset.mul_sum]
+    _ = ∑ k : κ, ⟪w, x k - μ⟫ ^ 2 := by
+        refine Finset.sum_congr rfl fun k _ ↦ ?_
+        rw [sq, hinner]
+        simp only [PiLp.sub_apply]
+
+/-- Every empirical class scatter matrix `S_c` is symmetric positive semidefinite. -/
+theorem empiricalScatterMatrix_posSemidef {ι κ : Type*} [Fintype ι] [Fintype κ]
+    (x : κ → EuclideanSpace ℝ ι) : (empiricalScatterMatrix x).PosSemidef := by
+  classical
+  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
+  refine ⟨?_, fun z ↦ ?_⟩
+  · ext i j
+    simp only [Matrix.conjTranspose_apply, empiricalScatterMatrix, Matrix.of_apply, star_trivial]
+    refine Finset.sum_congr rfl fun k _ ↦ mul_comm _ _
+  · let w : EuclideanSpace ℝ ι := (EuclideanSpace.equiv ι ℝ).symm z
+    have hquad : star z ⬝ᵥ (empiricalScatterMatrix x).mulVec z =
+        ⟪w, (empiricalScatterMatrix x).toEuclideanLin w⟫ := by
+      simp only [dotProduct, star_trivial, Matrix.mulVec, Matrix.toEuclideanLin,
+        Matrix.toLpLin_apply, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      change z i * ∑ j : ι, empiricalScatterMatrix x i j * z j =
+        (∑ j : ι, empiricalScatterMatrix x i j * w.ofLp j) * w.ofLp i
+      rw [mul_comm]
+      rfl
+    rw [hquad, inner_empiricalScatterMatrix_eq]
+    exact Finset.sum_nonneg fun k _ ↦ sq_nonneg _
+
+/-- The Fisher within-class scatter matrix `S_W = S_0 + S_1` is symmetric positive semidefinite. -/
+theorem withinClassScatter_posSemidef {ι κ₀ κ₁ : Type*}
+    [Fintype ι] [Fintype κ₀] [Fintype κ₁]
+    (x₀ : κ₀ → EuclideanSpace ℝ ι) (x₁ : κ₁ → EuclideanSpace ℝ ι) :
+    (withinClassScatter x₀ x₁).PosSemidef :=
+  (empiricalScatterMatrix_posSemidef x₀).add (empiricalScatterMatrix_posSemidef x₁)
+
+/-- Explicit sample-projection formula for Fisher's Rayleigh quotient with empirical within-class
+scatter `S_W = S_0 + S_1` and class mean difference `δ = X̄_0 - X̄_1` (Wasserman, Section 22.5
+& eq. 22.10). -/
+theorem fisherRayleighQuotient_withinClassScatter_eq {ι κ₀ κ₁ : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype κ₀] [Fintype κ₁]
+    (x₀ : κ₀ → EuclideanSpace ℝ ι) (x₁ : κ₁ → EuclideanSpace ℝ ι) (w : EuclideanSpace ℝ ι) :
+    fisherRayleighQuotient (withinClassScatter x₀ x₁)
+        (empiricalClassMean x₀ - empiricalClassMean x₁) w =
+      (⟪w, empiricalClassMean x₀⟫ - ⟪w, empiricalClassMean x₁⟫) ^ 2 /
+        (∑ k : κ₀, (⟪w, x₀ k⟫ - ⟪w, empiricalClassMean x₀⟫) ^ 2 +
+          ∑ k : κ₁, (⟪w, x₁ k⟫ - ⟪w, empiricalClassMean x₁⟫) ^ 2) := by
+  simp only [fisherRayleighQuotient, withinClassScatter, map_add, LinearMap.add_apply,
+    inner_add_right, inner_sub_right, inner_empiricalScatterMatrix_eq]
+
+/-- **Uniqueness up to Nonzero Scalar Multiples in Fisher's LDA** (Wasserman, eq. 22.10):
+when `S_W` is positive definite and `δ ≠ 0`, `w` maximizes Fisher's Rayleigh quotient
+`J(w) = ⟪w, δ⟫² / ⟪w, S_W w⟫` if and only if `w = c • S_W⁻¹ δ` for some `c ≠ 0`. -/
+theorem fisher_lda_maximizer_eq_iff {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {S_W : Matrix ι ι ℝ} (hS : S_W.PosDef) {δ : EuclideanSpace ℝ ι} (hδ : δ ≠ 0)
+    (w : EuclideanSpace ℝ ι) :
+    fisherRayleighQuotient S_W δ w =
+        fisherRayleighQuotient S_W δ (S_W⁻¹.toEuclideanLin δ) ↔
+      ∃ c : ℝ, c ≠ 0 ∧ w = c • S_W⁻¹.toEuclideanLin δ := by
+  let w_star := S_W⁻¹.toEuclideanLin δ
+  have hSSinv : S_W * S_W⁻¹ = 1 := by
+    let _ := hS.isUnit.invertible
+    exact Matrix.mul_inv_of_invertible S_W
+  have hSw_star : S_W.toEuclideanLin w_star = δ := by
+    have hcomp :
+        (S_W.toEuclideanLin).comp (S_W⁻¹.toEuclideanLin) = LinearMap.id := by
+      rw [Matrix.toEuclideanLin, ← Matrix.toLpLin_mul_same, hSSinv, Matrix.toLpLin_one]
+    simpa [LinearMap.comp_apply] using LinearMap.congr_fun hcomp δ
+  have hw_star_ne : w_star ≠ 0 := by
+    intro h0
+    rw [h0, map_zero] at hSw_star
+    exact hδ hSw_star.symm
+  have hden_pos (u : EuclideanSpace ℝ ι) (hu : u ≠ 0) :
+      0 < ⟪u, S_W.toEuclideanLin u⟫ := by
+    have hof : u.ofLp ≠ 0 := fun h0 ↦ hu (by ext i; exact congrFun h0 i)
+    have hdot := hS.dotProduct_mulVec_pos hof
+    simpa [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, dotProduct,
+      Matrix.toLpLin_apply, mul_comm] using hdot
+  have hstar_val : ⟪w_star, δ⟫ = ⟪w_star, S_W.toEuclideanLin w_star⟫ := by
+    rw [hSw_star]
+  have hstar_inner_pos : 0 < ⟪w_star, δ⟫ :=
+    hstar_val ▸ hden_pos w_star hw_star_ne
+  have hq_star : fisherRayleighQuotient S_W δ w_star = ⟪w_star, δ⟫ := by
+    rw [fisherRayleighQuotient, ← hstar_val, sq, mul_div_cancel_right₀ _ hstar_inner_pos.ne']
+  constructor
+  · intro heq
+    change fisherRayleighQuotient S_W δ w = fisherRayleighQuotient S_W δ w_star at heq
+    have hw : w ≠ 0 := by
+      intro h0
+      rw [h0, hq_star] at heq
+      simp only [fisherRayleighQuotient, inner_zero_left, ne_eq, OfNat.ofNat_ne_zero,
+        not_false_eq_true, zero_pow, zero_div] at heq
+      linarith [hstar_inner_pos]
+    have hden_w : 0 < ⟪w, S_W.toEuclideanLin w⟫ := hden_pos w hw
+    let c : ℝ := ⟪w, δ⟫ / ⟪w_star, δ⟫
+    have hsym_w : ⟪w_star, S_W.toEuclideanLin w⟫ = ⟪w, S_W.toEuclideanLin w_star⟫ :=
+      inner_toEuclideanLin_comm hS.isHermitian w_star w
+    have hexp :
+        ⟪w - c • w_star, S_W.toEuclideanLin (w - c • w_star)⟫ =
+          ⟪w, S_W.toEuclideanLin w⟫ - ⟪w, δ⟫ ^ 2 / ⟪w_star, δ⟫ := by
+      rw [map_sub, map_smul, inner_sub_left, inner_sub_right, inner_sub_right,
+        inner_smul_left, inner_smul_right, inner_smul_left, inner_smul_right, hsym_w,
+        hSw_star]
+      dsimp only [c, starRingEnd_apply, star_trivial]
+      field_simp [hstar_inner_pos.ne']
+      ring
+    have hsq_eq : ⟪w, δ⟫ ^ 2 = ⟪w_star, δ⟫ * ⟪w, S_W.toEuclideanLin w⟫ := by
+      rw [hq_star, fisherRayleighQuotient, div_eq_iff hden_w.ne'] at heq
+      linarith
+    have hzero : ⟪w - c • w_star, S_W.toEuclideanLin (w - c • w_star)⟫ = 0 := by
+      rw [hexp, hsq_eq, mul_div_cancel_left₀ _ hstar_inner_pos.ne', sub_self]
+    have hdiff0 : w - c • w_star = 0 := by
+      by_contra hne
+      exact (hden_pos _ hne).ne' hzero
+    have hw_eq : w = c • w_star := sub_eq_zero.mp hdiff0
+    have hc_ne : c ≠ 0 := by
+      intro hc0
+      rw [hc0, zero_smul] at hw_eq
+      exact hw hw_eq
+    exact ⟨c, hc_ne, hw_eq⟩
+  · rintro ⟨c, hc, rfl⟩
+    change fisherRayleighQuotient S_W δ (c • w_star) = fisherRayleighQuotient S_W δ w_star
+    simp only [fisherRayleighQuotient, map_smul, inner_smul_left, inner_smul_right,
+      starRingEnd_apply, star_trivial, mul_pow]
+    have hcc : c * (c * ⟪w_star, S_W.toEuclideanLin w_star⟫) =
+        c ^ 2 * ⟪w_star, S_W.toEuclideanLin w_star⟫ := by ring
+    rw [hcc, mul_div_mul_left _ _ (pow_ne_zero 2 hc)]
+
+/-- **Fisher's Empirical Linear Discriminant Direction** (Wasserman, eq. 22.10):
+for sample classes `x₀, x₁` with positive definite within-class scatter `S_W = S_0 + S_1` and
+distinct class means `δ = X̄_0 - X̄_1 ≠ 0`, `w_* = S_W⁻¹(X̄_0 - X̄_1)` maximizes Fisher's
+Rayleigh quotient over all `w`, uniquely up to nonzero scalar multiples. -/
+theorem fisher_lda_empirical_maximizer {ι κ₀ κ₁ : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype κ₀] [Fintype κ₁]
+    {x₀ : κ₀ → EuclideanSpace ℝ ι} {x₁ : κ₁ → EuclideanSpace ℝ ι}
+    (hS : (withinClassScatter x₀ x₁).PosDef)
+    (hδ : empiricalClassMean x₀ ≠ empiricalClassMean x₁) :
+    let S_W := withinClassScatter x₀ x₁
+    let δ := empiricalClassMean x₀ - empiricalClassMean x₁
+    let w_star := S_W⁻¹.toEuclideanLin δ
+    0 < ⟪w_star, S_W.toEuclideanLin w_star⟫ ∧
+      (∀ w : EuclideanSpace ℝ ι,
+        fisherRayleighQuotient S_W δ w ≤ fisherRayleighQuotient S_W δ w_star) ∧
+      fisherRayleighQuotient S_W δ w_star = ⟪w_star, δ⟫ ∧
+      (∀ w : EuclideanSpace ℝ ι,
+        fisherRayleighQuotient S_W δ w = fisherRayleighQuotient S_W δ w_star ↔
+          ∃ c : ℝ, c ≠ 0 ∧ w = c • w_star) := by
+  intro S_W δ w_star
+  have hδ_ne : δ ≠ 0 := sub_ne_zero.mpr hδ
+  obtain ⟨hpos, hle, hval⟩ := fisher_lda_maximizer hS hδ_ne
+  exact ⟨hpos, hle, hval, fisher_lda_maximizer_eq_iff hS hδ_ne⟩
 
 end QDAAndLDA
 
@@ -4305,6 +4517,526 @@ theorem svm_dual_classifier_eq {E : Type*} [NormedAddCommGroup E] [InnerProductS
   congr 1
   refine Finset.sum_congr rfl fun i _ ↦ ?_
   rw [real_inner_smul_left, mul_assoc]
+
+/-- The **separating hyperplane** `{z | ⟪w, z⟫ + b = 0}` parameterized by weight vector `w`
+and bias `b` (Wasserman, Theorem 22.28). -/
+def svmHyperplane {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (w : E) (b : ℝ) : Set E :=
+  {z : E | ⟪w, z⟫ + b = 0}
+
+/-- Every hyperplane with a nonzero normal vector `w ≠ 0` is nonempty. -/
+lemma svmHyperplane_nonempty {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {w : E} (hw : w ≠ 0) (b : ℝ) : (svmHyperplane w b).Nonempty := by
+  refine ⟨(-b / ‖w‖ ^ 2) • w, ?_⟩
+  have hnorm : ‖w‖ ^ 2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.mpr hw)
+  rw [svmHyperplane, Set.mem_ofPred_eq, real_inner_smul_right, real_inner_self_eq_norm_sq,
+    div_mul_cancel₀ _ hnorm, neg_add_cancel]
+
+/-- **Point-to-Hyperplane Euclidean Distance** (Wasserman, Theorem 22.28):
+For any nonzero normal vector `w ≠ 0`, the Euclidean distance from `z` to the hyperplane
+`H = {u | ⟪w, u⟫ + b = 0}` equals `|⟪w, z⟫ + b| / ‖w‖`. -/
+theorem infDist_svmHyperplane {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {w : E} (hw : w ≠ 0) (b : ℝ) (z : E) :
+    Metric.infDist z (svmHyperplane w b) = |⟪w, z⟫ + b| / ‖w‖ := by
+  have hnorm_pos : 0 < ‖w‖ := norm_pos_iff.mpr hw
+  have hnorm_sq_ne : ‖w‖ ^ 2 ≠ 0 := pow_ne_zero 2 hnorm_pos.ne'
+  let t : ℝ := (⟪w, z⟫ + b) / ‖w‖ ^ 2
+  let u0 : E := z - t • w
+  have hu0_mem : u0 ∈ svmHyperplane w b := by
+    change ⟪w, z - t • w⟫ + b = 0
+    rw [inner_sub_right, real_inner_smul_right, real_inner_self_eq_norm_sq]
+    dsimp only [t]
+    rw [div_mul_cancel₀ _ hnorm_sq_ne]
+    ring
+  refine le_antisymm ?_ ?_
+  · calc Metric.infDist z (svmHyperplane w b)
+        ≤ dist z u0 := Metric.infDist_le_dist_of_mem hu0_mem
+      _ = ‖t • w‖ := by
+          rw [dist_eq_norm]
+          congr 1
+          dsimp only [u0]
+          abel
+      _ = |t| * ‖w‖ := by rw [norm_smul, Real.norm_eq_abs]
+      _ = |⟪w, z⟫ + b| / ‖w‖ := by
+          dsimp only [t]
+          rw [abs_div, abs_of_pos (pow_pos hnorm_pos 2), sq, div_mul_eq_mul_div,
+            mul_div_mul_right _ _ hnorm_pos.ne']
+  · refine (Metric.le_infDist (svmHyperplane_nonempty hw b)).mpr fun u hu ↦ ?_
+    have hu_eq : ⟪w, u⟫ + b = 0 := hu
+    have hinner : ⟪w, z⟫ + b = ⟪w, z - u⟫ := by
+      rw [inner_sub_right]
+      linarith
+    have hcs : |⟪w, z⟫ + b| ≤ dist z u * ‖w‖ := by
+      rw [hinner, dist_eq_norm, mul_comm]
+      exact abs_real_inner_le_norm w (z - u)
+    exact (div_le_iff₀ hnorm_pos).mpr hcs
+
+/-- A hyperplane `(w, b)` **strictly separates** `(x, y)` if `w ≠ 0` and every training point
+has strictly positive functional margin `yᵢ (⟪w, xᵢ⟫ + b) > 0` (Wasserman, Theorem 22.28). -/
+def StrictlySeparates {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {m : ℕ}
+    (x : Fin m → E) (y : Fin m → ℝ) (w : E) (b : ℝ) : Prop :=
+  w ≠ 0 ∧ ∀ i : Fin m, 0 < y i * (⟪w, x i⟫ + b)
+
+lemma strictlySeparates_of_both_classes {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ} {w : E} {b : ℝ}
+    {ip im : Fin m} (hip : y ip = 1) (him : y im = -1)
+    (hpos : ∀ i : Fin m, 0 < y i * (⟪w, x i⟫ + b)) :
+    StrictlySeparates x y w b := by
+  refine ⟨?_, hpos⟩
+  intro hw0
+  have h1 := hpos ip
+  have h2 := hpos im
+  simp only [hw0, inner_zero_left, zero_add, hip, him] at h1 h2
+  linarith
+
+lemma strictlySeparates_of_svmFeasible {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ} {w : E} {b : ℝ}
+    (hwb : (w, b) ∈ SvmFeasible x y) {ip im : Fin m} (hip : y ip = 1) (him : y im = -1) :
+    StrictlySeparates x y w b :=
+  ⟨(svm_geometric_margin_bound hwb hip him).1,
+    fun i ↦ lt_of_lt_of_le zero_lt_one (hwb i)⟩
+
+/-- The **geometric margin** `minᵢ yᵢ (⟪w, xᵢ⟫ + b) / ‖w‖` of a hyperplane `(w, b)` on `(x, y)`
+(Wasserman, Theorem 22.28). Equals `0` on an empty sample (`m = 0`). -/
+noncomputable def svmGeometricMargin {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} (x : Fin m → E) (y : Fin m → ℝ)
+    (w : E) (b : ℝ) : ℝ :=
+  if h : (Finset.univ : Finset (Fin m)).Nonempty then
+    Finset.univ.inf' h (fun i ↦ y i * (⟪w, x i⟫ + b) / ‖w‖)
+  else 0
+
+lemma svmGeometricMargin_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ} {w : E} {b : ℝ} (i : Fin m) :
+    svmGeometricMargin x y w b ≤ y i * (⟪w, x i⟫ + b) / ‖w‖ := by
+  rw [svmGeometricMargin]
+  split_ifs with hne
+  · exact Finset.inf'_le (fun j ↦ y j * (⟪w, x j⟫ + b) / ‖w‖) (Finset.mem_univ i)
+  · exact False.elim (hne ⟨i, Finset.mem_univ i⟩)
+
+lemma le_svmGeometricMargin {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ} {w : E} {b : ℝ} (hm : 0 < m) {r : ℝ}
+    (hr : ∀ i : Fin m, r ≤ y i * (⟪w, x i⟫ + b) / ‖w‖) :
+    r ≤ svmGeometricMargin x y w b := by
+  have hne : (Finset.univ : Finset (Fin m)).Nonempty := ⟨⟨0, hm⟩, Finset.mem_univ _⟩
+  rw [svmGeometricMargin]
+  split_ifs
+  exact (Finset.le_inf'_iff hne _).mpr fun i _ ↦ hr i
+
+lemma svmGeometricMargin_pos {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ} {w : E} {b : ℝ} (hm : 0 < m)
+    (hsep : StrictlySeparates x y w b) :
+    0 < svmGeometricMargin x y w b := by
+  have hne : (Finset.univ : Finset (Fin m)).Nonempty := ⟨⟨0, hm⟩, Finset.mem_univ _⟩
+  rw [svmGeometricMargin]
+  split_ifs
+  rw [Finset.lt_inf'_iff]
+  exact fun i _ ↦ div_pos (hsep.2 i) (norm_pos_iff.mpr hsep.1)
+
+lemma svmGeometricMargin_smul_pos {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} (x : Fin m → E) (y : Fin m → ℝ)
+    {w : E} {b c : ℝ} (hc : 0 < c) :
+    svmGeometricMargin x y (c • w) (c * b) = svmGeometricMargin x y w b := by
+  rw [svmGeometricMargin, svmGeometricMargin]
+  split_ifs with hne
+  · congr 1
+    funext i
+    rw [real_inner_smul_left, norm_smul, Real.norm_of_nonneg hc.le]
+    calc y i * (c * ⟪w, x i⟫ + c * b) / (c * ‖w‖)
+        = (c * (y i * (⟪w, x i⟫ + b))) / (c * ‖w‖) := by ring
+      _ = y i * (⟪w, x i⟫ + b) / ‖w‖ := mul_div_mul_left _ _ hc.ne'
+  · rfl
+
+/-- For binary labels `yᵢ ∈ {1, -1}` and any strictly separating hyperplane `(w, b)`,
+`svmGeometricMargin` equals the minimum Euclidean distance from the training points `xᵢ` to
+the hyperplane `H = {z | ⟪w, z⟫ + b = 0}` (Wasserman, Theorem 22.28). -/
+theorem svmGeometricMargin_eq_iInf_infDist {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    (hm : 0 < m) (hy : ∀ i : Fin m, y i = 1 ∨ y i = -1)
+    {w : E} {b : ℝ} (hsep : StrictlySeparates x y w b) :
+    svmGeometricMargin x y w b =
+      ⨅ i : Fin m, Metric.infDist (x i) (svmHyperplane w b) := by
+  have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
+  have hterm (i : Fin m) :
+      y i * (⟪w, x i⟫ + b) / ‖w‖ = Metric.infDist (x i) (svmHyperplane w b) := by
+    rw [infDist_svmHyperplane hsep.1 b (x i)]
+    have hy_abs : |y i| = 1 := by rcases hy i with hi | hi <;> simp [hi]
+    have hnum : y i * (⟪w, x i⟫ + b) = |⟪w, x i⟫ + b| := by
+      calc y i * (⟪w, x i⟫ + b)
+          = |y i * (⟪w, x i⟫ + b)| := (abs_of_pos (hsep.2 i)).symm
+        _ = |y i| * |⟪w, x i⟫ + b| := abs_mul _ _
+        _ = |⟪w, x i⟫ + b| := by rw [hy_abs, one_mul]
+    rw [hnum]
+  rw [svmGeometricMargin]
+  split_ifs with hne
+  · refine le_antisymm ?_ ?_
+    · refine le_ciInf fun i ↦ ?_
+      rw [← hterm i]
+      exact Finset.inf'_le (fun j ↦ y j * (⟪w, x j⟫ + b) / ‖w‖) (Finset.mem_univ i)
+    · obtain ⟨i0, _, hi0⟩ :=
+        Finset.exists_mem_eq_inf' hne (fun j ↦ y j * (⟪w, x j⟫ + b) / ‖w‖)
+      rw [hi0, hterm i0]
+      exact ciInf_le (Set.Finite.bddBelow (Set.finite_range _)) i0
+  · exact False.elim (hne Finset.univ_nonempty)
+
+lemma svm_rescale_of_strictlySeparates {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    (hm : 0 < m) {w : E} {b : ℝ} (hsep : StrictlySeparates x y w b) :
+    let c : ℝ := (svmGeometricMargin x y w b * ‖w‖)⁻¹
+    0 < c ∧ (c • w, c * b) ∈ SvmFeasible x y ∧
+      ‖c • w‖ = (svmGeometricMargin x y w b)⁻¹ := by
+  let M : ℝ := svmGeometricMargin x y w b
+  have hM_pos : 0 < M := svmGeometricMargin_pos hm hsep
+  have hw_pos : 0 < ‖w‖ := norm_pos_iff.mpr hsep.1
+  let c : ℝ := (M * ‖w‖)⁻¹
+  have hc_pos : 0 < c := inv_pos.mpr (mul_pos hM_pos hw_pos)
+  refine ⟨hc_pos, fun i ↦ ?_, ?_⟩
+  · have hi := svmGeometricMargin_le (x := x) (y := y) (w := w) (b := b) i
+    have hi' : M * ‖w‖ ≤ y i * (⟪w, x i⟫ + b) := by
+      calc M * ‖w‖ ≤ (y i * (⟪w, x i⟫ + b) / ‖w‖) * ‖w‖ :=
+            mul_le_mul_of_nonneg_right hi hw_pos.le
+        _ = y i * (⟪w, x i⟫ + b) := div_mul_cancel₀ _ hw_pos.ne'
+    have heq : y i * (⟪c • w, x i⟫ + c * b) = c * (y i * (⟪w, x i⟫ + b)) := by
+      rw [real_inner_smul_left]
+      ring
+    rw [heq]
+    calc (1 : ℝ) = c * (M * ‖w‖) := (inv_mul_cancel₀ (mul_pos hM_pos hw_pos).ne').symm
+      _ ≤ c * (y i * (⟪w, x i⟫ + b)) := mul_le_mul_of_nonneg_left hi' hc_pos.le
+  · rw [norm_smul, Real.norm_of_nonneg hc_pos.le]
+    dsimp only [c]
+    rw [mul_inv, mul_assoc, inv_mul_cancel₀ hw_pos.ne', mul_one]
+
+lemma svmGeometricMargin_eq_inv_norm_of_isMin {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    (hm : 0 < m) {w_star : E} {b_star : ℝ}
+    (hprimal : (w_star, b_star) ∈ SvmFeasible x y) (hw : w_star ≠ 0)
+    (hmin : ∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2) :
+    svmGeometricMargin x y w_star b_star = 1 / ‖w_star‖ := by
+  have hsep : StrictlySeparates x y w_star b_star :=
+    ⟨hw, fun i ↦ lt_of_lt_of_le zero_lt_one (hprimal i)⟩
+  have hM_pos : 0 < svmGeometricMargin x y w_star b_star := svmGeometricMargin_pos hm hsep
+  have hnorm_pos : 0 < ‖w_star‖ := norm_pos_iff.mpr hw
+  obtain ⟨_, hfeas, hnorm_c⟩ := svm_rescale_of_strictlySeparates hm hsep
+  have hle := hmin _ hfeas
+  rw [hnorm_c] at hle
+  have hnorm_le : ‖w_star‖ ≤ (svmGeometricMargin x y w_star b_star)⁻¹ := by
+    have hsq : ‖w_star‖ ^ 2 ≤ ((svmGeometricMargin x y w_star b_star)⁻¹) ^ 2 := by linarith
+    nlinarith [norm_nonneg w_star, inv_nonneg.mpr hM_pos.le]
+  refine le_antisymm ?_ ?_
+  · rw [one_div]
+    calc svmGeometricMargin x y w_star b_star
+        = (svmGeometricMargin x y w_star b_star * ‖w_star‖) * ‖w_star‖⁻¹ := by
+          rw [mul_assoc, mul_inv_cancel₀ hnorm_pos.ne', mul_one]
+      _ ≤ (svmGeometricMargin x y w_star b_star *
+            (svmGeometricMargin x y w_star b_star)⁻¹) * ‖w_star‖⁻¹ := by
+          gcongr
+      _ = ‖w_star‖⁻¹ := by rw [mul_inv_cancel₀ hM_pos.ne', one_mul]
+  · refine le_svmGeometricMargin hm fun i ↦ ?_
+    exact div_le_div_of_nonneg_right (hprimal i) hnorm_pos.le
+
+/-- **Max-Margin QP Solution Maximizes Geometric Margin**
+(Wasserman, Theorem 22.28, Direction 1):
+Whenever both binary classes (`y ip = 1` and `y im = -1`) are present, any minimizer `(w*, b*)` of
+`(1/2) ‖w‖²` over `SvmFeasible x y` strictly separates `(x, y)` with `w* ≠ 0`, attains geometric
+margin `1 / ‖w*‖`, and maximizes `svmGeometricMargin` over all strictly separating hyperplanes. -/
+theorem maxMargin_qp_implies_maxGeometricMargin {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {w_star : E} {b_star : ℝ}
+    (hprimal : (w_star, b_star) ∈ SvmFeasible x y)
+    (hmin : ∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2)
+    {ip im : Fin m} (hip : y ip = 1) (him : y im = -1) :
+    StrictlySeparates x y w_star b_star ∧
+      svmGeometricMargin x y w_star b_star = 1 / ‖w_star‖ ∧
+      (∀ (w : E) (b : ℝ), StrictlySeparates x y w b →
+        svmGeometricMargin x y w b ≤ svmGeometricMargin x y w_star b_star) := by
+  have hm : 0 < m := Nat.zero_lt_of_lt ip.isLt
+  have hstar_sep : StrictlySeparates x y w_star b_star :=
+    strictlySeparates_of_svmFeasible hprimal hip him
+  have hstar_margin : svmGeometricMargin x y w_star b_star = 1 / ‖w_star‖ :=
+    svmGeometricMargin_eq_inv_norm_of_isMin hm hprimal hstar_sep.1 hmin
+  refine ⟨hstar_sep, hstar_margin, fun w b hsep ↦ ?_⟩
+  let M : ℝ := svmGeometricMargin x y w b
+  have hM_pos : 0 < M := svmGeometricMargin_pos hm hsep
+  obtain ⟨_, hfeas, hnorm_c⟩ := svm_rescale_of_strictlySeparates hm hsep
+  have hle := hmin _ hfeas
+  rw [hnorm_c] at hle
+  have hnorm_le : ‖w_star‖ ≤ M⁻¹ := by
+    have hsq : ‖w_star‖ ^ 2 ≤ (M⁻¹) ^ 2 := by linarith
+    nlinarith [norm_nonneg w_star, inv_nonneg.mpr hM_pos.le]
+  rw [hstar_margin]
+  refine (le_div_iff₀ (norm_pos_iff.mpr hstar_sep.1)).mpr ?_
+  calc M * ‖w_star‖ ≤ M * M⁻¹ := mul_le_mul_of_nonneg_left hnorm_le hM_pos.le
+    _ = 1 := mul_inv_cancel₀ hM_pos.ne'
+
+/-- **Geometric-Margin Maximizer Solves Margin-1 QP**
+(Wasserman, Theorem 22.28, Direction 2):
+Whenever both binary classes (`y ip = 1` and `y im = -1`) are present, rescaling any strictly
+separating geometric-margin maximizer `(w, b)` by `(svmGeometricMargin x y w b * ‖w‖)⁻¹` produces
+a primal-feasible minimizer `(c • w, c * b)` of `(1/2) ‖w'‖²` over `SvmFeasible x y`. -/
+theorem maxGeometricMargin_implies_qp_minimizer {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {ip im : Fin m} (hip : y ip = 1) (him : y im = -1)
+    {w : E} {b : ℝ} (hsep : StrictlySeparates x y w b)
+    (hmax : ∀ (w' : E) (b' : ℝ), StrictlySeparates x y w' b' →
+      svmGeometricMargin x y w' b' ≤ svmGeometricMargin x y w b) :
+    let c : ℝ := (svmGeometricMargin x y w b * ‖w‖)⁻¹
+    0 < c ∧ (c • w, c * b) ∈ SvmFeasible x y ∧
+      ‖c • w‖ = (svmGeometricMargin x y w b)⁻¹ ∧
+      (∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖c • w‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2) := by
+  have hm : 0 < m := Nat.zero_lt_of_lt ip.isLt
+  obtain ⟨hc_pos, hfeas, hnorm_c⟩ := svm_rescale_of_strictlySeparates hm hsep
+  refine ⟨hc_pos, hfeas, hnorm_c, fun q hq ↦ ?_⟩
+  have hq_sep : StrictlySeparates x y q.1 q.2 :=
+    strictlySeparates_of_svmFeasible hq hip him
+  have hq_norm_pos : 0 < ‖q.1‖ := norm_pos_iff.mpr hq_sep.1
+  have hq_ge : 1 / ‖q.1‖ ≤ svmGeometricMargin x y q.1 q.2 :=
+    le_svmGeometricMargin hm fun i ↦ div_le_div_of_nonneg_right (hq i) hq_norm_pos.le
+  have hM_ge : 1 / ‖q.1‖ ≤ svmGeometricMargin x y w b := hq_ge.trans (hmax q.1 q.2 hq_sep)
+  have hM_pos : 0 < svmGeometricMargin x y w b := svmGeometricMargin_pos hm hsep
+  have hinv_le : (svmGeometricMargin x y w b)⁻¹ ≤ ‖q.1‖ := by
+    have h1 : 1 ≤ svmGeometricMargin x y w b * ‖q.1‖ := by
+      calc (1 : ℝ) = (1 / ‖q.1‖) * ‖q.1‖ := (one_div_mul_cancel hq_norm_pos.ne').symm
+        _ ≤ svmGeometricMargin x y w b * ‖q.1‖ :=
+            mul_le_mul_of_nonneg_right hM_ge hq_norm_pos.le
+    calc (svmGeometricMargin x y w b)⁻¹
+        = (svmGeometricMargin x y w b)⁻¹ * 1 := (mul_one _).symm
+      _ ≤ (svmGeometricMargin x y w b)⁻¹ * (svmGeometricMargin x y w b * ‖q.1‖) :=
+          mul_le_mul_of_nonneg_left h1 (inv_nonneg.mpr hM_pos.le)
+      _ = ‖q.1‖ := by rw [← mul_assoc, inv_mul_cancel₀ hM_pos.ne', one_mul]
+  rw [hnorm_c]
+  have hsq : ((svmGeometricMargin x y w b)⁻¹) ^ 2 ≤ ‖q.1‖ ^ 2 :=
+    pow_le_pow_left₀ (inv_nonneg.mpr hM_pos.le) hinv_le 2
+  linarith
+
+/-- **Bidirectional Equivalence: Geometric Margin vs. Margin-1 QP** (Wasserman, Theorem 22.28):
+When both binary classes appear in `(x, y)`, a strictly separating hyperplane `(w, b)` maximizes
+`svmGeometricMargin` if and only if some positive rescaling `(c • w, c * b)` (`c > 0`) minimizes
+`(1/2) ‖w'‖²` over `SvmFeasible x y`. -/
+theorem svm_maxGeometricMargin_iff_qp_minimizer {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {ip im : Fin m} (hip : y ip = 1) (him : y im = -1)
+    {w : E} {b : ℝ} (hsep : StrictlySeparates x y w b) :
+    (∀ (w' : E) (b' : ℝ), StrictlySeparates x y w' b' →
+        svmGeometricMargin x y w' b' ≤ svmGeometricMargin x y w b) ↔
+      ∃ c : ℝ, 0 < c ∧ (c • w, c * b) ∈ SvmFeasible x y ∧
+        ∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖c • w‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2 := by
+  constructor
+  · intro hmax
+    obtain ⟨hc, hfeas, _, hmin⟩ := maxGeometricMargin_implies_qp_minimizer hip him hsep hmax
+    exact ⟨_, hc, hfeas, hmin⟩
+  · rintro ⟨c, hc, hfeas, hmin⟩ w' b' hsep'
+    have hmax_c := (maxMargin_qp_implies_maxGeometricMargin hfeas hmin hip him).2.2
+    calc svmGeometricMargin x y w' b'
+        ≤ svmGeometricMargin x y (c • w) (c * b) := hmax_c w' b' hsep'
+      _ = svmGeometricMargin x y w b := svmGeometricMargin_smul_pos x y hc
+
+/-- **Existence & Uniqueness of the Maximum-Margin Separating Hyperplane**
+(Wasserman, Theorem 22.28):
+In a finite-dimensional inner product space, for binary labels `yᵢ ∈ {1, -1}` with both classes
+present (`y ip = 1`, `y im = -1`), if `(x, y)` is strictly linearly separable, there exists a
+canonical hyperplane `(w*, b*) ∈ SvmFeasible x y` (with `w* ≠ 0`) that:
+1. solves the margin-1 quadratic program minimizing `(1/2) ‖w‖²` over `SvmFeasible x y`,
+2. maximizes `svmGeometricMargin x y w b = ⨅ i, Metric.infDist (x i) (svmHyperplane w b)`
+   over all strictly separating hyperplanes, attaining value `1 / ‖w*‖`, and
+3. is unique up to positive scalar multiplication (`w = c • w*, b = c * b*`, `c > 0`), hence
+   defines a unique maximum-margin separating hyperplane `svmHyperplane w b`. -/
+theorem exists_unique_maxGeometricMargin_hyperplane {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    (hy : ∀ i : Fin m, y i = 1 ∨ y i = -1)
+    {ip im : Fin m} (hip : y ip = 1) (him : y im = -1)
+    (hsep : LinearlySeparable x y) :
+    ∃ (w_star : E) (b_star : ℝ),
+      (w_star, b_star) ∈ SvmFeasible x y ∧
+      StrictlySeparates x y w_star b_star ∧
+      (∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2) ∧
+      svmGeometricMargin x y w_star b_star = 1 / ‖w_star‖ ∧
+      svmGeometricMargin x y w_star b_star =
+        ⨅ i : Fin m, Metric.infDist (x i) (svmHyperplane w_star b_star) ∧
+      (∀ (w : E) (b : ℝ), StrictlySeparates x y w b →
+        svmGeometricMargin x y w b ≤ svmGeometricMargin x y w_star b_star) ∧
+      (∀ (w : E) (b : ℝ), StrictlySeparates x y w b →
+        (∀ (w' : E) (b' : ℝ), StrictlySeparates x y w' b' →
+          svmGeometricMargin x y w' b' ≤ svmGeometricMargin x y w b) →
+        ∃ c : ℝ, 0 < c ∧ w = c • w_star ∧ b = c * b_star ∧
+          svmHyperplane w b = svmHyperplane w_star b_star) := by
+  have hm : 0 < m := Nat.zero_lt_of_lt ip.isLt
+  obtain ⟨⟨w_star, b_star⟩, hprimal, hmin_sq⟩ :=
+    exists_maxMargin_minimizer ((linearlySeparable_iff_margin_ge_one x y).mp hsep)
+  have hmin :
+      ∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2 :=
+    fun q hq ↦ mul_le_mul_of_nonneg_left (hmin_sq q hq) (by norm_num)
+  obtain ⟨hstar_sep, hstar_margin, hstar_max⟩ :=
+    maxMargin_qp_implies_maxGeometricMargin hprimal hmin hip him
+  have hstar_dist :
+      svmGeometricMargin x y w_star b_star =
+        ⨅ i : Fin m, Metric.infDist (x i) (svmHyperplane w_star b_star) :=
+    svmGeometricMargin_eq_iInf_infDist hm hy hstar_sep
+  refine ⟨w_star, b_star, hprimal, hstar_sep, hmin, hstar_margin, hstar_dist, hstar_max, ?_⟩
+  intro w b hw_sep hw_max
+  obtain ⟨hc0, hfeas0, _, hmin0⟩ :=
+    maxGeometricMargin_implies_qp_minimizer hip him hw_sep hw_max
+  let c0 : ℝ := (svmGeometricMargin x y w b * ‖w‖)⁻¹
+  have hmin0_sq : ∀ q ∈ SvmFeasible x y, ‖c0 • w‖ ^ 2 ≤ ‖q.1‖ ^ 2 :=
+    fun q hq ↦ by linarith [hmin0 q hq]
+  have hw_eq : c0 • w = w_star := maxMargin_unique hfeas0 hprimal hmin0_sq hmin_sq
+  have hfeas0' : (w_star, c0 * b) ∈ SvmFeasible x y := by
+    change (c0 • w, c0 * b) ∈ SvmFeasible x y at hfeas0
+    rwa [hw_eq] at hfeas0
+  have hb_eq : c0 * b = b_star := maxMargin_bias_unique hy hstar_sep.1 hfeas0' hprimal hmin_sq
+  let c : ℝ := c0⁻¹
+  have hc_pos : 0 < c := inv_pos.mpr hc0
+  have hw_rel : w = c • w_star := by
+    rw [← hw_eq, smul_smul]
+    dsimp only [c]
+    rw [inv_mul_cancel₀ hc0.ne', one_smul]
+  have hb_rel : b = c * b_star := by
+    rw [← hb_eq]
+    dsimp only [c]
+    rw [← mul_assoc, inv_mul_cancel₀ hc0.ne', one_mul]
+  refine ⟨c, hc_pos, hw_rel, hb_rel, ?_⟩
+  ext z
+  simp only [svmHyperplane, Set.mem_ofPred_eq, hw_rel, hb_rel, real_inner_smul_left]
+  have hfac : c * ⟪w_star, z⟫ + c * b_star = c * (⟪w_star, z⟫ + b_star) := by ring
+  rw [hfac, mul_eq_zero]
+  exact ⟨fun h ↦ h.resolve_left hc_pos.ne', fun h ↦ Or.inr h⟩
+
+/-- **Exact SVM Duality-Gap Decomposition** (Wasserman, Theorem 22.29):
+For any `(w, b)` and any balanced multiplier vector `α` (`∑ i, αᵢ yᵢ = 0`),
+`(1/2) ‖w‖² - W(α) = (1/2) ‖w - ∑ i, (αᵢ yᵢ) xᵢ‖² + ∑ i, αᵢ (yᵢ (⟪w, xᵢ⟫ + b) - 1)`. -/
+theorem svm_duality_gap_eq {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {m : ℕ} (x : Fin m → E) (y : Fin m → ℝ) (w : E) (b : ℝ) {α : Fin m → ℝ}
+    (hα_bal : ∑ i : Fin m, α i * y i = 0) :
+    (1 / 2 : ℝ) * ‖w‖ ^ 2 - svmDualObj x y α =
+      (1 / 2 : ℝ) * ‖w - ∑ i : Fin m, (α i * y i) • x i‖ ^ 2 +
+        ∑ i : Fin m, α i * (y i * (⟪w, x i⟫ + b) - 1) := by
+  let u : E := ∑ i : Fin m, (α i * y i) • x i
+  have hsum :
+      ∑ i : Fin m, α i * (y i * (⟪w, x i⟫ + b) - 1) =
+        ⟪w, u⟫ - ∑ i : Fin m, α i := by
+    calc ∑ i : Fin m, α i * (y i * (⟪w, x i⟫ + b) - 1)
+        = (∑ i : Fin m, (α i * y i) * ⟪w, x i⟫ + b * ∑ i : Fin m, α i * y i) -
+            ∑ i : Fin m, α i := by
+          rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+          refine Finset.sum_congr rfl fun i _ ↦ ?_
+          ring
+      _ = ⟪w, u⟫ - ∑ i : Fin m, α i := by
+          rw [hα_bal, mul_zero, add_zero]
+          simp only [u, inner_sum, real_inner_smul_right]
+  have hexpand : ‖w - u‖ ^ 2 = ‖w‖ ^ 2 - 2 * ⟪w, u⟫ + ‖u‖ ^ 2 := norm_sub_sq_real w u
+  change (1 / 2 : ℝ) * ‖w‖ ^ 2 - ((∑ i : Fin m, α i) - (1 / 2 : ℝ) * ‖u‖ ^ 2) =
+    (1 / 2 : ℝ) * ‖w - u‖ ^ 2 + ∑ i : Fin m, α i * (y i * (⟪w, x i⟫ + b) - 1)
+  linarith
+
+/-- **Universal Dual-Maximizer Primal Recovery** (Wasserman, Theorem 22.29):
+Even when the support vectors are linearly dependent and dual maximizers are non-unique,
+*every* dual-feasible maximizer `α_hat` of `svmDualObj` attains zero duality gap with any primal
+QP minimizer `(w*, b*)`, recovers the unique weight vector `w* = ∑ i, (α_hatᵢ yᵢ) xᵢ`, satisfies
+complementary slackness, vanishes off support vectors, and yields the inner-product classifier. -/
+theorem svm_dual_maximizer_recovers_primal {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    {w_star : E} {b_star : ℝ} {α_hat : Fin m → ℝ}
+    (hprimal : (w_star, b_star) ∈ SvmFeasible x y)
+    (hmin : ∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2)
+    (hα_nonneg : ∀ i : Fin m, 0 ≤ α_hat i)
+    (hα_bal : ∑ i : Fin m, α_hat i * y i = 0)
+    (hα_max : ∀ α : Fin m → ℝ, (∀ i, 0 ≤ α i) → ∑ i : Fin m, α i * y i = 0 →
+      svmDualObj x y α ≤ svmDualObj x y α_hat) :
+    svmDualObj x y α_hat = (1 / 2 : ℝ) * ‖w_star‖ ^ 2 ∧
+      w_star = ∑ i : Fin m, (α_hat i * y i) • x i ∧
+      (∀ i : Fin m, α_hat i * (y i * (⟪w_star, x i⟫ + b_star) - 1) = 0) ∧
+      (∀ i : Fin m, 1 < y i * (⟪w_star, x i⟫ + b_star) → α_hat i = 0) ∧
+      (∀ x_new : E,
+        ⟪w_star, x_new⟫ + b_star =
+          (∑ i : Fin m, α_hat i * y i * ⟪x i, x_new⟫) + b_star) := by
+  have hmin_sq : ∀ q ∈ SvmFeasible x y, ‖w_star‖ ^ 2 ≤ ‖q.1‖ ^ 2 :=
+    fun q hq ↦ by linarith [hmin q hq]
+  obtain ⟨α_star, hαs_nn, hαs_bal, hstat_s, hcs_s⟩ :=
+    exists_svm_kkt_multipliers hprimal hmin_sq
+  have hgap_s : svmDualObj x y α_star = (1 / 2 : ℝ) * ‖w_star‖ ^ 2 :=
+    (svm_kkt_dual_optimal hprimal hαs_nn hαs_bal hstat_s hcs_s).1
+  have hgap_hat : svmDualObj x y α_hat = (1 / 2 : ℝ) * ‖w_star‖ ^ 2 :=
+    le_antisymm (svm_weak_duality hα_nonneg hα_bal hprimal)
+      (by linarith [hα_max α_star hαs_nn hαs_bal])
+  have hdecomp := svm_duality_gap_eq x y w_star b_star hα_bal
+  rw [hgap_hat, sub_self] at hdecomp
+  have hterm_nn : ∀ i : Fin m, 0 ≤ α_hat i * (y i * (⟪w_star, x i⟫ + b_star) - 1) :=
+    fun i ↦ mul_nonneg (hα_nonneg i) (sub_nonneg.mpr (hprimal i))
+  have hsum_nn : 0 ≤ ∑ i : Fin m, α_hat i * (y i * (⟪w_star, x i⟫ + b_star) - 1) :=
+    Finset.sum_nonneg fun i _ ↦ hterm_nn i
+  have hnorm_nn : 0 ≤ (1 / 2 : ℝ) * ‖w_star - ∑ i : Fin m, (α_hat i * y i) • x i‖ ^ 2 := by
+    positivity
+  have hnorm_zero_sq :
+      (1 / 2 : ℝ) * ‖w_star - ∑ i : Fin m, (α_hat i * y i) • x i‖ ^ 2 = 0 := by linarith
+  have hsum_zero : ∑ i : Fin m, α_hat i * (y i * (⟪w_star, x i⟫ + b_star) - 1) = 0 := by
+    linarith
+  have hstat_hat : w_star = ∑ i : Fin m, (α_hat i * y i) • x i := by
+    have hnorm0 : ‖w_star - ∑ i : Fin m, (α_hat i * y i) • x i‖ = 0 := by
+      nlinarith [norm_nonneg (w_star - ∑ i : Fin m, (α_hat i * y i) • x i)]
+    exact sub_eq_zero.mp (norm_eq_zero.mp hnorm0)
+  have hcs_hat : ∀ i : Fin m, α_hat i * (y i * (⟪w_star, x i⟫ + b_star) - 1) = 0 := fun i ↦
+    (Finset.sum_eq_zero_iff_of_nonneg (fun j _ ↦ hterm_nn j)).mp
+      hsum_zero i (Finset.mem_univ i)
+  have hsupp_hat : ∀ i : Fin m, 1 < y i * (⟪w_star, x i⟫ + b_star) → α_hat i = 0 :=
+    fun i hi ↦ (mul_eq_zero.mp (hcs_hat i)).resolve_right (sub_ne_zero.mpr hi.ne')
+  refine ⟨hgap_hat, hstat_hat, hcs_hat, hsupp_hat, fun x_new ↦ ?_⟩
+  exact svm_dual_classifier_eq hstat_hat x_new
+
+/-- **End-to-End Dual-to-Geometric-Margin Optimality** (Wasserman, Theorems 22.28 & 22.29):
+Under linear separability and binary labels `yᵢ ∈ {1, -1}` with both classes present, *every*
+dual-feasible maximizer `α_hat` of `svmDualObj` produces a positive support vector `α_hat j > 0`,
+reconstructs `w_hat = ∑ i, (α_hatᵢ yᵢ) xᵢ` and a unique bias `b* = y j - ⟪w_hat, x j⟫` (for any
+`α_hat j > 0`), vanishes off support vectors, solves the primal margin-1 QP with zero duality gap,
+and maximizes `svmGeometricMargin` (attaining optimal margin `1 / ‖w_hat‖`). -/
+theorem svm_dual_maximizer_recovers_maxGeometricMargin {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] {m : ℕ} {x : Fin m → E} {y : Fin m → ℝ}
+    (hy : ∀ i : Fin m, y i = 1 ∨ y i = -1)
+    {ip im : Fin m} (hip : y ip = 1) (him : y im = -1)
+    (hsep : LinearlySeparable x y)
+    {α_hat : Fin m → ℝ}
+    (hα_nonneg : ∀ i : Fin m, 0 ≤ α_hat i)
+    (hα_bal : ∑ i : Fin m, α_hat i * y i = 0)
+    (hα_max : ∀ α : Fin m → ℝ, (∀ i, 0 ≤ α i) → ∑ i : Fin m, α i * y i = 0 →
+      svmDualObj x y α ≤ svmDualObj x y α_hat) :
+    let w_hat : E := ∑ i : Fin m, (α_hat i * y i) • x i
+    (∃ j : Fin m, 0 < α_hat j) ∧
+      ∃ b_star : ℝ,
+        (∀ j : Fin m, 0 < α_hat j → b_star = y j - ⟪w_hat, x j⟫) ∧
+        (w_hat, b_star) ∈ SvmFeasible x y ∧
+        StrictlySeparates x y w_hat b_star ∧
+        (∀ i : Fin m, α_hat i * (y i * (⟪w_hat, x i⟫ + b_star) - 1) = 0) ∧
+        (∀ i : Fin m, 1 < y i * (⟪w_hat, x i⟫ + b_star) → α_hat i = 0) ∧
+        svmDualObj x y α_hat = (1 / 2 : ℝ) * ‖w_hat‖ ^ 2 ∧
+        (∀ q ∈ SvmFeasible x y, (1 / 2 : ℝ) * ‖w_hat‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2) ∧
+        svmGeometricMargin x y w_hat b_star = 1 / ‖w_hat‖ ∧
+        (∀ (w : E) (b : ℝ), StrictlySeparates x y w b →
+          svmGeometricMargin x y w b ≤ svmGeometricMargin x y w_hat b_star) ∧
+        (∀ x_new : E,
+          ⟪w_hat, x_new⟫ + b_star =
+            (∑ i : Fin m, α_hat i * y i * ⟪x i, x_new⟫) + b_star) := by
+  dsimp only
+  obtain ⟨w_star, b_star, hprimal, _, hmin, _, _, _, _⟩ :=
+    exists_unique_maxGeometricMargin_hyperplane hy hip him hsep
+  obtain ⟨hgap, hstat, hcs, hsupp, hscore⟩ :=
+    svm_dual_maximizer_recovers_primal hprimal hmin hα_nonneg hα_bal hα_max
+  have hw_eq : (∑ i : Fin m, (α_hat i * y i) • x i) = w_star := hstat.symm
+  have hprimal_hat : (∑ i : Fin m, (α_hat i * y i) • x i, b_star) ∈ SvmFeasible x y := by
+    simpa [hw_eq] using hprimal
+  have hmin_hat :
+      ∀ q ∈ SvmFeasible x y,
+        (1 / 2 : ℝ) * ‖∑ i : Fin m, (α_hat i * y i) • x i‖ ^ 2 ≤ (1 / 2 : ℝ) * ‖q.1‖ ^ 2 := by
+    simpa [hw_eq] using hmin
+  obtain ⟨hsep_hat, hmargin_hat, hmax_hat⟩ :=
+    maxMargin_qp_implies_maxGeometricMargin hprimal_hat hmin_hat hip him
+  have hex_sv : ∃ j : Fin m, 0 < α_hat j :=
+    svm_exists_support_vector hprimal hip him hα_nonneg hstat
+  refine ⟨hex_sv, b_star, ?_, hprimal_hat, hsep_hat, ?_, ?_, ?_, hmin_hat,
+    hmargin_hat, hmax_hat, ?_⟩
+  · intro j hj
+    rw [hw_eq]
+    exact svm_support_vector_bias (hy j) hj (hcs j)
+  · simpa [hw_eq] using hcs
+  · simpa [hw_eq] using hsupp
+  · simpa [hw_eq] using hgap
+  · simpa [hw_eq] using hscore
 
 end MaxMarginSVM
 

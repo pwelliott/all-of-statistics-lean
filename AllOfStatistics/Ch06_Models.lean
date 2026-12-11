@@ -189,6 +189,38 @@ theorem isWeaklyConsistent_of_mse_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
     (fun _ ↦ measureReal_nonneg) hbound
   simpa using hmse.div_const (ε ^ 2)
 
+/-- **Consistency from Vanishing Bias and Variance** (Wasserman, Theorem 6.10):
+if `T_n` is square-integrable under probability measure `μ` for every `n`,
+`Bias(T_n) → 0`, and `Var(T_n) → 0` as `n → ∞`, then `T_n` is weakly consistent for `θ`. -/
+theorem isWeaklyConsistent_of_bias_and_variance_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {T : ℕ → Ω → ℝ} {θ : ℝ}
+    (hT : ∀ n, MemLp (T n) 2 μ)
+    (hbias : Tendsto (fun n ↦ bias μ (T n) θ) Filter.atTop (𝓝 0))
+    (hvar : Tendsto (fun n ↦ Var[T n; μ]) Filter.atTop (𝓝 0)) :
+    IsWeaklyConsistent μ T θ := by
+  refine isWeaklyConsistent_of_mse_tendsto_zero hT ?_
+  have h_eq : (fun n ↦ mse μ (T n) θ) = fun n ↦ (bias μ (T n) θ) ^ 2 + Var[T n; μ] :=
+    funext fun n ↦ mse_eq_bias_sq_add_variance (hT n) θ
+  rw [h_eq]
+  simpa using (hbias.pow 2).add hvar
+
+/-- **Consistency from Vanishing Bias and Standard Error** (Wasserman, Theorem 6.10):
+if `T_n` is square-integrable under probability measure `μ` for every `n`,
+`Bias(T_n) → 0`, and `se(T_n) = √Var(T_n) → 0` as `n → ∞`, then `T_n` is weakly consistent
+for `θ`. -/
+theorem isWeaklyConsistent_of_bias_and_se_tendsto_zero {Ω : Type*} [MeasurableSpace Ω]
+    {μ : Measure Ω} [IsProbabilityMeasure μ] {T : ℕ → Ω → ℝ} {θ : ℝ}
+    (hT : ∀ n, MemLp (T n) 2 μ)
+    (hbias : Tendsto (fun n ↦ bias μ (T n) θ) Filter.atTop (𝓝 0))
+    (hse : Tendsto (fun n ↦ √Var[T n; μ]) Filter.atTop (𝓝 0)) :
+    IsWeaklyConsistent μ T θ := by
+  have hvar : Tendsto (fun n ↦ Var[T n; μ]) Filter.atTop (𝓝 0) := by
+    have hsq : (fun n ↦ Var[T n; μ]) = fun n ↦ (√Var[T n; μ]) ^ 2 :=
+      funext fun n ↦ (Real.sq_sqrt (variance_nonneg (T n) μ)).symm
+    rw [hsq]
+    simpa using hse.pow 2
+  exact isWeaklyConsistent_of_bias_and_variance_tendsto_zero hT hbias hvar
+
 /-- **Asymptotic Normality of an Estimator** (Wasserman, Definition 6.12):
 `θ_hat` is asymptotically Normal with standard error `se` under `μ` if
 `(θ_hat n - θ) / se n →ᵈ N(0, 1)`. -/
@@ -480,7 +512,7 @@ private lemma tendstoInDistribution_div_of_tendsto_one_indexed {X : ℕ → Type
 
 /-- **Indexed-Space Slutsky Transfer for Estimated Standard Errors** (Wasserman, Theorem 6.16):
 if `θ_hat` is asymptotically Normal with standard error `se > 0` on indexed spaces `(X n, P n)`,
-and a positive estimated standard error `se_hat` satisfies `se_hat n / se n →^P 1`, then
+and an estimated standard error `se_hat` satisfies `se_hat n / se n →^P 1`, then
 `θ_hat` is also asymptotically Normal with standard error `se_hat`. -/
 theorem isAsymptoticallyNormalIndexed_of_slutsky {X : ℕ → Type*}
     [∀ n, MeasurableSpace (X n)] {P : ∀ n, Measure (X n)}
@@ -633,6 +665,35 @@ theorem hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky {X : ℕ → T
       (measurableSet_lt measurable_const hm_hi)
   · have hcov := normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed hα hse_pos
       (fun n ↦ (hmeas_se n).aemeasurable) (fun n ↦ (hmeas_se_hat n).aemeasurable)
+      (hnorm θ) (hratio θ)
+    exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
+
+/-- **Slutsky Normal Confidence Interval Coverage with Parameter-Dependent `se`**
+(Wasserman, Theorem 6.16): generalizes `hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky`
+to allow the true standard error `se θ n x` to depend on `θ : ℝ`. -/
+theorem hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky_param {X : ℕ → Type*}
+    [∀ n, MeasurableSpace (X n)] {P : ∀ n, ℝ → Measure (X n)}
+    [∀ n θ, IsProbabilityMeasure (P n θ)] {θ_hat : ∀ n, X n → ℝ}
+    {se : ℝ → ∀ n, X n → ℝ} {se_hat : ∀ n, X n → ℝ} {α : ℝ}
+    (hα : α ∈ Set.Ioo (0 : ℝ) 1) (hse_pos : ∀ θ n x, 0 < se θ n x)
+    (hmeas_hat : ∀ n, Measurable (θ_hat n)) (hmeas_se : ∀ θ n, Measurable (se θ n))
+    (hmeas_se_hat : ∀ n, Measurable (se_hat n))
+    (hnorm : ∀ θ : ℝ, IsAsymptoticallyNormalIndexed (fun n ↦ P n θ) θ_hat (se θ) θ)
+    (hratio : ∀ θ : ℝ, ∀ ε : ℝ, 0 < ε →
+      Tendsto (fun n ↦ (P n θ).real {x | ε ≤ dist (se_hat n x / se θ n x) 1})
+        Filter.atTop (𝓝 0)) :
+    HasAsymptoticCoverage P (fun n x ↦ normalConfidenceInterval (θ_hat n x) (se_hat n x) α) α := by
+  refine ⟨inferInstance, fun n θ ↦ ?_, fun θ ε hε ↦ ?_⟩
+  · have hm_lo : Measurable fun x ↦ θ_hat n x - normalQuantile (1 - α / 2) * se_hat n x :=
+      (hmeas_hat n).sub (measurable_const.mul (hmeas_se_hat n))
+    have hm_hi : Measurable fun x ↦ θ_hat n x + normalQuantile (1 - α / 2) * se_hat n x :=
+      (hmeas_hat n).add (measurable_const.mul (hmeas_se_hat n))
+    change MeasurableSet {x | θ_hat n x - normalQuantile (1 - α / 2) * se_hat n x < θ ∧
+      θ < θ_hat n x + normalQuantile (1 - α / 2) * se_hat n x}
+    exact (measurableSet_lt hm_lo measurable_const).inter
+      (measurableSet_lt measurable_const hm_hi)
+  · have hcov := normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed hα (hse_pos θ)
+      (fun n ↦ (hmeas_se θ n).aemeasurable) (fun n ↦ (hmeas_se_hat n).aemeasurable)
       (hnorm θ) (hratio θ)
     exact ((tendsto_order.1 hcov).1 (1 - α - ε) (by linarith)).mono fun _ h ↦ h.le
 

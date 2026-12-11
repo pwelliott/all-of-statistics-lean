@@ -18,7 +18,7 @@
           "kind": "Definition",
           "topic": "Stochastic order notation o_p(r_i) and O_p(r_i)",
           "status": "proved",
-          "lean": ["IsLittleOP", "IsBigOP"]
+          "lean": ["IsLittleOP", "IsBigOP", "IsLittleOPIndexed", "IsBigOPIndexed"]
         },
         {
           "ref": "Foundations",
@@ -32,14 +32,14 @@
           "kind": "Lemma",
           "topic": "Stochastic order algebra (addition, products, O_p·o_p, O_p·O_p)",
           "status": "proved",
-          "lean": ["IsLittleOP.isBigOP", "IsLittleOP.add", "IsBigOP.add", "IsBigOP.smul_tendsto_zero", "IsBigOP.smul_isLittleOP", "IsBigOP.mul_isLittleOP", "IsBigOP.smul_isBigOP", "IsBigOP.mul_isBigOP"]
+          "lean": ["IsLittleOP.isBigOP", "IsLittleOP.add", "IsBigOP.add", "IsBigOP.smul_tendsto_zero", "IsBigOPIndexed.smul_tendsto_zero", "IsBigOP.smul_isLittleOP", "IsBigOP.mul_isLittleOP", "IsBigOP.smul_isBigOP", "IsBigOP.mul_isBigOP"]
         },
         {
           "ref": "Foundations",
           "kind": "Theorem",
           "topic": "a.e. & L² convergence → o_p(1); weak convergence → O_p(1) tightness",
           "status": "proved",
-          "lean": ["IsLittleOP.of_tendsto_ae", "IsLittleOP.of_tendsto_l2", "IsBigOP.of_tendstoInDistribution"]
+          "lean": ["IsLittleOP.of_tendsto_ae", "IsLittleOP.of_tendsto_l2", "IsBigOP.of_tendstoInDistribution", "IsBigOPIndexed.of_tendstoInDistribution"]
         }
       ]
     },
@@ -608,14 +608,14 @@
           "kind": "Theorem",
           "topic": "Univariate Delta Method",
           "status": "proved",
-          "lean": ["delta_method_real", "delta_method_gaussianReal"]
+          "lean": ["delta_method_real", "delta_method_gaussianReal", "delta_method_real_indexed", "delta_method_gaussianReal_indexed"]
         },
         {
           "ref": "5.15",
           "kind": "Theorem",
           "topic": "Multivariate Delta Method",
           "status": "proved",
-          "lean": ["delta_method", "delta_method_multivariateGaussian_real", "delta_method_multivariateGaussian"]
+          "lean": ["delta_method", "delta_method_multivariateGaussian_real", "delta_method_multivariateGaussian", "delta_method_indexed", "delta_method_multivariateGaussian_real_indexed", "delta_method_multivariateGaussian_indexed"]
         },
         {
           "ref": "5.17",
@@ -671,9 +671,9 @@
         {
           "ref": "6.10",
           "kind": "Theorem",
-          "topic": "Consistency from vanishing bias and standard error (MSE → 0)",
+          "topic": "Consistency from vanishing bias and variance/SE (MSE → 0)",
           "status": "proved",
-          "lean": ["isWeaklyConsistent_of_mse_tendsto_zero"]
+          "lean": ["isWeaklyConsistent_of_mse_tendsto_zero", "isWeaklyConsistent_of_bias_and_variance_tendsto_zero", "isWeaklyConsistent_of_bias_and_se_tendsto_zero"]
         },
         {
           "ref": "6.12",
@@ -687,7 +687,7 @@
           "kind": "Theorem",
           "topic": "Normal-based asymptotic confidence interval",
           "status": "proved",
-          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage_indexed", "isAsymptoticallyNormalIndexed_of_slutsky", "isAsymptoticallyNormal_of_slutsky", "normalConfidenceInterval_asymptotic_coverage_of_slutsky", "hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky", "tendstoInDistribution_of_sub_tendsto_zero_indexed", "normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed", "normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed"],
+          "lean": ["normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage", "hasAsymptoticCoverage_normalConfidenceInterval", "normalConfidenceInterval_asymptotic_coverage_indexed", "isAsymptoticallyNormalIndexed_of_slutsky", "isAsymptoticallyNormal_of_slutsky", "normalConfidenceInterval_asymptotic_coverage_of_slutsky", "hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky", "tendstoInDistribution_of_sub_tendsto_zero_indexed", "normalConfidenceInterval_asymptotic_coverage_of_eventually_pos_indexed", "normalConfidenceInterval_asymptotic_coverage_of_slutsky_indexed", "hasAsymptoticCoverage_normalConfidenceInterval_of_slutsky_param"],
           "note": "Slutsky coverage assumes only `se > 0` and `sê_n →^P se` (no global `sê_n > 0`)"
         },
         {
@@ -799,9 +799,9 @@
         {
           "ref": "9.3",
           "kind": "Definition",
-          "topic": "Method of moments estimator",
+          "topic": "Method of moments estimator (global and domain-restricted)",
           "status": "proved",
-          "lean": ["sampleMoment", "sampleMomentVec", "popMoment", "popMomentVec", "IsMethodOfMoments"]
+          "lean": ["sampleMoment", "sampleMomentVec", "popMoment", "popMomentVec", "IsMethodOfMomentsOn", "IsMethodOfMoments", "IsMethodOfMoments.isMethodOfMomentsOn", "isMethodOfMoments_iff_forall_moment"]
         },
         {
           "ref": "9.6",
@@ -922,8 +922,8 @@
           "kind": "Theorem",
           "topic": "Minimal sufficiency partition characterization",
           "status": "proved",
-          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization", "isMinimalSufficientStatistic_of_countable_subfamily_factor", "isMinimalSufficientStatistic_of_factorization_and_countable_recovery", "minimalSufficient_iff_likelihoodRatio_of_separable", "exists_countable_subfamily_minimalSufficient_of_separableSpace"],
-          "note": "Countable and uncountable separable-Θ / continuous-X likelihood-ratio characterizations"
+          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization", "isMinimalSufficientStatistic_of_countable_subfamily_factor", "isMinimalSufficientStatistic_of_factorization_and_countable_recovery", "minimalSufficient_iff_likelihoodRatio_of_separable", "exists_countable_subfamily_minimalSufficient_of_separableSpace", "exists_countable_subfamily_minimalSufficient_of_seq_limit", "exists_countable_subfamily_minimalSufficient_of_rightContinuous"],
+          "note": "Countable, separable-continuous, sequential-limit, and right-continuous varying-support (e.g. Uniform(0, θ)) likelihood-ratio characterizations"
         },
         {
           "ref": "9.40",
@@ -1024,7 +1024,7 @@
           "kind": "Theorem",
           "topic": "Uniform(0, 1) null distribution of continuous p-values",
           "status": "proved",
-          "lean": ["pvalue_uniform_of_continuous_cdf", "pvalue_cdf_eq_self"]
+          "lean": ["pvalue_uniform_of_continuous_cdf", "pvalue_cdf_eq_self", "tailSupPValue_singleton_eq_one_sub_cdf", "tailSupPValue_singleton_uniform_of_continuous_cdf", "tailSupPValue_singleton_cdf_eq_self"]
         },
         {
           "ref": "10.16",
@@ -1143,7 +1143,7 @@
           "kind": "Theorem",
           "topic": "Posterior risk minimization characterization of Bayes rules",
           "status": "proved",
-          "lean": ["posteriorExpectedLoss", "IsPosteriorRiskMinimizer", "isBayesRule_risk_iff_isBayesEstimator", "isBayesRule_of_isArgminEstimator", "bayesRisk_eq_integral_posteriorExpectedLoss", "isBayesRule_of_isPosteriorRiskMinimizer", "isBayesRule_of_isPosteriorRiskMinimizer_markov", "ae_isPosteriorRiskMinimizer_of_isBayesRule"]
+          "lean": ["posteriorExpectedLoss", "IsPosteriorRiskMinimizer", "isBayesRule_risk_iff_isBayesEstimator", "isBayesRule_of_isArgminEstimator", "bayesRisk_eq_integral_posteriorExpectedLoss", "isBayesRule_of_isPosteriorRiskMinimizer", "isBayesRule_of_isPosteriorRiskMinimizer_markov", "ae_posteriorExpectedLoss_le_of_isBayesRule", "ae_isPosteriorRiskMinimizer_of_isBayesRule", "ae_isPosteriorRiskMinimizer_of_isBayesRule_of_countable", "ae_isPosteriorRiskMinimizer_of_isBayesRule_of_separable"]
         },
         {
           "ref": "12.8",
@@ -1308,7 +1308,7 @@
           "kind": "Theorem",
           "topic": "AIC model selection as asymptotically unbiased KL-risk estimator",
           "status": "proved",
-          "lean": ["aicScore", "expectedLogLik", "expectedLogLik_sub_eq_klDiv", "aic_optimism_tendstoInDistribution_chiSquared", "aic_asymptotically_unbiased_of_hessian_lipschitz", "aic_klDiv_asymptotically_unbiased", "gaussianLinearModelAIC", "gaussianLinearModelAIC_eq_sub_cp", "gaussianLinearModelAIC_unbiased_kl_predictive", "linearSmootherCp", "linearSmoother_cp_unbiased"]
+          "lean": ["aicScore", "expectedLogLik", "expectedLogLik_sub_eq_klDiv", "aic_optimism_tendstoInDistribution_chiSquared", "aic_asymptotically_unbiased_of_hessian_lipschitz", "aic_asymptotically_unbiased_of_hessian_lipschitz_of_integrable", "aic_klDiv_asymptotically_unbiased", "gaussianLinearModelAIC", "gaussianLinearModelAIC_eq_sub_cp", "gaussianLinearModelAIC_unbiased_kl_predictive", "linearSmootherCp", "linearSmoother_cp_unbiased"]
         },
         {
           "ref": "Ch. 13",
@@ -1396,21 +1396,21 @@
           "kind": "Theorem",
           "topic": "2×2 Likelihood ratio test for independence (G² ~ χ²₁)",
           "status": "proved",
-          "lean": ["lrtStatistic", "chiSq_lrt_nonneg", "lrt_eq_zero_iff_indep", "lrtStatistic_asymptotically_chiSq"]
+          "lean": ["lrtStatistic", "chiSq_lrt_nonneg", "lrt_eq_zero_iff_indep", "multinomial_independence_mle_maximizes_logLik", "lrtStatistic_eq_two_mul_logLik_sub", "lrtStatistic_asymptotically_chiSq", "lrtStatistic_asymptotically_chiSq_of_hasLaw", "lrtTest2x2_asymptotic_size_of_hasLaw", "lrtStatistic_IJ_asymptotically_chiSq_of_hasLaw"]
         },
         {
           "ref": "15.4",
           "kind": "Theorem",
           "topic": "Pearson's χ² test for independence in 2×2 tables",
           "status": "proved",
-          "lean": ["pearsonChiSq", "chiSq_lrt_nonneg", "chiSq_eq_zero_iff_indep", "pearsonChiSq_asymptotically_chiSq"]
+          "lean": ["pearsonChiSq", "chiSq_lrt_nonneg", "chiSq_eq_zero_iff_indep", "pearsonChiSq_asymptotically_chiSq", "pearsonChiSq_asymptotically_chiSq_of_hasLaw", "pearsonChiSqTest2x2_asymptotic_size_of_hasLaw", "pearsonChiSq_IJ_asymptotically_chiSq_of_hasLaw"]
         },
         {
           "ref": "15.6",
           "kind": "Theorem",
-          "topic": "MLEs and delta-method standard errors for ψ and γ",
+          "topic": "MLEs, equivariance, delta-method SEs, studentized CIs & HasLaw Multinomial lifts for ψ and γ",
           "status": "proved",
-          "lean": ["logOddsRatio_mle_asymptotically_normal", "oddsRatio_mle_asymptotically_normal"]
+          "lean": ["multinomialLikelihood4", "multinomialMLE4", "multinomialMLE4_isMLE", "oddsRatio_multinomialMLE_eq", "logOddsRatio_multinomialMLE_eq", "oddsRatio_isMLE_profileLikelihood", "logOddsRatio_isMLE_profileLikelihood", "logOddsRatio_mle_asymptotically_normal", "oddsRatio_mle_asymptotically_normal", "logOddsRatioStdErrHat", "oddsRatioStdErrHat", "logOddsRatio_mle_studentized", "oddsRatio_mle_studentized", "logOddsRatio_mle_asymptotically_normal_of_hasLaw", "oddsRatio_mle_asymptotically_normal_of_hasLaw", "logOddsRatio_mle_studentized_of_hasLaw", "oddsRatio_mle_studentized_of_hasLaw", "logOddsRatio_ci_asymptotic_coverage_of_hasLaw", "oddsRatio_ci_asymptotic_coverage_of_hasLaw"]
         },
         {
           "ref": "15.9",
@@ -1493,50 +1493,50 @@
       "title": "Directed Graphs and Conditional Independence",
       "part": 3,
       "module": "AllOfStatistics/Ch17_GraphicalModels.lean",
-      "summary": "Graphoid axioms, recursive DAG factorization ↔ local Markov equivalence, d-separation soundness & completeness + faithfulness, Verma–Pearl Markov equivalence.",
+      "summary": "Graphoid axioms, recursive DAG factorization ↔ local Markov equivalence, d-separation soundness & completeness + faithfulness, and Verma–Pearl Markov equivalence — for finite discrete tables, general `σ`-finite product-measure densities (`CondIndepFun`), and continuous ℝ^p linear Gaussian DAGs.",
       "items": [
         {
           "ref": "17.1",
           "kind": "Definition",
           "topic": "Conditional independence X ⫫ Y | Z",
           "status": "proved",
-          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms"],
-          "note": "Via `TauCeti.GraphicalModel.CondIndep`"
+          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms", "ProbCondIndep", "densityCondIndep_imp_probCondIndep", "densityCondIndep_count_iff"],
+          "note": "Via `TauCeti.GraphicalModel.CondIndep` (finite tables), `Ch18.DensityCondIndep` (`σ`-finite product densities), and `ProbCondIndep` (`ProbabilityTheory.CondIndepFun` on standard Borel product spaces)"
         },
         {
           "ref": "17.2",
           "kind": "Theorem",
           "topic": "Graphoid / conditional independence axioms",
           "status": "proved",
-          "lean": ["IsSemiGraphoid", "IsGraphoid", "condIndep_semigraphoid", "condIndep_intersection_pos", "condIndep_graphoid_axioms"]
+          "lean": ["IsSemiGraphoid", "IsGraphoid", "condIndep_semigraphoid", "condIndep_intersection_pos", "condIndep_graphoid_axioms", "probCondIndep_semigraphoid", "IsDisjointGraphoid", "densityCondIndep_disjoint_graphoid"]
         },
         {
           "ref": "17.3",
           "kind": "Definition",
           "topic": "Distribution Markov (factorizes) over a DAG G",
           "status": "proved",
-          "lean": ["DAG", "FactorsOverDAG", "factorsOverDAG_sum_eq_one"]
+          "lean": ["DAG", "FactorsOverDAG", "factorsOverDAG_sum_eq_one", "MeasurableFactorsOverDAG", "MeasurableFactorsOverDAG.measurable", "densityMargin_of_measurableFactorsOverDAG_ancestral", "measurableFactorsOverDAG_lintegral_eq_one", "isProbabilityMeasure_of_measurableFactorsOverDAG", "isFiniteMeasure_of_measurableFactorsOverDAG", "measurableFactorsOverDAG_count_iff"]
         },
         {
           "ref": "17.6",
           "kind": "Theorem",
           "topic": "Local Markov condition equivalence to DAG factorization",
           "status": "proved",
-          "lean": ["IsLocalMarkovDAG", "factorsOverDAG_iff_localMarkov"]
+          "lean": ["IsLocalMarkovDAG", "factorsOverDAG_iff_localMarkov", "DensityIsLocalMarkovDAG", "densityIsLocalMarkovDAG_iff_sdiff", "measurableFactorsOverDAG_implies_densityLocalMarkov", "densityLocalMarkov_implies_measurableFactorsOverDAG", "measurableFactorsOverDAG_iff_densityLocalMarkov", "probCondIndep_localMarkov_of_measurableFactorsOverDAG"]
         },
         {
           "ref": "17.10",
           "kind": "Theorem",
           "topic": "d-separation theorem (faithful Markov distributions)",
           "status": "proved",
-          "lean": ["IsDSeparated", "isDSeparated_iff_isMoralSeparated", "d_separation_sound", "d_separation_complete", "d_separation_iff_forall_factorsOverDAG", "d_separation_iff_forall_factorsOverDAG_pi", "IsFaithful", "IsFaithfulPi", "IsFaithfulDisjoint", "d_separation_iff_condIndep_of_faithful", "d_separation_iff_condIndep_of_faithful_pi", "d_separation_iff_condIndep_of_faithfulDisjoint", "exists_pos_nonfaithful_distribution_iff"]
+          "lean": ["IsDSeparated", "isDSeparated_iff_isMoralSeparated", "d_separation_sound", "d_separation_complete", "d_separation_iff_forall_factorsOverDAG", "d_separation_iff_forall_factorsOverDAG_pi", "IsFaithful", "IsFaithfulPi", "IsFaithfulDisjoint", "d_separation_iff_condIndep_of_faithful", "d_separation_iff_condIndep_of_faithful_pi", "d_separation_iff_condIndep_of_faithfulDisjoint", "exists_pos_nonfaithful_distribution_iff", "density_d_separation_sound", "probCondIndep_of_isDSeparated", "DensityIsFaithful", "DensityIsFaithfulDisjoint", "density_d_separation_iff_of_faithful", "density_d_separation_iff_of_faithfulDisjoint", "density_d_separation_iff_forall_measurableFactorsOverDAG", "densityMargin_le_prod_of_bounded_kernels", "densityMargin_ne_top_of_bounded_kernels", "gaussianDAGKernel", "gaussianDAGDensity", "gaussianDAG_measurableFactorsOverDAG", "gaussianDAG_pos", "gaussianDAG_densityMargin_ne_top", "gaussianDAG_isProbabilityMeasure", "gaussianDAG_d_separation_sound", "gaussianDAG_probCondIndep_of_isDSeparated"]
         },
         {
           "ref": "17.13",
           "kind": "Theorem",
           "topic": "Markov equivalence of DAGs via skeleton & unshielded colliders",
           "status": "proved",
-          "lean": ["IsUnshieldedCollider", "MarkovEquivalent", "markovEquivalent_iff_sameSkeletonAndColliders", "sameDSeparations_iff_sameSkeletonAndColliders"]
+          "lean": ["IsUnshieldedCollider", "MarkovEquivalent", "markovEquivalent_iff_sameSkeletonAndColliders", "sameDSeparations_iff_sameSkeletonAndColliders", "markovEquivalent_iff_sameDSeparations", "factorsOverDAG_iff_of_markovEquivalent", "MeasurableMarkovEquivalent", "measurableFactorsOverDAG_iff_of_sameDSeparations", "measurableMarkovEquivalent_of_sameDSeparations", "sameSkeletonAndUnshieldedColliders_of_measurableMarkovEquivalent", "measurableMarkovEquivalent_iff_sameSkeletonAndColliders", "measurableMarkovEquivalent_iff_sameDSeparations", "measurableMarkovEquivalent_iff_markovEquivalent", "measurableFactorsOverDAG_iff_of_measurableMarkovEquivalent"]
         },
         {
           "ref": "§17.3",
@@ -1795,7 +1795,7 @@
           "kind": "Theorem",
           "topic": "Asymptotic normality of nonparametric regression coefficients β̂_j",
           "status": "proved",
-          "lean": ["IsDiscreteOrthonormalOn", "isDiscreteOrthonormalOn_stdBasis", "seriesRegCoeff", "seriesRegEstimator", "seriesReg_coeff_gaussian", "seriesReg_coeff_clt", "seriesReg_coeff_fixedDesign_clt_of_lindeberg", "seriesReg_coeff_fixedDesign_clt", "seriesReg_coeff_fixedDesign_clt_of_orthonormal"]
+          "lean": ["IsDiscreteOrthonormalOn", "isDiscreteOrthonormalOn_stdBasis", "seriesRegCoeff", "seriesRegEstimator", "seriesReg_coeff_mean_var_cov", "seriesReg_coeff_gaussian", "seriesReg_coeff_clt", "seriesReg_coeff_fixedDesign_clt_of_lindeberg", "seriesReg_coeff_fixedDesign_clt", "seriesReg_coeff_fixedDesign_clt_of_orthonormal", "seriesReg_fixedDesign_multivariate_clt"]
         },
         {
           "ref": "21.9",
@@ -1881,14 +1881,14 @@
           "kind": "Theorem",
           "topic": "Multiclass QDA and linear discriminant analysis (LDA) rules",
           "status": "proved",
-          "lean": ["ldaScore", "ldaClassifier", "lda_eq_qda_of_shared_cov", "ldaClassifier_eq_qdaClassifier", "lda_optimal_of_gaussian"]
+          "lean": ["ldaScore", "ldaClassifier", "lda_eq_qda_of_shared_cov", "ldaClassifier_eq_qdaClassifier", "lda_optimal_of_gaussian", "binaryLdaLinear"]
         },
         {
           "ref": "22.10",
           "kind": "Theorem",
           "topic": "Fisher's linear discriminant direction w = S_W⁻¹ (X̄_0 - X̄_1)",
           "status": "proved",
-          "lean": ["binaryLdaLinear", "fisherRayleighQuotient", "fisher_lda_maximizer"]
+          "lean": ["empiricalClassMean", "empiricalScatterMatrix", "withinClassScatter", "inner_empiricalScatterMatrix_eq", "withinClassScatter_posSemidef", "fisherRayleighQuotient", "fisherRayleighQuotient_withinClassScatter_eq", "fisher_lda_maximizer", "fisher_lda_maximizer_eq_iff", "fisher_lda_empirical_maximizer"]
         },
         {
           "ref": "22.16",
@@ -1953,14 +1953,14 @@
           "kind": "Theorem",
           "topic": "Maximum-margin separating hyperplane quadratic optimization",
           "status": "proved",
-          "lean": ["exists_maxMargin_minimizer", "maxMargin_unique", "maxMargin_bias_unique", "exists_svm_kkt_multipliers", "svm_strong_duality"]
+          "lean": ["svmHyperplane", "infDist_svmHyperplane", "StrictlySeparates", "svmGeometricMargin", "svmGeometricMargin_eq_iInf_infDist", "maxMargin_qp_implies_maxGeometricMargin", "maxGeometricMargin_implies_qp_minimizer", "svm_maxGeometricMargin_iff_qp_minimizer", "exists_unique_maxGeometricMargin_hyperplane", "exists_maxMargin_minimizer", "maxMargin_unique", "maxMargin_bias_unique", "exists_svm_kkt_multipliers", "svm_strong_duality"]
         },
         {
           "ref": "22.29",
           "kind": "Theorem",
           "topic": "Dual expansion of the maximum-margin hyperplane in support vectors",
           "status": "proved",
-          "lean": ["svmDualObj", "svmDualObj_eq_gram", "svm_weak_duality", "svm_kkt_dual_optimal", "exists_svm_kkt_multipliers", "svm_strong_duality", "svm_support_vector_bias", "svm_exists_support_vector", "svm_dual_classifier_eq"]
+          "lean": ["svmDualObj", "svmDualObj_eq_gram", "svm_weak_duality", "svm_kkt_dual_optimal", "exists_svm_kkt_multipliers", "svm_strong_duality", "svm_support_vector_bias", "svm_exists_support_vector", "svm_dual_classifier_eq", "svm_duality_gap_eq", "svm_dual_maximizer_recovers_primal", "svm_dual_maximizer_recovers_maxGeometricMargin"]
         }
       ]
     },
@@ -2159,16 +2159,16 @@
         {
           "ref": "§24.3",
           "kind": "Theorem",
-          "topic": "Importance sampling unbiasedness & finite/measurable lower bound",
+          "topic": "Importance sampling unbiasedness, variance O(1/n), SLLN & CLT",
           "status": "proved",
-          "lean": ["importanceWeight", "importanceSampling_integral_eq", "importanceSampling_unbiased"]
+          "lean": ["importanceWeight", "importanceEstimate", "importanceSampling_integral_eq", "importanceSampling_unbiased", "importanceSampling_variance", "importanceSampling_second_moment_eq", "importanceSampling_variance_eq_integral", "importanceSampling_tendsto_ae", "importanceSampling_clt"]
         },
         {
           "ref": "§24.4",
           "kind": "Theorem",
-          "topic": "Metropolis–Hastings Markovicity, detailed balance & stationarity",
+          "topic": "Metropolis–Hastings Markovicity, detailed balance, stationarity, countable L¹(π) & Doeblin ergodicity",
           "status": "proved",
-          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant", "mhDensityAcceptance", "mhDensityProposalKernel", "mhDensityKernel", "mhDensityKernel_isMarkov", "mhDensityKernel_isReversible", "mhDensityKernel_invariant", "mhDensityAcceptance_symmetric", "mhDensityAcceptance_independence", "mh_ergodic_convergence"]
+          "lean": ["metropolisHastings_isMarkovKernel", "metropolisHastings_isReversible_iff", "metropolisHastings_invariant_of_reversible", "mh_detailed_balance", "mh_kernel_invariant", "mhDensityAcceptance", "mhDensityProposalKernel", "mhDensityKernel", "mhDensityKernel_isMarkov", "mhDensityKernel_isReversible", "mhDensityKernel_invariant", "mhDensityAcceptance_symmetric", "mhDensityAcceptance_independence", "mh_ergodic_convergence", "mhDensityKernel_invariant_prob", "mhDensityKernel_isStationaryDistribution", "tvDist_comp_le_of_minorization", "tvDist_pow_comp_le_of_minorization", "tendsto_tvDist_pow_comp_of_minorization", "ergodic_average_tendsto_ae_of_minorization", "mhDensityKernel_ergodic_of_minorization", "mhDensityKernel_independence_minorization", "mhDensityKernel_independence_ergodic", "mhDensityKernel_countable_ergodic_integrable"]
         }
       ]
     }
