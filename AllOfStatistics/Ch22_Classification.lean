@@ -1143,7 +1143,7 @@ for sample classes `x₀, x₁` with positive definite within-class scatter `S_W
 distinct class means `δ = X̄_0 - X̄_1 ≠ 0`, `w_* = S_W⁻¹(X̄_0 - X̄_1)` maximizes Fisher's
 Rayleigh quotient over all `w`, uniquely up to nonzero scalar multiples. -/
 theorem fisher_lda_empirical_maximizer {ι κ₀ κ₁ : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype κ₀] [Fintype κ₁]
+    [Fintype ι] [DecidableEq ι] [Fintype κ₀] [Fintype κ₁] [Nonempty κ₀] [Nonempty κ₁]
     {x₀ : κ₀ → EuclideanSpace ℝ ι} {x₁ : κ₁ → EuclideanSpace ℝ ι}
     (hS : (withinClassScatter x₀ x₁).PosDef)
     (hδ : empiricalClassMean x₀ ≠ empiricalClassMean x₁) :

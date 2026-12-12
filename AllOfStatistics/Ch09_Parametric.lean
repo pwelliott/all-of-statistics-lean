@@ -8974,7 +8974,8 @@ theorem exists_countable_subfamily_minimalSufficient_of_seq_limit {Θ X : Type*}
 
 /-- **Countable-Subfamily Minimal Sufficiency for Right-Continuous Densities**
 (Wasserman, Theorem 9.36): covers varying-support discontinuous families such as
-`Uniform(0, θ)` whose densities `θ ↦ θ⁻¹ · 1_{0 < x < θ}` are right-continuous in `θ`. -/
+`Uniform(0, θ]` whose densities `θ ↦ θ⁻¹ · 1_{0 < x ≤ θ}` are right-continuous in `θ`
+(while `Uniform(0, θ)` with `θ ↦ θ⁻¹ · 1_{0 < x < θ}` is left-continuous and covered below). -/
 theorem exists_countable_subfamily_minimalSufficient_of_rightContinuous {X : Type*}
     [MeasurableSpace X] [StandardBorelSpace X]
     {S : Set ℝ} (hS_open : IsOpen S) (hS_ne : S.Nonempty)
@@ -9018,6 +9019,54 @@ theorem exists_countable_subfamily_minimalSufficient_of_rightContinuous {X : Typ
       tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
         (tendsto_subtype_rng.mpr (htend_val θ)) (Eventually.of_forall fun m ↦ (hidx_gt θ m).le)
     exact (hrc x θ).tendsto.comp htend_within
+  exact ⟨θs, exists_countable_subfamily_minimalSufficient_of_seq_limit hf hlim⟩
+
+/-- **Countable-Subfamily Minimal Sufficiency for Left-Continuous Densities**
+(Wasserman, Theorem 9.36): covers varying-support discontinuous families such as
+`Uniform(0, θ)` whose densities `θ ↦ θ⁻¹ · 1_{0 < x < θ}` are left-continuous in `θ`. -/
+theorem exists_countable_subfamily_minimalSufficient_of_leftContinuous {X : Type*}
+    [MeasurableSpace X] [StandardBorelSpace X]
+    {S : Set ℝ} (hS_open : IsOpen S) (hS_ne : S.Nonempty)
+    {P : S → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {μ : Measure X} [SFinite μ] {f : S → X → ℝ}
+    (hf : ∀ θ, TauCeti.HasDensity (P θ) μ (f θ))
+    (hlc : ∀ (x : X) (θ : S),
+      ContinuousWithinAt (fun θ' : S ↦ f θ' x) (Set.Iic θ) θ) :
+    ∃ θs : ℕ → S, TauCeti.IsMinimalSufficientStatistic P
+      fun x n ↦ f (θs n) x / countableMixtureDensity f θs x := by
+  classical
+  obtain ⟨θ₀, hθ₀⟩ := hS_ne
+  let s₀ : S := ⟨θ₀, hθ₀⟩
+  obtain ⟨qseq, hq_surj⟩ := exists_surjective_nat ℚ
+  let θs : ℕ → S := fun n ↦ if hq : (qseq n : ℝ) ∈ S then ⟨(qseq n : ℝ), hq⟩ else s₀
+  have hq_approx : ∀ (θ : S) (m : ℕ),
+      ∃ n : ℕ, θ.val - 1 / ((m : ℝ) + 1) < (θs n).val ∧ (θs n).val < θ.val := by
+    intro θ m
+    obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hS_open θ.val θ.property
+    set δ : ℝ := min ε (1 / ((m : ℝ) + 1))
+    have hδ : 0 < δ := lt_min hε (by positivity)
+    obtain ⟨q, hq_gt, hq_lt⟩ := exists_rat_btwn (sub_lt_self θ.val hδ)
+    have hq_mem : (q : ℝ) ∈ S := by
+      refine hball ?_
+      rw [Metric.mem_ball, Real.dist_eq, abs_of_neg (sub_neg.mpr hq_lt), neg_sub]
+      exact lt_of_lt_of_le (sub_lt_comm.mp hq_gt) (min_le_left _ _)
+    obtain ⟨n, hn⟩ := hq_surj q
+    have hθs_val : (θs n).val = (q : ℝ) := by simp [θs, hn, hq_mem]
+    refine ⟨n, ?_, hθs_val ▸ hq_lt⟩
+    exact hθs_val ▸ lt_of_le_of_lt (sub_le_sub_left (min_le_right _ _) _) hq_gt
+  choose idx hidx_gt hidx_lt using hq_approx
+  have htend_val : ∀ θ : S, Tendsto (fun m ↦ (θs (idx θ m)).val) atTop (𝓝 θ.val) := by
+    intro θ
+    refine tendsto_of_tendsto_of_tendsto_of_le_of_le ?_ tendsto_const_nhds
+      (fun m ↦ (hidx_gt θ m).le) (fun m ↦ (hidx_lt θ m).le)
+    simpa using tendsto_const_nhds.sub (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ))
+  have hlim : ∀ (θ : S) (x : X),
+      Tendsto (fun m ↦ f (θs (idx θ m)) x) atTop (𝓝 (f θ x)) := by
+    intro θ x
+    have htend_within : Tendsto (fun m ↦ θs (idx θ m)) atTop (𝓝[Set.Iic θ] θ) :=
+      tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
+        (tendsto_subtype_rng.mpr (htend_val θ)) (Eventually.of_forall fun m ↦ (hidx_lt θ m).le)
+    exact (hlc x θ).tendsto.comp htend_within
   exact ⟨θs, exists_countable_subfamily_minimalSufficient_of_seq_limit hf hlim⟩
 
 end UncountableMinimalSufficiency
