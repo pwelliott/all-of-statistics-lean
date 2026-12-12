@@ -1723,6 +1723,26 @@ theorem hasAsymptoticDensityConfidenceBand_iff_indexed {Ω : Type*} [MeasurableS
     HasAsymptoticDensityConfidenceBand P f S lo hi α ↔
       HasAsymptoticDensityConfidenceBandIndexed P (fun _ ↦ f) S lo hi α := Iff.rfl
 
+/-- Sample-space-indexed variant of `HasAsymptoticDensityConfidenceBandIndexed` allowing both the
+sample space `(Ω n, P n)` and the target density `f n` to vary with `n`. -/
+def HasAsymptoticDensityConfidenceBandSpaceIndexed {Ω : ℕ → Type*}
+    [∀ n, MeasurableSpace (Ω n)] (P : ∀ n, Measure (Ω n))
+    (f : ℕ → ℝ → ℝ) (S : Set ℝ) (lo hi : ∀ n, Ω n → ℝ → ℝ) (α : ℝ) : Prop :=
+  (∀ n, IsProbabilityMeasure (P n)) ∧
+    (∀ n, MeasurableSet {ω : Ω n | ∀ t ∈ S, f n t ∈ Set.Icc (lo n ω t) (hi n ω t)}) ∧
+    ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
+      1 - α - ε ≤ (P n).real {ω : Ω n | ∀ t ∈ S, f n t ∈ Set.Icc (lo n ω t) (hi n ω t)}
+
+/-- Equivalence between `HasAsymptoticDensityConfidenceBandIndexed` and the constant sample-space
+specialization of `HasAsymptoticDensityConfidenceBandSpaceIndexed` (Wasserman, Definition 20.9). -/
+theorem hasAsymptoticDensityConfidenceBandIndexed_iff_spaceIndexed
+    {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} {f : ℕ → ℝ → ℝ} {S : Set ℝ} {lo hi : ℕ → Ω → ℝ → ℝ} {α : ℝ} :
+    HasAsymptoticDensityConfidenceBandIndexed P f S lo hi α ↔
+      HasAsymptoticDensityConfidenceBandSpaceIndexed (fun _ ↦ P) f S lo hi α :=
+  ⟨fun ⟨hP, hm, hcov⟩ ↦ ⟨fun _ ↦ hP, hm, hcov⟩,
+    fun ⟨hP, hm, hcov⟩ ↦ ⟨hP 0, hm, hcov⟩⟩
+
 /-- Variance-stabilized square-root histogram half-width
 `c = (z_{α/(2m)} / 2) * √(m / n) = z_{α/(2m)} / (2 √(n h))` (Wasserman, Theorem 20.9). -/
 noncomputable def histConfidenceHalfWidth (m n : ℕ) (α : ℝ) : ℝ :=
