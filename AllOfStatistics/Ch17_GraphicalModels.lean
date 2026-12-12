@@ -5376,6 +5376,20 @@ theorem probCondIndep_iff_densityCondIndepAE {V : Type*} [Fintype V] [DecidableE
       Ch18.DensityCondIndepAE μ f A B S :=
   (Ch18.densityCondIndepAE_iff_condIndepFun μ hf hpos hAB hAS hBS).symm
 
+/-- **General `ProbCondIndep` ↔ `DensityCondIndepAE` Equivalence** (Wasserman, §17.1 & §18.1):
+for any measurable probability density `f` (not necessarily everywhere positive, nor with uniformly
+finite marginals) wrt `σ`-finite product measure `Measure.pi μ` on standard Borel spaces and
+pairwise disjoint `A, B, S`, `ProbCondIndep` holds iff `Ch18.DensityCondIndepAE μ f A B S` holds. -/
+theorem probCondIndep_iff_densityCondIndepAE_general {V : Type*} [Fintype V] [DecidableEq V]
+    {X : V → Type*} [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f)
+    {A B S : Finset V} (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S)
+    [IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))] :
+    ProbCondIndep ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)) A B S ↔
+      Ch18.DensityCondIndepAE μ f A B S :=
+  (Ch18.densityCondIndepAE_iff_condIndepFun_general μ hf hAB hAS hBS).symm
+
 /-- **Finite Discrete Bidirectional Equivalence (Definition 17.1)**: on finite discrete product
 spaces with strictly positive probability table `f`, measure-theoretic `ProbCondIndep` wrt
 `(Measure.pi (fun _ ↦ Measure.count)).withDensity (f ·)` holds if and only if textbook `CondIndep`
@@ -5416,6 +5430,34 @@ theorem probCondIndep_count_iff_condIndep {V : Type*} [Fintype V] [DecidableEq V
       exact MeasurableSet.univ_pi fun v ↦ measurableSet_singleton (x v)⟩
   have hf : Measurable f := fun s _ ↦ (Set.toFinite (f ⁻¹' s)).measurableSet
   rw [probCondIndep_iff_densityCondIndepAE (fun _ ↦ Measure.count) hf hpos hAB hAS hBS]
+  have h_ae_iff :
+      Ch18.DensityCondIndepAE (fun _ ↦ Measure.count) f A B S ↔
+        Ch18.DensityCondIndep (fun _ ↦ Measure.count) f A B S := by
+    constructor
+    · intro hAE x
+      by_contra hx
+      have hnull : (Measure.pi fun _ : V ↦ (Measure.count : Measure (X _))) {x} = 0 :=
+        measure_mono_null (Set.singleton_subset_iff.mpr hx) (ae_iff.mp hAE)
+      simp [Measure.pi_singleton] at hnull
+    · exact fun h ↦ Filter.Eventually.of_forall h
+  exact h_ae_iff.trans (densityCondIndep_count_iff f A B S)
+
+/-- **Discrete-to-Measure `ProbCondIndep` Bridge (Unrestricted)**: on finite coordinate spaces
+with arbitrary probability table `f` (without requiring everywhere positivity), measure-theoretic
+`ProbCondIndep` wrt `(Measure.pi (fun _ ↦ Measure.count)).withDensity (f ·)` holds if and only if
+textbook `CondIndep` holds. -/
+theorem probCondIndep_count_iff_condIndep_general {V : Type*} [Fintype V] [DecidableEq V]
+    {X : V → Type*} [∀ v, MeasurableSpace (X v)] [∀ v, Fintype (X v)] [∀ v, DecidableEq (X v)]
+    [∀ v, StandardBorelSpace (X v)] [∀ v, MeasurableSingletonClass (X v)]
+    (f : (∀ v, X v) → ℝ≥0)
+    {A B S : Finset V} (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S)
+    [IsProbabilityMeasure
+      ((Measure.pi fun _ : V ↦ (Measure.count : Measure (X _))).withDensity
+        fun x ↦ (f x : ℝ≥0∞))] :
+    ProbCondIndep ((Measure.pi fun _ : V ↦ (Measure.count : Measure (X _))).withDensity
+      fun x ↦ (f x : ℝ≥0∞)) A B S ↔ CondIndep f A B S := by
+  have hf : Measurable f := fun s _ ↦ (Set.toFinite (f ⁻¹' s)).measurableSet
+  rw [probCondIndep_iff_densityCondIndepAE_general (fun _ ↦ Measure.count) hf hAB hAS hBS]
   have h_ae_iff :
       Ch18.DensityCondIndepAE (fun _ ↦ Measure.count) f A B S ↔
         Ch18.DensityCondIndep (fun _ ↦ Measure.count) f A B S := by
@@ -6506,6 +6548,538 @@ theorem probCondIndep_localMarkov_of_measurableFactorsOverDAG {X : V → Type*}
     (Finset.disjoint_singleton_left.2 hv_nd) (Finset.disjoint_singleton_left.2 hv_pa)
     disjoint_sdiff_self_left hlm
 
+/-- **Almost-Everywhere General Product-Measure Local Markov Property** for a DAG `G` (Wasserman,
+Definition 17.5 / Theorem 17.6): every variable `v` is conditionally independent of
+`nonDescendants(v) \ parents(v)` given `parents(v)` under `Ch18.DensityCondIndepAE μ f`
+(without requiring everywhere positivity `hpos` or everywhere finite marginals `hfin`). -/
+def DensityIsLocalMarkovDAGAE {V : Type*} [Fintype V] [DecidableEq V]
+    {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    (μ : ∀ v, Measure (X v)) (G : DAG V) (f : (∀ v, X v) → ℝ≥0) : Prop :=
+  ∀ v : V, Ch18.DensityCondIndepAE μ f {v} (G.nonDescendants v \ G.parents v) (G.parents v)
+
+/-- Any measurable density factoring measurably over `G` on standard Borel coordinate spaces
+satisfies the measure-theoretic local Markov property via `ProbabilityTheory.CondIndepFun`
+(`ProbCondIndep`), without requiring everywhere positivity `hpos` or `hfin`. -/
+theorem probCondIndep_localMarkov_of_measurableFactorsOverDAG_general {X : V → Type*}
+    [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {G : DAG V} {f : (∀ v, X v) → ℝ≥0}
+    (hfac : MeasurableFactorsOverDAG μ G f) (v : V) :
+    @ProbCondIndep V _ X _ _ _ ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))
+      (isFiniteMeasure_of_measurableFactorsOverDAG μ G hfac)
+      {v} (G.nonDescendants v \ G.parents v) (G.parents v) := by
+  have : IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)) :=
+    isProbabilityMeasure_of_measurableFactorsOverDAG μ G hfac
+  have hlm :
+      Ch18.DensityCondIndep μ f {v} (G.nonDescendants v \ G.parents v) (G.parents v) :=
+    (densityIsLocalMarkovDAG_iff_sdiff.mp
+      (measurableFactorsOverDAG_implies_densityLocalMarkov hfac)) v
+  have hv_pa : v ∉ G.parents v := fun h ↦ G.irrefl v (G.mem_parents.mp h)
+  have hv_nd : v ∉ G.nonDescendants v \ G.parents v := fun h ↦
+    G.self_notMem_nonDescendants v (mem_sdiff.mp h).left
+  exact (probCondIndep_iff_densityCondIndepAE_general μ hfac.measurable
+    (Finset.disjoint_singleton_left.mpr hv_nd) (Finset.disjoint_singleton_left.mpr hv_pa)
+    disjoint_sdiff_self_left).mpr (Filter.Eventually.of_forall hlm)
+
+omit [DecidableEq V] in
+private lemma neZero_of_lintegral_eq_one {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)] {f : (∀ v, X v) → ℝ≥0}
+    (hnorm : ∫⁻ x : ∀ v, X v, (f x : ℝ≥0∞) ∂Measure.pi μ = 1) :
+    ∀ v : V, NeZero (μ v) := by
+  intro v
+  refine ⟨fun hv0 ↦ ?_⟩
+  have huniv : (Measure.pi μ) Set.univ = 0 := by
+    rw [Measure.pi_univ]
+    exact Finset.prod_eq_zero (Finset.mem_univ v) (by simp [hv0])
+  have hpi0 : Measure.pi μ = 0 := Measure.measure_univ_eq_zero.mp huniv
+  rw [hpi0, lintegral_zero_measure] at hnorm
+  exact zero_ne_one hnorm
+
+private lemma exists_probDensity_of_sigmaFinite_neZero {α : Type*} [MeasurableSpace α]
+    (ν : Measure α) [SigmaFinite ν] [NeZero ν] :
+    ∃ q : α → ℝ≥0, Measurable q ∧ ∫⁻ y : α, (q y : ℝ≥0∞) ∂ν = 1 := by
+  have hex : ∃ n : ℕ, ν (spanningSets ν n) ≠ 0 := by
+    by_contra hnone
+    have hall : ∀ n : ℕ, ν (spanningSets ν n) = 0 := fun n ↦
+      by_contra fun hn ↦ hnone ⟨n, hn⟩
+    have h0 : ν Set.univ = 0 := by
+      rw [← iUnion_spanningSets ν]
+      exact measure_iUnion_null hall
+    exact (NeZero.ne ν) (Measure.measure_univ_eq_zero.mp h0)
+  obtain ⟨n, hn⟩ := hex
+  let A : Set α := spanningSets ν n
+  have hAm : MeasurableSet A := measurableSet_spanningSets ν n
+  have hA_fin : ν A < ⊤ := measure_spanningSets_lt_top ν n
+  let c : ℝ≥0 := (ν A)⁻¹.toNNReal
+  refine ⟨A.indicator fun _ ↦ c, measurable_const.indicator hAm, ?_⟩
+  have hcoe : ∀ y : α, ((A.indicator fun _ ↦ c) y : ℝ≥0∞) =
+      A.indicator (fun _ ↦ (c : ℝ≥0∞)) y := fun y ↦ by
+    by_cases hy : y ∈ A
+    · simp [Set.indicator_of_mem hy]
+    · simp [Set.indicator_of_notMem hy]
+  simp_rw [hcoe, lintegral_indicator hAm, setLIntegral_const]
+  have hc : (c : ℝ≥0∞) = (ν A)⁻¹ := ENNReal.coe_toNNReal (ENNReal.inv_ne_top.mpr hn)
+  rw [hc]
+  exact ENNReal.inv_mul_cancel hn hA_fin.ne
+
+private lemma ae_mergeIn_of_ae {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)] (E : Finset V)
+    {P : (∀ v, X v) → Prop} (hP : ∀ᵐ x ∂Measure.pi μ, P x) :
+    ∀ᵐ x ∂Measure.pi μ,
+      ∀ᵐ y : ∀ w : {w : V // w ∈ E}, X w.val
+        ∂Measure.pi (fun w : {w : V // w ∈ E} ↦ μ w.val), P (Ch18.mergeIn E x y) := by
+  let Φ := MeasurableEquiv.piEquivPiSubtypeProd X (fun v ↦ v ∈ E)
+  let μ_in := Measure.pi (fun w : {w : V // w ∈ E} ↦ μ w.val)
+  let μ_out := Measure.pi (fun w : {w : V // w ∉ E} ↦ μ w.val)
+  have hmp : MeasurePreserving Φ (Measure.pi μ) (μ_in.prod μ_out) := by
+    convert measurePreserving_piEquivPiSubtypeProd μ (fun v ↦ v ∈ E)
+  have h1 : ∀ᵐ q ∂(μ_in.prod μ_out), P (Φ.symm q) := hmp.symm.quasiMeasurePreserving.ae hP
+  have h2 : ∀ᵐ r ∂(μ_out.prod μ_in), P (Φ.symm r.swap) :=
+    Measure.measurePreserving_swap.quasiMeasurePreserving.ae h1
+  have h3 : ∀ᵐ z ∂μ_out, ∀ᵐ y ∂μ_in, P (Φ.symm (y, z)) := Measure.ae_ae_of_ae_prod h2
+  have h4 : ∀ᵐ q ∂(μ_in.prod μ_out), ∀ᵐ y ∂μ_in, P (Φ.symm (y, q.snd)) :=
+    Measure.quasiMeasurePreserving_snd.ae h3
+  have h5 := hmp.quasiMeasurePreserving.ae h4
+  refine h5.mono fun x hx ↦ hx.mono fun y hy ↦ ?_
+  have hmerge : Φ.symm (y, (Φ x).snd) = Ch18.mergeIn E x y := by
+    apply Φ.injective
+    rw [Φ.apply_symm_apply]
+    ext v
+    · simp [Φ, Ch18.mergeIn]
+    · simp [Φ, Ch18.mergeIn, v.property]
+  rwa [hmerge] at hy
+
+private lemma densityCondIndepAE_mono_right_of_disjoint {X : V → Type*}
+    [∀ v, MeasurableSpace (X v)] (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f) {A B B' S : Finset V}
+    (hBB' : B' ⊆ B) (hAB : Disjoint A B) (_hAS : Disjoint A S) (hBS : Disjoint B S)
+    (h : Ch18.DensityCondIndepAE μ f A B S) : Ch18.DensityCondIndepAE μ f A B' S := by
+  let E : Finset V := B \ B'
+  have hET_ABS : E ⊆ A ∪ B ∪ S :=
+    sdiff_subset.trans (subset_union_right.trans subset_union_left)
+  have hET_BS : E ⊆ B ∪ S := sdiff_subset.trans subset_union_left
+  have hsdiff_ABS : (A ∪ B ∪ S) \ E = A ∪ B' ∪ S := by
+    ext v
+    simp only [E, mem_sdiff, mem_union]
+    constructor
+    · rintro ⟨(hvA | hvB) | hvS, hnv⟩
+      · exact Or.inl (Or.inl hvA)
+      · exact Or.inl (Or.inr (by by_contra hvB'; exact hnv ⟨hvB, hvB'⟩))
+      · exact Or.inr hvS
+    · rintro ((hvA | hvB') | hvS)
+      · exact ⟨Or.inl (Or.inl hvA), fun ⟨hvB, _⟩ ↦ disjoint_left.mp hAB hvA hvB⟩
+      · exact ⟨Or.inl (Or.inr (hBB' hvB')), fun ⟨_, hnb⟩ ↦ hnb hvB'⟩
+      · exact ⟨Or.inr hvS, fun ⟨hvB, _⟩ ↦ disjoint_right.mp hBS hvS hvB⟩
+  have hsdiff_BS : (B ∪ S) \ E = B' ∪ S := by
+    ext v
+    simp only [E, mem_sdiff, mem_union]
+    constructor
+    · rintro ⟨hvB | hvS, hnv⟩
+      · exact Or.inl (by by_contra hvB'; exact hnv ⟨hvB, hvB'⟩)
+      · exact Or.inr hvS
+    · rintro (hvB' | hvS)
+      · exact ⟨Or.inl (hBB' hvB'), fun ⟨_, hnb⟩ ↦ hnb hvB'⟩
+      · exact ⟨Or.inr hvS, fun ⟨hvB, _⟩ ↦ disjoint_right.mp hBS hvS hvB⟩
+  refine (ae_mergeIn_of_ae μ E h).mono fun x hx ↦ ?_
+  have hS_indep : ∀ y : ∀ v : {v : V // v ∈ E}, X v.val,
+      Ch18.densityMargin μ f S (Ch18.mergeIn E x y) = Ch18.densityMargin μ f S x := fun y ↦ by
+    refine Ch18.dependsOn_densityMargin μ f S fun v hvS ↦ ?_
+    have hvE : v ∉ E := fun hvE ↦
+      disjoint_right.mp hBS (Finset.mem_coe.mp hvS) (sdiff_subset hvE)
+    simp [Ch18.mergeIn, hvE]
+  have hAS_indep : ∀ y : ∀ v : {v : V // v ∈ E}, X v.val,
+      Ch18.densityMargin μ f (A ∪ S) (Ch18.mergeIn E x y) =
+        Ch18.densityMargin μ f (A ∪ S) x := fun y ↦ by
+    refine Ch18.dependsOn_densityMargin μ f (A ∪ S) fun v hvAS ↦ ?_
+    have hvE : v ∉ E := by
+      intro hvE
+      have hvB := sdiff_subset hvE
+      rcases mem_union.mp (Finset.mem_coe.mp hvAS) with hvA | hvS
+      · exact disjoint_left.mp hAB hvA hvB
+      · exact disjoint_right.mp hBS hvS hvB
+    simp [Ch18.mergeIn, hvE]
+  have h_int := lintegral_congr_ae hx
+  have h1 :
+      (∫⁻ y : ∀ v : {v : V // v ∈ E}, X v.val,
+          Ch18.densityMargin μ f S (Ch18.mergeIn E x y) *
+            Ch18.densityMargin μ f (A ∪ B ∪ S) (Ch18.mergeIn E x y)
+          ∂Measure.pi (fun v : {v : V // v ∈ E} ↦ μ v.val)) =
+        Ch18.densityMargin μ f S x * Ch18.densityMargin μ f (A ∪ B' ∪ S) x := by
+    simp_rw [hS_indep]
+    have hm_abs : Measurable
+        (fun y : ∀ v : {v : V // v ∈ E}, X v.val ↦
+          Ch18.densityMargin μ f (A ∪ B ∪ S) (Ch18.mergeIn E x y)) :=
+      (Ch18.measurable_densityMargin μ hf _).comp (measurable_mergeIn E x)
+    rw [lintegral_const_mul _ hm_abs,
+      Ch18.lintegral_densityMargin_eq_densityMargin_sdiff μ hf hET_ABS x, hsdiff_ABS]
+  have h2 :
+      (∫⁻ y : ∀ v : {v : V // v ∈ E}, X v.val,
+          Ch18.densityMargin μ f (A ∪ S) (Ch18.mergeIn E x y) *
+            Ch18.densityMargin μ f (B ∪ S) (Ch18.mergeIn E x y)
+          ∂Measure.pi (fun v : {v : V // v ∈ E} ↦ μ v.val)) =
+        Ch18.densityMargin μ f (A ∪ S) x * Ch18.densityMargin μ f (B' ∪ S) x := by
+    simp_rw [hAS_indep]
+    have hm_bs : Measurable
+        (fun y : ∀ v : {v : V // v ∈ E}, X v.val ↦
+          Ch18.densityMargin μ f (B ∪ S) (Ch18.mergeIn E x y)) :=
+      (Ch18.measurable_densityMargin μ hf _).comp (measurable_mergeIn E x)
+    rw [lintegral_const_mul _ hm_bs,
+      Ch18.lintegral_densityMargin_eq_densityMargin_sdiff μ hf hET_BS x, hsdiff_BS]
+  exact h1.symm.trans (h_int.trans h2)
+
+private lemma densityMargin_congr_ae {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {f' f : (∀ v, X v) → ℝ≥0} (h_ae : f' =ᵐ[Measure.pi μ] f) (T : Finset V) :
+    ∀ᵐ x ∂Measure.pi μ, Ch18.densityMargin μ f' T x = Ch18.densityMargin μ f T x := by
+  let Φ := MeasurableEquiv.piEquivPiSubtypeProd X (fun v ↦ v ∈ T)
+  let μ_T := Measure.pi (fun w : {w : V // w ∈ T} ↦ μ w.val)
+  let μ_nT := Measure.pi (fun w : {w : V // w ∉ T} ↦ μ w.val)
+  have hmp : MeasurePreserving Φ (Measure.pi μ) (μ_T.prod μ_nT) := by
+    convert measurePreserving_piEquivPiSubtypeProd μ (fun v ↦ v ∈ T)
+  have h1 : ∀ᵐ q ∂(μ_T.prod μ_nT), f' (Φ.symm q) = f (Φ.symm q) :=
+    hmp.symm.quasiMeasurePreserving.ae h_ae
+  have h2 : ∀ᵐ y ∂μ_T, ∀ᵐ z ∂μ_nT, f' (Φ.symm (y, z)) = f (Φ.symm (y, z)) :=
+    Measure.ae_ae_of_ae_prod h1
+  have h3 : ∀ᵐ q ∂(μ_T.prod μ_nT), ∀ᵐ z ∂μ_nT,
+      f' (Φ.symm (q.fst, z)) = f (Φ.symm (q.fst, z)) :=
+    Measure.quasiMeasurePreserving_fst.ae h2
+  have h4 := hmp.quasiMeasurePreserving.ae h3
+  refine h4.mono fun x hx ↦ ?_
+  dsimp only [Ch18.densityMargin]
+  refine lintegral_congr_ae (hx.mono fun z hz ↦ ?_)
+  have hmerge : Φ.symm ((Φ x).fst, z) = Ch18.mergeOut T x z := by
+    apply Φ.injective
+    rw [Φ.apply_symm_apply]
+    ext v
+    · simp [Φ, Ch18.mergeOut]
+    · simp [Φ, Ch18.mergeOut, v.property]
+  dsimp only
+  rw [← hmerge, hz]
+
+private lemma densityMargin_eq_zero_of_subset_ae {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f) {T₁ T₂ : Finset V} (hT : T₁ ⊆ T₂) :
+    ∀ᵐ x ∂Measure.pi μ,
+      Ch18.densityMargin μ f T₁ x = 0 → Ch18.densityMargin μ f T₂ x = 0 := by
+  by_cases hne : Nonempty (∀ v, X v)
+  · obtain ⟨x0⟩ := hne
+    let E : Finset V := T₂ \ T₁
+    let Φ := MeasurableEquiv.piEquivPiSubtypeProd X (fun v ↦ v ∈ E)
+    let μ_in := Measure.pi (fun w : {w : V // w ∈ E} ↦ μ w.val)
+    let μ_out := Measure.pi (fun w : {w : V // w ∉ E} ↦ μ w.val)
+    have hmp : MeasurePreserving Φ (Measure.pi μ) (μ_in.prod μ_out) := by
+      convert measurePreserving_piEquivPiSubtypeProd μ (fun v ↦ v ∈ E)
+    let p : (∀ v : {v : V // v ∈ E}, X v.val) ×
+        (∀ v : {v : V // v ∉ E}, X v.val) → Prop := fun q ↦
+      Ch18.densityMargin μ f T₁ (Φ.symm q) = 0 → Ch18.densityMargin μ f T₂ (Φ.symm q) = 0
+    have hp_meas : MeasurableSet {q | p q} := by
+      have hm₁ : Measurable (fun q ↦ Ch18.densityMargin μ f T₁ (Φ.symm q)) :=
+        (Ch18.measurable_densityMargin μ hf T₁).comp Φ.symm.measurable
+      have hm₂ : Measurable (fun q ↦ Ch18.densityMargin μ f T₂ (Φ.symm q)) :=
+        (Ch18.measurable_densityMargin μ hf T₂).comp Φ.symm.measurable
+      have hset : {q | p q} =
+          {q | Ch18.densityMargin μ f T₁ (Φ.symm q) ≠ 0} ∪
+            {q | Ch18.densityMargin μ f T₂ (Φ.symm q) = 0} := by
+        ext q
+        by_cases hq : Ch18.densityMargin μ f T₁ (Φ.symm q) = 0 <;> simp [p, hq]
+      rw [hset]
+      exact (hm₁ (measurableSet_singleton 0).compl).union (hm₂ (measurableSet_singleton 0))
+    have hp_swap_meas : MeasurableSet
+        {r : (∀ v : {v : V // v ∉ E}, X v.val) ×
+          (∀ v : {v : V // v ∈ E}, X v.val) | p r.swap} :=
+      measurable_swap hp_meas
+    have h_slice : ∀ z : ∀ v : {v : V // v ∉ E}, X v.val,
+        ∀ᵐ y : ∀ v : {v : V // v ∈ E}, X v.val ∂μ_in, p (y, z) := by
+      intro z
+      let x₁ := Ch18.mergeOut E x0 z
+      have hmerge : ∀ y, Φ.symm (y, z) = Ch18.mergeIn E x₁ y := fun y ↦ by
+        apply Φ.injective
+        rw [Φ.apply_symm_apply]
+        ext v
+        · simp [Φ, Ch18.mergeIn]
+        · simp [Φ, Ch18.mergeIn, x₁, Ch18.mergeOut, v.property]
+      have hm₁_indep : ∀ y,
+          Ch18.densityMargin μ f T₁ (Ch18.mergeIn E x₁ y) =
+            Ch18.densityMargin μ f T₁ x₁ := fun y ↦ by
+        refine Ch18.dependsOn_densityMargin μ f T₁ fun v hvT ↦ ?_
+        have hvE : v ∉ E := fun hvE ↦ (mem_sdiff.mp hvE).right (Finset.mem_coe.mp hvT)
+        simp [Ch18.mergeIn, hvE]
+      by_cases hm₁0 : Ch18.densityMargin μ f T₁ x₁ = 0
+      · have hint : (∫⁻ y : ∀ v : {v : V // v ∈ E}, X v.val,
+            Ch18.densityMargin μ f T₂ (Ch18.mergeIn E x₁ y) ∂μ_in) = 0 := by
+          have hsdiff : T₂ \ E = T₁ := Finset.sdiff_sdiff_eq_self hT
+          rw [Ch18.lintegral_densityMargin_eq_densityMargin_sdiff μ hf sdiff_subset x₁,
+            hsdiff, hm₁0]
+        have hm_in : Measurable (fun y : ∀ v : {v : V // v ∈ E}, X v.val ↦
+            Ch18.densityMargin μ f T₂ (Ch18.mergeIn E x₁ y)) :=
+          (Ch18.measurable_densityMargin μ hf T₂).comp (measurable_mergeIn E x₁)
+        exact ((lintegral_eq_zero_iff hm_in).mp hint).mono fun y hy _ ↦ by
+          rwa [hmerge y]
+      · exact Filter.Eventually.of_forall fun y h0 ↦ by
+          rw [hmerge y, hm₁_indep y] at h0
+          exact False.elim (hm₁0 h0)
+    have h_swapped : ∀ᵐ r ∂(μ_out.prod μ_in), p r.swap :=
+      (Measure.ae_prod_iff_ae_ae hp_swap_meas).mpr (Filter.Eventually.of_forall h_slice)
+    have h_prod : ∀ᵐ q ∂(μ_in.prod μ_out), p q :=
+      Measure.measurePreserving_swap.quasiMeasurePreserving.ae h_swapped
+    refine (hmp.quasiMeasurePreserving.ae h_prod).mono fun x hx ↦ ?_
+    change p (Φ x) at hx
+    dsimp only [p] at hx
+    rwa [Φ.symm_apply_apply x] at hx
+  · exact Filter.Eventually.of_forall fun x ↦ False.elim (hne ⟨x⟩)
+
+/-- **Backward Direction of Theorem 17.6 (Unrestricted)**: any normalized
+(`∫⁻ x, f x ∂Measure.pi μ = 1`) measurable density `f` satisfying `DensityIsLocalMarkovDAGAE μ G f`
+agrees `Measure.pi μ`-a.e. with a density `f'` that factors measurably over `G` — without
+requiring everywhere positivity `hpos` or uniformly finite marginals `hfin`. -/
+theorem densityLocalMarkovAE_implies_exists_measurableFactorsOverDAG {X : V → Type*}
+    [∀ v, MeasurableSpace (X v)] (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {G : DAG V} {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f)
+    (hnorm : ∫⁻ x : ∀ v, X v, (f x : ℝ≥0∞) ∂Measure.pi μ = 1)
+    (hlm : DensityIsLocalMarkovDAGAE μ G f) :
+    ∃ f' : (∀ v, X v) → ℝ≥0, f' =ᵐ[Measure.pi μ] f ∧ MeasurableFactorsOverDAG μ G f' := by
+  have hne : Nonempty (∀ v, X v) := by
+    by_contra hempty
+    have hEmpty : IsEmpty (∀ v, X v) := not_nonempty_iff.mp hempty
+    have huniv_empty : (Set.univ : Set (∀ v, X v)) = ∅ := Set.univ_eq_empty_iff.mpr hEmpty
+    rw [← setLIntegral_univ, huniv_empty, setLIntegral_empty] at hnorm
+    exact zero_ne_one hnorm
+  obtain ⟨x0⟩ := hne
+  have hprob : IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)) :=
+    ⟨by rw [withDensity_apply _ .univ, setLIntegral_univ]; exact hnorm⟩
+  have hnz : ∀ v : V, NeZero (μ v) := neZero_of_lintegral_eq_one μ hnorm
+  choose q hq_m hq_one using fun v : V ↦ exists_probDensity_of_sigmaFinite_neZero (μ v)
+  let basePa : ∀ v : V, ((u : G.parents v) → X u) → ∀ w : V, X w :=
+    fun v pa w ↦ if h : w ∈ G.parents v then pa ⟨w, h⟩ else x0 w
+  let κ : ∀ v : V, ((u : G.parents v) → X u) → X v → ℝ≥0 := fun v pa y ↦
+    let z := basePa v pa
+    let mPa := Ch18.densityMargin μ f (G.parents v) z
+    if 0 < mPa ∧ mPa < ⊤ then
+      (Ch18.densityMargin μ f (insert v (G.parents v)) (Function.update z v y) / mPa).toNNReal
+    else q v y
+  have hκ_meas : ∀ v, Measurable (Function.uncurry (κ v)) := by
+    intro v
+    have hbase : Measurable (fun p : ((u : G.parents v) → X u) × X v ↦
+        basePa v p.fst) := by
+      refine Measurable.of_eval fun w ↦ ?_
+      by_cases hw : w ∈ G.parents v
+      · simp only [basePa, hw, ↓reduceDIte]
+        exact (measurable_pi_apply (⟨w, hw⟩ : G.parents v)).comp measurable_fst
+      · simp only [basePa, hw, ↓reduceDIte]
+        exact measurable_const
+    have hupd : Measurable (fun p : ((u : G.parents v) → X u) × X v ↦
+        Function.update (basePa v p.fst) v p.snd) := by
+      refine Measurable.of_eval fun w ↦ ?_
+      by_cases hw : w = v
+      · subst hw
+        simpa [Function.update] using measurable_snd
+      · simp only [Function.update, hw]
+        exact (measurable_pi_apply w).comp hbase
+    have hnum : Measurable (fun p : ((u : G.parents v) → X u) × X v ↦
+        Ch18.densityMargin μ f (insert v (G.parents v))
+          (Function.update (basePa v p.fst) v p.snd)) :=
+      (Ch18.measurable_densityMargin μ hf (insert v (G.parents v))).comp hupd
+    have hden : Measurable (fun p : ((u : G.parents v) → X u) × X v ↦
+        Ch18.densityMargin μ f (G.parents v) (basePa v p.fst)) :=
+      (Ch18.measurable_densityMargin μ hf (G.parents v)).comp hbase
+    have hs_good : MeasurableSet {p : ((u : G.parents v) → X u) × X v |
+        0 < Ch18.densityMargin μ f (G.parents v) (basePa v p.fst) ∧
+          Ch18.densityMargin μ f (G.parents v) (basePa v p.fst) < ⊤} :=
+      (hden measurableSet_Ioi).inter (hden measurableSet_Iio)
+    have hq_snd : Measurable (fun p : ((u : G.parents v) → X u) × X v ↦ q v p.snd) :=
+      (hq_m v).comp measurable_snd
+    exact Measurable.ite hs_good (ENNReal.measurable_toNNReal.comp (hnum.div hden)) hq_snd
+  have hκ_int : ∀ v pa, ∫⁻ y : X v, (κ v pa y : ℝ≥0∞) ∂μ v = 1 := by
+    intro v pa
+    set z := basePa v pa
+    set mPa := Ch18.densityMargin μ f (G.parents v) z
+    by_cases hgood : 0 < mPa ∧ mPa < ⊤
+    · have hnum_m : Measurable (fun y : X v ↦
+          Ch18.densityMargin μ f (insert v (G.parents v)) (Function.update z v y)) := by
+        refine (Ch18.measurable_densityMargin μ hf _).comp (Measurable.of_eval fun w ↦ ?_)
+        by_cases hw : w = v
+        · subst hw; simp only [Function.update_self]; exact measurable_id
+        · simp only [Function.update_of_ne hw]; exact measurable_const
+      have hm_int : (∫⁻ y : X v,
+          Ch18.densityMargin μ f (insert v (G.parents v)) (Function.update z v y) ∂μ v) = mPa := by
+        have hv_not_pa : v ∉ G.parents v := fun hv ↦ G.irrefl v (G.mem_parents.mp hv)
+        rw [lintegral_densityMargin_update μ hf (mem_insert_self v (G.parents v)) z,
+          erase_insert hv_not_pa]
+      have hnum_ntop : ∀ᵐ y ∂μ v,
+          Ch18.densityMargin μ f (insert v (G.parents v)) (Function.update z v y) ≠ ⊤ :=
+        (ae_lt_top hnum_m (hm_int ▸ hgood.right.ne)).mono fun _ hy ↦ hy.ne
+      have h_ae_coe : ∀ᵐ y ∂μ v, (κ v pa y : ℝ≥0∞) =
+          Ch18.densityMargin μ f (insert v (G.parents v)) (Function.update z v y) * mPa⁻¹ := by
+        refine hnum_ntop.mono fun y hy ↦ ?_
+        have hdiv_ntop := ENNReal.div_ne_top hy hgood.left.ne'
+        simp only [κ, z, mPa, hgood, and_self, ↓reduceIte]
+        rw [ENNReal.coe_toNNReal hdiv_ntop, div_eq_mul_inv]
+      rw [lintegral_congr_ae h_ae_coe, lintegral_mul_const _ hnum_m, hm_int, ← div_eq_mul_inv]
+      exact ENNReal.div_self hgood.left.ne' hgood.right.ne
+    · have hcoe : ∀ y : X v, (κ v pa y : ℝ≥0∞) = (q v y : ℝ≥0∞) := fun y ↦ by
+        simp [κ, z, mPa, hgood]
+      simp_rw [hcoe]
+      exact hq_one v
+  have hmargin : ∀ k (A : Finset V), #A = k → G.IsAncestral A →
+      ∀ᵐ x ∂Measure.pi μ, Ch18.densityMargin μ f A x =
+        ∏ v ∈ A, (κ v (fun u ↦ x u.val) (x v) : ℝ≥0∞) := by
+    intro k
+    induction k with
+    | zero =>
+      intro A hcard _
+      refine Filter.Eventually.of_forall fun x ↦ ?_
+      rw [card_eq_zero.mp hcard, densityMargin_empty_eq_lintegral, hnorm, prod_empty]
+    | succ k ih =>
+      intro A hcard hA
+      have hAne : A.Nonempty := by rw [← card_pos, hcard]; exact Nat.succ_pos k
+      obtain ⟨rank, hrank⟩ := G.acyclic
+      obtain ⟨v, hvA, hvmax⟩ := A.exists_max_image rank hAne
+      let A' := A.erase v
+      have hcard' : #A' = k := by rw [card_erase_of_mem hvA, hcard]; simp
+      have hA' : G.IsAncestral A' := by
+        intro w hw u hu
+        have hwA : w ∈ A := erase_subset _ _ hw
+        have huA : u ∈ A := hA w hwA hu
+        have huv : u ≠ v := by
+          intro heq
+          subst heq
+          exact Nat.not_lt_of_ge (hvmax w hwA) (hrank u w (G.mem_parents.mp hu))
+        exact mem_erase.mpr ⟨huv, huA⟩
+      have hpa_sub : G.parents v ⊆ A' := by
+        intro u hu
+        have huA : u ∈ A := hA v hvA hu
+        have hgu : G.edge u v := G.mem_parents.mp hu
+        have huv : u ≠ v := fun heq ↦ G.irrefl v (heq ▸ hgu)
+        exact mem_erase.mpr ⟨huv, huA⟩
+      have hv_not_A' : v ∉ A' := notMem_erase v A
+      have hv_not_pa : v ∉ G.parents v := fun hv ↦ G.irrefl v (G.mem_parents.mp hv)
+      have hA'_sub_nd : A' ⊆ G.nonDescendants v := by
+        intro w hw
+        rw [DAG.mem_nonDescendants]
+        intro hreach
+        rcases Relation.reflTransGen_iff_eq_or_transGen.mp hreach with rfl | htrans
+        · exact (mem_erase.mp hw).left rfl
+        · exact Nat.not_lt_of_ge (hvmax w (erase_subset _ _ hw))
+            (G.rank_lt_of_transGen hrank htrans)
+      have hdisj_v_nd : Disjoint ({v} : Finset V) (G.nonDescendants v \ G.parents v) := by
+        rw [Finset.disjoint_singleton_left]
+        exact fun h ↦ G.self_notMem_nonDescendants v (mem_sdiff.mp h).left
+      have hdisj_v_pa : Disjoint ({v} : Finset V) (G.parents v) :=
+        Finset.disjoint_singleton_left.mpr hv_not_pa
+      have hsub_sdiff : A' \ G.parents v ⊆ G.nonDescendants v \ G.parents v :=
+        sdiff_subset_sdiff hA'_sub_nd le_rfl
+      have hci_sdiff := densityCondIndepAE_mono_right_of_disjoint μ hf hsub_sdiff hdisj_v_nd
+        hdisj_v_pa disjoint_sdiff_self_left (hlm v)
+      have hunion1 : {v} ∪ (A' \ G.parents v) ∪ G.parents v = A := by
+        ext w
+        simp only [mem_union, mem_singleton, mem_sdiff, A', mem_erase]
+        by_cases hw : w = v
+        · subst hw; simp [hvA]
+        · have : w ∈ G.parents v → w ∈ A := fun h ↦ hA v hvA h
+          tauto
+      have hunion2 : {v} ∪ G.parents v = insert v (G.parents v) := by ext w; simp
+      have hunion3 : (A' \ G.parents v) ∪ G.parents v = A' := sdiff_union_of_subset hpa_sub
+      have hmpa_ntop := Ch18.densityMargin_ne_top_ae_of_isProbabilityMeasure μ hf (G.parents v)
+      have hmvpa_ntop :=
+        Ch18.densityMargin_ne_top_ae_of_isProbabilityMeasure μ hf (insert v (G.parents v))
+      have hzero_A := densityMargin_eq_zero_of_subset_ae μ hf (hpa_sub.trans (erase_subset v A))
+      have hzero_A' := densityMargin_eq_zero_of_subset_ae μ hf hpa_sub
+      filter_upwards [ih A' hcard' hA', hci_sdiff, hmpa_ntop, hmvpa_ntop, hzero_A, hzero_A'] with
+          x hx_ih hx_ci hx_pa_ntop hx_vpa_ntop hx_zA hx_zA'
+      rw [hunion1, hunion2, hunion3] at hx_ci
+      have hprod : (∏ w ∈ A, (κ w (fun u ↦ x u.val) (x w) : ℝ≥0∞)) =
+          (κ v (fun u ↦ x u.val) (x v) : ℝ≥0∞) *
+            ∏ w ∈ A', (κ w (fun u ↦ x u.val) (x w) : ℝ≥0∞) := by
+        rw [← insert_erase hvA, prod_insert hv_not_A']
+      rw [hprod, ← hx_ih]
+      by_cases hm0 : Ch18.densityMargin μ f (G.parents v) x = 0
+      · rw [hx_zA hm0, hx_zA' hm0, mul_zero]
+      · have hz_eq_pa : Ch18.densityMargin μ f (G.parents v) (basePa v (fun u ↦ x u.val)) =
+            Ch18.densityMargin μ f (G.parents v) x := by
+          refine Ch18.dependsOn_densityMargin μ f (G.parents v) fun w hw ↦ ?_
+          exact dite_eq_left (Finset.mem_coe.mp hw)
+        have hz_eq_ins : Ch18.densityMargin μ f (insert v (G.parents v))
+              (Function.update (basePa v (fun u ↦ x u.val)) v (x v)) =
+            Ch18.densityMargin μ f (insert v (G.parents v)) x := by
+          refine Ch18.dependsOn_densityMargin μ f (insert v (G.parents v)) fun w hw ↦ ?_
+          rcases mem_insert.mp (Finset.mem_coe.mp hw) with rfl | hwpa
+          · simp
+          · have hgw : G.edge w v := G.mem_parents.mp hwpa
+            have hwv : w ≠ v := fun heq ↦ G.irrefl v (heq ▸ hgw)
+            rw [Function.update_of_ne hwv]
+            exact dite_eq_left hwpa
+        have hgood : 0 < Ch18.densityMargin μ f (G.parents v) x ∧
+            Ch18.densityMargin μ f (G.parents v) x < ⊤ :=
+          ⟨pos_iff_ne_zero.mpr hm0, lt_top_iff_ne_top.mpr hx_pa_ntop⟩
+        have hdiv_ntop : Ch18.densityMargin μ f (insert v (G.parents v)) x /
+            Ch18.densityMargin μ f (G.parents v) x ≠ ⊤ := ENNReal.div_ne_top hx_vpa_ntop hm0
+        have hκv : (κ v (fun u ↦ x u.val) (x v) : ℝ≥0∞) =
+            Ch18.densityMargin μ f (insert v (G.parents v)) x /
+              Ch18.densityMargin μ f (G.parents v) x := by
+          dsimp only [κ]
+          rw [hz_eq_pa, hz_eq_ins]
+          simp only [hgood, and_self, ↓reduceIte]
+          exact ENNReal.coe_toNNReal hdiv_ntop
+        rw [hκv, div_eq_mul_inv, mul_comm _ (Ch18.densityMargin μ f A' x), ← mul_assoc,
+          mul_comm (Ch18.densityMargin μ f A' x)
+            (Ch18.densityMargin μ f (insert v (G.parents v)) x),
+          ← hx_ci, mul_comm (Ch18.densityMargin μ f (G.parents v) x), mul_assoc,
+          ENNReal.mul_inv_cancel hm0 hx_pa_ntop, mul_one]
+  let f' : (∀ v, X v) → ℝ≥0 := fun x ↦ ∏ v : V, κ v (fun u ↦ x u.val) (x v)
+  refine ⟨f', ?_, ⟨κ, hκ_meas, hκ_int, fun _ ↦ rfl⟩⟩
+  refine (hmargin #univ univ rfl G.isAncestral_univ).mono fun x hx ↦ ?_
+  rw [Ch18.densityMargin_univ, ← ENNReal.ofNNReal_finsetProd, ENNReal.coe_inj] at hx
+  exact hx.symm
+
+/-- **Theorem 17.6 (General Product-Measure Local Markov ↔ A.e. DAG Factorization, Unrestricted)**:
+for any normalized measurable density `f` wrt `σ`-finite product measure `Measure.pi μ`, `f` agrees
+`Measure.pi μ`-a.e. with a density `f'` factoring measurably over `G` if and only if `f` satisfies
+`DensityIsLocalMarkovDAGAE μ G f` — without requiring `hpos`, `hfin`, or `NeZero`. -/
+theorem exists_measurableFactorsOverDAG_iff_densityLocalMarkovAE {X : V → Type*}
+    [∀ v, MeasurableSpace (X v)] (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {G : DAG V} {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f)
+    (hnorm : ∫⁻ x : ∀ v, X v, (f x : ℝ≥0∞) ∂Measure.pi μ = 1) :
+    (∃ f' : (∀ v, X v) → ℝ≥0, f' =ᵐ[Measure.pi μ] f ∧ MeasurableFactorsOverDAG μ G f') ↔
+      DensityIsLocalMarkovDAGAE μ G f := by
+  constructor
+  · rintro ⟨f', hf'_ae, hfac'⟩ v
+    have hlm' :=
+      (densityIsLocalMarkovDAG_iff_sdiff.mp
+        (measurableFactorsOverDAG_implies_densityLocalMarkov hfac')) v
+    have hS := densityMargin_congr_ae μ hf'_ae (G.parents v)
+    have hABS := densityMargin_congr_ae μ hf'_ae
+      ({v} ∪ (G.nonDescendants v \ G.parents v) ∪ G.parents v)
+    have hAS := densityMargin_congr_ae μ hf'_ae ({v} ∪ G.parents v)
+    have hBS := densityMargin_congr_ae μ hf'_ae ((G.nonDescendants v \ G.parents v) ∪ G.parents v)
+    filter_upwards [hS, hABS, hAS, hBS] with x hxS hxABS hxAS hxBS
+    rw [← hxS, ← hxABS, ← hxAS, ← hxBS]
+    exact hlm' x
+  · exact densityLocalMarkovAE_implies_exists_measurableFactorsOverDAG μ hf hnorm
+
+/-- **Theorem 17.6 (Probabilistic Local Markov ↔ A.e. DAG Factorization, Unrestricted)**:
+on standard Borel coordinate spaces with `σ`-finite product measure `Measure.pi μ` and any
+measurable probability density `f`, `f` agrees `Measure.pi μ`-a.e. with a density `f'` factoring
+measurably over `G` if and only if the induced distribution satisfies `ProbCondIndep` local Markov
+conditions at every vertex `v`. -/
+theorem exists_measurableFactorsOverDAG_iff_probLocalMarkov {X : V → Type*}
+    [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {G : DAG V} {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f)
+    [IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))] :
+    (∃ f' : (∀ v, X v) → ℝ≥0, f' =ᵐ[Measure.pi μ] f ∧ MeasurableFactorsOverDAG μ G f') ↔
+      ∀ v : V, ProbCondIndep ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))
+        {v} (G.nonDescendants v \ G.parents v) (G.parents v) := by
+  have hnorm : ∫⁻ x : ∀ v, X v, (f x : ℝ≥0∞) ∂Measure.pi μ = 1 := by
+    rw [← setLIntegral_univ, ← withDensity_apply _ .univ, measure_univ]
+  rw [exists_measurableFactorsOverDAG_iff_densityLocalMarkovAE μ hf hnorm]
+  refine forall_congr' fun v ↦ ?_
+  have hv_pa : v ∉ G.parents v := fun h ↦ G.irrefl v (G.mem_parents.mp h)
+  have hv_nd : v ∉ G.nonDescendants v \ G.parents v := fun h ↦
+    G.self_notMem_nonDescendants v (mem_sdiff.mp h).left
+  exact (probCondIndep_iff_densityCondIndepAE_general μ hf
+    (Finset.disjoint_singleton_left.mpr hv_nd) (Finset.disjoint_singleton_left.mpr hv_pa)
+    disjoint_sdiff_self_left).symm
+
 end GeneralLocalMarkov
 
 section GeneralDSeparation
@@ -6853,6 +7427,79 @@ theorem density_d_separation_iff_forall_measurableFactorsOverDAG {G : DAG V} {A 
     have hci := h (fun _ ↦ Y) (fun _ ↦ Measure.count) p hfac_meas
     rw [densityCondIndep_count_iff] at hci
     exact hnotci ((condIndep_congr_dec _ _).1 hci)
+
+/-- **Measure-Theoretic Soundness of d-Separation (Unrestricted)** (Wasserman, Theorem 17.10):
+on standard Borel coordinate spaces, any measurable density factoring measurably over `G` satisfies
+`ProbCondIndep` (`ProbabilityTheory.CondIndepFun`) whenever `A` and `B` are d-separated by `S` in
+`G`, without requiring everywhere positivity `hpos` or `hfin`. -/
+theorem probCondIndep_of_isDSeparated_general {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    [∀ v, StandardBorelSpace (X v)] (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {G : DAG V} {f : (∀ v, X v) → ℝ≥0} (hfac : MeasurableFactorsOverDAG μ G f)
+    {A B S : Finset V} (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S)
+    (hdsep : G.IsDSeparated A B S) :
+    @ProbCondIndep V _ X _ _ _ ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))
+      (isFiniteMeasure_of_measurableFactorsOverDAG μ G hfac) A B S := by
+  have : IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)) :=
+    isProbabilityMeasure_of_measurableFactorsOverDAG μ G hfac
+  exact (probCondIndep_iff_densityCondIndepAE_general μ hfac.measurable hAB hAS hBS).mpr
+    (Filter.Eventually.of_forall (density_d_separation_sound μ hfac hdsep))
+
+/-- Measure-theoretic disjoint-block faithfulness for general product-measure densities (Theorem
+17.10): `f` factors measurably over `G` and every conditional independence under
+`ProbabilityTheory.CondIndepFun` (`ProbCondIndep`) among pairwise disjoint blocks `A, B, S`
+corresponds to d-separation in `G`. -/
+def ProbIsFaithfulDisjoint {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    [∀ v, StandardBorelSpace (X v)] (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    (G : DAG V) (f : (∀ v, X v) → ℝ≥0) : Prop :=
+  ∃ hfac : MeasurableFactorsOverDAG μ G f,
+    ∀ A B S : Finset V, Disjoint A B → Disjoint A S → Disjoint B S →
+      @ProbCondIndep V _ X _ _ _ ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))
+        (isFiniteMeasure_of_measurableFactorsOverDAG μ G hfac) A B S → G.IsDSeparated A B S
+
+/-- Under a measure-theoretically disjoint-faithful product-measure density `f` (Theorem 17.10),
+d-separation of disjoint blocks `A, B, S` characterizes `ProbCondIndep` without `hpos`/`hfin`. -/
+theorem probCondIndep_d_separation_iff_of_faithfulDisjoint {X : V → Type*}
+    [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {G : DAG V} {f : (∀ v, X v) → ℝ≥0} (hfac : MeasurableFactorsOverDAG μ G f)
+    (hf : ProbIsFaithfulDisjoint μ G f) {A B S : Finset V}
+    (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S) :
+    G.IsDSeparated A B S ↔
+      @ProbCondIndep V _ X _ _ _ ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))
+        (isFiniteMeasure_of_measurableFactorsOverDAG μ G hfac) A B S := by
+  obtain ⟨_, hfaith⟩ := hf
+  exact ⟨fun hsep ↦ probCondIndep_of_isDSeparated_general μ hfac hAB hAS hBS hsep,
+    fun hci ↦ hfaith A B S hAB hAS hBS hci⟩
+
+/-- **Full Measure-Theoretic Soundness & Completeness of d-Separation** (Theorem 17.10):
+for pairwise disjoint `A, B, S`, `A` and `B` are d-separated by `S` in `G` if and only if
+`ProbabilityTheory.CondIndepFun` (`ProbCondIndep`) holds across all standard Borel coordinate
+spaces, `σ`-finite factor measures `μ`, and densities `f` factoring measurably over `G`. -/
+theorem probCondIndep_d_separation_iff_forall_measurableFactorsOverDAG {G : DAG V}
+    {A B S : Finset V} (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S) :
+    G.IsDSeparated A B S ↔
+      ∀ (X : V → Type) [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
+        (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+        (f : (∀ v, X v) → ℝ≥0) (hfac : MeasurableFactorsOverDAG μ G f),
+        @ProbCondIndep V _ X _ _ _ ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))
+          (isFiniteMeasure_of_measurableFactorsOverDAG μ G hfac) A B S := by
+  constructor
+  · intro hsep X _ _ μ _ f hfac
+    exact probCondIndep_of_isDSeparated_general μ hfac hAB hAS hBS hsep
+  · intro h
+    by_contra hnot
+    obtain ⟨Y, _, p, hfac, hnotci⟩ := d_separation_complete hnot
+    let : MeasurableSpace Y := ⊤
+    have : DiscreteMeasurableSpace Y := ⟨fun _ ↦ trivial⟩
+    let : DecidableEq Y := Classical.decEq Y
+    have hfac_meas : MeasurableFactorsOverDAG (fun _ : V ↦ (Measure.count : Measure Y)) G p :=
+      (measurableFactorsOverDAG_count_iff G p).mpr hfac
+    have : IsProbabilityMeasure
+        ((Measure.pi fun _ : V ↦ (Measure.count : Measure Y)).withDensity fun x ↦ (p x : ℝ≥0∞)) :=
+      isProbabilityMeasure_of_measurableFactorsOverDAG (fun _ ↦ Measure.count) G hfac_meas
+    have hci := h (fun _ ↦ Y) (fun _ ↦ Measure.count) p hfac_meas
+    rw [probCondIndep_count_iff_condIndep_general p hAB hAS hBS] at hci
+    exact hnotci ((condIndep_congr_dec _ _).mp hci)
 
 omit [Fintype V] in
 private lemma lintegral_pi_erase {X : V → Type*} [∀ v, MeasurableSpace (X v)]
