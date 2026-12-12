@@ -922,8 +922,8 @@
           "kind": "Theorem",
           "topic": "Minimal sufficiency partition characterization",
           "status": "proved",
-          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization", "isMinimalSufficientStatistic_of_countable_subfamily_factor", "isMinimalSufficientStatistic_of_factorization_and_countable_recovery", "minimalSufficient_iff_likelihoodRatio_of_separable", "exists_countable_subfamily_minimalSufficient_of_separableSpace", "exists_countable_subfamily_minimalSufficient_of_seq_limit", "exists_countable_subfamily_minimalSufficient_of_rightContinuous"],
-          "note": "Countable, separable-continuous, sequential-limit, and right-continuous varying-support (e.g. Uniform(0, θ)) likelihood-ratio characterizations"
+          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization", "isMinimalSufficientStatistic_of_countable_subfamily_factor", "isMinimalSufficientStatistic_of_factorization_and_countable_recovery", "minimalSufficient_iff_likelihoodRatio_of_separable", "exists_countable_subfamily_minimalSufficient_of_separableSpace", "exists_countable_subfamily_minimalSufficient_of_seq_limit", "exists_countable_subfamily_minimalSufficient_of_rightContinuous", "exists_countable_subfamily_minimalSufficient_of_leftContinuous"],
+          "note": "Countable, separable-continuous, sequential-limit, and right-/left-continuous varying-support (e.g. Uniform(0, θ] and Uniform(0, θ)) likelihood-ratio characterizations"
         },
         {
           "ref": "9.40",
@@ -1631,7 +1631,7 @@
           "kind": "Definition",
           "topic": "Deviance of a log-linear submodel",
           "status": "proved",
-          "lean": ["tableLogLik", "saturatedProb", "saturatedLogLik", "submodelLogLik", "deviance", "deviance_nonneg", "deviance_antitone_in_model", "deviance_univ_eq_zero", "IsSubmodelMLE", "deviance_eq_two_sum_log_ratio", "inLogLinearModel_iff_insert_empty", "InLogLinearModelClosure", "InLogLinearModel.mem_closure", "inLogLinearModelClosure_sum_eq_one", "IsExtendedSubmodelMLE", "IsSubmodelMLE.isExtendedSubmodelMLE", "tableLogLik_le_submodelLogLik_of_closure", "isExtendedSubmodelMLE_maximizes_closure", "deviance_eq_two_sum_log_ratio_of_isExtendedSubmodelMLE", "saturatedProb_isExtendedSubmodelMLE", "exists_isExtendedSubmodelMLE", "inLogLinearModel_iff_isLogLinearProb_insert_empty", "inLogLinearModel_iff_isLogLinearProb"],
+          "lean": ["InLogLinearModel", "tableLogLik", "saturatedProb", "saturatedLogLik", "submodelLogLik", "deviance", "deviance_nonneg", "deviance_antitone_in_model", "deviance_univ_eq_zero", "IsSubmodelMLE", "deviance_eq_two_sum_log_ratio", "inLogLinearModel_iff_insert_empty", "InLogLinearModelClosure", "InLogLinearModel.mem_closure", "inLogLinearModelClosure_sum_eq_one", "IsExtendedSubmodelMLE", "IsSubmodelMLE.isExtendedSubmodelMLE", "tableLogLik_le_submodelLogLik_of_closure", "isExtendedSubmodelMLE_maximizes_closure", "deviance_eq_two_sum_log_ratio_of_isExtendedSubmodelMLE", "saturatedProb_isExtendedSubmodelMLE", "exists_isExtendedSubmodelMLE", "inLogLinearModel_iff_isLogLinearProb_insert_empty", "inLogLinearModel_iff_isLogLinearProb"],
           "note": "Multinomial table deviance with closure/boundary extended MLE (`0 * log 0 = 0` support, `exists_isExtendedSubmodelMLE`), interior-to-closure embedding (`IsSubmodelMLE.isExtendedSubmodelMLE`), and empty-set invariance (`inLogLinearModel_iff_insert_empty`, `inLogLinearModel_iff_isLogLinearProb_insert_empty`)"
         },
         {
@@ -1698,8 +1698,8 @@
           "kind": "Definition",
           "topic": "Confidence band / envelope for density estimation",
           "status": "proved",
-          "lean": ["IsDensityConfidenceBand", "HasAsymptoticDensityConfidenceBand", "HasAsymptoticDensityConfidenceBandIndexed", "hasAsymptoticDensityConfidenceBand_iff_indexed"],
-          "note": "Fixed-target `IsDensityConfidenceBand` / `HasAsymptoticDensityConfidenceBand` plus sequence-indexed `HasAsymptoticDensityConfidenceBandIndexed` for growing-bin targets `f̄_{m_n}`"
+          "lean": ["IsDensityConfidenceBand", "HasAsymptoticDensityConfidenceBand", "HasAsymptoticDensityConfidenceBandIndexed", "hasAsymptoticDensityConfidenceBand_iff_indexed", "HasAsymptoticDensityConfidenceBandSpaceIndexed", "hasAsymptoticDensityConfidenceBandIndexed_iff_spaceIndexed"],
+          "note": "Fixed-target, sequence-indexed (`f̄_{m_n}`), and sample-space-indexed (`(Ω n, P n)`) density confidence bands"
         },
         {
           "ref": "20.10",
