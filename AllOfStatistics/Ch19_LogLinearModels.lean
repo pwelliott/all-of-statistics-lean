@@ -648,10 +648,27 @@ variable {V : Type*} [Fintype V] [DecidableEq V]
 
 /-- A strictly positive probability mass function `p` belongs to the **log-linear model**
 specified by interaction class `M : Finset (Finset V)` relative to baseline `x₀` if all
-interaction coefficients `ψ_t` with `t ∉ M` vanish identically. -/
+interaction coefficients `ψ_t` with `t ∉ M` and `t ≠ ∅` vanish identically. The intercept
+`ψ_∅` (the log normalizing constant) is always left unconstrained so the model is nonempty for
+every `M : Finset (Finset V)`, including when `∅ ∉ M`. -/
 def InLogLinearModel {X : V → Type*} [∀ v, Fintype (X v)] (x₀ : ∀ v, X v)
     (M : Finset (Finset V)) (p : (∀ v, X v) → ℝ≥0) : Prop :=
-  (∀ x, 0 < p x) ∧ (∑ x, p x = 1) ∧ ∀ t ∉ M, ∀ x, mobiusLogLinearCoeff p x₀ t x = 0
+  (∀ x, 0 < p x) ∧ (∑ x, p x = 1) ∧
+    ∀ t ∉ M, t ≠ ∅ → ∀ x, mobiusLogLinearCoeff p x₀ t x = 0
+
+/-- Exempting `∅` makes `InLogLinearModel x₀ M` equivalent to
+`InLogLinearModel x₀ (insert ∅ M)`. -/
+theorem inLogLinearModel_iff_insert_empty {X : V → Type*} [∀ v, Fintype (X v)]
+    (x₀ : ∀ v, X v) (M : Finset (Finset V)) (p : (∀ v, X v) → ℝ≥0) :
+    InLogLinearModel x₀ M p ↔ InLogLinearModel x₀ (insert ∅ M) p := by
+  constructor
+  · rintro ⟨hp_pos, hp_sum, hp_m⟩
+    refine ⟨hp_pos, hp_sum, fun t ht ht_ne x ↦ ?_⟩
+    rw [mem_insert, not_or] at ht
+    exact hp_m t ht.2 ht_ne x
+  · rintro ⟨hp_pos, hp_sum, hp_m⟩
+    refine ⟨hp_pos, hp_sum, fun t ht ht_ne x ↦ ?_⟩
+    exact hp_m t (by simp [ht, ht_ne]) ht_ne x
 
 /-- The **downward closure** of a generating class `gen : Finset (Finset V)`: all subsets of
 elements of `gen`. -/
@@ -856,15 +873,14 @@ theorem tableLogLik_le_saturatedLogLik (n : ι → ℕ) {q : ι → ℝ} (hq_nn 
 variable {V : Type*} [Fintype V] [DecidableEq V] {X : V → Type*} [∀ v, Fintype (X v)]
 
 private lemma uniform_inLogLinearModel [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v)
-    {M : Finset (Finset V)} (h0 : ∅ ∈ M) :
+    (M : Finset (Finset V)) :
     InLogLinearModel x₀ M
       (fun _ : ∀ v, X v ↦ ((Fintype.card (∀ v, X v) : ℝ≥0)⁻¹)) := by
   have hcard_pos : 0 < Fintype.card (∀ v, X v) := Fintype.card_pos
   have hcard_ne : (Fintype.card (∀ v, X v) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hcard_pos.ne'
   refine ⟨fun _ ↦ inv_pos.2 (Nat.cast_pos.2 hcard_pos), ?_, ?_⟩
   · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel₀ hcard_ne]
-  · intro t ht x
-    have ht_ne : t ≠ ∅ := fun h ↦ ht (h ▸ h0)
+  · intro t _ ht_ne x
     obtain ⟨c, hct⟩ := Finset.ne_empty_iff_nonempty.1 ht_ne
     refine mobiusLogLinearCoeff_eq_zero_of_dependsOn (S := ∅) (fun _ _ _ ↦ rfl)
       ⟨c, hct, notMem_empty c⟩ x₀ x
@@ -892,12 +908,13 @@ private lemma submodelLogLik_bddAbove (x₀ : ∀ v, X v) (M : Finset (Finset V)
     (by exact_mod_cast hq_sum) (fun x _ ↦ NNReal.coe_pos.2 (hq_pos x))
 
 /-- **Nonnegativity of the Deviance** (Wasserman, Definition 19.13 / Theorem 19.14):
-whenever the intercept `∅` is included in `M`, `0 ≤ deviance x₀ M n`. -/
-theorem deviance_nonneg [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v) {M : Finset (Finset V)}
-    (h0 : ∅ ∈ M) (n : (∀ v, X v) → ℕ) : 0 ≤ deviance x₀ M n := by
+for every interaction class `M` (including `∅ ∉ M`, since `ψ_∅` is unconstrained),
+`0 ≤ deviance x₀ M n`. -/
+theorem deviance_nonneg [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v) (M : Finset (Finset V))
+    (n : (∀ v, X v) → ℕ) : 0 ≤ deviance x₀ M n := by
   have hne : {ℓ : ℝ | ∃ q : (∀ v, X v) → ℝ≥0,
       InLogLinearModel x₀ M q ∧ ℓ = tableLogLik n (fun x ↦ (q x : ℝ))}.Nonempty :=
-    ⟨_, _, uniform_inLogLinearModel x₀ h0, rfl⟩
+    ⟨_, _, uniform_inLogLinearModel x₀ M, rfl⟩
   have hle : submodelLogLik x₀ M n ≤ saturatedLogLik n :=
     csSup_le hne fun _ ⟨q, ⟨hq_pos, hq_sum, _⟩, hℓ⟩ ↦ hℓ ▸
       tableLogLik_le_saturatedLogLik n (fun x ↦ (q x).coe_nonneg)
@@ -906,20 +923,21 @@ theorem deviance_nonneg [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v) {M : Finset 
   linarith
 
 /-- **Nesting Monotonicity of the Deviance**:
-if `M₀ ⊆ M₁` and `∅ ∈ M₀`, then `deviance x₀ M₁ n ≤ deviance x₀ M₀ n`. -/
+if `M₀ ⊆ M₁`, then `deviance x₀ M₁ n ≤ deviance x₀ M₀ n`. -/
 theorem deviance_antitone_in_model [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v)
-    {M₀ M₁ : Finset (Finset V)} (h0 : ∅ ∈ M₀) (hsub : M₀ ⊆ M₁)
+    {M₀ M₁ : Finset (Finset V)} (hsub : M₀ ⊆ M₁)
     (n : (∀ v, X v) → ℕ) :
     deviance x₀ M₁ n ≤ deviance x₀ M₀ n := by
   have hne₀ : {ℓ : ℝ | ∃ q : (∀ v, X v) → ℝ≥0,
       InLogLinearModel x₀ M₀ q ∧ ℓ = tableLogLik n (fun x ↦ (q x : ℝ))}.Nonempty :=
-    ⟨_, _, uniform_inLogLinearModel x₀ h0, rfl⟩
+    ⟨_, _, uniform_inLogLinearModel x₀ M₀, rfl⟩
   have hset : {ℓ : ℝ | ∃ q : (∀ v, X v) → ℝ≥0,
         InLogLinearModel x₀ M₀ q ∧ ℓ = tableLogLik n (fun x ↦ (q x : ℝ))} ⊆
       {ℓ : ℝ | ∃ q : (∀ v, X v) → ℝ≥0,
         InLogLinearModel x₀ M₁ q ∧ ℓ = tableLogLik n (fun x ↦ (q x : ℝ))} := by
     rintro ℓ ⟨q, ⟨hq_pos, hq_sum, hq_m⟩, rfl⟩
-    exact ⟨q, ⟨hq_pos, hq_sum, fun t ht x ↦ hq_m t (fun h ↦ ht (hsub h)) x⟩, rfl⟩
+    exact ⟨q, ⟨hq_pos, hq_sum, fun t ht ht_ne x ↦
+      hq_m t (fun h ↦ ht (hsub h)) ht_ne x⟩, rfl⟩
   have hle : submodelLogLik x₀ M₀ n ≤ submodelLogLik x₀ M₁ n :=
     csSup_le_csSup (submodelLogLik_bddAbove x₀ M₁ n) hne₀ hset
   simp only [deviance]
@@ -947,7 +965,7 @@ theorem deviance_univ_eq_zero [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v) (n : (
   have hcard_pos : 0 < Fintype.card (∀ v, X v) := Fintype.card_pos
   have hcard_ne : (Fintype.card (∀ v, X v) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hcard_pos.ne'
   have hle_sat : submodelLogLik x₀ Finset.univ n ≤ saturatedLogLik n := by
-    refine csSup_le ⟨_, _, uniform_inLogLinearModel x₀ (mem_univ ∅), rfl⟩ ?_
+    refine csSup_le ⟨_, _, uniform_inLogLinearModel x₀ Finset.univ, rfl⟩ ?_
     rintro ℓ ⟨q, ⟨hq_pos, hq_sum, _⟩, rfl⟩
     exact tableLogLik_le_saturatedLogLik n (fun x ↦ (q x).coe_nonneg) (by exact_mod_cast hq_sum)
       (fun x _ ↦ NNReal.coe_pos.2 (hq_pos x))
@@ -958,7 +976,7 @@ theorem deviance_univ_eq_zero [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v) (n : (
     have hq_mem : ∀ δ ∈ Set.Ioo (0 : ℝ) 1,
         InLogLinearModel x₀ Finset.univ (qε δ) := by
       intro δ hδ
-      refine ⟨fun x ↦ Real.toNNReal_pos.2 ?_, ?_, fun t ht ↦ absurd (mem_univ t) ht⟩
+      refine ⟨fun x ↦ Real.toNNReal_pos.2 ?_, ?_, fun t ht _ ↦ absurd (mem_univ t) ht⟩
       · have h1 : 0 ≤ (1 - δ) * saturatedProb n x :=
           mul_nonneg (sub_nonneg.2 hδ.2.le) (div_nonneg (Nat.cast_nonneg _) hN_pos.le)
         have h2 : 0 < δ / (Fintype.card (∀ v, X v) : ℝ) :=
@@ -1052,6 +1070,262 @@ theorem deviance_eq_two_sum_log_ratio (x₀ : ∀ v, X v) (M : Finset (Finset V)
   congr 2
   simp only [saturatedProb]
   field_simp [hN_pos.ne', hq_pos.ne']
+
+/-- Topological closure of `InLogLinearModel x₀ M` in `(∀ v, X v) → ℝ≥0`, allowing
+boundary PMFs with zero cell probabilities (e.g., when some contingency cells have count `0`). -/
+def InLogLinearModelClosure {X : V → Type*} [∀ v, Fintype (X v)] (x₀ : ∀ v, X v)
+    (M : Finset (Finset V)) (q : (∀ v, X v) → ℝ≥0) : Prop :=
+  q ∈ closure {p : (∀ v, X v) → ℝ≥0 | InLogLinearModel x₀ M p}
+
+theorem InLogLinearModel.mem_closure {x₀ : ∀ v, X v} {M : Finset (Finset V)}
+    {q : (∀ v, X v) → ℝ≥0} (hq : InLogLinearModel x₀ M q) :
+    InLogLinearModelClosure x₀ M q :=
+  subset_closure hq
+
+theorem inLogLinearModelClosure_sum_eq_one {x₀ : ∀ v, X v} {M : Finset (Finset V)}
+    {q : (∀ v, X v) → ℝ≥0} (hq : InLogLinearModelClosure x₀ M q) :
+    ∑ x, q x = 1 := by
+  have hclosed : IsClosed {p : (∀ v, X v) → ℝ≥0 | ∑ x, p x = 1} :=
+    isClosed_eq (by fun_prop) continuous_const
+  exact closure_minimal (s := {p | InLogLinearModel x₀ M p}) (fun _ hp ↦ hp.2.1) hclosed hq
+
+/-- Extended (possibly boundary) **submodel MLE** for `M` given cell counts `n`:
+`qHat` lies in `InLogLinearModelClosure x₀ M`, is positive on observed cells
+(`∀ x, n x ≠ 0 → 0 < qHat x`), and maximizes `tableLogLik n` over `M`. -/
+def IsExtendedSubmodelMLE (x₀ : ∀ v, X v) (M : Finset (Finset V)) (n : (∀ v, X v) → ℕ)
+    (qHat : (∀ v, X v) → ℝ≥0) : Prop :=
+  InLogLinearModelClosure x₀ M qHat ∧
+    (∀ x, n x ≠ 0 → 0 < qHat x) ∧
+    ∀ q : (∀ v, X v) → ℝ≥0, InLogLinearModel x₀ M q →
+      tableLogLik n (fun x ↦ (q x : ℝ)) ≤ tableLogLik n (fun x ↦ (qHat x : ℝ))
+
+theorem IsSubmodelMLE.isExtendedSubmodelMLE {x₀ : ∀ v, X v} {M : Finset (Finset V)}
+    {n : (∀ v, X v) → ℕ} {qHat : (∀ v, X v) → ℝ≥0}
+    (hmle : IsSubmodelMLE x₀ M n qHat) :
+    IsExtendedSubmodelMLE x₀ M n qHat :=
+  ⟨hmle.1.mem_closure, fun x _ ↦ hmle.1.1 x, hmle.2⟩
+
+private lemma continuousAt_tableLogLik_nnreal (n : (∀ v, X v) → ℕ)
+    {q : (∀ v, X v) → ℝ≥0} (hq : ∀ x, n x ≠ 0 → 0 < q x) :
+    ContinuousAt
+      (fun p : (∀ v, X v) → ℝ≥0 ↦ tableLogLik n (fun x ↦ (p x : ℝ))) q := by
+  classical
+  unfold tableLogLik
+  refine tendsto_finset_sum' _ fun x hx ↦ ?_
+  have hqx_pos : (0 : ℝ) < (q x : ℝ) := NNReal.coe_pos.2 (hq x (mem_filter.1 hx).2)
+  have hcoe : Continuous (fun p : (∀ v, X v) → ℝ≥0 ↦ (p x : ℝ)) := by fun_prop
+  exact (continuousAt_const.mul (hcoe.continuousAt.log hqx_pos.ne')).tendsto
+
+theorem tableLogLik_le_submodelLogLik_of_closure (x₀ : ∀ v, X v) (M : Finset (Finset V))
+    (n : (∀ v, X v) → ℕ) {q : (∀ v, X v) → ℝ≥0}
+    (hq_clos : InLogLinearModelClosure x₀ M q) (hq_pos : ∀ x, n x ≠ 0 → 0 < q x) :
+    tableLogLik n (fun x ↦ (q x : ℝ)) ≤ submodelLogLik x₀ M n := by
+  refine le_of_forall_pos_lt_add fun ε hε ↦ ?_
+  set L : ℝ := tableLogLik n (fun x ↦ (q x : ℝ))
+  have hcont : ContinuousAt
+      (fun p : (∀ v, X v) → ℝ≥0 ↦ tableLogLik n (fun x ↦ (p x : ℝ))) q :=
+    continuousAt_tableLogLik_nnreal n hq_pos
+  have hpre : {p : (∀ v, X v) → ℝ≥0 | L < tableLogLik n (fun x ↦ (p x : ℝ)) + ε} ∈
+      𝓝 q := by
+    have hlt : L - ε < L := sub_lt_self L hε
+    have hpre0 := hcont.preimage_mem_nhds (Ioi_mem_nhds hlt)
+    refine Filter.mem_of_superset hpre0 fun p hp ↦ ?_
+    have hp' : L - ε < tableLogLik n (fun x ↦ (p x : ℝ)) := hp
+    change L < tableLogLik n (fun x ↦ (p x : ℝ)) + ε
+    linarith
+  rw [InLogLinearModelClosure, mem_closure_iff_nhds] at hq_clos
+  obtain ⟨p, hp_nhds, hp_M⟩ := hq_clos _ hpre
+  have hp_le : tableLogLik n (fun x ↦ (p x : ℝ)) ≤ submodelLogLik x₀ M n :=
+    le_csSup (submodelLogLik_bddAbove x₀ M n) ⟨p, hp_M, rfl⟩
+  have hp_lt : L < tableLogLik n (fun x ↦ (p x : ℝ)) + ε := hp_nhds
+  linarith
+
+/-- Any `IsExtendedSubmodelMLE` maximizes `tableLogLik n` over all distributions in
+`InLogLinearModelClosure x₀ M` that are strictly positive on observed cells (`n x ≠ 0`). -/
+theorem isExtendedSubmodelMLE_maximizes_closure (x₀ : ∀ v, X v) (M : Finset (Finset V))
+    (n : (∀ v, X v) → ℕ) {qHat : (∀ v, X v) → ℝ≥0}
+    (hmle : IsExtendedSubmodelMLE x₀ M n qHat)
+    {q : (∀ v, X v) → ℝ≥0} (hq_clos : InLogLinearModelClosure x₀ M q)
+    (hq_pos : ∀ x, n x ≠ 0 → 0 < q x) :
+    tableLogLik n (fun x ↦ (q x : ℝ)) ≤ tableLogLik n (fun x ↦ (qHat x : ℝ)) := by
+  have h1 : tableLogLik n (fun x ↦ (q x : ℝ)) ≤ submodelLogLik x₀ M n :=
+    tableLogLik_le_submodelLogLik_of_closure x₀ M n hq_clos hq_pos
+  obtain ⟨p₀, hp₀⟩ := closure_nonempty_iff.mp ⟨qHat, hmle.1⟩
+  have h2 : submodelLogLik x₀ M n ≤ tableLogLik n (fun x ↦ (qHat x : ℝ)) :=
+    csSup_le ⟨_, p₀, hp₀, rfl⟩ fun _ ⟨p, hp_M, hℓ⟩ ↦ hℓ ▸ hmle.2.2 p hp_M
+  exact h1.trans h2
+
+/-- **Exact Algebraic Formula for the Deviance at Boundary MLEs** (Wasserman, Definition 19.13):
+for any extended (possibly boundary) submodel MLE `qHat` with fitted expected cell counts
+`μ̂(x) = N q̂(x)` (`N = ∑ y, n y > 0`),
+`deviance x₀ M n = 2 * ∑_{n(x) ≠ 0} n(x) * log (n(x) / μ̂(x))`. -/
+theorem deviance_eq_two_sum_log_ratio_of_isExtendedSubmodelMLE (x₀ : ∀ v, X v)
+    (M : Finset (Finset V)) (n : (∀ v, X v) → ℕ) (hN : 0 < ∑ y, n y)
+    {qHat : (∀ v, X v) → ℝ≥0} (hmle : IsExtendedSubmodelMLE x₀ M n qHat) :
+    deviance x₀ M n =
+      2 * ∑ x ∈ univ.filter (fun x ↦ n x ≠ 0),
+        (n x : ℝ) * Real.log ((n x : ℝ) / ((∑ y, n y : ℕ) * (qHat x : ℝ))) := by
+  have hsub_ge : tableLogLik n (fun x ↦ (qHat x : ℝ)) ≤ submodelLogLik x₀ M n :=
+    tableLogLik_le_submodelLogLik_of_closure x₀ M n hmle.1 hmle.2.1
+  obtain ⟨p₀, hp₀⟩ := closure_nonempty_iff.mp ⟨qHat, hmle.1⟩
+  have hsub_le : submodelLogLik x₀ M n ≤ tableLogLik n (fun x ↦ (qHat x : ℝ)) := by
+    refine csSup_le ⟨_, p₀, hp₀, rfl⟩ ?_
+    rintro _ ⟨q, hqM, rfl⟩
+    exact hmle.2.2 q hqM
+  rw [deviance, le_antisymm hsub_le hsub_ge, saturatedLogLik, tableLogLik, tableLogLik,
+    ← Finset.sum_sub_distrib]
+  congr 1
+  refine Finset.sum_congr rfl fun x hx ↦ ?_
+  have hnx_ne : n x ≠ 0 := (mem_filter.1 hx).2
+  have hnx_pos : (0 : ℝ) < n x := Nat.cast_pos.2 (Nat.pos_of_ne_zero hnx_ne)
+  have hN_pos : (0 : ℝ) < ∑ y, n y := Nat.cast_pos.2 hN
+  have hq_pos : (0 : ℝ) < qHat x := NNReal.coe_pos.2 (hmle.2.1 x hnx_ne)
+  have hsat_pos : 0 < saturatedProb n x := div_pos hnx_pos hN_pos
+  rw [← mul_sub, ← Real.log_div hsat_pos.ne' hq_pos.ne']
+  congr 2
+  simp only [saturatedProb]
+  field_simp [hN_pos.ne', hq_pos.ne']
+
+/-- The saturated empirical probability vector `Real.toNNReal (saturatedProb n x)` is always an
+extended (possibly boundary) MLE for `M = Finset.univ` whenever `∑ y, n y > 0`, even when some
+cells have count `n x = 0`. -/
+theorem saturatedProb_isExtendedSubmodelMLE [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v)
+    (n : (∀ v, X v) → ℕ) (hN : 0 < ∑ y, n y) :
+    IsExtendedSubmodelMLE x₀ Finset.univ n (fun x ↦ Real.toNNReal (saturatedProb n x)) := by
+  have hN_pos : (0 : ℝ) < ∑ y, n y := Nat.cast_pos.2 hN
+  have hcard_pos : 0 < Fintype.card (∀ v, X v) := Fintype.card_pos
+  have hcard_ne : (Fintype.card (∀ v, X v) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hcard_pos.ne'
+  let qHat : (∀ v, X v) → ℝ≥0 := fun x ↦ Real.toNNReal (saturatedProb n x)
+  have hsat_nn (x : ∀ v, X v) : 0 ≤ saturatedProb n x :=
+    div_nonneg (Nat.cast_nonneg _) hN_pos.le
+  let qε : ℝ → (∀ v, X v) → ℝ≥0 := fun δ x ↦
+    Real.toNNReal ((1 - δ) * saturatedProb n x + δ / (Fintype.card (∀ v, X v) : ℝ))
+  have hqε_mem : ∀ δ ∈ Set.Ioo (0 : ℝ) 1, InLogLinearModel x₀ Finset.univ (qε δ) := by
+    intro δ hδ
+    refine ⟨fun x ↦ Real.toNNReal_pos.2 ?_, ?_, fun t ht _ ↦ absurd (mem_univ t) ht⟩
+    · have h1 : 0 ≤ (1 - δ) * saturatedProb n x :=
+        mul_nonneg (sub_nonneg.2 hδ.2.le) (hsat_nn x)
+      have h2 : 0 < δ / (Fintype.card (∀ v, X v) : ℝ) :=
+        div_pos hδ.1 (Nat.cast_pos.2 hcard_pos)
+      linarith
+    · apply NNReal.coe_injective
+      rw [NNReal.coe_sum, NNReal.coe_one]
+      have hsum_sat : ∑ x : ∀ v, X v, saturatedProb n x = 1 := by
+        simp only [saturatedProb, ← Finset.sum_div, ← Nat.cast_sum]
+        exact div_self hN_pos.ne'
+      have hnonneg :
+          ∀ x, 0 ≤ (1 - δ) * saturatedProb n x + δ / Fintype.card (∀ v, X v) := fun x ↦
+        add_nonneg (mul_nonneg (sub_nonneg.2 hδ.2.le) (hsat_nn x))
+          (div_nonneg hδ.1.le (Nat.cast_nonneg _))
+      simp_rw [qε, Real.coe_toNNReal _ (hnonneg _), Finset.sum_add_distrib, ← Finset.mul_sum,
+        hsum_sat, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+      have hcr : (Fintype.card (∀ v, X v) : ℝ) ≠ 0 := by exact_mod_cast hcard_ne
+      field_simp [hcr]
+      ring
+  have hqε_tend : Tendsto qε (𝓝[>] 0) (𝓝 qHat) := by
+    rw [tendsto_pi_nhds]
+    intro x
+    have hcont : Continuous fun δ : ℝ ↦
+        (1 - δ) * saturatedProb n x + δ / (Fintype.card (∀ v, X v) : ℝ) := by fun_prop
+    have h0 : Tendsto
+        (fun δ : ℝ ↦ (1 - δ) * saturatedProb n x + δ / (Fintype.card (∀ v, X v) : ℝ))
+        (𝓝[>] 0) (𝓝 (saturatedProb n x)) := by
+      have h0' : Tendsto
+          (fun δ : ℝ ↦ (1 - δ) * saturatedProb n x + δ / (Fintype.card (∀ v, X v) : ℝ))
+          (𝓝 0) (𝓝 ((1 - 0) * saturatedProb n x + 0 / (Fintype.card (∀ v, X v) : ℝ))) :=
+        hcont.continuousAt.tendsto
+      simp only [sub_zero, one_mul, zero_div, add_zero] at h0'
+      exact h0'.mono_left nhdsWithin_le_nhds
+    exact tendsto_real_toNNReal h0
+  refine ⟨mem_closure_of_tendsto hqε_tend
+      (Eventually.mono (Ioo_mem_nhdsGT zero_lt_one) fun _ h ↦ hqε_mem _ h), ?_, ?_⟩
+  · intro x hnx
+    exact Real.toNNReal_pos.2 (div_pos (Nat.cast_pos.2 (Nat.pos_of_ne_zero hnx)) hN_pos)
+  · intro q hq
+    have h_eq : (fun x ↦ (qHat x : ℝ)) = saturatedProb n := by
+      ext x
+      exact Real.coe_toNNReal (saturatedProb n x) (hsat_nn x)
+    rw [h_eq]
+    exact tableLogLik_le_saturatedLogLik n (fun x ↦ (q x).coe_nonneg)
+      (by exact_mod_cast hq.2.1) fun x _ ↦ NNReal.coe_pos.2 (hq.1 x)
+
+/-- **Existence of an Extended (Possibly Boundary) Submodel MLE**:
+for every interaction class `M : Finset (Finset V)` (even when `∅ ∉ M`) and any cell counts
+`n`, there exists `qHat` in `InLogLinearModelClosure x₀ M` achieving the submodel MLE. -/
+theorem exists_isExtendedSubmodelMLE [∀ v, Nonempty (X v)] (x₀ : ∀ v, X v)
+    (M : Finset (Finset V)) (n : (∀ v, X v) → ℕ) :
+    ∃ qHat : (∀ v, X v) → ℝ≥0, IsExtendedSubmodelMLE x₀ M n qHat := by
+  classical
+  let u₀ : (∀ v, X v) → ℝ≥0 := fun _ ↦ (Fintype.card (∀ v, X v) : ℝ≥0)⁻¹
+  have hu₀_M : InLogLinearModel x₀ M u₀ := uniform_inLogLinearModel x₀ M
+  set L₀ : ℝ := tableLogLik n (fun x ↦ (u₀ x : ℝ))
+  set δ : ℝ≥0 := Real.toNNReal (Real.exp L₀)
+  have hδ_pos : 0 < δ := Real.toNNReal_pos.2 (Real.exp_pos L₀)
+  have hδ_le (q : (∀ v, X v) → ℝ≥0) (hq_sum : ∑ x, q x = 1)
+      (hq_pos : ∀ x, n x ≠ 0 → 0 < q x)
+      (hq_ge : L₀ ≤ tableLogLik n (fun x ↦ (q x : ℝ))) :
+      ∀ x, n x ≠ 0 → δ ≤ q x := by
+    intro x hnx
+    set S := univ.filter (fun y : ∀ v, X v ↦ n y ≠ 0)
+    have hxS : x ∈ S := mem_filter.2 ⟨mem_univ x, hnx⟩
+    have hq_le1 (y : ∀ v, X v) : (q y : ℝ) ≤ 1 := by
+      have h1 : q y ≤ ∑ z, q z := Finset.single_le_sum (fun z _ ↦ bot_le) (mem_univ y)
+      exact_mod_cast h1.trans_eq hq_sum
+    have hlog_nonpos (y : ∀ v, X v) (hy : n y ≠ 0) : Real.log (q y : ℝ) ≤ 0 :=
+      Real.log_nonpos (q y).coe_nonneg (hq_le1 y)
+    have hterm_le (y : ∀ v, X v) (hy : n y ≠ 0) : (n y : ℝ) * Real.log (q y : ℝ) ≤ 0 :=
+      mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _) (hlog_nonpos y hy)
+    have hsum_split :
+        tableLogLik n (fun y ↦ (q y : ℝ)) =
+          (n x : ℝ) * Real.log (q x : ℝ) +
+            ∑ y ∈ S.erase x, (n y : ℝ) * Real.log (q y : ℝ) := by
+      unfold tableLogLik
+      exact (Finset.add_sum_erase S (fun y ↦ (n y : ℝ) * Real.log (q y : ℝ)) hxS).symm
+    have hrest_nonpos : ∑ y ∈ S.erase x, (n y : ℝ) * Real.log (q y : ℝ) ≤ 0 :=
+      Finset.sum_nonpos fun y hy ↦ hterm_le y (mem_filter.1 (Finset.erase_subset _ _ hy)).2
+    have hnx_ge1 : (1 : ℝ) ≤ (n x : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hnx
+    have hx_mul_le : (n x : ℝ) * Real.log (q x : ℝ) ≤ Real.log (q x : ℝ) := by
+      nlinarith [hlog_nonpos x hnx, hnx_ge1]
+    have hL_le_log : L₀ ≤ Real.log (q x : ℝ) := by linarith
+    have hexp_le : Real.exp L₀ ≤ (q x : ℝ) := by
+      calc Real.exp L₀ ≤ Real.exp (Real.log (q x : ℝ)) := Real.exp_le_exp.mpr hL_le_log
+        _ = (q x : ℝ) := Real.exp_log (NNReal.coe_pos.2 (hq_pos x hnx))
+    exact Real.toNNReal_le_iff_le_coe.2 hexp_le
+  let K : Set ((∀ v, X v) → ℝ≥0) := closure {p | InLogLinearModel x₀ M p}
+  let K' : Set ((∀ v, X v) → ℝ≥0) := K ∩ {q | ∀ x, n x ≠ 0 → δ ≤ q x}
+  have hu₀_mem : u₀ ∈ K' :=
+    ⟨hu₀_M.mem_closure, hδ_le u₀ hu₀_M.2.1 (fun x _ ↦ hu₀_M.1 x) le_rfl⟩
+  have hK'_compact : IsCompact K' := by
+    have hK_sub_Icc : K ⊆ Set.Icc (0 : (∀ v, X v) → ℝ≥0) 1 := by
+      refine closure_minimal (fun p hp ↦ ⟨fun _ ↦ bot_le, fun x ↦ ?_⟩) isClosed_Icc
+      exact (Finset.single_le_sum (fun z _ ↦ bot_le) (mem_univ x)).trans_eq hp.2.1
+    have hclosed_box :
+        IsClosed {q : (∀ v, X v) → ℝ≥0 | ∀ x, n x ≠ 0 → δ ≤ q x} := by
+      rw [show {q : (∀ v, X v) → ℝ≥0 | ∀ x, n x ≠ 0 → δ ≤ q x} =
+          ⋂ x : ∀ v, X v, {q | n x ≠ 0 → δ ≤ q x} by ext q; simp]
+      refine isClosed_iInter fun x ↦ ?_
+      by_cases hnx : n x = 0
+      · simp [hnx]
+      · have hset : {q : (∀ v, X v) → ℝ≥0 | n x ≠ 0 → δ ≤ q x} =
+            (fun q ↦ q x) ⁻¹' Set.Ici δ := by
+          ext q
+          simp [hnx]
+        rw [hset]
+        exact isClosed_Ici.preimage (continuous_apply x)
+    exact isCompact_Icc.of_isClosed_subset (isClosed_closure.inter hclosed_box)
+      (Set.inter_subset_left.trans hK_sub_Icc)
+  have hK'_cont :
+      ContinuousOn
+        (fun q : (∀ v, X v) → ℝ≥0 ↦ tableLogLik n (fun x ↦ (q x : ℝ))) K' :=
+    fun q hq ↦ (continuousAt_tableLogLik_nnreal n fun x hx ↦
+      lt_of_lt_of_le hδ_pos (hq.2 x hx)).continuousWithinAt
+  obtain ⟨qHat, hqHat_K', hqHat_max⟩ :=
+    hK'_compact.exists_isMaxOn ⟨u₀, hu₀_mem⟩ hK'_cont
+  refine ⟨qHat, hqHat_K'.1, fun x hnx ↦ lt_of_lt_of_le hδ_pos (hqHat_K'.2 x hnx),
+    fun q hqM ↦ ?_⟩
+  by_cases hq_ge : L₀ ≤ tableLogLik n (fun x ↦ (q x : ℝ))
+  · exact hqHat_max ⟨hqM.mem_closure, hδ_le q hqM.2.1 (fun x _ ↦ hqM.1 x) hq_ge⟩
+  · exact (le_of_lt (not_le.1 hq_ge)).trans (hqHat_max hu₀_mem)
 
 end Deviance
 
@@ -3552,11 +3826,11 @@ theorem isHierarchicalModel_empty_mem {V : Type*} {M : Finset (Finset V)}
   obtain ⟨t, ht⟩ := hM_ne
   exact hM t ht ∅ (Finset.empty_subset t)
 
-theorem inLogLinearModel_iff_isLogLinearProb {V : Type*} [Fintype V] [DecidableEq V]
+theorem inLogLinearModel_iff_isLogLinearProb_insert_empty {V : Type*} [Fintype V] [DecidableEq V]
     {X : V → Type*} [∀ v, Fintype (X v)]
     (x₀ : ∀ v, X v) (M : Finset (Finset V)) (p : (∀ v, X v) → ℝ≥0) :
     InLogLinearModel x₀ M p ↔
-      IsLogLinearProb (logLinearSubspace x₀ M)
+      IsLogLinearProb (logLinearSubspace x₀ (insert ∅ M))
         ((EuclideanSpace.equiv (∀ v, X v) ℝ).symm fun x ↦ (p x : ℝ)) := by
   constructor
   · rintro ⟨hp_pos, hp_sum, hp_m⟩
@@ -3564,14 +3838,24 @@ theorem inLogLinearModel_iff_isLogLinearProb {V : Type*} [Fintype V] [DecidableE
     · change ∑ x : ∀ v, X v, (p x : ℝ) = 1
       exact_mod_cast hp_sum
     · intro A hA x
-      exact hp_m A hA x
+      rw [mem_insert, not_or] at hA
+      exact hp_m A hA.2 hA.1 x
   · rintro ⟨hp_pos, hp_sum, hp_m⟩
     refine ⟨fun x ↦ NNReal.coe_pos.1 (hp_pos x), ?_, ?_⟩
     · apply NNReal.coe_injective
       change ∑ x : ∀ v, X v, (p x : ℝ) = 1 at hp_sum
       simpa [NNReal.coe_sum] using hp_sum
-    · intro A hA x
-      exact hp_m A hA x
+    · intro A hA hAne x
+      exact hp_m A (by simp [hA, hAne]) x
+
+theorem inLogLinearModel_iff_isLogLinearProb {V : Type*} [Fintype V] [DecidableEq V]
+    {X : V → Type*} [∀ v, Fintype (X v)]
+    (x₀ : ∀ v, X v) {M : Finset (Finset V)} (h0 : ∅ ∈ M) (p : (∀ v, X v) → ℝ≥0) :
+    InLogLinearModel x₀ M p ↔
+      IsLogLinearProb (logLinearSubspace x₀ M)
+        ((EuclideanSpace.equiv (∀ v, X v) ℝ).symm fun x ↦ (p x : ℝ)) := by
+  simpa [Finset.insert_eq_of_mem h0] using
+    inLogLinearModel_iff_isLogLinearProb_insert_empty x₀ M p
 
 private abbrev NonBaseTuple {V : Type*} {X : V → Type*}
     (x₀ : ∀ v, X v) (A : Finset V) : Type _ :=
@@ -3846,7 +4130,7 @@ theorem hierarchical_deviance_tendstoInDistribution
   have hone : allOnesVec ι ∈ V_M := allOnesVec_mem_logLinearSubspace x₀ h0
   let pVec : EuclideanSpace ℝ ι := (EuclideanSpace.equiv ι ℝ).symm fun x ↦ (p.weights x : ℝ)
   have hp_prob : IsLogLinearProb V_M pVec :=
-    (inLogLinearModel_iff_isLogLinearProb x₀ M p.weights).1 hp_model
+    (inLogLinearModel_iff_isLogLinearProb x₀ h0 p.weights).1 hp_model
   have hfin : Module.finrank ℝ V_M = ∑ S ∈ M, ∏ v ∈ S, (Fintype.card (X v) - 1) :=
     finrank_logLinearSubspace x₀ M
   have hW'_V : HasLaw W'
@@ -4094,7 +4378,7 @@ theorem hierarchical_deviance_tendstoInDistribution
       rw [hgood_pHat_eq n hn ω hω_ae] at hspec
       let qHat : (∀ v, X v) → ℝ≥0 := fun x ↦ ⟨pTilde n ω x, (hspec.1.1 x).le⟩
       have hqHat_inM : InLogLinearModel x₀ M qHat := by
-        rw [inLogLinearModel_iff_isLogLinearProb]
+        rw [inLogLinearModel_iff_isLogLinearProb x₀ h0]
         have heq_vec : ((EuclideanSpace.equiv ι ℝ).symm fun x ↦ (qHat x : ℝ)) = pTilde n ω := by
           ext x
           rfl
@@ -4128,7 +4412,7 @@ theorem hierarchical_deviance_tendstoInDistribution
         rw [htable_eq q, htable_eq qHat]
         have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
         refine mul_le_mul_of_nonneg_left ?_ hn_nn
-        have hq_prob := (inLogLinearModel_iff_isLogLinearProb x₀ M q).1 hq
+        have hq_prob := (inLogLinearModel_iff_isLogLinearProb x₀ h0 q).1 hq
         exact hspec.2 _ hq_prob
       have hdev := deviance_eq_two_sum_log_ratio x₀ M (multinomialCounts Y n ω) hcnt_N hmle
       have hω_ae' := hω_ae

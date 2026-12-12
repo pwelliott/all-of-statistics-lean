@@ -1631,7 +1631,8 @@
           "kind": "Definition",
           "topic": "Deviance of a log-linear submodel",
           "status": "proved",
-          "lean": ["tableLogLik", "saturatedLogLik", "submodelLogLik", "deviance", "deviance_nonneg", "deviance_antitone_in_model", "deviance_eq_two_sum_log_ratio"]
+          "lean": ["tableLogLik", "saturatedProb", "saturatedLogLik", "submodelLogLik", "deviance", "deviance_nonneg", "deviance_antitone_in_model", "deviance_univ_eq_zero", "IsSubmodelMLE", "deviance_eq_two_sum_log_ratio", "inLogLinearModel_iff_insert_empty", "InLogLinearModelClosure", "InLogLinearModel.mem_closure", "inLogLinearModelClosure_sum_eq_one", "IsExtendedSubmodelMLE", "IsSubmodelMLE.isExtendedSubmodelMLE", "tableLogLik_le_submodelLogLik_of_closure", "isExtendedSubmodelMLE_maximizes_closure", "deviance_eq_two_sum_log_ratio_of_isExtendedSubmodelMLE", "saturatedProb_isExtendedSubmodelMLE", "exists_isExtendedSubmodelMLE", "inLogLinearModel_iff_isLogLinearProb_insert_empty", "inLogLinearModel_iff_isLogLinearProb"],
+          "note": "Multinomial table deviance with closure/boundary extended MLE (`0 * log 0 = 0` support, `exists_isExtendedSubmodelMLE`), interior-to-closure embedding (`IsSubmodelMLE.isExtendedSubmodelMLE`), and empty-set invariance (`inLogLinearModel_iff_insert_empty`, `inLogLinearModel_iff_isLogLinearProb_insert_empty`)"
         },
         {
           "ref": "19.14",
@@ -1668,8 +1669,8 @@
           "kind": "Theorem",
           "topic": "MISE expansion and optimal binwidth h_* ≍ n⁻¹/³ for histograms",
           "status": "proved",
-          "lean": ["asympHistMISE", "histOptimalBinWidth", "histogram_mise_optimal_binwidth", "histogram_asymp_bias_of_lipschitz_deriv", "histogram_variance_sub_inv_le", "histogram_mise_expansion", "histogram_mise_asymptotic", "histogram_mise_optimal_rate"],
-          "note": "Includes `[0, 1]`-`C^{1,1}` bias/variance expansion, `MISE → 0` & asymptotic equivalence (`histogram_mise_asymptotic`), and achievable `O(n^{-2/3})` rate (`histogram_mise_optimal_rate`)"
+          "lean": ["asympHistMISE", "histOptimalBinWidth", "histogram_mise_optimal_binwidth", "histogram_asymp_bias_of_lipschitz_deriv", "histogram_variance_sub_inv_le", "histogram_mise_expansion", "histogram_mise_asymptotic", "histogram_mise_optimal_rate", "histogram_asymp_bias_of_sobolev", "histogram_mise_asymptotic_of_sobolev", "histogram_mise_optimal_rate_of_sobolev", "histogram_mise_asymptotic_of_C1", "histogram_mise_optimal_rate_of_C1"],
+          "note": "Includes `[0, 1]`-`C^{1,1}`, `H¹` Sobolev (`histogram_mise_asymptotic_of_sobolev`, `histogram_mise_optimal_rate_of_sobolev`), and `[0, 1]`-`C¹` (`histogram_mise_asymptotic_of_C1`, `histogram_mise_optimal_rate_of_C1`) MISE asymptotics and achievable `O(n^{-2/3})` rate"
         },
         {
           "ref": "20.5",
@@ -1697,15 +1698,16 @@
           "kind": "Definition",
           "topic": "Confidence band / envelope for density estimation",
           "status": "proved",
-          "lean": ["IsDensityConfidenceBand", "HasAsymptoticDensityConfidenceBand", "histConfidenceHalfWidth", "histBandLower", "histBandUpper"]
+          "lean": ["IsDensityConfidenceBand", "HasAsymptoticDensityConfidenceBand", "HasAsymptoticDensityConfidenceBandIndexed", "hasAsymptoticDensityConfidenceBand_iff_indexed"],
+          "note": "Fixed-target `IsDensityConfidenceBand` / `HasAsymptoticDensityConfidenceBand` plus sequence-indexed `HasAsymptoticDensityConfidenceBandIndexed` for growing-bin targets `f̄_{m_n}`"
         },
         {
           "ref": "20.10",
           "kind": "Theorem",
           "topic": "Simultaneous histogram confidence band using √(m) asymptotics",
           "status": "proved",
-          "lean": ["histTrueBandLower", "histTrueBandUpper", "histogram_confidence_band", "histogram_confidence_band_normal", "histogram_confidence_band_asymptotic", "histogram_confidence_band_growing_asymptotic", "histogram_confidence_band_true_density_asymptotic", "histogram_confidence_band_true_density_finite"],
-          "note": "Fixed-`m` bands plus growing-bin (`m_n → ∞`, `m_n^3 (log (m_n + 2))^2 / n → 0`) Berry–Esseen + Bonferroni variance-stabilized square-root bands around `f̄_m` and Lipschitz-padded true density `f`"
+          "lean": ["histConfidenceHalfWidth", "histBandLower", "histBandUpper", "histTrueBandLower", "histTrueBandUpper", "histogram_confidence_band", "histogram_confidence_band_normal", "histogram_confidence_band_asymptotic", "histogram_confidence_band_growing_asymptotic", "histogram_confidence_band_growing_asymptotic_indexed", "histogram_confidence_band_true_density_asymptotic", "histogram_confidence_band_true_density_finite"],
+          "note": "Fixed-`m` bands plus growing-bin (`m_n → ∞`, `m_n^3 (log (m_n + 2))^2 / n → 0`) Berry–Esseen + Bonferroni variance-stabilized square-root bands around `f̄_m` (incl. `HasAsymptoticDensityConfidenceBandIndexed` via `histogram_confidence_band_growing_asymptotic_indexed`) and Lipschitz-padded true density `f`"
         },
         {
           "ref": "20.12",
@@ -1735,8 +1737,8 @@
           "kind": "Theorem",
           "topic": "Stone's Theorem (asymptotic optimality of KDE cross-validation)",
           "status": "proved",
-          "lean": ["stone_oracle_ratio_bound", "stone_cv_optimality", "stone_kde_cv_optimality", "stone_kde_cv_optimality_geometric_grid", "stone_cv_optimality_shift", "kde_mise_ge_half_var", "kde_ise_sub_mise_l2_bound", "kde_cv_sub_ise_l2_bound"],
-          "note": "Concrete Stone's theorem `ISE(h_cv) / inf_{h ∈ H_n} ISE(h) →ᵖ 1` over finite bandwidth grids satisfying `sup H_n → 0` and `∑_{h ∈ H_n} (h + n⁻¹) → 0` (`stone_kde_cv_optimality`, `stone_kde_cv_optimality_geometric_grid`)"
+          "lean": ["stone_oracle_ratio_bound", "stone_cv_optimality", "stone_kde_cv_optimality", "stone_kde_cv_optimality_geometric_grid", "stoneFineStep", "stoneFineGeometricGrid", "stone_kde_cv_optimality_continuous", "stone_cv_optimality_shift", "kde_mise_ge_half_var", "kde_ise_sub_mise_l2_bound", "kde_cv_sub_ise_l2_bound"],
+          "note": "Concrete Stone's theorem `ISE(h_cv) / inf_{h ∈ H_n} ISE(h) →ᵖ 1` over finite bandwidth grids (`stone_kde_cv_optimality`, `stone_kde_cv_optimality_geometric_grid`) plus continuous oracle benchmark `inf_{h ∈ [n^{-1+δ}, n^{-δ}]}` (`δ ∈ (0, 1/2)`) via discrete `kdeCV` minimization over `stoneFineGeometricGrid` under `C²` (`f'' ∈ L² ∩ L^∞`) and compact `C¹` kernel assumptions (`stone_kde_cv_optimality_continuous`)"
         },
         {
           "ref": "20.20",
@@ -1750,8 +1752,8 @@
           "kind": "Theorem",
           "topic": "MISE expansion for Nadaraya–Watson regression",
           "status": "proved",
-          "lean": ["mse_linearSmoother", "nadarayaWatson_mse", "nadarayaWatson_bias_bound", "nwQuantileGrid", "nwAsympBiasCoeff", "nwAsympMISE", "nadarayaWatson_asymptotic_mse", "nadarayaWatson_asymptotic_mise", "nadarayaWatson_asymptotic_mise_uniform", "nadarayaWatson_optimal_rate", "nadarayaWatson_mise_eq_integral_mse"],
-          "note": "Exact leading bias `(1/2) μ₂(K) (r'' + 2 r' f' / f)` and variance `σ² R(K) / (n h f)` on interior `[a, b] ⊂ (0, 1)` for fixed quantile design `nwQuantileGrid G n`, compact Lipschitz `K ≥ 0`, `n h_n^2 → ∞`, Tonelli MISE bridge (`nadarayaWatson_mise_eq_integral_mse`), and achievable `O(n^{-4/5})` rate (`nadarayaWatson_optimal_rate`)"
+          "lean": ["mse_linearSmoother", "nadarayaWatson_mse", "nadarayaWatson_bias_bound", "nwQuantileGrid", "nwAsympBiasCoeff", "nwAsympMISE", "nadarayaWatson_asymptotic_mse", "nadarayaWatson_asymptotic_mise", "nadarayaWatson_asymptotic_mise_uniform", "nadarayaWatson_optimal_rate", "nadarayaWatson_mise_eq_integral_mse", "nwCondBias", "nwCondVar", "nwCondMSE", "nwCondMSE_eq_mse", "nadarayaWatson_condExp_sq_eq_nwCondMSE", "nadarayaWatson_randomDesign_condMSE_asymptotic", "kde_uniform_consistent_Icc", "nadarayaWatson_randomDesign_condMISE_asymptotic", "nadarayaWatson_randomDesign_optimal_rate", "stdGaussianKernel", "gaussianKernel_nw_hypotheses"],
+          "note": "Exact leading bias `(1/2) μ₂(K) (r'' + 2 r' f' / f)` and variance `σ² R(K) / (n h f)` for fixed quantile design on `[a, b] ⊂ (0, 1)` (`nwQuantileGrid`, `nadarayaWatson_optimal_rate`) and i.i.d. random design conditional MSE/MISE on compact `[a, b]` with `f > 0` (`nwCondMSE_eq_mse`, `nadarayaWatson_randomDesign_condMSE_asymptotic`, `nadarayaWatson_randomDesign_condMISE_asymptotic`, existential `O(n^{-4/5})` rate `nadarayaWatson_randomDesign_optimal_rate`), plus uniform KDE consistency (`kde_uniform_consistent_Icc`) and standard Gaussian kernel instantiation (`stdGaussianKernel`, `gaussianKernel_nw_hypotheses`)"
         },
         {
           "ref": "20.22",

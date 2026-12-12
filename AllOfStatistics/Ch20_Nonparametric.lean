@@ -16,9 +16,13 @@ public import TauCeti.Statistics.Nonparametric.KernelDensity
 
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Calculus.MeanValue
+import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Analysis.SpecialFunctions.Sqrt
+import Mathlib.MeasureTheory.Function.ContinuousMapDense
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
+import Mathlib.Probability.ConditionalExpectation
+import Mathlib.Probability.Independence.Integration
 
 /-!
 # Chapter 20: Nonparametric Curve Estimation
@@ -1702,6 +1706,22 @@ def HasAsymptoticDensityConfidenceBand {Ω : Type*} [MeasurableSpace Ω] (P : Me
     (∀ n, MeasurableSet {ω | ∀ t ∈ S, f t ∈ Set.Icc (lo n ω t) (hi n ω t)}) ∧
     ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
       1 - α - ε ≤ P.real {ω | ∀ t ∈ S, f t ∈ Set.Icc (lo n ω t) (hi n ω t)}
+
+/-- Indexed variant of `HasAsymptoticDensityConfidenceBand` allowing the target density `f n`
+to vary with `n` (e.g., `histMeanDensity ν (m n)` in Theorem 20.10). -/
+def HasAsymptoticDensityConfidenceBandIndexed {Ω : Type*} [MeasurableSpace Ω] (P : Measure Ω)
+    (f : ℕ → ℝ → ℝ) (S : Set ℝ) (lo hi : ℕ → Ω → ℝ → ℝ) (α : ℝ) : Prop :=
+  IsProbabilityMeasure P ∧
+    (∀ n, MeasurableSet {ω | ∀ t ∈ S, f n t ∈ Set.Icc (lo n ω t) (hi n ω t)}) ∧
+    ∀ ε : ℝ, 0 < ε → ∀ᶠ n in Filter.atTop,
+      1 - α - ε ≤ P.real {ω | ∀ t ∈ S, f n t ∈ Set.Icc (lo n ω t) (hi n ω t)}
+
+/-- Equivalence between `HasAsymptoticDensityConfidenceBand` and the constant-target
+specialization of `HasAsymptoticDensityConfidenceBandIndexed` (Wasserman, Definition 20.9). -/
+theorem hasAsymptoticDensityConfidenceBand_iff_indexed {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} {f : ℝ → ℝ} {S : Set ℝ} {lo hi : ℕ → Ω → ℝ → ℝ} {α : ℝ} :
+    HasAsymptoticDensityConfidenceBand P f S lo hi α ↔
+      HasAsymptoticDensityConfidenceBandIndexed P (fun _ ↦ f) S lo hi α := Iff.rfl
 
 /-- Variance-stabilized square-root histogram half-width
 `c = (z_{α/(2m)} / 2) * √(m / n) = z_{α/(2m)} / (2 √(n h))` (Wasserman, Theorem 20.9). -/
@@ -12832,6 +12852,7536 @@ theorem nadarayaWatson_mise_eq_integral_mse {Ω : Type*} [MeasurableSpace Ω] {P
   rw [hlhs, hrhs, hswap]
 
 end NadarayaWatsonAsymptotics
+
+section FidelityExtensions
+
+/-! ### Fidelity Extensions (20.9, 20.4, 20.16, 20.21) -/
+
+/-- Indexed wrapper for `histogram_confidence_band_growing_asymptotic`
+(Wasserman, Theorem 20.10): packages the growing-bin simultaneous coverage theorem
+directly using `HasAsymptoticDensityConfidenceBandIndexed`. -/
+theorem histogram_confidence_band_growing_asymptotic_indexed {Ω : Type*} [MeasurableSpace Ω]
+    {P : Measure Ω} [IsProbabilityMeasure P] {ν : Measure ℝ} {f : ℝ → ℝ}
+    {X : ℕ → Ω → ℝ} (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    {f_min f_max : ℝ} (hf_min_pos : 0 < f_min)
+    (hf_bounds : ∀ t ∈ Set.Icc (0 : ℝ) 1, f_min ≤ f t ∧ f t ≤ f_max)
+    {α : ℝ} (hα : α ∈ Set.Ioo (0 : ℝ) 1) (m : ℕ → ℕ)
+    (hm_tend : Tendsto m atTop atTop)
+    (hm_rate :
+      Tendsto (fun n ↦ ((m n : ℝ) ^ 3 * (Real.log ((m n : ℝ) + 2)) ^ 2) / (n : ℝ))
+        atTop (𝓝 0)) :
+    HasAsymptoticDensityConfidenceBandIndexed P (fun n ↦ histMeanDensity ν (m n)) (Set.Icc 0 1)
+      (fun n ω t ↦ histBandLower (m n) α (fun i : Fin n ↦ X i ω) t)
+      (fun n ω t ↦ histBandUpper (m n) α (fun i : Fin n ↦ X i ω) t) α :=
+  ⟨inferInstance, histogram_confidence_band_growing_asymptotic hX_meas hX_law hX_indep hf
+    hf_min_pos hf_bounds hα m hm_tend hm_rate⟩
+
+/-! #### 20.4: Histogram MISE & Optimal Rate for Sobolev W^{1,2}([0,1]) and C^1([0,1]) -/
+
+private lemma sq_setIntegral_abs_le {s : Set ℝ} (hs : MeasurableSet s)
+    (hs_fin : volume s ≠ ⊤) {u : ℝ → ℝ} (hu : IntegrableOn u s volume)
+    (hu2 : IntegrableOn (fun t ↦ u t ^ 2) s volume) :
+    (∫ t in s, |u t|) ^ 2 ≤ volume.real s * ∫ t in s, u t ^ 2 := by
+  rcases eq_or_lt_of_le (measureReal_nonneg (μ := volume) (s := s)) with hs0 | hs_pos
+  · have hvol : volume s = 0 := (measureReal_eq_zero_iff hs_fin).mp hs0.symm
+    simp [Measure.real, hvol]
+  · set c : ℝ := (∫ t in s, |u t|) / volume.real s
+    have hsq_nn : 0 ≤ ∫ t in s, (|u t| - c) ^ 2 :=
+      setIntegral_nonneg hs fun _ _ ↦ sq_nonneg _
+    have hexp :
+        (fun t ↦ (|u t| - c) ^ 2) = fun t ↦ (u t ^ 2 - 2 * c * |u t|) + c ^ 2 := by
+      ext t; rw [sub_sq, sq_abs]; ring
+    have hc_int : IntegrableOn (fun _ : ℝ ↦ c ^ 2) s volume := integrableOn_const hs_fin
+    have hu_abs : IntegrableOn (fun t ↦ |u t|) s volume := hu.abs
+    have hlin1 :
+        ∫ t in s, ((u t ^ 2 - 2 * c * |u t|) + c ^ 2) =
+          (∫ t in s, (u t ^ 2 - 2 * c * |u t|)) + ∫ _t in s, c ^ 2 :=
+      integral_add (hu2.sub (hu_abs.const_mul (2 * c))) hc_int
+    have hlin2 :
+        ∫ t in s, (u t ^ 2 - 2 * c * |u t|) =
+          (∫ t in s, u t ^ 2) - 2 * c * ∫ t in s, |u t| := by
+      rw [integral_sub hu2 (hu_abs.const_mul (2 * c)), integral_const_mul]
+    rw [hexp, hlin1, hlin2, setIntegral_const, smul_eq_mul] at hsq_nn
+    have hdiff_eq :
+        (∫ t in s, u t ^ 2) - 2 * c * (∫ t in s, |u t|) + volume.real s * c ^ 2 =
+          (∫ t in s, u t ^ 2) - (∫ t in s, |u t|) ^ 2 / volume.real s := by
+      dsimp only [c]; field_simp [hs_pos.ne']; ring
+    rw [hdiff_eq, sub_nonneg, div_le_iff₀ hs_pos, mul_comm] at hsq_nn
+    exact hsq_nn
+
+private lemma abs_setIntegral_mul_le_sqrt {s : Set ℝ} (hs : MeasurableSet s)
+    {u v : ℝ → ℝ} (hu2 : IntegrableOn (fun t ↦ u t ^ 2) s volume)
+    (hv2 : IntegrableOn (fun t ↦ v t ^ 2) s volume)
+    (huv : IntegrableOn (fun t ↦ u t * v t) s volume) :
+    |∫ t in s, u t * v t| ≤ √(∫ t in s, u t ^ 2) * √(∫ t in s, v t ^ 2) := by
+  set A : ℝ := ∫ t in s, u t ^ 2
+  set B : ℝ := ∫ t in s, v t ^ 2
+  set I : ℝ := ∫ t in s, u t * v t
+  have hA_nn : 0 ≤ A := setIntegral_nonneg hs fun _ _ ↦ sq_nonneg _
+  have hB_nn : 0 ≤ B := setIntegral_nonneg hs fun _ _ ↦ sq_nonneg _
+  have hquad (α β : ℝ) :
+      0 ≤ α ^ 2 * A + 2 * α * β * I + β ^ 2 * B := by
+    have hnn : 0 ≤ ∫ t in s, (α * u t + β * v t) ^ 2 :=
+      setIntegral_nonneg hs fun _ _ ↦ sq_nonneg _
+    have hexp :
+        (fun t ↦ (α * u t + β * v t) ^ 2) =
+          fun t ↦ (α ^ 2 * u t ^ 2 + 2 * α * β * (u t * v t)) + β ^ 2 * v t ^ 2 := by
+      ext t; ring
+    have h1 :
+        ∫ t in s, ((α ^ 2 * u t ^ 2 + 2 * α * β * (u t * v t)) + β ^ 2 * v t ^ 2) =
+          (∫ t in s, (α ^ 2 * u t ^ 2 + 2 * α * β * (u t * v t))) +
+            ∫ t in s, β ^ 2 * v t ^ 2 :=
+      integral_add ((hu2.const_mul _).add (huv.const_mul _)) (hv2.const_mul _)
+    have h2 :
+        ∫ t in s, (α ^ 2 * u t ^ 2 + 2 * α * β * (u t * v t)) =
+          (∫ t in s, α ^ 2 * u t ^ 2) + ∫ t in s, 2 * α * β * (u t * v t) :=
+      integral_add (hu2.const_mul _) (huv.const_mul _)
+    rw [hexp, h1, h2, integral_const_mul, integral_const_mul, integral_const_mul] at hnn
+    exact hnn
+  rcases eq_or_lt_of_le hA_nn with hA0 | hA_pos
+  · have hI0 : I = 0 := by
+      by_contra hIne
+      have hq := hquad (-(B + 1) / (2 * I)) 1
+      rw [← hA0, mul_zero, zero_add] at hq
+      have hsimp : 2 * (-(B + 1) / (2 * I)) * 1 * I + 1 ^ 2 * B = -1 := by
+        field_simp [hIne]; ring
+      linarith
+    rw [show |I| = 0 by simp [hI0], ← hA0, Real.sqrt_zero, zero_mul]
+  rcases eq_or_lt_of_le hB_nn with hB0 | hB_pos
+  · have hI0 : I = 0 := by
+      by_contra hIne
+      have hq := hquad 1 (-(A + 1) / (2 * I))
+      rw [← hB0, mul_zero, add_zero] at hq
+      have hsimp : 1 ^ 2 * A + 2 * 1 * (-(A + 1) / (2 * I)) * I = -1 := by
+        field_simp [hIne]; ring
+      linarith
+    rw [show |I| = 0 by simp [hI0], ← hB0, Real.sqrt_zero, mul_zero]
+  set a : ℝ := √B
+  set b : ℝ := √A
+  have ha_pos : 0 < a := Real.sqrt_pos.mpr hB_pos
+  have hb_pos : 0 < b := Real.sqrt_pos.mpr hA_pos
+  have h1 := hquad a (-b)
+  have h2 := hquad a b
+  have ha2 : a ^ 2 = B := Real.sq_sqrt hB_nn
+  have hb2 : b ^ 2 = A := Real.sq_sqrt hA_nn
+  have hup : I ≤ b * a := by
+    have hcalc : a ^ 2 * A + 2 * a * (-b) * I + (-b) ^ 2 * B = 2 * a * b * (a * b - I) := by
+      rw [← ha2, ← hb2]; ring
+    rw [hcalc] at h1
+    nlinarith [mul_pos ha_pos hb_pos]
+  have hlo : -(b * a) ≤ I := by
+    have hcalc : a ^ 2 * A + 2 * a * b * I + b ^ 2 * B = 2 * a * b * (a * b + I) := by
+      rw [← ha2, ← hb2]; ring
+    rw [hcalc] at h2
+    nlinarith [mul_pos ha_pos hb_pos]
+  exact abs_le.mpr ⟨hlo, hup⟩
+
+private noncomputable def binAvg (F : ℝ → ℝ) (m : ℕ) (t : ℝ) : ℝ :=
+  ∑ j : Fin m, (histBin m j).indicator (fun _ ↦ (binWidth m)⁻¹ * ∫ s in histBin m j, F s) t
+
+private lemma binAvg_apply_of_mem {F : ℝ → ℝ} {m : ℕ} {j : Fin m} {t : ℝ}
+    (ht : t ∈ histBin m j) :
+    binAvg F m t = (binWidth m)⁻¹ * ∫ s in histBin m j, F s := by
+  unfold binAvg
+  rw [Finset.sum_eq_single j]
+  · simp [ht]
+  · intro k _ hkj
+    have hdisj := pairwise_disjoint_histBin m hkj.symm
+    have hnot : t ∉ histBin m k := Set.disjoint_left.mp hdisj ht
+    simp [hnot]
+  · intro hj
+    exact False.elim (hj (Finset.mem_univ j))
+
+private lemma histBin_subset_Icc_endpoints {m : ℕ} (_hm : 0 < m) (j : Fin m) :
+    histBin m j ⊆ Set.Icc ((j.val : ℝ) * binWidth m) (((j.val + 1 : ℕ) : ℝ) * binWidth m) := by
+  intro t ht
+  unfold histBin at ht
+  split_ifs at ht with h0
+  · rw [h0]; simpa [binWidth] using ht
+  · exact Set.Ioc_subset_Icc_self ht
+
+private lemma setIntegral_histBin_eq_intervalIntegral {G : ℝ → ℝ} {m : ℕ} (j : Fin m) :
+    ∫ s in histBin m j, G s =
+      ∫ s in ((j.val : ℝ) * binWidth m)..(((j.val + 1 : ℕ) : ℝ) * binWidth m), G s := by
+  have hab : (j.val : ℝ) * binWidth m ≤ ((j.val + 1 : ℕ) : ℝ) * binWidth m := by
+    have hh_nn : 0 ≤ binWidth m := inv_nonneg.mpr (Nat.cast_nonneg _)
+    have hj : (j.val : ℝ) ≤ (j.val + 1 : ℕ) := by push_cast; linarith
+    exact mul_le_mul_of_nonneg_right hj hh_nn
+  rw [intervalIntegral.integral_of_le hab]
+  unfold histBin
+  split_ifs with h0
+  · rw [MeasureTheory.setIntegral_congr_set Ioc_ae_eq_Icc.symm]
+    simp [h0]
+  · rfl
+
+private lemma binAvg_eq_histMeanDensity {ν : Measure ℝ} {f : ℝ → ℝ} {m : ℕ} (hm : 0 < m)
+    (hf : TauCeti.HasDensity ν volume f) {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) 1) :
+    binAvg f m t = histMeanDensity ν m t := by
+  have ht_icc : t ∈ ⋃ j : Fin m, histBin m j := by rwa [iUnion_histBin_eq_Icc hm]
+  obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+  rw [binAvg_apply_of_mem htj, histMeanDensity_apply_of_mem htj, histBinProb,
+    hf.measureReal_apply (measurableSet_histBin m j).nullMeasurableSet, div_eq_inv_mul]
+
+private lemma binAvg_add {F G : ℝ → ℝ} {m : ℕ} (hF : IntegrableOn F (Set.Icc (0 : ℝ) 1) volume)
+    (hG : IntegrableOn G (Set.Icc (0 : ℝ) 1) volume) (hm : 0 < m)
+    {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) 1) :
+    binAvg (fun s ↦ F s + G s) m t = binAvg F m t + binAvg G m t := by
+  have ht_icc : t ∈ ⋃ j : Fin m, histBin m j := by rwa [iUnion_histBin_eq_Icc hm]
+  obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+  rw [binAvg_apply_of_mem htj, binAvg_apply_of_mem htj, binAvg_apply_of_mem htj,
+    integral_add (hF.mono_set (histBin_subset_Icc hm j))
+      (hG.mono_set (histBin_subset_Icc hm j)), mul_add]
+
+private lemma binAvg_const {c : ℝ} {m : ℕ} (hm : 0 < m) {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) 1) :
+    binAvg (fun _ ↦ c) m t = c := by
+  have hh_ne : binWidth m ≠ 0 := (inv_pos.mpr (Nat.cast_pos.mpr hm)).ne'
+  have ht_icc : t ∈ ⋃ j : Fin m, histBin m j := by rwa [iUnion_histBin_eq_Icc hm]
+  obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+  rw [binAvg_apply_of_mem htj, setIntegral_const, smul_eq_mul, volume_real_histBin j]
+  field_simp [hh_ne]
+
+private lemma integrable_indicator_of_memLp_two {w : ℝ → ℝ}
+    (hw_L2 : MemLp ((Set.Icc (0 : ℝ) 1).indicator w) 2 volume) :
+    Integrable ((Set.Icc (0 : ℝ) 1).indicator w) volume ∧
+      IntegrableOn w (Set.Icc (0 : ℝ) 1) volume ∧
+      IntegrableOn (fun t ↦ w t ^ 2) (Set.Icc (0 : ℝ) 1) volume := by
+  let W : ℝ → ℝ := (Set.Icc (0 : ℝ) 1).indicator w
+  have hW_meas : AEStronglyMeasurable W volume := hw_L2.aestronglyMeasurable
+  have hW2_int : Integrable (fun x ↦ W x ^ 2) volume := by
+    simpa [pow_two] using hw_L2.integrable_sq
+  have hw2_int : IntegrableOn (fun t ↦ w t ^ 2) (Set.Icc (0 : ℝ) 1) volume := by
+    refine (integrable_indicator_iff measurableSet_Icc).mp ?_
+    refine hW2_int.congr (ae_of_all _ fun x ↦ ?_)
+    by_cases hx : x ∈ Set.Icc (0 : ℝ) 1 <;> simp [W, hx]
+  have hW_int : Integrable W volume := by
+    have hdom : Integrable ((Set.Icc (0 : ℝ) 1).indicator (fun x ↦ 1 + w x ^ 2)) volume :=
+      (integrable_indicator_iff measurableSet_Icc).mpr (integrableOn_const (by simp) |>.add hw2_int)
+    refine hdom.mono' hW_meas (ae_of_all _ fun x ↦ ?_)
+    by_cases hx : x ∈ Set.Icc (0 : ℝ) 1
+    · simp only [W, Set.indicator_of_mem hx, Real.norm_eq_abs]
+      nlinarith [abs_nonneg (w x), sq_abs (w x)]
+    · simp [W, hx]
+  exact ⟨hW_int, (integrable_indicator_iff measurableSet_Icc).mp hW_int, hw2_int⟩
+
+private lemma integrableOn_biUnion_histBin {m : ℕ} {F : ℝ → ℝ}
+    (h : ∀ j : Fin m, IntegrableOn F (histBin m j) volume) :
+    IntegrableOn F (⋃ j ∈ (Finset.univ : Finset (Fin m)), histBin m j) volume := by
+  have hgen (s : Finset (Fin m)) : IntegrableOn F (⋃ j ∈ s, histBin m j) volume := by
+    induction s using Finset.induction_on with
+    | empty => simp [integrableOn_empty]
+    | insert a s _ ih =>
+      rw [Finset.set_biUnion_insert]
+      exact (h a).union ih
+  exact hgen Finset.univ
+
+private lemma integrableOn_binAvg_sub_continuous {F : ℝ → ℝ} (hF : ContinuousOn F (Set.Icc 0 1))
+    {m : ℕ} (hm : 0 < m) :
+    IntegrableOn (fun t ↦ (binAvg F m t - F t) ^ 2) (Set.Icc (0 : ℝ) 1) volume := by
+  have hunion : (⋃ j ∈ (Finset.univ : Finset (Fin m)), histBin m j) = Set.Icc (0 : ℝ) 1 := by
+    simpa only [Finset.mem_univ, Set.iUnion_true] using iUnion_histBin_eq_Icc hm
+  rw [← hunion]
+  refine integrableOn_biUnion_histBin fun j ↦ ?_
+  have hsub : Set.EqOn (fun t ↦ (binAvg F m t - F t) ^ 2)
+      (fun t ↦ (((binWidth m)⁻¹ * ∫ s in histBin m j, F s) - F t) ^ 2) (histBin m j) :=
+    fun t ht ↦ by dsimp only; rw [binAvg_apply_of_mem ht]
+  have hc : ContinuousOn (fun _ : ℝ ↦ (binWidth m)⁻¹ * ∫ s in histBin m j, F s)
+      (Set.Icc (0 : ℝ) 1) := continuousOn_const
+  have hIcc : IntegrableOn
+      (fun t ↦ (((binWidth m)⁻¹ * ∫ s in histBin m j, F s) - F t) ^ 2)
+      (Set.Icc (0 : ℝ) 1) volume :=
+    ((hc.sub hF).pow 2).integrableOn_Icc
+  exact (hIcc.mono_set (histBin_subset_Icc hm j)).congr_fun
+    (fun t ht ↦ (hsub ht).symm) (measurableSet_histBin m j)
+
+private lemma integral_binAvg_antideriv_sub_sq_le {w : ℝ → ℝ}
+    (hw_L2 : MemLp ((Set.Icc (0 : ℝ) 1).indicator w) 2 volume) {m : ℕ} (hm : 0 < m) :
+    let I_w : ℝ → ℝ := fun t ↦ ∫ u in (0 : ℝ)..t, (Set.Icc (0 : ℝ) 1).indicator w u
+    ∫ t in Set.Icc (0 : ℝ) 1, (binAvg I_w m t - I_w t) ^ 2 ≤
+      binWidth m ^ 2 * ∫ u in Set.Icc (0 : ℝ) 1, w u ^ 2 := by
+  intro I_w
+  obtain ⟨hW_int, hw_int, hw2_int⟩ := integrable_indicator_of_memLp_two hw_L2
+  have hI_cont : Continuous I_w :=
+    intervalIntegral.continuous_primitive (fun _ _ ↦ hW_int.intervalIntegrable) 0
+  have hdisj : Set.Pairwise (↑(Finset.univ : Finset (Fin m)) : Set (Fin m))
+      (fun j k ↦ Disjoint (histBin m j) (histBin m k)) :=
+    fun j _ k _ hjk ↦ pairwise_disjoint_histBin m hjk
+  have hunion : (⋃ j ∈ (Finset.univ : Finset (Fin m)), histBin m j) = Set.Icc (0 : ℝ) 1 := by
+    simpa only [Finset.mem_univ, Set.iUnion_true] using iUnion_histBin_eq_Icc hm
+  have hbin_err (j : Fin m) :
+      ∫ t in histBin m j, (binAvg I_w m t - I_w t) ^ 2 ≤
+        binWidth m ^ 2 * ∫ u in histBin m j, w u ^ 2 := by
+    have hh_pos : 0 < binWidth m := inv_pos.mpr (Nat.cast_pos.mpr hm)
+    have hI_bin : IntegrableOn I_w (histBin m j) volume :=
+      hI_cont.continuousOn.integrableOn_Icc.mono_set (histBin_subset_Icc hm j)
+    have hvol_fin : volume (histBin m j) ≠ ⊤ := by
+      rw [volume_histBin j]; exact ENNReal.ofReal_lt_top.ne
+    have hcs := sq_setIntegral_abs_le (measurableSet_histBin m j) hvol_fin
+      (hw_int.mono_set (histBin_subset_Icc hm j)) (hw2_int.mono_set (histBin_subset_Icc hm j))
+    rw [volume_real_histBin j] at hcs
+    have hpt (t : ℝ) (ht : t ∈ histBin m j) :
+        (binAvg I_w m t - I_w t) ^ 2 ≤ (∫ u in histBin m j, |w u|) ^ 2 := by
+      have hdiff_eq :
+          binAvg I_w m t - I_w t = (binWidth m)⁻¹ * ∫ s in histBin m j, (I_w s - I_w t) := by
+        rw [binAvg_apply_of_mem ht,
+          integral_sub hI_bin (integrableOn_const hvol_fin),
+          setIntegral_const, smul_eq_mul, volume_real_histBin j, mul_sub]
+        have h1 : (binWidth m)⁻¹ * (binWidth m * I_w t) = I_w t := by field_simp [hh_pos.ne']
+        rw [h1]
+      have hsub_le (s : ℝ) (hs : s ∈ histBin m j) :
+          |I_w s - I_w t| ≤ ∫ u in histBin m j, |w u| := by
+        have hsub_int : I_w s - I_w t = ∫ u in t..s, (Set.Icc (0 : ℝ) 1).indicator w u :=
+          intervalIntegral.integral_interval_sub_left
+            hW_int.intervalIntegrable hW_int.intervalIntegrable
+        rw [hsub_int]
+        have hts_sub : Set.uIoc t s ⊆ histBin m j := by
+          have hs_mem := histBin_subset_Icc_endpoints hm j hs
+          have ht_mem := histBin_subset_Icc_endpoints hm j ht
+          intro u hu
+          have hu_a : (j.val : ℝ) * binWidth m < u :=
+            lt_of_le_of_lt (le_min ht_mem.1 hs_mem.1) hu.1
+          have hu_b : u ≤ ((j.val + 1 : ℕ) : ℝ) * binWidth m :=
+            hu.2.trans (max_le ht_mem.2 hs_mem.2)
+          unfold histBin
+          split_ifs with h0
+          · simp only [h0, Nat.cast_zero, zero_mul, zero_add, Nat.cast_one, one_mul]
+              at hu_a hu_b ⊢
+            exact ⟨hu_a.le, hu_b⟩
+          · exact ⟨hu_a, hu_b⟩
+        have hW_norm_int :
+            IntegrableOn (fun u ↦ |(Set.Icc (0 : ℝ) 1).indicator w u|)
+              (histBin m j) volume :=
+          hW_int.abs.integrableOn
+        rcases le_total t s with hts | hst
+        · rw [intervalIntegral.integral_of_le hts]
+          have h_uIoc : Set.Ioc t s = Set.uIoc t s := (Set.uIoc_of_le hts).symm
+          have hts_bin : Set.Ioc t s ⊆ histBin m j := h_uIoc ▸ hts_sub
+          calc |∫ u in Set.Ioc t s, (Set.Icc (0 : ℝ) 1).indicator w u|
+              ≤ ∫ u in Set.Ioc t s, |(Set.Icc (0 : ℝ) 1).indicator w u| :=
+                abs_integral_le_integral_abs
+            _ ≤ ∫ u in histBin m j, |(Set.Icc (0 : ℝ) 1).indicator w u| :=
+                setIntegral_mono_set hW_norm_int (ae_of_all _ fun _ ↦ abs_nonneg _)
+                  (ae_of_all _ fun _ hx ↦ hts_bin hx)
+            _ = ∫ u in histBin m j, |w u| := by
+                refine setIntegral_congr_fun (measurableSet_histBin m j) fun u hu ↦ ?_
+                simp [Set.indicator_of_mem (histBin_subset_Icc hm j hu)]
+        · rw [intervalIntegral.integral_symm, abs_neg, intervalIntegral.integral_of_le hst]
+          have h_uIoc : Set.Ioc s t = Set.uIoc t s := (Set.uIoc_of_ge hst).symm
+          have hst_bin : Set.Ioc s t ⊆ histBin m j := h_uIoc ▸ hts_sub
+          calc |∫ u in Set.Ioc s t, (Set.Icc (0 : ℝ) 1).indicator w u|
+              ≤ ∫ u in Set.Ioc s t, |(Set.Icc (0 : ℝ) 1).indicator w u| :=
+                abs_integral_le_integral_abs
+            _ ≤ ∫ u in histBin m j, |(Set.Icc (0 : ℝ) 1).indicator w u| :=
+                setIntegral_mono_set hW_norm_int (ae_of_all _ fun _ ↦ abs_nonneg _)
+                  (ae_of_all _ fun _ hx ↦ hst_bin hx)
+            _ = ∫ u in histBin m j, |w u| := by
+                refine setIntegral_congr_fun (measurableSet_histBin m j) fun u hu ↦ ?_
+                simp [Set.indicator_of_mem (histBin_subset_Icc hm j hu)]
+      have hconst_int :
+          IntegrableOn (fun _ : ℝ ↦ ∫ u in histBin m j, |w u|) (histBin m j) volume :=
+        integrableOn_const hvol_fin
+      have habs_le :
+          |binAvg I_w m t - I_w t| ≤ ∫ u in histBin m j, |w u| := by
+        rw [hdiff_eq, abs_mul, abs_of_pos (inv_pos.mpr hh_pos)]
+        have h_mono :
+            |∫ s in histBin m j, (I_w s - I_w t)| ≤
+              binWidth m * ∫ u in histBin m j, |w u| := by
+          calc |∫ s in histBin m j, (I_w s - I_w t)|
+              ≤ ∫ s in histBin m j, |I_w s - I_w t| := abs_integral_le_integral_abs
+            _ ≤ ∫ _s in histBin m j, (∫ u in histBin m j, |w u|) :=
+                setIntegral_mono_on
+                  (hI_bin.sub (integrableOn_const hvol_fin)).abs hconst_int
+                  (measurableSet_histBin m j) fun s hs ↦ hsub_le s hs
+            _ = binWidth m * ∫ u in histBin m j, |w u| := by
+                rw [setIntegral_const, smul_eq_mul, volume_real_histBin j]
+        calc (binWidth m)⁻¹ * |∫ s in histBin m j, (I_w s - I_w t)|
+            ≤ (binWidth m)⁻¹ * (binWidth m * ∫ u in histBin m j, |w u|) :=
+              mul_le_mul_of_nonneg_left h_mono (inv_nonneg.mpr hh_pos.le)
+          _ = ∫ u in histBin m j, |w u| := by field_simp [hh_pos.ne']
+      rw [← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) habs_le 2
+    have hbin_sq :
+        ∫ t in histBin m j, (binAvg I_w m t - I_w t) ^ 2 ≤
+          binWidth m * (∫ u in histBin m j, |w u|) ^ 2 := by
+      have hsub_eq :
+          Set.EqOn (fun t ↦ (binAvg I_w m t - I_w t) ^ 2)
+            (fun t ↦ (((binWidth m)⁻¹ * ∫ s in histBin m j, I_w s) - I_w t) ^ 2)
+            (histBin m j) :=
+        fun t ht ↦ by dsimp only; rw [binAvg_apply_of_mem ht]
+      have h_lhs_int :
+          IntegrableOn (fun t ↦ (binAvg I_w m t - I_w t) ^ 2) (histBin m j) volume := by
+        have hc : ContinuousOn (fun _ : ℝ ↦ (binWidth m)⁻¹ * ∫ s in histBin m j, I_w s)
+            (Set.Icc (0 : ℝ) 1) := continuousOn_const
+        have hIcc :
+            IntegrableOn
+              (fun t ↦ (((binWidth m)⁻¹ * ∫ s in histBin m j, I_w s) - I_w t) ^ 2)
+              (Set.Icc (0 : ℝ) 1) volume :=
+          ((hc.sub hI_cont.continuousOn).pow 2).integrableOn_Icc
+        exact (hIcc.mono_set (histBin_subset_Icc hm j)).congr_fun
+          (fun t ht ↦ (hsub_eq ht).symm) (measurableSet_histBin m j)
+      calc ∫ t in histBin m j, (binAvg I_w m t - I_w t) ^ 2
+          ≤ ∫ _t in histBin m j, (∫ u in histBin m j, |w u|) ^ 2 :=
+            setIntegral_mono_on h_lhs_int (integrableOn_const hvol_fin)
+              (measurableSet_histBin m j) fun t ht ↦ hpt t ht
+        _ = binWidth m * (∫ u in histBin m j, |w u|) ^ 2 := by
+            rw [setIntegral_const, smul_eq_mul, volume_real_histBin j]
+    calc ∫ t in histBin m j, (binAvg I_w m t - I_w t) ^ 2
+        ≤ binWidth m * (∫ u in histBin m j, |w u|) ^ 2 := hbin_sq
+      _ ≤ binWidth m * (binWidth m * ∫ u in histBin m j, w u ^ 2) :=
+          mul_le_mul_of_nonneg_left hcs (inv_nonneg.mpr (Nat.cast_nonneg _))
+      _ = binWidth m ^ 2 * ∫ u in histBin m j, w u ^ 2 := by ring
+  have h_lhs_int (j : Fin m) :
+      IntegrableOn (fun t ↦ (binAvg I_w m t - I_w t) ^ 2) (histBin m j) volume :=
+    (integrableOn_binAvg_sub_continuous hI_cont.continuousOn hm).mono_set
+      (histBin_subset_Icc hm j)
+  rw [← hunion,
+    integral_biUnion_finset Finset.univ (fun j _ ↦ measurableSet_histBin m j)
+      hdisj (fun j _ ↦ h_lhs_int j),
+    integral_biUnion_finset Finset.univ (fun j _ ↦ measurableSet_histBin m j)
+      hdisj (fun j _ ↦ hw2_int.mono_set (histBin_subset_Icc hm j)),
+    Finset.mul_sum]
+  exact Finset.sum_le_sum fun j _ ↦ hbin_err j
+
+private lemma histogram_asymp_bias_continuous_aux {g : ℝ → ℝ}
+    (hg_cont : ContinuousOn g (Set.Icc (0 : ℝ) 1)) :
+    let I_g : ℝ → ℝ := fun t ↦ ∫ u in (0 : ℝ)..t, g u
+    Tendsto (fun m : ℕ ↦
+        (∫ t in Set.Icc (0 : ℝ) 1, (binAvg I_g m t - I_g t) ^ 2) / binWidth m ^ 2)
+      atTop (𝓝 ((∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12)) := by
+  intro I_g
+  have hI_cont : ContinuousOn I_g (Set.Icc (0 : ℝ) 1) := by
+    have hg_uIcc : IntegrableOn g (Set.uIcc (0 : ℝ) 1) volume := by
+      simpa [Set.uIcc_of_le zero_le_one] using hg_cont.integrableOn_Icc
+    simpa [Set.uIcc_of_le zero_le_one] using
+      intervalIntegral.continuousOn_primitive_interval hg_uIcc
+  obtain ⟨C_g, hCg⟩ := isCompact_Icc.exists_bound_of_continuousOn hg_cont
+  set M_g : ℝ := max C_g 0
+  have hMg_nn : 0 ≤ M_g := le_max_right _ _
+  have hMg_bdd : ∀ x ∈ Set.Icc (0 : ℝ) 1, |g x| ≤ M_g := fun x hx ↦
+    (Real.norm_eq_abs _ ▸ hCg x hx).trans (le_max_left _ _)
+  rw [Metric.tendsto_atTop]
+  intro ε hε
+  set δ : ℝ := min 1 ((ε / 2) / (7 * M_g / 6 + 1))
+  have hδ_pos : 0 < δ := lt_min zero_lt_one (div_pos (half_pos hε) (by positivity))
+  have hδ_le1 : δ ≤ 1 := min_le_left _ _
+  have hδ_mul : (7 * M_g / 6 + δ) * δ < ε := by
+    have h1 : 7 * M_g / 6 + δ ≤ 7 * M_g / 6 + 1 := by linarith
+    have h2 : δ ≤ (ε / 2) / (7 * M_g / 6 + 1) := min_le_right _ _
+    have hle : (7 * M_g / 6 + δ) * δ ≤ ε / 2 := by
+      calc (7 * M_g / 6 + δ) * δ ≤ (7 * M_g / 6 + 1) * ((ε / 2) / (7 * M_g / 6 + 1)) :=
+            mul_le_mul h1 h2 hδ_pos.le (by positivity)
+        _ = ε / 2 := by field_simp [show (7 * M_g / 6 + 1 : ℝ) ≠ 0 by positivity]
+    exact hle.trans_lt (half_lt_self hε)
+  have hunif := Metric.uniformContinuousOn_iff.mp
+    (isCompact_Icc.uniformContinuousOn_of_continuous hg_cont) δ hδ_pos
+  obtain ⟨η, hη_pos, hη⟩ := hunif
+  obtain ⟨N, hN⟩ := eventually_atTop.mp
+    ((tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop).eventually
+      (Iio_mem_nhds hη_pos))
+  refine ⟨max N 1, fun m hm_ge ↦ ?_⟩
+  have hm : 0 < m := Nat.lt_of_lt_of_le Nat.zero_lt_one ((le_max_right N 1).trans hm_ge)
+  have hh_lt : binWidth m < η := hN m ((le_max_left N 1).trans hm_ge)
+  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
+  have hh_pos : 0 < binWidth m := inv_pos.mpr hm_pos
+  have hdisj : Set.Pairwise (↑(Finset.univ : Finset (Fin m)) : Set (Fin m))
+      (fun j k ↦ Disjoint (histBin m j) (histBin m k)) :=
+    fun j _ k _ hjk ↦ pairwise_disjoint_histBin m hjk
+  have hunion : (⋃ j ∈ (Finset.univ : Finset (Fin m)), histBin m j) = Set.Icc (0 : ℝ) 1 := by
+    simpa only [Finset.mem_univ, Set.iUnion_true] using iUnion_histBin_eq_Icc hm
+  have hg2_int (j : Fin m) : IntegrableOn (fun t ↦ g t ^ 2) (histBin m j) volume :=
+    ((hg_cont.pow 2).integrableOn_Icc).mono_set (histBin_subset_Icc hm j)
+  have h_lhs_int (j : Fin m) :
+      IntegrableOn (fun t ↦ (binAvg I_g m t - I_g t) ^ 2) (histBin m j) volume :=
+    (integrableOn_binAvg_sub_continuous hI_cont hm).mono_set (histBin_subset_Icc hm j)
+  have hbin_err (j : Fin m) :
+      |(∫ t in histBin m j, (binAvg I_g m t - I_g t) ^ 2) -
+          (binWidth m ^ 2 / 12) * (∫ t in histBin m j, g t ^ 2)| ≤
+        ((7 * M_g / 6 + δ) * δ) * binWidth m ^ 3 := by
+    set h : ℝ := binWidth m
+    set a : ℝ := (j.val : ℝ) * h
+    set b : ℝ := ((j.val + 1 : ℕ) : ℝ) * h
+    set c : ℝ := (a + b) / 2
+    have hba : b - a = h := by simp only [a, b]; push_cast; ring
+    have hab : a < b := by linarith
+    have ha0 : 0 ≤ a := mul_nonneg (Nat.cast_nonneg _) hh_pos.le
+    have hb1 : b ≤ 1 := by
+      have hj1 : ((j.val + 1 : ℕ) : ℝ) ≤ m := by exact_mod_cast j.isLt
+      calc b = ((j.val + 1 : ℕ) : ℝ) * (m : ℝ)⁻¹ := rfl
+        _ ≤ (m : ℝ) * (m : ℝ)⁻¹ := mul_le_mul_of_nonneg_right hj1 (inv_nonneg.mpr hm_pos.le)
+        _ = 1 := mul_inv_cancel₀ hm_pos.ne'
+    have hIcc_sub : Set.Icc a b ⊆ Set.Icc (0 : ℝ) 1 :=
+      fun x hx ↦ ⟨ha0.trans hx.1, hx.2.trans hb1⟩
+    have hc_def : c = (a + b) / 2 := rfl
+    have hc_mem : c ∈ Set.Icc a b := ⟨by linarith [hc_def], by linarith [hc_def]⟩
+    have hdiff_c (x : ℝ) (hx : x ∈ Set.Icc a b) : |x - c| ≤ h / 2 := by
+      rw [abs_le]; constructor <;> linarith [hx.1, hx.2, hc_def, hba]
+    have hg_osc (x : ℝ) (hx : x ∈ Set.Icc a b) : |g x - g c| ≤ δ := by
+      have hdist : dist x c < η := by
+        rw [Real.dist_eq]
+        exact (hdiff_c x hx).trans_lt (by linarith [hh_pos])
+      exact (Real.dist_eq (g x) (g c) ▸ hη x (hIcc_sub hx) c (hIcc_sub hc_mem) hdist).le
+    have hI_sub_interval {u v : ℝ} (hu : u ∈ Set.Icc a b) (hv : v ∈ Set.Icc a b) :
+        I_g u - I_g v = ∫ s in v..u, g s := by
+      have h0u : IntervalIntegrable g volume 0 u :=
+        (hg_cont.integrableOn_Icc.mono_set
+          (Set.uIcc_subset_Icc ⟨le_rfl, zero_le_one⟩ (hIcc_sub hu))).intervalIntegrable
+      have h0v : IntervalIntegrable g volume 0 v :=
+        (hg_cont.integrableOn_Icc.mono_set
+          (Set.uIcc_subset_Icc ⟨le_rfl, zero_le_one⟩ (hIcc_sub hv))).intervalIntegrable
+      exact intervalIntegral.integral_interval_sub_left h0u h0v
+    have h_taylor (x : ℝ) (hx : x ∈ Set.Icc a b) :
+        |I_g x - I_g c - (x - c) * g c| ≤ δ * (h / 2) := by
+      have hg_cx : IntervalIntegrable g volume c x :=
+        (hg_cont.integrableOn_Icc.mono_set
+          (Set.uIcc_subset_Icc (hIcc_sub hc_mem) (hIcc_sub hx))).intervalIntegrable
+      have hlin : (x - c) * g c = ∫ _s in c..x, g c := by
+        rw [intervalIntegral.integral_const, smul_eq_mul]
+      rw [hI_sub_interval hx hc_mem, hlin,
+        ← intervalIntegral.integral_sub hg_cx intervalIntegrable_const]
+      have hnorm : ‖∫ s in c..x, (g s - g c)‖ ≤ δ * |x - c| := by
+        refine intervalIntegral.norm_integral_le_of_norm_le_const fun s hs ↦ ?_
+        rw [Real.norm_eq_abs]
+        exact hg_osc s ((Set.uIcc_subset_Icc hc_mem hx) (Set.uIoc_subset_uIcc hs))
+      rw [Real.norm_eq_abs] at hnorm
+      exact hnorm.trans (mul_le_mul_of_nonneg_left (hdiff_c x hx) hδ_pos.le)
+    set I_bar : ℝ := (binWidth m)⁻¹ * ∫ x in histBin m j, I_g x
+    have hIbar_eq : I_bar = h⁻¹ * ∫ x in a..b, I_g x := by
+      rw [show I_bar = (binWidth m)⁻¹ * ∫ x in histBin m j, I_g x from rfl,
+        setIntegral_histBin_eq_intervalIntegral j]
+    have hmean_lin : ∫ x in a..b, (I_g c + (x - c) * g c) = h * I_g c := by
+      have hx_int : IntervalIntegrable (fun x ↦ x - c) volume a b :=
+        (continuous_id.sub continuous_const).intervalIntegrable a b
+      have h_xc_zero : ∫ x in a..b, (x - c) = 0 := by
+        rw [intervalIntegral.integral_comp_sub_right (fun u ↦ u) c, integral_id]
+        simp only [hc_def]; linarith
+      rw [intervalIntegral.integral_add intervalIntegrable_const (hx_int.mul_const _),
+        intervalIntegral.integral_mul_const, h_xc_zero, zero_mul, add_zero,
+        intervalIntegral.integral_const, smul_eq_mul, hba]
+    have hIbar_err : |I_bar - I_g c| ≤ δ * (h / 2) := by
+      have hI_uIcc : Set.uIcc a b ⊆ Set.Icc (0 : ℝ) 1 := by
+        rw [Set.uIcc_of_le hab.le]; exact hIcc_sub
+      have hdiff_eq : I_bar - I_g c = h⁻¹ * ∫ x in a..b, (I_g x - I_g c - (x - c) * g c) := by
+        have h1 : I_bar - I_g c = h⁻¹ * ((∫ x in a..b, I_g x) - h * I_g c) := by
+          rw [hIbar_eq]; field_simp [hh_pos.ne']
+        have h2 :
+            (∫ x in a..b, I_g x) - ∫ x in a..b, (I_g c + (x - c) * g c) =
+              ∫ x in a..b, (I_g x - (I_g c + (x - c) * g c)) :=
+          (intervalIntegral.integral_sub (hI_cont.mono hI_uIcc).intervalIntegrable
+            (Continuous.intervalIntegrable (by fun_prop) a b)).symm
+        have h3 :
+            ∫ x in a..b, (I_g x - (I_g c + (x - c) * g c)) =
+              ∫ x in a..b, (I_g x - I_g c - (x - c) * g c) :=
+          intervalIntegral.integral_congr fun x _ ↦ by ring
+        rw [h1, ← hmean_lin, h2, h3]
+      rw [hdiff_eq, abs_mul, abs_of_pos (inv_pos.mpr hh_pos)]
+      have hnorm : ‖∫ x in a..b, (I_g x - I_g c - (x - c) * g c)‖ ≤ (δ * (h / 2)) * |b - a| :=
+        intervalIntegral.norm_integral_le_of_norm_le_const fun x hx ↦ by
+          rw [Real.norm_eq_abs]
+          exact h_taylor x (Set.uIoc_subset_uIcc.trans (Set.uIcc_of_le hab.le).subset hx)
+      rw [Real.norm_eq_abs, hba, abs_of_pos hh_pos] at hnorm
+      calc h⁻¹ * |∫ x in a..b, (I_g x - I_g c - (x - c) * g c)|
+          ≤ h⁻¹ * ((δ * (h / 2)) * h) :=
+            mul_le_mul_of_nonneg_left hnorm (inv_nonneg.mpr hh_pos.le)
+        _ = δ * (h / 2) := by field_simp [hh_pos.ne']
+    let r : ℝ → ℝ := fun t ↦ (I_bar - I_g t) - (c - t) * g c
+    have hr_bound (t : ℝ) (ht : t ∈ Set.Icc a b) : |r t| ≤ δ * h := by
+      have hr_eq : r t = (I_bar - I_g c) - (I_g t - I_g c - (t - c) * g c) := by
+        dsimp only [r]; ring
+      rw [hr_eq]
+      calc |(I_bar - I_g c) - (I_g t - I_g c - (t - c) * g c)|
+          ≤ |I_bar - I_g c| + |I_g t - I_g c - (t - c) * g c| := abs_sub _ _
+        _ ≤ δ * (h / 2) + δ * (h / 2) := add_le_add hIbar_err (h_taylor t ht)
+        _ = δ * h := by ring
+    have hIcc_ab : Set.uIcc a b ⊆ Set.Icc (0 : ℝ) 1 := by
+      rw [Set.uIcc_of_le hab.le]; exact hIcc_sub
+    have h_quad_int : ∫ t in a..b, ((c - t) * g c) ^ 2 = g c ^ 2 * (h ^ 3 / 12) := by
+      have h_lin :
+          ∫ t in a..b, ((c - t) * g c) ^ 2 = g c ^ 2 * ∫ t in a..b, (t - c) ^ 2 := by
+        rw [← intervalIntegral.integral_const_mul]
+        refine intervalIntegral.integral_congr fun t _ ↦ by ring
+      have h_tc2 : ∫ t in a..b, (t - c) ^ 2 = h ^ 3 / 12 := by
+        rw [intervalIntegral.integral_comp_sub_right (fun u ↦ u ^ 2) c, integral_pow]
+        have hbc : b - c = h / 2 := by simp only [hc_def]; linarith
+        have hac : a - c = -(h / 2) := by simp only [hc_def]; linarith
+        rw [hbc, hac]
+        ring
+      rw [h_lin, h_tc2]
+    have h_lhs_ab :
+        ∫ t in histBin m j, (binAvg I_g m t - I_g t) ^ 2 = ∫ t in a..b, (I_bar - I_g t) ^ 2 := by
+      have hcongr :
+          ∫ t in histBin m j, (binAvg I_g m t - I_g t) ^ 2 =
+            ∫ t in histBin m j, (I_bar - I_g t) ^ 2 :=
+        setIntegral_congr_fun (measurableSet_histBin m j) fun t ht ↦ by
+          rw [binAvg_apply_of_mem ht]
+      rw [hcongr, setIntegral_histBin_eq_intervalIntegral j]
+    have hg_ab :
+        ∫ t in histBin m j, g t ^ 2 = ∫ t in a..b, g t ^ 2 :=
+      setIntegral_histBin_eq_intervalIntegral j
+    have hsq_exp :
+        ∫ t in a..b, (I_bar - I_g t) ^ 2 =
+          (∫ t in a..b, ((c - t) * g c) ^ 2) +
+            ∫ t in a..b, (2 * ((c - t) * g c) * r t + r t ^ 2) := by
+      have h_eq :
+          (fun t ↦ (I_bar - I_g t) ^ 2) =
+            fun t ↦ ((c - t) * g c) ^ 2 + (2 * ((c - t) * g c) * r t + r t ^ 2) := by
+        ext t
+        have h1 : I_bar - I_g t = (c - t) * g c + r t := by dsimp only [r]; ring
+        rw [h1]; ring
+      rw [h_eq]
+      exact intervalIntegral.integral_add (Continuous.intervalIntegrable (by fun_prop) a b)
+        ((ContinuousOn.intervalIntegrable (by
+          refine ContinuousOn.add ?_ ((continuousOn_const.sub (hI_cont.mono hIcc_ab)).sub
+            (Continuous.continuousOn (by fun_prop)) |>.pow 2)
+          exact ((Continuous.continuousOn (by fun_prop)).mul
+            ((continuousOn_const.sub (hI_cont.mono hIcc_ab)).sub
+              (Continuous.continuousOn (by fun_prop)))))) )
+    have h_rem1 :
+        |∫ t in a..b, (2 * ((c - t) * g c) * r t + r t ^ 2)| ≤
+          (M_g * δ + δ ^ 2) * h ^ 3 := by
+      have hnorm :
+          ‖∫ t in a..b, (2 * ((c - t) * g c) * r t + r t ^ 2)‖ ≤
+            ((M_g * δ + δ ^ 2) * h ^ 2) * |b - a| := by
+        refine intervalIntegral.norm_integral_le_of_norm_le_const fun t ht ↦ ?_
+        have ht_ab : t ∈ Set.Icc a b :=
+          (Set.uIoc_subset_uIcc.trans (Set.uIcc_of_le hab.le).subset) ht
+        have hct : |c - t| ≤ h / 2 := by rw [abs_sub_comm]; exact hdiff_c t ht_ab
+        have hgc : |g c| ≤ M_g := hMg_bdd c (hIcc_sub hc_mem)
+        have hrt : |r t| ≤ δ * h := hr_bound t ht_ab
+        rw [Real.norm_eq_abs]
+        calc |2 * ((c - t) * g c) * r t + r t ^ 2|
+            ≤ 2 * (|c - t| * |g c|) * |r t| + |r t| ^ 2 := by
+              calc _ ≤ |2 * ((c - t) * g c) * r t| + |r t ^ 2| := abs_add_le _ _
+                _ = 2 * (|c - t| * |g c|) * |r t| + |r t| ^ 2 := by
+                    rw [abs_mul, abs_mul, abs_mul, abs_of_pos two_pos,
+                      abs_of_nonneg (sq_nonneg (r t)), ← sq_abs]
+          _ ≤ 2 * ((h / 2) * M_g) * (δ * h) + (δ * h) ^ 2 :=
+              add_le_add (mul_le_mul (mul_le_mul_of_nonneg_left
+                (mul_le_mul hct hgc (abs_nonneg _) (by positivity)) two_pos.le) hrt
+                (abs_nonneg _) (by positivity))
+                (pow_le_pow_left₀ (abs_nonneg _) hrt 2)
+          _ = (M_g * δ + δ ^ 2) * h ^ 2 := by ring
+      rw [Real.norm_eq_abs, hba, abs_of_pos hh_pos] at hnorm
+      exact hnorm.trans_eq (by ring)
+    have h_rem2 :
+        |(h ^ 2 / 12) * (g c ^ 2 * h - ∫ t in a..b, g t ^ 2)| ≤
+          (M_g * δ / 6) * h ^ 3 := by
+      have h_lin : g c ^ 2 * h = ∫ _t in a..b, g c ^ 2 := by
+        rw [intervalIntegral.integral_const, smul_eq_mul, hba, mul_comm]
+      have h_sub_g :
+          (∫ _t in a..b, g c ^ 2) - ∫ t in a..b, g t ^ 2 =
+            ∫ t in a..b, (g c ^ 2 - g t ^ 2) :=
+        (intervalIntegral.integral_sub intervalIntegrable_const
+          ((hg_cont.mono hIcc_ab).pow 2).intervalIntegrable).symm
+      rw [h_lin, h_sub_g, abs_mul, abs_of_nonneg (by positivity)]
+      have hnorm : ‖∫ t in a..b, (g c ^ 2 - g t ^ 2)‖ ≤ (2 * M_g * δ) * |b - a| := by
+        refine intervalIntegral.norm_integral_le_of_norm_le_const fun t ht ↦ ?_
+        have ht_ab : t ∈ Set.Icc a b :=
+          (Set.uIoc_subset_uIcc.trans (Set.uIcc_of_le hab.le).subset) ht
+        rw [Real.norm_eq_abs, sq_sub_sq, abs_mul]
+        have hsum : |g c + g t| ≤ 2 * M_g := by
+          calc |g c + g t| ≤ |g c| + |g t| := abs_add_le _ _
+            _ ≤ M_g + M_g := add_le_add (hMg_bdd c (hIcc_sub hc_mem)) (hMg_bdd t (hIcc_sub ht_ab))
+            _ = 2 * M_g := by ring
+        have hdif : |g c - g t| ≤ δ := by rw [abs_sub_comm]; exact hg_osc t ht_ab
+        exact (mul_le_mul hsum hdif (abs_nonneg _) (by positivity)).trans_eq (by ring)
+      rw [Real.norm_eq_abs, hba, abs_of_pos hh_pos] at hnorm
+      calc (h ^ 2 / 12) * |∫ t in a..b, (g c ^ 2 - g t ^ 2)|
+          ≤ (h ^ 2 / 12) * (2 * M_g * δ * h) :=
+            mul_le_mul_of_nonneg_left hnorm (by positivity)
+        _ = (M_g * δ / 6) * h ^ 3 := by ring
+    have hsplit :
+        (∫ t in a..b, (I_bar - I_g t) ^ 2) - (h ^ 2 / 12) * (∫ t in a..b, g t ^ 2) =
+          (∫ t in a..b, (2 * ((c - t) * g c) * r t + r t ^ 2)) +
+            (h ^ 2 / 12) * (g c ^ 2 * h - ∫ t in a..b, g t ^ 2) := by
+      rw [hsq_exp, h_quad_int]; ring
+    rw [h_lhs_ab, hg_ab, hsplit]
+    calc |(∫ t in a..b, (2 * ((c - t) * g c) * r t + r t ^ 2)) +
+            (h ^ 2 / 12) * (g c ^ 2 * h - ∫ t in a..b, g t ^ 2)|
+        ≤ |∫ t in a..b, (2 * ((c - t) * g c) * r t + r t ^ 2)| +
+            |(h ^ 2 / 12) * (g c ^ 2 * h - ∫ t in a..b, g t ^ 2)| := abs_add_le _ _
+      _ ≤ (M_g * δ + δ ^ 2) * h ^ 3 + (M_g * δ / 6) * h ^ 3 := add_le_add h_rem1 h_rem2
+      _ = ((7 * M_g / 6 + δ) * δ) * h ^ 3 := by ring
+  have hsum_err :
+      |(∫ t in Set.Icc (0 : ℝ) 1, (binAvg I_g m t - I_g t) ^ 2) -
+          (binWidth m ^ 2 / 12) * (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2)| ≤
+        ((7 * M_g / 6 + δ) * δ) * binWidth m ^ 2 := by
+    rw [← hunion,
+      integral_biUnion_finset Finset.univ (fun j _ ↦ measurableSet_histBin m j)
+        hdisj (fun j _ ↦ h_lhs_int j),
+      integral_biUnion_finset Finset.univ (fun j _ ↦ measurableSet_histBin m j)
+        hdisj (fun j _ ↦ hg2_int j),
+      Finset.mul_sum, ← Finset.sum_sub_distrib]
+    calc |∑ j : Fin m, ((∫ t in histBin m j, (binAvg I_g m t - I_g t) ^ 2) -
+            (binWidth m ^ 2 / 12) * ∫ t in histBin m j, g t ^ 2)|
+        ≤ ∑ j : Fin m, |(∫ t in histBin m j, (binAvg I_g m t - I_g t) ^ 2) -
+            (binWidth m ^ 2 / 12) * ∫ t in histBin m j, g t ^ 2| :=
+          Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ _j : Fin m, ((7 * M_g / 6 + δ) * δ) * binWidth m ^ 3 :=
+          Finset.sum_le_sum fun j _ ↦ hbin_err j
+      _ = (m : ℝ) * (((7 * M_g / 6 + δ) * δ) * binWidth m ^ 3) := by
+          simp [Finset.sum_const, nsmul_eq_mul]
+      _ = ((7 * M_g / 6 + δ) * δ) * binWidth m ^ 2 := by
+          unfold binWidth; field_simp [hm_pos.ne']
+  rw [Real.dist_eq]
+  have hdiff_div :
+      (∫ t in Set.Icc (0 : ℝ) 1, (binAvg I_g m t - I_g t) ^ 2) / binWidth m ^ 2 -
+          (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12 =
+        ((∫ t in Set.Icc (0 : ℝ) 1, (binAvg I_g m t - I_g t) ^ 2) -
+            (binWidth m ^ 2 / 12) * (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2)) / binWidth m ^ 2 := by
+    field_simp [hh_pos.ne']
+  rw [hdiff_div, abs_div, abs_of_pos (sq_pos_of_pos hh_pos)]
+  calc |(∫ t in Set.Icc (0 : ℝ) 1, (binAvg I_g m t - I_g t) ^ 2) -
+          (binWidth m ^ 2 / 12) * ∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2| / binWidth m ^ 2
+      ≤ (((7 * M_g / 6 + δ) * δ) * binWidth m ^ 2) / binWidth m ^ 2 :=
+        div_le_div_of_nonneg_right hsum_err (sq_nonneg _)
+    _ = (7 * M_g / 6 + δ) * δ := by field_simp [hh_pos.ne']
+    _ < ε := hδ_mul
+
+/-- **Sobolev `W^{1,2}([0,1])` Asymptotic Histogram Bias** (Wasserman, Theorem 20.4):
+If `f` has density law `ν` and is an antiderivative on `[0, 1]` of `f' ∈ L²([0, 1])`
+(`∀ x ∈ [0, 1], f x - f 0 = ∫ u in 0..x, f' u`), then
+`(∫_[0,1] (f̄_m(t) - f(t))^2 dt) / h_m^2 → (1/12) ∫_[0,1] f'(t)^2 dt` as `m → ∞`. -/
+theorem histogram_asymp_bias_of_sobolev {ν : Measure ℝ} {f f' : ℝ → ℝ}
+    (hf : TauCeti.HasDensity ν volume f)
+    (hf_ftc : ∀ x ∈ Set.Icc (0 : ℝ) 1, f x - f 0 = ∫ u in (0 : ℝ)..x, f' u)
+    (hf'_L2 : MemLp ((Set.Icc (0 : ℝ) 1).indicator f') 2 volume) :
+    Tendsto (fun m : ℕ ↦
+        (∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2) / binWidth m ^ 2)
+      atTop (𝓝 ((∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) / 12)) := by
+  let F' : ℝ → ℝ := (Set.Icc (0 : ℝ) 1).indicator f'
+  obtain ⟨hF'_int, hf'_on_int, hf'2_on_int⟩ := integrable_indicator_of_memLp_two hf'_L2
+  have hF'_mem2 : MemLp F' (ENNReal.ofReal 2) volume := by
+    simpa [show (ENNReal.ofReal (2 : ℝ) : ℝ≥0∞) = 2 by norm_num] using hf'_L2
+  set M_fp : ℝ := √(∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2)
+  have hM_nn : 0 ≤ M_fp := Real.sqrt_nonneg _
+  rw [Metric.tendsto_atTop]
+  intro ε hε
+  set C_lin : ℝ := 2 * √((M_fp + 1) ^ 2 / 12 + 1) + 2 * M_fp / 12 + 3
+  have hC_pos : 0 < C_lin := by positivity
+  set η : ℝ := min 1 ((ε / 2) / C_lin)
+  have hη_pos : 0 < η := lt_min zero_lt_one (div_pos (half_pos hε) hC_pos)
+  have hη_le1 : η ≤ 1 := min_le_left _ _
+  have hη2_pos : 0 < η ^ 2 := sq_pos_of_pos hη_pos
+  obtain ⟨g, _, hg_dist, hg_cont, hg_mem2⟩ :=
+    hF'_mem2.exists_hasCompactSupport_integral_rpow_sub_le (by norm_num : (0 : ℝ) < 2) hη2_pos
+  let w : ℝ → ℝ := fun u ↦ f' u - g u
+  let W : ℝ → ℝ := (Set.Icc (0 : ℝ) 1).indicator w
+  have hg_L2_Icc : IntegrableOn (fun t ↦ g t ^ 2) (Set.Icc (0 : ℝ) 1) volume :=
+    (hg_cont.continuousOn.pow 2).integrableOn_Icc
+  have hg_ind_L2 : MemLp ((Set.Icc (0 : ℝ) 1).indicator g) 2 volume := by
+    refine (memLp_two_iff_integrable_sq
+      ((aestronglyMeasurable_indicator_iff measurableSet_Icc).mpr
+        (hg_cont.continuousOn.aestronglyMeasurable measurableSet_Icc))).mpr ?_
+    refine ((integrable_indicator_iff measurableSet_Icc).mpr hg_L2_Icc).congr
+      (ae_of_all _ fun x ↦ ?_)
+    by_cases hx : x ∈ Set.Icc (0 : ℝ) 1 <;> simp [hx]
+  have hw_L2 : MemLp W 2 volume := by
+    have heq : W = F' - (Set.Icc (0 : ℝ) 1).indicator g := by
+      ext x
+      by_cases hx : x ∈ Set.Icc (0 : ℝ) 1 <;> simp [W, F', w, hx]
+    rw [heq]
+    exact hf'_L2.sub hg_ind_L2
+  obtain ⟨hW_int, hw_on_int, hw2_on_int⟩ := integrable_indicator_of_memLp_two hw_L2
+  have hw2_le : ∫ t in Set.Icc (0 : ℝ) 1, w t ^ 2 ≤ η ^ 2 := by
+    have h_int_sub : Integrable (fun x ↦ (F' x - g x) ^ 2) volume := by
+      have hg_sq : Integrable (fun x ↦ g x ^ 2) volume := by
+        simpa [pow_two] using
+          (memLp_two_iff_integrable_sq hg_cont.aestronglyMeasurable).mp
+            (by simpa [show (ENNReal.ofReal (2 : ℝ) : ℝ≥0∞) = 2 by norm_num] using hg_mem2)
+      have hF'_sq : Integrable (fun x ↦ F' x ^ 2) volume := by
+        simpa [pow_two] using hf'_L2.integrable_sq
+      refine (hF'_sq.const_mul 2 |>.add (hg_sq.const_mul 2)).mono'
+        ((hf'_L2.aestronglyMeasurable.sub hg_cont.aestronglyMeasurable).pow 2)
+        (ae_of_all _ fun x ↦ ?_)
+      dsimp only [Pi.add_apply]
+      rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
+      nlinarith [sq_nonneg (F' x + g x)]
+    calc ∫ t in Set.Icc (0 : ℝ) 1, w t ^ 2
+        = ∫ t in Set.Icc (0 : ℝ) 1, (F' t - g t) ^ 2 := by
+          refine setIntegral_congr_fun measurableSet_Icc fun t ht ↦ ?_
+          simp [w, F', Set.indicator_of_mem ht]
+      _ ≤ ∫ x, (F' x - g x) ^ 2 :=
+          setIntegral_le_integral h_int_sub (ae_of_all _ fun _ ↦ sq_nonneg _)
+      _ = ∫ x, ‖F' x - g x‖ ^ (2 : ℝ) := by
+          refine integral_congr_ae (ae_of_all _ fun x ↦ ?_)
+          dsimp only
+          symm
+          rw [Real.norm_eq_abs, ← Real.rpow_two]
+          norm_cast
+          exact sq_abs (F' x - g x)
+      _ ≤ η ^ 2 := hg_dist
+  have hfg_diff :
+      |(∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12 -
+          (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) / 12| ≤
+        (2 * M_fp * η + η ^ 2) / 12 := by
+    have h_fw : IntegrableOn (fun t ↦ f' t * w t) (Set.Icc (0 : ℝ) 1) volume := by
+      refine (hf'2_on_int.add hw2_on_int).mono'
+        (hf'_on_int.aestronglyMeasurable.mul hw_on_int.aestronglyMeasurable)
+        (ae_of_all _ fun t ↦ ?_)
+      dsimp only [Pi.add_apply]
+      rw [Real.norm_eq_abs, abs_mul]
+      nlinarith [sq_abs (f' t), sq_abs (w t), sq_nonneg (|f' t| - |w t|)]
+    have h_cs := abs_setIntegral_mul_le_sqrt measurableSet_Icc hf'2_on_int hw2_on_int h_fw
+    have h_sw_le : √(∫ t in Set.Icc (0 : ℝ) 1, w t ^ 2) ≤ η :=
+      (Real.sqrt_le_sqrt hw2_le).trans_eq (Real.sqrt_sq hη_pos.le)
+    have h_sub_eq :
+        (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) - ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2 =
+          (∫ t in Set.Icc (0 : ℝ) 1, w t ^ 2) - 2 * ∫ t in Set.Icc (0 : ℝ) 1, f' t * w t := by
+      have hexp : (fun t ↦ g t ^ 2 - f' t ^ 2) = fun t ↦ w t ^ 2 - 2 * (f' t * w t) := by
+        ext t; dsimp only [w]; ring
+      have hsub_i :
+          (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) - ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2 =
+            ∫ t in Set.Icc (0 : ℝ) 1, (g t ^ 2 - f' t ^ 2) :=
+        (integral_sub hg_L2_Icc hf'2_on_int).symm
+      rw [hsub_i, hexp, integral_sub hw2_on_int (h_fw.const_mul 2), integral_const_mul]
+    have hdiv_eq :
+        (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12 - (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) / 12 =
+          ((∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) - ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) / 12 := by
+      ring
+    rw [hdiv_eq, h_sub_eq, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 12)]
+    refine div_le_div_of_nonneg_right ?_ (by norm_num)
+    calc |(∫ t in Set.Icc (0 : ℝ) 1, w t ^ 2) - 2 * ∫ t in Set.Icc (0 : ℝ) 1, f' t * w t|
+        ≤ |∫ t in Set.Icc (0 : ℝ) 1, w t ^ 2| + |2 * ∫ t in Set.Icc (0 : ℝ) 1, f' t * w t| :=
+          abs_sub _ _
+      _ = (∫ t in Set.Icc (0 : ℝ) 1, w t ^ 2) + 2 * |∫ t in Set.Icc (0 : ℝ) 1, f' t * w t| := by
+          rw [abs_of_nonneg (setIntegral_nonneg measurableSet_Icc fun _ _ ↦ sq_nonneg _),
+            abs_mul, abs_of_pos two_pos]
+      _ ≤ η ^ 2 + 2 * (M_fp * η) :=
+          add_le_add hw2_le (mul_le_mul_of_nonneg_left
+            (h_cs.trans (mul_le_mul_of_nonneg_left h_sw_le hM_nn)) two_pos.le)
+      _ = 2 * M_fp * η + η ^ 2 := by ring
+  have hMg_le :
+      √(∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) ≤ M_fp + 1 := by
+    have h_tri : ∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2 ≤ (M_fp + 1) ^ 2 := by
+      have h_abs := abs_le.mp hfg_diff
+      have h1 : (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) ≤
+          (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) + (2 * M_fp * η + η ^ 2) := by
+        linarith [h_abs.2]
+      calc ∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2
+          ≤ M_fp ^ 2 + (2 * M_fp * η + η ^ 2) := by
+            simpa [M_fp, Real.sq_sqrt (setIntegral_nonneg measurableSet_Icc fun _ _ ↦ sq_nonneg _)]
+              using h1
+        _ ≤ M_fp ^ 2 + 2 * M_fp * 1 + 1 ^ 2 := by
+            nlinarith [hM_nn, hη_pos.le, hη_le1]
+        _ = (M_fp + 1) ^ 2 := by ring
+    exact (Real.sqrt_le_sqrt h_tri).trans_eq (Real.sqrt_sq (by linarith [hM_nn]))
+  have h_cont_tend := histogram_asymp_bias_continuous_aux hg_cont.continuousOn
+  set I_g : ℝ → ℝ := fun t ↦ ∫ u in (0 : ℝ)..t, g u
+  set I_w : ℝ → ℝ := fun t ↦ ∫ u in (0 : ℝ)..t, W u
+  have hIg_cont : Continuous I_g :=
+    intervalIntegral.continuous_primitive (fun _ _ ↦ hg_cont.intervalIntegrable _ _) 0
+  have hIw_cont : Continuous I_w :=
+    intervalIntegral.continuous_primitive (fun _ _ ↦ hW_int.intervalIntegrable) 0
+  have hε3 : 0 < min 1 (ε / 3) := lt_min zero_lt_one (div_pos hε (by norm_num))
+  obtain ⟨N, hN⟩ := (Metric.tendsto_atTop.mp h_cont_tend) (min 1 (ε / 3)) hε3
+  refine ⟨max N 1, fun m hm_ge ↦ ?_⟩
+  have hm : 0 < m := Nat.lt_of_lt_of_le Nat.zero_lt_one ((le_max_right N 1).trans hm_ge)
+  have hh_pos : 0 < binWidth m := inv_pos.mpr (Nat.cast_pos.mpr hm)
+  have hcont_m :
+      |(∫ t in Set.Icc (0 : ℝ) 1, (binAvg I_g m t - I_g t) ^ 2) / binWidth m ^ 2 -
+          (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12| < min 1 (ε / 3) := by
+    simpa only [Real.dist_eq] using hN m ((le_max_left N 1).trans hm_ge)
+  rw [Real.dist_eq]
+  have hf_eq (t : ℝ) (ht : t ∈ Set.Icc (0 : ℝ) 1) :
+      f t = f 0 + (I_g t + I_w t) := by
+    have hftc := hf_ftc t ht
+    have h_add : I_g t + I_w t = ∫ u in (0 : ℝ)..t, (g u + W u) :=
+      (intervalIntegral.integral_add (hg_cont.intervalIntegrable _ _)
+        hW_int.intervalIntegrable).symm
+    have h_congr : ∫ u in (0 : ℝ)..t, (g u + W u) = ∫ u in (0 : ℝ)..t, f' u := by
+      refine intervalIntegral.integral_congr fun u hu ↦ ?_
+      have hu_icc : u ∈ Set.Icc (0 : ℝ) 1 :=
+        Set.uIcc_subset_Icc ⟨le_rfl, zero_le_one⟩ ht hu
+      simp [W, w, Set.indicator_of_mem hu_icc]
+    linarith [hftc, h_add, h_congr]
+  have herr_eq :
+      Set.EqOn (fun t ↦ histMeanDensity ν m t - f t)
+        (fun t ↦ (binAvg I_g m t - I_g t) + (binAvg I_w m t - I_w t))
+        (Set.Icc (0 : ℝ) 1) := by
+    intro t ht
+    dsimp only
+    have hf0_bin : binAvg (fun x ↦ f 0 + (I_g x + I_w x)) m t =
+        f 0 + (binAvg I_g m t + binAvg I_w m t) := by
+      have h1 : binAvg (fun x ↦ f 0 + (I_g x + I_w x)) m t =
+          binAvg (fun _ ↦ f 0) m t + binAvg (fun x ↦ I_g x + I_w x) m t :=
+        binAvg_add (integrableOn_const (by simp))
+          ((hIg_cont.add hIw_cont).continuousOn.integrableOn_Icc) hm ht
+      rw [h1, binAvg_const hm ht,
+        binAvg_add hIg_cont.continuousOn.integrableOn_Icc hIw_cont.continuousOn.integrableOn_Icc
+          hm ht]
+    have hf_congr : binAvg f m t = binAvg (fun x ↦ f 0 + (I_g x + I_w x)) m t := by
+      have ht_icc : t ∈ ⋃ j : Fin m, histBin m j := by rwa [iUnion_histBin_eq_Icc hm]
+      obtain ⟨j, htj⟩ := Set.mem_iUnion.mp ht_icc
+      rw [binAvg_apply_of_mem htj, binAvg_apply_of_mem htj]
+      congr 1
+      exact setIntegral_congr_fun (measurableSet_histBin m j) fun s hs ↦
+        hf_eq s (histBin_subset_Icc hm j hs)
+    rw [← binAvg_eq_histMeanDensity hm hf ht, hf_congr, hf0_bin, hf_eq t ht]
+    ring
+  set eg : ℝ → ℝ := fun t ↦ binAvg I_g m t - I_g t
+  set ew : ℝ → ℝ := fun t ↦ binAvg I_w m t - I_w t
+  have heg_int : IntegrableOn (fun t ↦ eg t ^ 2) (Set.Icc (0 : ℝ) 1) volume :=
+    integrableOn_binAvg_sub_continuous hIg_cont.continuousOn hm
+  have hew_int : IntegrableOn (fun t ↦ ew t ^ 2) (Set.Icc (0 : ℝ) 1) volume :=
+    integrableOn_binAvg_sub_continuous hIw_cont.continuousOn hm
+  have hegw_int : IntegrableOn (fun t ↦ eg t * ew t) (Set.Icc (0 : ℝ) 1) volume := by
+    have h_meas : AEStronglyMeasurable (fun t ↦ eg t * ew t) (volume.restrict (Set.Icc 0 1)) := by
+      have h1 : Measurable (binAvg I_g m - I_g) := by
+        refine Finset.measurable_sum _ (fun j _ ↦ ?_) |>.sub hIg_cont.measurable
+        exact measurable_const.indicator (measurableSet_histBin m j)
+      have h2 : Measurable (binAvg I_w m - I_w) := by
+        refine Finset.measurable_sum _ (fun j _ ↦ ?_) |>.sub hIw_cont.measurable
+        exact measurable_const.indicator (measurableSet_histBin m j)
+      exact (h1.mul h2).aestronglyMeasurable
+    refine (heg_int.add hew_int).mono' h_meas (ae_of_all _ fun t ↦ ?_)
+    dsimp only [Pi.add_apply]
+    rw [Real.norm_eq_abs, abs_mul]
+    nlinarith [sq_abs (eg t), sq_abs (ew t), sq_nonneg (|eg t| - |ew t|)]
+  have hmain_eq :
+      (∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2) -
+          ∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2 =
+        (2 * ∫ t in Set.Icc (0 : ℝ) 1, eg t * ew t) + ∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2 := by
+    have h_sub :
+        ∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2 =
+          ∫ t in Set.Icc (0 : ℝ) 1, (eg t + ew t) ^ 2 :=
+      setIntegral_congr_fun measurableSet_Icc fun t ht ↦ congrArg (· ^ 2) (herr_eq ht)
+    have h_int_sum : IntegrableOn (fun t ↦ (eg t + ew t) ^ 2) (Set.Icc (0 : ℝ) 1) volume := by
+      refine (heg_int.add (hegw_int.const_mul 2) |>.add hew_int).congr_fun
+        (fun t _ ↦ by dsimp only [Pi.add_apply]; ring) measurableSet_Icc
+    have h_sub_i :
+        (∫ t in Set.Icc (0 : ℝ) 1, (eg t + ew t) ^ 2) - ∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2 =
+          ∫ t in Set.Icc (0 : ℝ) 1, ((eg t + ew t) ^ 2 - eg t ^ 2) :=
+      (integral_sub h_int_sum heg_int).symm
+    have h_exp :
+        ∫ t in Set.Icc (0 : ℝ) 1, ((eg t + ew t) ^ 2 - eg t ^ 2) =
+          ∫ t in Set.Icc (0 : ℝ) 1, (2 * (eg t * ew t) + ew t ^ 2) :=
+      setIntegral_congr_fun measurableSet_Icc fun t _ ↦ by ring
+    rw [h_sub, h_sub_i, h_exp, integral_add (hegw_int.const_mul 2) hew_int, integral_const_mul]
+  have hew_bound : ∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2 ≤ binWidth m ^ 2 * η ^ 2 :=
+    (integral_binAvg_antideriv_sub_sq_le hw_L2 hm).trans
+      (mul_le_mul_of_nonneg_left hw2_le (sq_nonneg _))
+  have hcs_egw := abs_setIntegral_mul_le_sqrt measurableSet_Icc heg_int hew_int hegw_int
+  have hAg_le : √((∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) / binWidth m ^ 2) ≤
+      √((M_fp + 1) ^ 2 / 12 + 1) := by
+    refine Real.sqrt_le_sqrt ?_
+    have h1 : (∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) / binWidth m ^ 2 ≤
+        (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12 + 1 := by
+      have h2 := (abs_le.mp hcont_m.le).2
+      linarith [min_le_left (1 : ℝ) (ε / 3)]
+    have h3 : (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12 ≤ (M_fp + 1) ^ 2 / 12 := by
+      refine div_le_div_of_nonneg_right ?_ (by norm_num)
+      calc ∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2
+          = (√(∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2)) ^ 2 :=
+            (Real.sq_sqrt (setIntegral_nonneg measurableSet_Icc fun _ _ ↦ sq_nonneg _)).symm
+        _ ≤ (M_fp + 1) ^ 2 := pow_le_pow_left₀ (Real.sqrt_nonneg _) hMg_le 2
+    linarith
+  have hdiff1 :
+      |(∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2) / binWidth m ^ 2 -
+          (∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) / binWidth m ^ 2| ≤
+        2 * √((M_fp + 1) ^ 2 / 12 + 1) * η + η ^ 2 := by
+    have h_div_eq :
+        (∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2) / binWidth m ^ 2 -
+            (∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) / binWidth m ^ 2 =
+          ((2 * ∫ t in Set.Icc (0 : ℝ) 1, eg t * ew t) + ∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2) /
+            binWidth m ^ 2 := by
+      rw [← sub_div, hmain_eq]
+    rw [h_div_eq, abs_div, abs_of_pos (sq_pos_of_pos hh_pos)]
+    have h1 : √(∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) ≤
+        binWidth m * √((M_fp + 1) ^ 2 / 12 + 1) := by
+      have hsq : √(∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) =
+          binWidth m * √((∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) / binWidth m ^ 2) := by
+        rw [Real.sqrt_div (setIntegral_nonneg measurableSet_Icc fun _ _ ↦ sq_nonneg _),
+          Real.sqrt_sq hh_pos.le]
+        field_simp [hh_pos.ne']
+      rw [hsq]
+      exact mul_le_mul_of_nonneg_left hAg_le hh_pos.le
+    have h2 : √(∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2) ≤ binWidth m * η := by
+      calc √(∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2)
+          ≤ √((binWidth m * η) ^ 2) := Real.sqrt_le_sqrt (hew_bound.trans_eq (by ring))
+        _ = binWidth m * η := Real.sqrt_sq (mul_nonneg hh_pos.le hη_pos.le)
+    calc |(2 * ∫ t in Set.Icc (0 : ℝ) 1, eg t * ew t) + ∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2| /
+            binWidth m ^ 2
+        ≤ (2 * |∫ t in Set.Icc (0 : ℝ) 1, eg t * ew t| +
+              ∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2) / binWidth m ^ 2 := by
+            refine div_le_div_of_nonneg_right ?_ (sq_nonneg _)
+            calc _ ≤ |2 * ∫ t in Set.Icc (0 : ℝ) 1, eg t * ew t| +
+                    |∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2| := abs_add_le _ _
+              _ = 2 * |∫ t in Set.Icc (0 : ℝ) 1, eg t * ew t| +
+                    ∫ t in Set.Icc (0 : ℝ) 1, ew t ^ 2 := by
+                  rw [abs_mul, abs_of_pos two_pos,
+                    abs_of_nonneg (setIntegral_nonneg measurableSet_Icc fun _ _ ↦ sq_nonneg _)]
+      _ ≤ (2 * (binWidth m * √((M_fp + 1) ^ 2 / 12 + 1) * (binWidth m * η)) +
+              binWidth m ^ 2 * η ^ 2) / binWidth m ^ 2 := by
+            refine div_le_div_of_nonneg_right (add_le_add ?_ hew_bound) (sq_nonneg _)
+            exact mul_le_mul_of_nonneg_left (hcs_egw.trans (mul_le_mul h1 h2 (Real.sqrt_nonneg _)
+              (by positivity))) two_pos.le
+      _ = 2 * √((M_fp + 1) ^ 2 / 12 + 1) * η + η ^ 2 := by field_simp [hh_pos.ne']
+  have htot :
+      |(∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2) / binWidth m ^ 2 -
+          (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) / 12| ≤
+        (2 * √((M_fp + 1) ^ 2 / 12 + 1) * η + η ^ 2) +
+          (min 1 (ε / 3) + (2 * M_fp * η + η ^ 2) / 12) := by
+    set X1 := (∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν m t - f t) ^ 2) / binWidth m ^ 2
+    set X2 := (∫ t in Set.Icc (0 : ℝ) 1, eg t ^ 2) / binWidth m ^ 2
+    set X3 := (∫ t in Set.Icc (0 : ℝ) 1, g t ^ 2) / 12
+    set X4 := (∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) / 12
+    have htri : |X1 - X4| ≤ |X1 - X2| + (|X2 - X3| + |X3 - X4|) := by
+      have hX : X1 - X4 = (X1 - X2) + ((X2 - X3) + (X3 - X4)) := by ring
+      rw [hX]
+      exact (abs_add_le _ _).trans (add_le_add le_rfl (abs_add_le _ _))
+    exact htri.trans (add_le_add hdiff1 (add_le_add hcont_m.le hfg_diff))
+  have h1 : min 1 (ε / 3) ≤ ε / 3 := min_le_right _ _
+  have h2 : (2 * √((M_fp + 1) ^ 2 / 12 + 1) * η + η ^ 2) +
+      (2 * M_fp * η + η ^ 2) / 12 ≤ C_lin * η := by
+    have hη_sq : η ^ 2 ≤ η := by nlinarith [hη_pos.le, hη_le1]
+    dsimp only [C_lin]
+    nlinarith [hM_nn, hη_pos.le, Real.sqrt_nonneg ((M_fp + 1) ^ 2 / 12 + 1)]
+  have h3 : C_lin * η ≤ ε / 2 := by
+    have h_le : η ≤ (ε / 2) / C_lin := min_le_right _ _
+    calc C_lin * η ≤ C_lin * ((ε / 2) / C_lin) :=
+          mul_le_mul_of_nonneg_left h_le hC_pos.le
+      _ = ε / 2 := by field_simp [hC_pos.ne']
+  linarith [htot, h1, h2, h3]
+
+private lemma hist_mise_conclusions_of_rel {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {f : ℝ → ℝ} {X : ℕ → Ω → ℝ} {m : ℕ → ℕ}
+    (hm_tend : Tendsto m atTop atTop) (hm_rate : Tendsto (fun n ↦ (m n : ℝ) / (n : ℝ)) atTop (𝓝 0))
+    (R_fp : ℝ)
+    (h_rel_tend :
+      Tendsto (fun n ↦
+          |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) atTop (𝓝 0)) :
+    (0 < R_fp →
+      Tendsto (fun n ↦
+        mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+          asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 1)) ∧
+    Tendsto (fun n ↦
+      mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω))) atTop (𝓝 0) := by
+  have hh_tend : Tendsto (fun n ↦ binWidth (m n)) atTop (𝓝 0) :=
+    tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.comp hm_tend)
+  have h_ev : ∀ᶠ n in atTop, 1 ≤ n ∧ 1 ≤ m n :=
+    (eventually_ge_atTop 1).and (hm_tend.eventually (eventually_ge_atTop 1))
+  have hnh_inv_tend : Tendsto (fun n : ℕ ↦ ((n : ℝ) * binWidth (m n))⁻¹) atTop (𝓝 0) := by
+    refine hm_rate.congr' ?_
+    filter_upwards [h_ev] with n ⟨hn1, hm1⟩
+    have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hm_ne : (m n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    unfold binWidth
+    field_simp [hn_ne, hm_ne]
+  have h_denom_tend :
+      Tendsto (fun n ↦ binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) atTop (𝓝 0) := by
+    simpa using (hh_tend.pow 2).add hnh_inv_tend
+  have h_asymp_tend :
+      Tendsto (fun n ↦ asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 0) := by
+    unfold asympHistMISE
+    simpa using (((hh_tend.pow 2).mul_const R_fp).div_const 12).add hnh_inv_tend
+  have h_diff_abs_tend :
+      Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))|) atTop (𝓝 0) := by
+    have hmul := h_rel_tend.mul h_denom_tend
+    rw [mul_zero] at hmul
+    refine hmul.congr' ?_
+    filter_upwards [h_ev] with n ⟨hn1, hm1⟩
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+    have hh_pos : 0 < binWidth (m n) := inv_pos.mpr (Nat.cast_pos.mpr (by omega))
+    have hD_pos : 0 < binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ := by positivity
+    exact div_mul_cancel₀ _ hD_pos.ne'
+  have h_diff_tend :
+      Tendsto (fun n ↦
+        mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+          asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 0) :=
+    tendsto_iff_norm_sub_tendsto_zero.mpr
+      (by simpa only [sub_zero, Real.norm_eq_abs] using h_diff_abs_tend)
+  have h_mise_tend :
+      Tendsto (fun n ↦ mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)))
+        atTop (𝓝 0) := by
+    have hsum := h_diff_tend.add h_asymp_tend
+    rw [zero_add] at hsum
+    exact hsum.congr fun n ↦ sub_add_cancel _ _
+  refine ⟨fun hR ↦ ?_, h_mise_tend⟩
+  set c : ℝ := min (R_fp / 12) 1
+  have hc_pos : 0 < c := lt_min (by positivity) zero_lt_one
+  have hc_le1 : c ≤ R_fp / 12 := min_le_left _ _
+  have hc_le2 : c ≤ 1 := min_le_right _ _
+  have h_ratio_bound :
+      ∀ᶠ n in atTop,
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n)) - 1| ≤
+          (|mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) / c := by
+    filter_upwards [h_ev] with n ⟨hn1, hm1⟩
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+    have hh_pos : 0 < binWidth (m n) := inv_pos.mpr (Nat.cast_pos.mpr (by omega))
+    have hnh_pos : 0 < ((n : ℝ) * binWidth (m n))⁻¹ := inv_pos.mpr (mul_pos hn_pos hh_pos)
+    have hD_pos : 0 < binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ := by positivity
+    have h_asymp_ge :
+        c * (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) ≤
+          asympHistMISE R_fp n (binWidth (m n)) := by
+      unfold asympHistMISE
+      calc c * (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)
+          = c * binWidth (m n) ^ 2 + c * ((n : ℝ) * binWidth (m n))⁻¹ := by ring
+        _ ≤ (R_fp / 12) * binWidth (m n) ^ 2 + 1 * ((n : ℝ) * binWidth (m n))⁻¹ :=
+            add_le_add (mul_le_mul_of_nonneg_right hc_le1 (sq_nonneg _))
+              (mul_le_mul_of_nonneg_right hc_le2 hnh_pos.le)
+        _ = binWidth (m n) ^ 2 * R_fp / 12 + ((n : ℝ) * binWidth (m n))⁻¹ := by ring
+    have h_asymp_pos : 0 < asympHistMISE R_fp n (binWidth (m n)) :=
+      lt_of_lt_of_le (mul_pos hc_pos hD_pos) h_asymp_ge
+    rw [show mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+          asympHistMISE R_fp n (binWidth (m n)) - 1 =
+        (mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+          asympHistMISE R_fp n (binWidth (m n))) /
+            asympHistMISE R_fp n (binWidth (m n)) by field_simp [h_asymp_pos.ne']]
+    rw [abs_div, abs_of_pos h_asymp_pos]
+    calc |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| / asympHistMISE R_fp n (binWidth (m n))
+        ≤ |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (c * (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) :=
+          div_le_div_of_nonneg_left (abs_nonneg _) (mul_pos hc_pos hD_pos) h_asymp_ge
+      _ = (|mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) / c := by
+          rw [mul_comm c, div_mul_eq_div_div]
+  have h_sub_tend :
+      Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n)) - 1|) atTop (𝓝 0) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+      (by simpa using h_rel_tend.div_const c)
+      (Eventually.of_forall fun _ ↦ abs_nonneg _) h_ratio_bound
+  exact tendsto_iff_norm_sub_tendsto_zero.mpr (by simpa only [Real.norm_eq_abs] using h_sub_tend)
+
+/-- **Asymptotic Histogram MISE Convergence under Sobolev `W^{1,2}([0,1])`**
+(Wasserman, Theorem 20.4):
+Extends `histogram_mise_asymptotic` from Lipschitz `f'` (`C^{1,1}`) to arbitrary absolutely
+continuous `[0, 1]`-supported densities `f` with `f' ∈ L²([0, 1])`
+(`∀ x ∈ [0, 1], f x - f 0 = ∫ u in 0..x, f' u`). -/
+theorem histogram_mise_asymptotic_of_sobolev {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf_ftc : ∀ x ∈ Set.Icc (0 : ℝ) 1, f x - f 0 = ∫ u in (0 : ℝ)..x, f' u)
+    (hf'_L2 : MemLp ((Set.Icc (0 : ℝ) 1).indicator f') 2 volume)
+    (m : ℕ → ℕ) (hm_tend : Tendsto m atTop atTop)
+    (hm_rate : Tendsto (fun n ↦ (m n : ℝ) / (n : ℝ)) atTop (𝓝 0)) :
+    let R_fp : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
+    Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| /
+          (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) atTop (𝓝 0) ∧
+      (0 < R_fp →
+        Tendsto (fun n ↦
+          mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 1)) ∧
+      Tendsto (fun n ↦
+        mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω))) atTop (𝓝 0) := by
+  intro R_fp
+  have hprob_nu : IsProbabilityMeasure ν := by
+    have hmap : IsProbabilityMeasure (P.map (X 0)) := inferInstance
+    rwa [hX_law 0] at hmap
+  obtain ⟨hF'_int, _, _⟩ := integrable_indicator_of_memLp_two hf'_L2
+  have hf_cont : ContinuousOn f (Set.Icc (0 : ℝ) 1) := by
+    have hprim : Continuous fun x ↦ f 0 + ∫ u in (0 : ℝ)..x, (Set.Icc (0 : ℝ) 1).indicator f' u :=
+      continuous_const.add
+        (intervalIntegral.continuous_primitive (fun _ _ ↦ hF'_int.intervalIntegrable) 0)
+    refine hprim.continuousOn.congr fun x hx ↦ ?_
+    have hcongr : ∫ u in (0 : ℝ)..x, (Set.Icc (0 : ℝ) 1).indicator f' u = ∫ u in (0 : ℝ)..x, f' u :=
+      intervalIntegral.integral_congr fun u hu ↦ by
+        rw [Set.indicator_of_mem (Set.uIcc_subset_Icc ⟨le_rfl, zero_le_one⟩ hx hu)]
+    linarith [hf_ftc x hx, hcongr]
+  have hf_L2 : MemLp f 2 volume := memLp_two_of_hasDensity_continuous_supp hf hf_cont hf_supp
+  set I_f2 : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f t ^ 2
+  have hbias_tend :
+      Tendsto (fun n ↦
+          (∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν (m n) t - f t) ^ 2) / binWidth (m n) ^ 2)
+        atTop (𝓝 (R_fp / 12)) :=
+    (histogram_asymp_bias_of_sobolev hf hf_ftc hf'_L2).comp hm_tend
+  have h_bias_zero :
+      Tendsto (fun n ↦
+          |(∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν (m n) t - f t) ^ 2) -
+              (binWidth (m n) ^ 2 / 12) * R_fp| / binWidth (m n) ^ 2) atTop (𝓝 0) := by
+    have hsub := hbias_tend.sub (tendsto_const_nhds (x := R_fp / 12))
+    rw [sub_self] at hsub
+    have hnorm := tendsto_iff_norm_sub_tendsto_zero.mp hsub
+    refine hnorm.congr' ?_
+    filter_upwards [hm_tend.eventually (eventually_ge_atTop 1)] with n hn1
+    have hm_pos : (0 : ℝ) < m n := Nat.cast_pos.mpr (by omega)
+    have hh_pos : 0 < binWidth (m n) := inv_pos.mpr hm_pos
+    have hdiv_sub :
+        (∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν (m n) t - f t) ^ 2) / binWidth (m n) ^ 2 -
+          R_fp / 12 =
+        ((∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν (m n) t - f t) ^ 2) -
+            (binWidth (m n) ^ 2 / 12) * R_fp) / binWidth (m n) ^ 2 := by
+      field_simp [hh_pos.ne']
+    rw [sub_zero, Real.norm_eq_abs, hdiv_sub, abs_div, abs_of_pos (sq_pos_of_pos hh_pos)]
+  have hh_tend : Tendsto (fun n ↦ binWidth (m n)) atTop (𝓝 0) :=
+    tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.comp hm_tend)
+  have hrhs_tend :
+      Tendsto (fun n ↦
+          |(∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν (m n) t - f t) ^ 2) -
+              (binWidth (m n) ^ 2 / 12) * R_fp| / binWidth (m n) ^ 2 +
+            I_f2 * binWidth (m n)) atTop (𝓝 0) := by
+    simpa only [add_zero, mul_zero] using h_bias_zero.add (hh_tend.const_mul I_f2)
+  have h_rel_bound :
+      ∀ᶠ n in atTop,
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| /
+          (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹) ≤
+        |(∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν (m n) t - f t) ^ 2) -
+            (binWidth (m n) ^ 2 / 12) * R_fp| / binWidth (m n) ^ 2 +
+          I_f2 * binWidth (m n) := by
+    filter_upwards [(eventually_ge_atTop 1).and (hm_tend.eventually (eventually_ge_atTop 1))]
+      with n ⟨hn1, hm1⟩
+    have hn : 0 < n := by omega
+    have hm : 0 < m n := by omega
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    have hh_pos : 0 < binWidth (m n) := inv_pos.mpr (Nat.cast_pos.mpr hm)
+    have hnh_pos : 0 < ((n : ℝ) * binWidth (m n))⁻¹ := inv_pos.mpr (mul_pos hn_pos hh_pos)
+    have hD_pos : 0 < binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹ := by positivity
+    obtain ⟨hmise_eq, _⟩ := histogram_mise_decomp hn hm
+      (fun i ↦ hX_meas i) (fun i ↦ hX_law i) (hX_indep.precomp Fin.val_injective) hf hf_supp hf_L2
+    obtain ⟨_, _, hvar_lo, hvar_hi⟩ := histogram_variance_sub_inv_le hn hm hf hf_supp hf_L2
+    set biasTerm : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, (histMeanDensity ν (m n) t - f t) ^ 2
+    set varTerm : ℝ :=
+      ∑ j : Fin (m n), histBinProb ν (m n) j * (1 - histBinProb ν (m n) j) /
+        ((n : ℝ) * binWidth (m n))
+    set asympBias : ℝ := (binWidth (m n) ^ 2 / 12) * R_fp
+    set asympVar : ℝ := ((n : ℝ) * binWidth (m n))⁻¹
+    have hvar_abs : |varTerm - asympVar| ≤ (n : ℝ)⁻¹ * I_f2 := by
+      rw [abs_sub_comm, abs_of_nonneg hvar_lo]; exact hvar_hi
+    have hdiff :
+        mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n)) =
+          (biasTerm - asympBias) + (varTerm - asympVar) := by
+      rw [hmise_eq]; unfold asympHistMISE; dsimp only [biasTerm, varTerm, asympBias, asympVar]; ring
+    have h1 :
+        |biasTerm - asympBias| / (binWidth (m n) ^ 2 + asympVar) ≤
+          |biasTerm - asympBias| / binWidth (m n) ^ 2 :=
+      div_le_div_of_nonneg_left (abs_nonneg _) (sq_pos_of_pos hh_pos)
+        (le_add_of_nonneg_right hnh_pos.le)
+    have h2 :
+        |varTerm - asympVar| / (binWidth (m n) ^ 2 + asympVar) ≤ I_f2 * binWidth (m n) := by
+      have hI_nn : 0 ≤ I_f2 := setIntegral_nonneg measurableSet_Icc fun _ _ ↦ sq_nonneg _
+      calc |varTerm - asympVar| / (binWidth (m n) ^ 2 + asympVar)
+          ≤ ((n : ℝ)⁻¹ * I_f2) / asympVar :=
+            div_le_div₀ (by positivity) hvar_abs
+              hnh_pos (le_add_of_nonneg_left (sq_nonneg _))
+        _ = I_f2 * binWidth (m n) := by
+            dsimp only [asympVar]; field_simp [hn_pos.ne', hh_pos.ne']
+    calc |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| / (binWidth (m n) ^ 2 + asympVar)
+        ≤ (|biasTerm - asympBias| + |varTerm - asympVar|) / (binWidth (m n) ^ 2 + asympVar) := by
+          rw [hdiff]; exact div_le_div_of_nonneg_right (abs_add_le _ _) hD_pos.le
+      _ = |biasTerm - asympBias| / (binWidth (m n) ^ 2 + asympVar) +
+            |varTerm - asympVar| / (binWidth (m n) ^ 2 + asympVar) := by ring
+      _ ≤ |biasTerm - asympBias| / binWidth (m n) ^ 2 + I_f2 * binWidth (m n) := add_le_add h1 h2
+  have h_rel_tend :
+      Tendsto (fun n ↦
+          |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+              asympHistMISE R_fp n (binWidth (m n))| /
+            (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) atTop (𝓝 0) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs_tend
+      (Eventually.of_forall fun n ↦
+        div_nonneg (abs_nonneg _)
+          (add_nonneg (sq_nonneg _)
+            (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg _)
+              (inv_nonneg.mpr (Nat.cast_nonneg _))))))
+      h_rel_bound
+  exact ⟨h_rel_tend, hist_mise_conclusions_of_rel hm_tend hm_rate R_fp h_rel_tend⟩
+
+private lemma histogram_optimal_rate_of_asymp {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {f : ℝ → ℝ} {X : ℕ → Ω → ℝ} {R_fp : ℝ} (hR : 0 < R_fp)
+    (h_asymp_fn :
+      ∀ (m : ℕ → ℕ), Tendsto m atTop atTop →
+        Tendsto (fun n ↦ (m n : ℝ) / (n : ℝ)) atTop (𝓝 0) →
+        Tendsto (fun n ↦
+          mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 1)) :
+    let m_opt : ℕ → ℕ := fun n ↦ max 1 (Nat.ceil ((histOptimalBinWidth R_fp n)⁻¹))
+    Tendsto (fun n ↦
+      mise P f (fun ω ↦ histogramEstimator (m_opt n) (fun i : Fin n ↦ X i ω)) /
+        (((R_fp / 4) * (6 / R_fp) ^ ((2 : ℝ) / 3)) * (n : ℝ) ^ (-(2 : ℝ) / 3)))
+      atTop (𝓝 1) := by
+  intro m_opt
+  set h_opt : ℕ → ℝ := histOptimalBinWidth R_fp
+  have hR_ne : R_fp ≠ 0 := hR.ne'
+  have h_inner_tend : Tendsto (fun n : ℕ ↦ 6 / ((n : ℝ) * R_fp)) atTop (𝓝 0) :=
+    tendsto_const_nhds.div_atTop
+      (Tendsto.atTop_mul_const hR tendsto_natCast_atTop_atTop)
+  have hh_opt_tend : Tendsto h_opt atTop (𝓝 0) := by
+    have hpow := h_inner_tend.rpow_const (p := (1 : ℝ) / 3) (Or.inr (by norm_num))
+    rw [Real.zero_rpow (by norm_num)] at hpow
+    exact hpow
+  have hh_opt_pos : ∀ᶠ n in atTop, 0 < h_opt n := by
+    filter_upwards [eventually_ge_atTop 1] with n hn
+    exact (histogram_mise_optimal_binwidth (by omega : 0 < n) hR).1
+  have hh_inv_tend : Tendsto (fun n ↦ (h_opt n)⁻¹) atTop atTop :=
+    tendsto_inv_nhdsGT_zero.comp
+      (tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ hh_opt_tend hh_opt_pos)
+  have hm_tend : Tendsto m_opt atTop atTop := by
+    refine tendsto_atTop_atTop.mpr fun K ↦ ?_
+    obtain ⟨N, hN⟩ := eventually_atTop.mp (hh_inv_tend.eventually (eventually_ge_atTop (K : ℝ)))
+    refine ⟨N, fun n hn ↦ ?_⟩
+    have hle : K ≤ Nat.ceil ((h_opt n)⁻¹) := by
+      exact_mod_cast (hN n hn).trans (Nat.le_ceil _)
+    exact hle.trans (le_max_right _ _)
+  have hnh_tend : Tendsto (fun n : ℕ ↦ (n : ℝ) * h_opt n) atTop atTop := by
+    have hcube_tend : Tendsto (fun n : ℕ ↦ ((n : ℝ) * h_opt n) ^ 3) atTop atTop := by
+      have h_eq : ∀ᶠ n : ℕ in atTop, ((n : ℝ) * h_opt n) ^ 3 = (6 / R_fp) * (n : ℝ) ^ 2 := by
+        filter_upwards [eventually_ge_atTop (1 : ℕ)] with n hn
+        have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+        have hnn : (0 : ℝ) ≤ 6 / ((n : ℝ) * R_fp) := by positivity
+        have h_cubed : h_opt n ^ 3 = 6 / ((n : ℝ) * R_fp) := by
+          calc h_opt n ^ 3 = ((6 / ((n : ℝ) * R_fp)) ^ ((1 : ℝ) / 3)) ^ (3 : ℝ) := by norm_cast
+            _ = (6 / ((n : ℝ) * R_fp)) ^ (((1 : ℝ) / 3) * 3) := (Real.rpow_mul hnn _ _).symm
+            _ = 6 / ((n : ℝ) * R_fp) := by norm_num
+        rw [mul_pow, h_cubed]
+        field_simp [hn_pos.ne', hR_ne]
+      refine Tendsto.congr' (EventuallyEq.symm h_eq) ?_
+      exact Tendsto.const_mul_atTop (div_pos (by norm_num) hR)
+        ((tendsto_pow_atTop (by norm_num)).comp tendsto_natCast_atTop_atTop)
+    refine tendsto_atTop_atTop.mpr fun K ↦ ?_
+    obtain ⟨N, hN⟩ := eventually_atTop.mp
+      ((hcube_tend.eventually (eventually_ge_atTop ((max K 0) ^ 3))).and
+        (hh_opt_pos.and (eventually_ge_atTop 1)))
+    refine ⟨N, fun n hn ↦ ?_⟩
+    obtain ⟨hcube, hh_pos, _⟩ := hN n hn
+    have hnn : 0 ≤ (n : ℝ) * h_opt n := mul_nonneg (Nat.cast_nonneg n) hh_pos.le
+    have hle : max K 0 ≤ (n : ℝ) * h_opt n := by
+      by_contra hlt
+      have h1 : (n : ℝ) * h_opt n < max K 0 := lt_of_not_ge hlt
+      have : ((n : ℝ) * h_opt n) ^ 3 < (max K 0) ^ 3 := pow_lt_pow_left₀ h1 hnn (by norm_num)
+      linarith
+    exact (le_max_left K 0).trans hle
+  have hm_ev_ceil : ∀ᶠ n in atTop, m_opt n = Nat.ceil ((h_opt n)⁻¹) := by
+    filter_upwards [hh_inv_tend.eventually (eventually_ge_atTop (1 : ℝ))] with n hn
+    exact max_eq_right (Nat.one_le_cast.mp (hn.trans (Nat.le_ceil _)))
+  have hm_rate : Tendsto (fun n ↦ (m_opt n : ℝ) / (n : ℝ)) atTop (𝓝 0) := by
+    have h_ub :
+        ∀ᶠ n in atTop,
+          (m_opt n : ℝ) / (n : ℝ) ≤ ((n : ℝ) * h_opt n)⁻¹ + (n : ℝ)⁻¹ := by
+      filter_upwards [hm_ev_ceil, hh_opt_pos, eventually_ge_atTop 1] with n hmeq hh_pos hn1
+      have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+      have hceil_lt : (m_opt n : ℝ) < (h_opt n)⁻¹ + 1 := by
+        rw [hmeq]; exact Nat.ceil_lt_add_one (inv_nonneg.mpr hh_pos.le)
+      calc (m_opt n : ℝ) / (n : ℝ)
+          ≤ ((h_opt n)⁻¹ + 1) / (n : ℝ) := div_le_div_of_nonneg_right hceil_lt.le hn_pos.le
+        _ = ((n : ℝ) * h_opt n)⁻¹ + (n : ℝ)⁻¹ := by field_simp [hn_pos.ne', hh_pos.ne']
+    have hrhs : Tendsto (fun n : ℕ ↦ ((n : ℝ) * h_opt n)⁻¹ + (n : ℝ)⁻¹) atTop (𝓝 0) := by
+      simpa using (tendsto_inv_atTop_zero.comp hnh_tend).add
+        (tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop)
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs
+      (Eventually.of_forall fun n ↦ div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) h_ub
+  have h_asymp := h_asymp_fn m_opt hm_tend hm_rate
+  have hr_tend : Tendsto (fun n ↦ binWidth (m_opt n) / h_opt n) atTop (𝓝 1) := by
+    have hprod_lo : ∀ᶠ n in atTop, 1 ≤ (m_opt n : ℝ) * h_opt n := by
+      filter_upwards [hm_ev_ceil, hh_opt_pos] with n hmeq hh_pos
+      have hm_ge : (h_opt n)⁻¹ ≤ (m_opt n : ℝ) := by rw [hmeq]; exact Nat.le_ceil _
+      calc (1 : ℝ) = (h_opt n)⁻¹ * h_opt n := (inv_mul_cancel₀ hh_pos.ne').symm
+        _ ≤ (m_opt n : ℝ) * h_opt n := mul_le_mul_of_nonneg_right hm_ge hh_pos.le
+    have hprod_hi : ∀ᶠ n in atTop, (m_opt n : ℝ) * h_opt n ≤ 1 + h_opt n := by
+      filter_upwards [hm_ev_ceil, hh_opt_pos] with n hmeq hh_pos
+      have hm_lt : (m_opt n : ℝ) < (h_opt n)⁻¹ + 1 := by
+        rw [hmeq]; exact Nat.ceil_lt_add_one (inv_nonneg.mpr hh_pos.le)
+      calc (m_opt n : ℝ) * h_opt n
+          ≤ ((h_opt n)⁻¹ + 1) * h_opt n := mul_le_mul_of_nonneg_right hm_lt.le hh_pos.le
+        _ = 1 + h_opt n := by field_simp [hh_pos.ne']
+    have hinv_tend :=
+      (tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+        (by simpa using tendsto_const_nhds.add hh_opt_tend) hprod_lo hprod_hi).inv₀ one_ne_zero
+    rw [inv_one] at hinv_tend
+    refine hinv_tend.congr fun n ↦ ?_
+    unfold binWidth; rw [mul_inv, div_eq_mul_inv]
+  have h_ratio_asymp :
+      Tendsto (fun n ↦ asympHistMISE R_fp n (binWidth (m_opt n)) /
+        asympHistMISE R_fp n (h_opt n)) atTop (𝓝 1) := by
+    have h_eq :
+        ∀ᶠ n in atTop,
+          asympHistMISE R_fp n (binWidth (m_opt n)) / asympHistMISE R_fp n (h_opt n) =
+            (binWidth (m_opt n) / h_opt n) ^ 2 / 3 +
+              2 / (3 * (binWidth (m_opt n) / h_opt n)) := by
+      filter_upwards [eventually_ge_atTop 1, hh_opt_pos] with n hn1 hh_pos
+      have hn : 0 < n := by omega
+      have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+      have hb_pos : 0 < binWidth (m_opt n) := inv_pos.mpr (by positivity)
+      have h_cubed : h_opt n ^ 3 = 6 / ((n : ℝ) * R_fp) := by
+        have hnn : (0 : ℝ) ≤ 6 / ((n : ℝ) * R_fp) := by positivity
+        calc h_opt n ^ 3 = ((6 / ((n : ℝ) * R_fp)) ^ ((1 : ℝ) / 3)) ^ (3 : ℝ) := by norm_cast
+          _ = (6 / ((n : ℝ) * R_fp)) ^ (((1 : ℝ) / 3) * 3) := (Real.rpow_mul hnn _ _).symm
+          _ = 6 / ((n : ℝ) * R_fp) := by norm_num
+      have hn_inv : (n : ℝ)⁻¹ = (R_fp / 6) * h_opt n ^ 3 := by
+        rw [h_cubed]; field_simp [hn_pos.ne', hR_ne]
+      have hopt_sq : asympHistMISE R_fp n (h_opt n) = (R_fp / 4) * h_opt n ^ 2 := by
+        unfold asympHistMISE; rw [mul_inv, hn_inv]; field_simp [hh_pos.ne']; ring
+      have h_r : binWidth (m_opt n) = (binWidth (m_opt n) / h_opt n) * h_opt n := by
+        field_simp [hh_pos.ne']
+      rw [hopt_sq]; unfold asympHistMISE; rw [h_r, mul_inv, mul_inv, hn_inv]
+      have hr_ne : binWidth (m_opt n) / h_opt n ≠ 0 := (div_pos hb_pos hh_pos).ne'
+      field_simp [hh_pos.ne', hr_ne, hR_ne]; ring
+    have h_lim :
+        Tendsto (fun n ↦ (binWidth (m_opt n) / h_opt n) ^ 2 / 3 +
+          2 / (3 * (binWidth (m_opt n) / h_opt n))) atTop (𝓝 (1 ^ 2 / 3 + 2 / (3 * 1))) :=
+      ((hr_tend.pow 2).div_const 3).add
+        (tendsto_const_nhds.div (hr_tend.const_mul 3) (by norm_num))
+    rw [show (1 : ℝ) ^ 2 / 3 + 2 / (3 * 1) = 1 by norm_num] at h_lim
+    exact h_lim.congr' (EventuallyEq.symm h_eq)
+  have h_prod := h_asymp.mul h_ratio_asymp
+  rw [one_mul] at h_prod
+  refine h_prod.congr' ?_
+  filter_upwards [eventually_ge_atTop 1] with n hn1
+  have hn : 0 < n := by omega
+  obtain ⟨_, _, hopt_val⟩ := histogram_mise_optimal_binwidth hn hR
+  have h_pos_asymp : 0 < asympHistMISE R_fp n (binWidth (m_opt n)) := by
+    unfold asympHistMISE
+    have hm_pos : 0 < (m_opt n : ℝ) := by positivity
+    have hb_pos : 0 < binWidth (m_opt n) := inv_pos.mpr hm_pos
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    positivity
+  have hopt_val' : asympHistMISE R_fp n (h_opt n) =
+      ((R_fp / 4) * (6 / R_fp) ^ ((2 : ℝ) / 3)) * (n : ℝ) ^ (-(2 : ℝ) / 3) := hopt_val
+  rw [← hopt_val']
+  field_simp [h_pos_asymp.ne']
+
+/-- **Achievable `n^{-2/3}` Optimal Histogram MISE Rate under Sobolev `W^{1,2}([0,1])`**
+(Wasserman, Theorem 20.4). -/
+theorem histogram_mise_optimal_rate_of_sobolev {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf_ftc : ∀ x ∈ Set.Icc (0 : ℝ) 1, f x - f 0 = ∫ u in (0 : ℝ)..x, f' u)
+    (hf'_L2 : MemLp ((Set.Icc (0 : ℝ) 1).indicator f') 2 volume)
+    (hR : 0 < ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) :
+    let R_fp : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
+    let m_opt : ℕ → ℕ := fun n ↦ max 1 (Nat.ceil ((histOptimalBinWidth R_fp n)⁻¹))
+    Tendsto (fun n ↦
+      mise P f (fun ω ↦ histogramEstimator (m_opt n) (fun i : Fin n ↦ X i ω)) /
+        (((R_fp / 4) * (6 / R_fp) ^ ((2 : ℝ) / 3)) * (n : ℝ) ^ (-(2 : ℝ) / 3)))
+      atTop (𝓝 1) :=
+  histogram_optimal_rate_of_asymp hR fun m hm_tend hm_rate ↦
+    (histogram_mise_asymptotic_of_sobolev hX_meas hX_law hX_indep hf hf_supp hf_ftc hf'_L2
+      m hm_tend hm_rate).2.1 hR
+
+private lemma sobolev_of_C1 {f f' : ℝ → ℝ}
+    (hf' : ∀ x ∈ Set.Icc (0 : ℝ) 1, HasDerivWithinAt f (f' x) (Set.Icc (0 : ℝ) 1) x)
+    (hcont' : ContinuousOn f' (Set.Icc (0 : ℝ) 1)) :
+    (∀ x ∈ Set.Icc (0 : ℝ) 1, f x - f 0 = ∫ u in (0 : ℝ)..x, f' u) ∧
+      MemLp ((Set.Icc (0 : ℝ) 1).indicator f') 2 volume := by
+  refine ⟨fun x hx ↦ ?_, ?_⟩
+  · have hf_cont : ContinuousOn f (Set.Icc (0 : ℝ) 1) :=
+      fun y hy ↦ (hf' y hy).continuousWithinAt
+    have h_uIcc_sub : Set.uIcc (0 : ℝ) x ⊆ Set.Icc (0 : ℝ) 1 :=
+      Set.uIcc_subset_Icc ⟨le_rfl, zero_le_one⟩ hx
+    have hderiv_oi :
+        ∀ s ∈ Set.Ioo (min 0 x) (max 0 x), HasDerivWithinAt f (f' s) (Set.Ioi s) s := by
+      intro s hs
+      have hs_mem : s ∈ Set.Ioo (0 : ℝ) 1 :=
+        ⟨lt_of_le_of_lt (le_min le_rfl hx.1) hs.1, lt_of_lt_of_le hs.2 (max_le zero_le_one hx.2)⟩
+      exact ((hf' s (Set.Ioo_subset_Icc_self hs_mem)).hasDerivAt
+        (Icc_mem_nhds hs_mem.1 hs_mem.2)).hasDerivWithinAt
+    exact (intervalIntegral.integral_eq_sub_of_hasDeriv_right (hf_cont.mono h_uIcc_sub)
+      hderiv_oi (hcont'.mono h_uIcc_sub).intervalIntegrable).symm
+  · refine (memLp_two_iff_integrable_sq
+      ((aestronglyMeasurable_indicator_iff measurableSet_Icc).mpr
+        (hcont'.aestronglyMeasurable measurableSet_Icc))).mpr ?_
+    refine ((integrable_indicator_iff measurableSet_Icc).mpr
+      ((hcont'.pow 2).integrableOn_Icc)).congr (ae_of_all _ fun x ↦ ?_)
+    by_cases hx : x ∈ Set.Icc (0 : ℝ) 1 <;> simp [hx]
+
+/-- **Asymptotic Histogram MISE Convergence for `C^1([0,1])` Densities**
+(Wasserman, Theorem 20.4): drops the Lipschitz-`f'` (`C^{1,1}`) and boundedness premises of
+`histogram_mise_asymptotic` via reduction to `histogram_mise_asymptotic_of_sobolev`. -/
+theorem histogram_mise_asymptotic_of_C1 {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf' : ∀ x ∈ Set.Icc (0 : ℝ) 1, HasDerivWithinAt f (f' x) (Set.Icc (0 : ℝ) 1) x)
+    (hcont' : ContinuousOn f' (Set.Icc (0 : ℝ) 1))
+    (m : ℕ → ℕ) (hm_tend : Tendsto m atTop atTop)
+    (hm_rate : Tendsto (fun n ↦ (m n : ℝ) / (n : ℝ)) atTop (𝓝 0)) :
+    let R_fp : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
+    Tendsto (fun n ↦
+        |mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) -
+            asympHistMISE R_fp n (binWidth (m n))| /
+          (binWidth (m n) ^ 2 + ((n : ℝ) * binWidth (m n))⁻¹)) atTop (𝓝 0) ∧
+      (0 < R_fp →
+        Tendsto (fun n ↦
+          mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω)) /
+            asympHistMISE R_fp n (binWidth (m n))) atTop (𝓝 1)) ∧
+      Tendsto (fun n ↦
+        mise P f (fun ω ↦ histogramEstimator (m n) (fun i : Fin n ↦ X i ω))) atTop (𝓝 0) :=
+  let ⟨hf_ftc, hf'_L2⟩ := sobolev_of_C1 hf' hcont'
+  histogram_mise_asymptotic_of_sobolev hX_meas hX_law hX_indep hf hf_supp hf_ftc hf'_L2
+    m hm_tend hm_rate
+
+/-- **Achievable `n^{-2/3}` Optimal Histogram MISE Rate for `C^1([0,1])` Densities**
+(Wasserman, Theorem 20.4). -/
+theorem histogram_mise_optimal_rate_of_C1 {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    (hf_supp : ∀ t ∉ Set.Icc (0 : ℝ) 1, f t = 0)
+    (hf' : ∀ x ∈ Set.Icc (0 : ℝ) 1, HasDerivWithinAt f (f' x) (Set.Icc (0 : ℝ) 1) x)
+    (hcont' : ContinuousOn f' (Set.Icc (0 : ℝ) 1))
+    (hR : 0 < ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2) :
+    let R_fp : ℝ := ∫ t in Set.Icc (0 : ℝ) 1, f' t ^ 2
+    let m_opt : ℕ → ℕ := fun n ↦ max 1 (Nat.ceil ((histOptimalBinWidth R_fp n)⁻¹))
+    Tendsto (fun n ↦
+      mise P f (fun ω ↦ histogramEstimator (m_opt n) (fun i : Fin n ↦ X i ω)) /
+        (((R_fp / 4) * (6 / R_fp) ^ ((2 : ℝ) / 3)) * (n : ℝ) ^ (-(2 : ℝ) / 3)))
+      atTop (𝓝 1) :=
+  let ⟨hf_ftc, hf'_L2⟩ := sobolev_of_C1 hf' hcont'
+  histogram_mise_optimal_rate_of_sobolev hX_meas hX_law hX_indep hf hf_supp hf_ftc hf'_L2 hR
+
+/-- Fine `O((log n)^{-2})` relative multiplicative step for continuous-bandwidth Stone chaining
+(Wasserman, Theorem 20.16). -/
+noncomputable def stoneFineStep (n : ℕ) : ℝ :=
+  (Real.log (max (n : ℝ) 5)) ^ (-2 : ℝ)
+
+/-- Fine `O((log n)^3)` geometric bandwidth grid covering `[n^{-1+δ}, n^{-δ}]` with multiplicative
+spacing `1 + (log n)^{-2}` for continuous-bandwidth Stone's theorem (Wasserman, Theorem 20.16). -/
+noncomputable def stoneFineGeometricGrid (δ : ℝ) (n : ℕ) : Finset ℝ :=
+  let m_n : ℝ := max (n : ℝ) 5
+  let rho : ℝ := stoneFineStep n
+  let K_n : ℕ := Nat.floor ((1 - 2 * δ) * Real.log m_n / Real.log (1 + rho))
+  (Finset.range (K_n + 1)).image (fun k : ℕ ↦ m_n ^ (-1 + δ) * (1 + rho) ^ k)
+
+private lemma stoneFineStep_pos_lt_one (n : ℕ) :
+    0 < stoneFineStep n ∧ stoneFineStep n < 1 := by
+  have h12 : (1 / 2 : ℝ) ≤ Real.exp (-(1 / 2 : ℝ)) := by
+    linarith [Real.add_one_le_exp (-(1 / 2 : ℝ))]
+  have hexp_neg1 : (1 / 4 : ℝ) ≤ Real.exp (-(1 : ℝ)) := by
+    rw [show -(1 : ℝ) = -(1 / 2 : ℝ) + -(1 / 2 : ℝ) by ring, Real.exp_add]
+    nlinarith
+  have hexp1 : Real.exp 1 ≤ 4 := by
+    rw [show (1 : ℝ) = -(-(1 : ℝ)) by ring, Real.exp_neg]
+    exact (inv_le_iff_one_le_mul₀ (Real.exp_pos _)).mpr (by linarith)
+  have hlog5 : 1 < Real.log 5 := by
+    rw [Real.lt_log_iff_exp_lt (by norm_num)]
+    linarith
+  have hlog_ge : 1 < Real.log (max (n : ℝ) 5) :=
+    hlog5.trans_le (Real.log_le_log (by norm_num) (le_max_right _ _))
+  have hpos : 0 < stoneFineStep n := Real.rpow_pos_of_pos (zero_lt_one.trans hlog_ge) _
+  have hlt1 : stoneFineStep n < 1 := by
+    unfold stoneFineStep
+    rw [Real.rpow_neg (zero_lt_one.trans hlog_ge).le, Real.rpow_two]
+    exact inv_lt_one_of_one_lt₀ (one_lt_pow₀ hlog_ge (by norm_num))
+  exact ⟨hpos, hlt1⟩
+
+private lemma stoneFineGeometricGrid_props {δ : ℝ} (hδ : δ ∈ Set.Ioo (0 : ℝ) (1 / 2)) :
+    let H : ℕ → Finset ℝ := stoneFineGeometricGrid δ
+    ∃ hH : ∀ n, (H n).Nonempty,
+      (∀ n, ∀ h ∈ H n, 0 < h) ∧
+      (∀ n : ℕ, 5 ≤ n → ∀ h ∈ H n, h ∈ Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ))) ∧
+      (∀ n : ℕ, 5 ≤ n → ∀ h ∈ Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ)),
+        ∃ h₁ ∈ H n, h₁ ≤ h ∧ h ≤ (1 + stoneFineStep n) * h₁) ∧
+      Tendsto (fun n ↦ (H n).sup' (hH n) id) Filter.atTop (𝓝 0) ∧
+      Tendsto (fun n ↦ ∑ h ∈ H n, (h + (n : ℝ)⁻¹)) Filter.atTop (𝓝 0) ∧
+      Tendsto (fun n ↦ ((H n).card : ℝ) * stoneFineStep n ^ 2) Filter.atTop (𝓝 0) := by
+  intro H
+  have h12δ_pos : 0 < 1 - 2 * δ := by linarith [hδ.2]
+  have hm_ge5 (n : ℕ) : (5 : ℝ) ≤ max (n : ℝ) 5 := le_max_right _ _
+  have hm_pos (n : ℕ) : 0 < max (n : ℝ) 5 := lt_of_lt_of_le (by norm_num) (hm_ge5 n)
+  have hH : ∀ n, (H n).Nonempty := fun n ↦
+    Finset.Nonempty.image ⟨0, Finset.mem_range.mpr (Nat.zero_lt_succ _)⟩ _
+  have hH_pos : ∀ n, ∀ h ∈ H n, 0 < h := by
+    intro n h hh
+    obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp hh
+    have hrho := (stoneFineStep_pos_lt_one n).1
+    exact mul_pos (Real.rpow_pos_of_pos (hm_pos n) _) (pow_pos (by linarith) _)
+  have hH_icc : ∀ n : ℕ, 5 ≤ n → ∀ h ∈ H n,
+      h ∈ Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ)) := by
+    intro n hn5 h hh
+    have hm_eq : max (n : ℝ) 5 = (n : ℝ) := max_eq_left (by exact_mod_cast hn5)
+    have hn_pos : (0 : ℝ) < n := lt_of_lt_of_le (by norm_num : (0 : ℝ) < 5) (by exact_mod_cast hn5)
+    have hlogn_nn : 0 ≤ Real.log (n : ℝ) := Real.log_nonneg (by exact_mod_cast (by omega : 1 ≤ n))
+    obtain ⟨h_rpos, _⟩ := stoneFineStep_pos_lt_one n
+    have hlog1r_pos : 0 < Real.log (1 + stoneFineStep n) := Real.log_pos (by linarith)
+    obtain ⟨k, hk_mem, rfl⟩ := Finset.mem_image.mp hh
+    rw [hm_eq] at hk_mem ⊢
+    have hk_le : (k : ℝ) ≤ (1 - 2 * δ) * Real.log (n : ℝ) / Real.log (1 + stoneFineStep n) := by
+      have hk_nat :
+          k ≤ Nat.floor ((1 - 2 * δ) * Real.log (n : ℝ) / Real.log (1 + stoneFineStep n)) :=
+        Nat.lt_succ_iff.mp (Finset.mem_range.mp hk_mem)
+      exact (Nat.cast_le.mpr hk_nat).trans (Nat.floor_le (by positivity))
+    have hpow_lo : (n : ℝ) ^ (-1 + δ) ≤ (n : ℝ) ^ (-1 + δ) * (1 + stoneFineStep n) ^ k :=
+      le_mul_of_one_le_right (Real.rpow_pos_of_pos hn_pos _).le (one_le_pow₀ (by linarith))
+    have hpow_hi : (n : ℝ) ^ (-1 + δ) * (1 + stoneFineStep n) ^ k ≤ (n : ℝ) ^ (-δ) := by
+      have hk_log : (k : ℝ) * Real.log (1 + stoneFineStep n) ≤ (1 - 2 * δ) * Real.log (n : ℝ) :=
+        (le_div_iff₀ hlog1r_pos).mp hk_le
+      have h1rk_le : (1 + stoneFineStep n) ^ k ≤ (n : ℝ) ^ (1 - 2 * δ) := by
+        have h1 : (1 + stoneFineStep n) ^ k =
+            Real.exp ((k : ℝ) * Real.log (1 + stoneFineStep n)) := by
+          rw [← Real.rpow_natCast, Real.rpow_def_of_pos (by linarith), mul_comm]
+        have h2 : (n : ℝ) ^ (1 - 2 * δ) = Real.exp ((1 - 2 * δ) * Real.log (n : ℝ)) := by
+          rw [Real.rpow_def_of_pos hn_pos, mul_comm]
+        rw [h1, h2]
+        exact Real.exp_le_exp.mpr hk_log
+      have hadd : (n : ℝ) ^ (-δ) = (n : ℝ) ^ (-1 + δ) * (n : ℝ) ^ (1 - 2 * δ) := by
+        rw [← Real.rpow_add hn_pos]
+        congr 1; ring
+      rw [hadd]
+      exact mul_le_mul_of_nonneg_left h1rk_le (Real.rpow_pos_of_pos hn_pos _).le
+    exact ⟨hpow_lo, hpow_hi⟩
+  have h_cover : ∀ n : ℕ, 5 ≤ n → ∀ h ∈ Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ)),
+      ∃ h₁ ∈ H n, h₁ ≤ h ∧ h ≤ (1 + stoneFineStep n) * h₁ := by
+    intro n hn5 h ⟨hh_lo, hh_hi⟩
+    have hm_eq : max (n : ℝ) 5 = (n : ℝ) := max_eq_left (by exact_mod_cast hn5)
+    have hn_pos : (0 : ℝ) < n := lt_of_lt_of_le (by norm_num : (0 : ℝ) < 5) (by exact_mod_cast hn5)
+    have hn_ge1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
+    have hlogn_nn : 0 ≤ Real.log (n : ℝ) := Real.log_nonneg hn_ge1
+    obtain ⟨h_rpos, _⟩ := stoneFineStep_pos_lt_one n
+    have h1r_pos : 0 < 1 + stoneFineStep n := by linarith
+    have hlog1r_pos : 0 < Real.log (1 + stoneFineStep n) := Real.log_pos (by linarith)
+    have hbase_pos : 0 < (n : ℝ) ^ (-1 + δ) := Real.rpow_pos_of_pos hn_pos _
+    set q : ℝ := h / (n : ℝ) ^ (-1 + δ)
+    have hq_ge1 : 1 ≤ q := (one_le_div hbase_pos).mpr hh_lo
+    have hq_le : q ≤ (n : ℝ) ^ (1 - 2 * δ) := by
+      rw [div_le_iff₀ hbase_pos]
+      have hadd : (n : ℝ) ^ (-δ) = (n : ℝ) ^ (1 - 2 * δ) * (n : ℝ) ^ (-1 + δ) := by
+        rw [← Real.rpow_add hn_pos]; congr 1; ring
+      linarith [hh_hi, hadd]
+    set r : ℝ := Real.log q / Real.log (1 + stoneFineStep n)
+    have hr_nn : 0 ≤ r := div_nonneg (Real.log_nonneg hq_ge1) hlog1r_pos.le
+    have hr_le : r ≤ (1 - 2 * δ) * Real.log (n : ℝ) / Real.log (1 + stoneFineStep n) := by
+      refine div_le_div_of_nonneg_right ?_ hlog1r_pos.le
+      have hlogq : Real.log q ≤ Real.log ((n : ℝ) ^ (1 - 2 * δ)) :=
+        Real.log_le_log (zero_lt_one.trans_le hq_ge1) hq_le
+      rwa [Real.log_rpow hn_pos] at hlogq
+    set k : ℕ := Nat.floor r
+    have hk_le_K :
+        k ≤ Nat.floor ((1 - 2 * δ) * Real.log (n : ℝ) / Real.log (1 + stoneFineStep n)) :=
+      Nat.floor_mono hr_le
+    refine ⟨(n : ℝ) ^ (-1 + δ) * (1 + stoneFineStep n) ^ k, ?_, ?_, ?_⟩
+    · refine Finset.mem_image.mpr ⟨k, Finset.mem_range.mpr (Nat.lt_succ_of_le ?_), ?_⟩
+      · simpa only [hm_eq] using hk_le_K
+      · simp only [hm_eq]
+    · have hk_le_r : (k : ℝ) ≤ r := Nat.floor_le hr_nn
+      have hk_log : (k : ℝ) * Real.log (1 + stoneFineStep n) ≤ Real.log q :=
+        (le_div_iff₀ hlog1r_pos).mp hk_le_r
+      have h1rk_le : (1 + stoneFineStep n) ^ k ≤ q := by
+        have h1 : (1 + stoneFineStep n) ^ k =
+            Real.exp ((k : ℝ) * Real.log (1 + stoneFineStep n)) := by
+          rw [← Real.rpow_natCast, Real.rpow_def_of_pos h1r_pos, mul_comm]
+        rw [h1, ← Real.exp_log (zero_lt_one.trans_le hq_ge1)]
+        exact Real.exp_le_exp.mpr hk_log
+      simpa only [mul_comm] using (le_div_iff₀ hbase_pos).mp h1rk_le
+    · have hr_lt_k1 : r < (k : ℝ) + 1 := Nat.lt_floor_add_one r
+      have hlog_lt : Real.log q ≤ ((k : ℝ) + 1) * Real.log (1 + stoneFineStep n) :=
+        ((div_lt_iff₀ hlog1r_pos).mp hr_lt_k1).le
+      have hq_le_k1 : q ≤ (1 + stoneFineStep n) ^ (k + 1) := by
+        have h1 : (1 + stoneFineStep n) ^ (k + 1) =
+            Real.exp (((k : ℝ) + 1) * Real.log (1 + stoneFineStep n)) := by
+          rw [← Real.rpow_natCast, Real.rpow_def_of_pos h1r_pos, mul_comm]
+          push_cast; rfl
+        rw [h1, ← Real.exp_log (zero_lt_one.trans_le hq_ge1)]
+        exact Real.exp_le_exp.mpr hlog_lt
+      calc h = (n : ℝ) ^ (-1 + δ) * q := by dsimp only [q]; field_simp [hbase_pos.ne']
+        _ ≤ (n : ℝ) ^ (-1 + δ) * (1 + stoneFineStep n) ^ (k + 1) :=
+            mul_le_mul_of_nonneg_left hq_le_k1 hbase_pos.le
+        _ = (1 + stoneFineStep n) * ((n : ℝ) ^ (-1 + δ) * (1 + stoneFineStep n) ^ k) := by
+            rw [pow_succ']; ring
+  have hm_top : Tendsto (fun n : ℕ ↦ max (n : ℝ) 5) Filter.atTop Filter.atTop :=
+    tendsto_atTop_mono (fun n : ℕ ↦ le_max_left (n : ℝ) 5) tendsto_natCast_atTop_atTop
+  have hpow_neg_tend : Tendsto (fun n : ℕ ↦ (max (n : ℝ) 5) ^ (-δ)) Filter.atTop (𝓝 0) :=
+    (tendsto_rpow_neg_atTop hδ.1).comp hm_top
+  have hH_sup : Tendsto (fun n ↦ (H n).sup' (hH n) id) Filter.atTop (𝓝 0) := by
+    have hub : ∀ᶠ n in Filter.atTop, (H n).sup' (hH n) id ≤ (n : ℝ) ^ (-δ) := by
+      filter_upwards [eventually_ge_atTop 5] with n hn5
+      exact Finset.sup'_le (hH n) id fun h hh ↦ (hH_icc n hn5 h hh).2
+    have hpow_n : Tendsto (fun n : ℕ ↦ (n : ℝ) ^ (-δ)) Filter.atTop (𝓝 0) :=
+      (tendsto_rpow_neg_atTop hδ.1).comp tendsto_natCast_atTop_atTop
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hpow_n
+      (Eventually.of_forall fun n ↦ Finset.le_sup' (f := id)
+        ((hH n).choose_spec) |>.trans' (hH_pos n _ (hH n).choose_spec).le) hub
+  have hcard_ub (n : ℕ) :
+      ((H n).card : ℝ) ≤ 2 * (1 - 2 * δ) * (Real.log (max (n : ℝ) 5)) ^ 3 + 1 := by
+    obtain ⟨h_rpos, _⟩ := stoneFineStep_pos_lt_one n
+    have hy_pos : 0 < 1 + stoneFineStep n := by linarith
+    have hlog1r_ge : stoneFineStep n / 2 ≤ Real.log (1 + stoneFineStep n) := by
+      have h1 : Real.log ((1 + stoneFineStep n)⁻¹) ≤ (1 + stoneFineStep n)⁻¹ - 1 :=
+        Real.log_le_sub_one_of_pos (inv_pos.mpr hy_pos)
+      rw [Real.log_inv] at h1
+      have h2 : stoneFineStep n / (1 + stoneFineStep n) ≤ Real.log (1 + stoneFineStep n) := by
+        have h_id : 1 - (1 + stoneFineStep n)⁻¹ = stoneFineStep n / (1 + stoneFineStep n) := by
+          field_simp [hy_pos.ne']; ring
+        linarith
+      have h3 : stoneFineStep n / 2 ≤ stoneFineStep n / (1 + stoneFineStep n) :=
+        div_le_div_of_nonneg_left h_rpos.le hy_pos (by linarith)
+      exact h3.trans h2
+    have hlogm_nn : 0 ≤ Real.log (max (n : ℝ) 5) :=
+      Real.log_nonneg ((by norm_num : (1 : ℝ) ≤ 5).trans (hm_ge5 n))
+    have hcard_nat : (H n).card ≤
+        Nat.floor ((1 - 2 * δ) * Real.log (max (n : ℝ) 5) /
+          Real.log (1 + stoneFineStep n)) + 1 := by
+      dsimp only [H, stoneFineGeometricGrid]
+      exact Finset.card_image_le.trans (by rw [Finset.card_range])
+    have hlog1r_nn : 0 ≤ Real.log (1 + stoneFineStep n) := Real.log_nonneg (by linarith)
+    have harg_nn : 0 ≤ (1 - 2 * δ) * Real.log (max (n : ℝ) 5) / Real.log (1 + stoneFineStep n) :=
+      div_nonneg (mul_nonneg h12δ_pos.le hlogm_nn) hlog1r_nn
+    have hcard_cast : ((H n).card : ℝ) ≤
+        (1 - 2 * δ) * Real.log (max (n : ℝ) 5) / Real.log (1 + stoneFineStep n) + 1 := by
+      have h1 : ((H n).card : ℝ) ≤
+          (Nat.floor ((1 - 2 * δ) * Real.log (max (n : ℝ) 5) /
+            Real.log (1 + stoneFineStep n)) : ℝ) + 1 := by exact_mod_cast hcard_nat
+      linarith [Nat.floor_le harg_nn]
+    have hdiv_le :
+        (1 - 2 * δ) * Real.log (max (n : ℝ) 5) / Real.log (1 + stoneFineStep n) ≤
+          2 * (1 - 2 * δ) * (Real.log (max (n : ℝ) 5)) ^ 3 := by
+      have hstep :
+          (1 - 2 * δ) * Real.log (max (n : ℝ) 5) / Real.log (1 + stoneFineStep n) ≤
+            (1 - 2 * δ) * Real.log (max (n : ℝ) 5) / (stoneFineStep n / 2) :=
+        div_le_div_of_nonneg_left (mul_nonneg h12δ_pos.le hlogm_nn) (half_pos h_rpos) hlog1r_ge
+      refine hstep.trans_eq ?_
+      unfold stoneFineStep
+      rw [Real.rpow_neg hlogm_nn, Real.rpow_two]
+      have hlog_ne : Real.log (max (n : ℝ) 5) ≠ 0 :=
+        (Real.log_pos ((by norm_num : (1 : ℝ) < 5).trans_le (hm_ge5 n))).ne'
+      field_simp [hlog_ne]
+    linarith
+  have hlog3_rpow_tend (r : ℝ) (hr : 0 < r) :
+      Tendsto (fun n : ℕ ↦ (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ r) Filter.atTop (𝓝 0) := by
+    have hdiv3 : 0 < r / 3 := div_pos hr (by norm_num)
+    have h_o :=
+      (isLittleO_log_rpow_atTop hdiv3).tendsto_div_nhds_zero.comp tendsto_natCast_atTop_atTop
+    have hpow := h_o.pow 3
+    rw [zero_pow (by norm_num)] at hpow
+    refine hpow.congr' ?_
+    filter_upwards [eventually_ge_atTop 1] with n hn1
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
+    simp only [Function.comp_apply, div_pow]
+    congr 1
+    calc ((n : ℝ) ^ (r / 3)) ^ 3 = ((n : ℝ) ^ (r / 3)) ^ (3 : ℝ) := by norm_cast
+      _ = (n : ℝ) ^ ((r / 3) * 3) := (Real.rpow_mul hn_pos.le _ _).symm
+      _ = (n : ℝ) ^ r := by ring_nf
+  have hH_sum : Tendsto (fun n ↦ ∑ h ∈ H n, (h + (n : ℝ)⁻¹)) Filter.atTop (𝓝 0) := by
+    have hub : ∀ᶠ n in Filter.atTop,
+        ∑ h ∈ H n, (h + (n : ℝ)⁻¹) ≤
+          (2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ δ + (n : ℝ) ^ (-δ)) +
+          (2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ (1 : ℝ) + (n : ℝ)⁻¹) := by
+      filter_upwards [eventually_ge_atTop 5] with n hn5
+      have hm_eq : max (n : ℝ) 5 = (n : ℝ) := max_eq_left (by exact_mod_cast hn5)
+      have hn_pos : (0 : ℝ) < n :=
+        lt_of_lt_of_le (by norm_num : (0 : ℝ) < 5) (by exact_mod_cast hn5)
+      have hc := hcard_ub n
+      rw [hm_eq] at hc
+      have hsum_h : ∑ h ∈ H n, h ≤
+          2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ δ + (n : ℝ) ^ (-δ) := by
+        calc ∑ h ∈ H n, h ≤ ∑ _h ∈ H n, (n : ℝ) ^ (-δ) :=
+              Finset.sum_le_sum fun h hh ↦ (hH_icc n hn5 h hh).2
+          _ = ((H n).card : ℝ) * (n : ℝ) ^ (-δ) := by simp [Finset.sum_const, nsmul_eq_mul]
+          _ ≤ (2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 + 1) * (n : ℝ) ^ (-δ) :=
+              mul_le_mul_of_nonneg_right hc (Real.rpow_pos_of_pos hn_pos _).le
+          _ = 2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ δ + (n : ℝ) ^ (-δ) := by
+              rw [Real.rpow_neg hn_pos.le, div_eq_mul_inv]; ring
+      have hsum_n : ∑ _h ∈ H n, (n : ℝ)⁻¹ ≤
+          2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ (1 : ℝ) + (n : ℝ)⁻¹ := by
+        calc ∑ _h ∈ H n, (n : ℝ)⁻¹ = ((H n).card : ℝ) * (n : ℝ)⁻¹ := by
+              simp [Finset.sum_const, nsmul_eq_mul]
+          _ ≤ (2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 + 1) * (n : ℝ)⁻¹ :=
+              mul_le_mul_of_nonneg_right hc (inv_nonneg.mpr hn_pos.le)
+          _ = 2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ (1 : ℝ) + (n : ℝ)⁻¹ := by
+              simp only [Real.rpow_one, div_eq_mul_inv]; ring
+      rw [Finset.sum_add_distrib]
+      exact add_le_add hsum_h hsum_n
+    have hrhs : Tendsto (fun n : ℕ ↦
+        (2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ δ + (n : ℝ) ^ (-δ)) +
+        (2 * (1 - 2 * δ) * (Real.log (n : ℝ)) ^ 3 / (n : ℝ) ^ (1 : ℝ) + (n : ℝ)⁻¹))
+        Filter.atTop (𝓝 0) := by
+      have h1 := ((hlog3_rpow_tend δ hδ.1).const_mul (2 * (1 - 2 * δ))).add
+        ((tendsto_rpow_neg_atTop hδ.1).comp tendsto_natCast_atTop_atTop)
+      have h2 := ((hlog3_rpow_tend 1 zero_lt_one).const_mul (2 * (1 - 2 * δ))).add
+        (tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop)
+      simpa only [mul_div_assoc, Function.comp_apply, mul_zero, add_zero] using h1.add h2
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs
+      (Eventually.of_forall fun n ↦ Finset.sum_nonneg fun h hh ↦
+        add_nonneg (hH_pos n h hh).le (inv_nonneg.mpr (Nat.cast_nonneg n))) hub
+  have hcard_rho_tend :
+      Tendsto (fun n ↦ ((H n).card : ℝ) * stoneFineStep n ^ 2) Filter.atTop (𝓝 0) := by
+    have hub (n : ℕ) :
+        ((H n).card : ℝ) * stoneFineStep n ^ 2 ≤
+          2 * (1 - 2 * δ) * (Real.log (max (n : ℝ) 5))⁻¹ +
+            (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ) := by
+      have hlog_pos : 0 < Real.log (max (n : ℝ) 5) :=
+        Real.log_pos ((by norm_num : (1 : ℝ) < 5).trans_le (hm_ge5 n))
+      have hrho2 : stoneFineStep n ^ 2 = (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ) := by
+        unfold stoneFineStep
+        calc ((Real.log (max (n : ℝ) 5)) ^ (-2 : ℝ)) ^ 2
+            = ((Real.log (max (n : ℝ) 5)) ^ (-2 : ℝ)) ^ (2 : ℝ) := by norm_cast
+          _ = (Real.log (max (n : ℝ) 5)) ^ ((-2 : ℝ) * 2) :=
+              (Real.rpow_mul hlog_pos.le _ _).symm
+          _ = (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ) := by norm_num
+      have hmul3 : (Real.log (max (n : ℝ) 5)) ^ 3 * (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ) =
+          (Real.log (max (n : ℝ) 5))⁻¹ := by
+        have heq1 : (Real.log (max (n : ℝ) 5)) ^ 3 = (Real.log (max (n : ℝ) 5)) ^ (3 : ℝ) := by
+          norm_cast
+        rw [heq1, ← Real.rpow_add hlog_pos, show (3 : ℝ) + (-4 : ℝ) = -1 by norm_num,
+          Real.rpow_neg_one]
+      calc ((H n).card : ℝ) * stoneFineStep n ^ 2
+          ≤ (2 * (1 - 2 * δ) * (Real.log (max (n : ℝ) 5)) ^ 3 + 1) * stoneFineStep n ^ 2 :=
+            mul_le_mul_of_nonneg_right (hcard_ub n) (sq_nonneg _)
+        _ = 2 * (1 - 2 * δ) *
+              ((Real.log (max (n : ℝ) 5)) ^ 3 * (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ)) +
+              (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ) := by
+            rw [hrho2]; ring
+        _ = 2 * (1 - 2 * δ) * (Real.log (max (n : ℝ) 5))⁻¹ +
+              (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ) := by rw [hmul3]
+    have hlogm_top : Tendsto (fun n : ℕ ↦ Real.log (max (n : ℝ) 5)) Filter.atTop Filter.atTop :=
+      Real.tendsto_log_atTop.comp hm_top
+    have hrhs : Tendsto (fun n : ℕ ↦
+        2 * (1 - 2 * δ) * (Real.log (max (n : ℝ) 5))⁻¹ +
+          (Real.log (max (n : ℝ) 5)) ^ (-4 : ℝ)) Filter.atTop (𝓝 0) := by
+      have h1 := (tendsto_inv_atTop_zero.comp hlogm_top).const_mul (2 * (1 - 2 * δ))
+      have h2 := (tendsto_rpow_neg_atTop (by norm_num : (0 : ℝ) < 4)).comp hlogm_top
+      simpa using h1.add h2
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs
+      (Eventually.of_forall fun _ ↦ mul_nonneg (Nat.cast_nonneg _) (sq_nonneg _))
+      (Eventually.of_forall hub)
+  exact ⟨hH, hH_pos, hH_icc, h_cover, hH_sup, hH_sum, hcard_rho_tend⟩
+
+private lemma second_order_taylor_integral_rem {f f' f'' : ℝ → ℝ}
+    (hf' : ∀ u, HasDerivAt f (f' u) u) (hf'' : ∀ u, HasDerivAt f' (f'' u) u)
+    (hcont'' : Continuous f'') (x a : ℝ) :
+    f (x - a) - f x + a * f' x = a ^ 2 * ∫ τ in (0 : ℝ)..1, (1 - τ) * f'' (x - τ * a) := by
+  let H : ℝ → ℝ := fun τ ↦ f (x - τ * a) + (τ - 1) * a * f' (x - τ * a)
+  have hderiv (τ : ℝ) : HasDerivAt H ((1 - τ) * a ^ 2 * f'' (x - τ * a)) τ := by
+    have harg : HasDerivAt (fun τ ↦ x - τ * a) (-a) τ := by
+      convert ((hasDerivAt_id τ).mul_const (-a)).const_add x using 1
+      · ext τ'; simp only [id]; ring
+      · ring
+    have hf1 : HasDerivAt (fun τ ↦ f (x - τ * a)) (f' (x - τ * a) * (-a)) τ :=
+      (hf' (x - τ * a)).comp τ harg
+    have hf2 : HasDerivAt (fun τ ↦ f' (x - τ * a)) (f'' (x - τ * a) * (-a)) τ :=
+      (hf'' (x - τ * a)).comp τ harg
+    have hlin : HasDerivAt (fun τ ↦ (τ - 1) * a) a τ := by
+      simpa using ((hasDerivAt_id τ).sub_const 1).mul_const a
+    have hmul := hf1.add (hlin.mul hf2)
+    convert hmul using 1
+    ring
+  have hint : IntervalIntegrable (fun τ ↦ (1 - τ) * a ^ 2 * f'' (x - τ * a)) volume 0 1 := by
+    refine Continuous.intervalIntegrable ?_ 0 1
+    exact ((continuous_const.sub continuous_id).mul continuous_const).mul
+      (hcont''.comp (continuous_const.sub (continuous_id.mul continuous_const)))
+  have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt (fun τ _ ↦ hderiv τ) hint
+  have heq : H 1 - H 0 = f (x - a) - f x + a * f' x := by
+    dsimp only [H]; simp; ring
+  have hmul :
+      ∫ τ in (0 : ℝ)..1, (1 - τ) * a ^ 2 * f'' (x - τ * a) =
+        a ^ 2 * ∫ τ in (0 : ℝ)..1, (1 - τ) * f'' (x - τ * a) := by
+    rw [← intervalIntegral.integral_const_mul]
+    refine intervalIntegral.integral_congr fun τ _ ↦ by ring
+  linarith
+
+private lemma kernel_second_moment_pos {K K' : ℝ → ℝ} (hK_nonneg : ∀ u, 0 ≤ K u)
+    (hK_deriv : ∀ u, HasDerivAt K (K' u) u) (hK1 : ∫ u, K u = 1)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume) :
+    0 < kernelSecondMoment K := by
+  have hK_cont : Continuous K := continuous_iff_continuousAt.mpr fun u ↦ (hK_deriv u).continuousAt
+  have hne : ¬ (∀ u, K u = 0) := by
+    intro hall
+    have h0 : ∫ u, K u = 0 := by simp [hall]
+    linarith
+  push Not at hne
+  obtain ⟨u₀, hu₀⟩ := hne
+  have hKu0_pos : 0 < K u₀ := lt_of_le_of_ne (hK_nonneg u₀) (Ne.symm hu₀)
+  obtain ⟨r, hr_pos, hr⟩ :=
+    Metric.continuousAt_iff.mp hK_cont.continuousAt (K u₀ / 2) (half_pos hKu0_pos)
+  set u₁ : ℝ := if u₀ = 0 then r / 2 else u₀
+  have hu₁_ne : u₁ ≠ 0 := by
+    dsimp only [u₁]
+    split_ifs with h0
+    · exact (half_pos hr_pos).ne'
+    · exact h0
+  have hu₁_dist : dist u₁ u₀ < r := by
+    dsimp only [u₁]
+    split_ifs with h0
+    · rw [h0, dist_zero_right, Real.norm_of_nonneg (half_pos hr_pos).le]; linarith
+    · rw [dist_self]; exact hr_pos
+  have hKu₁_pos : 0 < K u₁ := by
+    have hd := hr hu₁_dist
+    rw [Real.dist_eq, abs_lt] at hd
+    linarith
+  have hcont_g : Continuous (fun u ↦ u ^ 2 * K u) := (continuous_id.pow 2).mul hK_cont
+  have hg_u1 : 0 < u₁ ^ 2 * K u₁ := mul_pos (sq_pos_of_ne_zero hu₁_ne) hKu₁_pos
+  obtain ⟨δ, hδ_pos, hδ⟩ :=
+    Metric.continuousAt_iff.mp hcont_g.continuousAt (u₁ ^ 2 * K u₁ / 2) (half_pos hg_u1)
+  have hset_ge (u : ℝ) (hu : u ∈ Set.Icc (u₁ - δ / 2) (u₁ + δ / 2)) :
+      u₁ ^ 2 * K u₁ / 2 ≤ u ^ 2 * K u := by
+    have hd : dist u u₁ < δ := by
+      rw [Real.dist_eq, abs_lt]
+      constructor <;> linarith [hu.1, hu.2]
+    have hg := hδ hd
+    rw [Real.dist_eq, abs_lt] at hg
+    linarith
+  unfold kernelSecondMoment
+  calc 0 < (δ : ℝ) * (u₁ ^ 2 * K u₁ / 2) := by positivity
+    _ = ∫ _u in Set.Icc (u₁ - δ / 2) (u₁ + δ / 2), (u₁ ^ 2 * K u₁ / 2) := by
+        rw [setIntegral_const, smul_eq_mul, Real.volume_real_Icc_of_le (by linarith)]
+        ring_nf
+    _ ≤ ∫ u in Set.Icc (u₁ - δ / 2) (u₁ + δ / 2), u ^ 2 * K u :=
+        setIntegral_mono_on (integrableOn_const (by simp)) hK_second.integrableOn
+          measurableSet_Icc hset_ge
+    _ ≤ ∫ u, u ^ 2 * K u :=
+        setIntegral_le_integral hK_second
+          (ae_of_all _ fun u ↦ mul_nonneg (sq_nonneg _) (hK_nonneg u))
+
+private lemma sq_integral_mul_weight_le {w g : ℝ → ℝ} (hw_nn : ∀ u, 0 ≤ w u)
+    (hw_int : Integrable w volume) (hwg_int : Integrable (fun u ↦ w u * g u) volume)
+    (hwg2_int : Integrable (fun u ↦ w u * g u ^ 2) volume) :
+    (∫ u, w u * g u) ^ 2 ≤ (∫ u, w u) * ∫ u, w u * g u ^ 2 := by
+  let U : ℝ → ℝ := fun u ↦ √(w u)
+  let V : ℝ → ℝ := fun u ↦ √(w u) * g u
+  have hU2 : Integrable (fun u ↦ U u ^ 2) volume :=
+    hw_int.congr (ae_of_all _ fun u ↦ (Real.sq_sqrt (hw_nn u)).symm)
+  have hV2 : Integrable (fun u ↦ V u ^ 2) volume :=
+    hwg2_int.congr (ae_of_all _ fun u ↦ by
+      dsimp only [V]; rw [mul_pow, Real.sq_sqrt (hw_nn u)])
+  have hUV : Integrable (fun u ↦ U u * V u) volume :=
+    hwg_int.congr (ae_of_all _ fun u ↦ by
+      dsimp only [U, V]; rw [← mul_assoc, Real.mul_self_sqrt (hw_nn u)])
+  have hcs := abs_setIntegral_mul_le_sqrt MeasurableSet.univ
+    hU2.integrableOn hV2.integrableOn hUV.integrableOn
+  simp only [setIntegral_univ] at hcs
+  have hU2_eq : (∫ u, U u ^ 2) = ∫ u, w u :=
+    integral_congr_ae (ae_of_all _ fun u ↦ Real.sq_sqrt (hw_nn u))
+  have hV2_eq : (∫ u, V u ^ 2) = ∫ u, w u * g u ^ 2 :=
+    integral_congr_ae (ae_of_all _ fun u ↦ by
+      dsimp only [V]; rw [mul_pow, Real.sq_sqrt (hw_nn u)])
+  have hUV_eq : (∫ u, U u * V u) = ∫ u, w u * g u :=
+    integral_congr_ae (ae_of_all _ fun u ↦ by
+      dsimp only [U, V]; rw [← mul_assoc, Real.mul_self_sqrt (hw_nn u)])
+  rw [hU2_eq, hV2_eq, hUV_eq] at hcs
+  have hsq : |∫ u, w u * g u| ^ 2 ≤
+      (√(∫ u, w u) * √(∫ u, w u * g u ^ 2)) ^ 2 :=
+    pow_le_pow_left₀ (abs_nonneg _) hcs 2
+  rw [sq_abs, mul_pow,
+    Real.sq_sqrt (integral_nonneg hw_nn),
+    Real.sq_sqrt (integral_nonneg fun u ↦ mul_nonneg (hw_nn u) (sq_nonneg _))] at hsq
+  exact hsq
+
+private lemma ofReal_integral_le_lintegral_ofReal {α : Type*} [MeasurableSpace α]
+    {μ : Measure α} {g : α → ℝ} (hg_nn : 0 ≤ᵐ[μ] g) :
+    ENNReal.ofReal (∫ a, g a ∂μ) ≤ ∫⁻ a, ENNReal.ofReal (g a) ∂μ := by
+  by_cases hg : Integrable g μ
+  · rw [ofReal_integral_eq_lintegral_ofReal hg hg_nn]
+  · rw [integral_undef hg, ENNReal.ofReal_zero]; exact bot_le
+
+private lemma l2_triangle_sqrt_sq {a b : ℝ → ℝ}
+    (ha : MemLp a 2 volume) (hb : MemLp b 2 volume) :
+    √(∫ t, a t ^ 2) ≤ √(∫ t, (a t - b t) ^ 2) + √(∫ t, b t ^ 2) := by
+  have ha2 : Integrable (fun t ↦ a t ^ 2) volume := by simpa [pow_two] using ha.integrable_sq
+  have hb2 : Integrable (fun t ↦ b t ^ 2) volume := by simpa [pow_two] using hb.integrable_sq
+  have hab : Integrable (fun t ↦ (a t - b t) ^ 2) volume := by
+    simpa [pow_two] using (ha.sub hb).integrable_sq
+  have hprod : Integrable (fun t ↦ (a t - b t) * b t) volume := by
+    have hmeas : AEStronglyMeasurable (fun t ↦ (a t - b t) * b t) volume :=
+      (ha.sub hb).aestronglyMeasurable.mul hb.aestronglyMeasurable
+    refine (((hab.add hb2).const_mul (1 / 2)).mono' hmeas (ae_of_all _ fun t ↦ ?_))
+    rw [Real.norm_eq_abs, Pi.add_apply]
+    have hsq : 0 ≤ (|a t - b t| - |b t|) ^ 2 := sq_nonneg _
+    nlinarith [sq_abs (a t - b t), sq_abs (b t), abs_mul (a t - b t) (b t)]
+  have hcs := abs_setIntegral_mul_le_sqrt MeasurableSet.univ
+    hab.integrableOn hb2.integrableOn hprod.integrableOn
+  simp only [setIntegral_univ] at hcs
+  have hle : ∫ t, a t ^ 2 ≤ (√(∫ t, (a t - b t) ^ 2) + √(∫ t, b t ^ 2)) ^ 2 := by
+    have h_sq12 : Integrable (fun t ↦ (a t - b t) ^ 2 + b t ^ 2) volume := hab.add hb2
+    have h_eq : (∫ t, a t ^ 2) =
+        ∫ t, ((a t - b t) ^ 2 + b t ^ 2) + 2 * ((a t - b t) * b t) :=
+      integral_congr_ae (ae_of_all _ fun t ↦ by ring)
+    have h_lin1 : (∫ t, ((a t - b t) ^ 2 + b t ^ 2) + 2 * ((a t - b t) * b t)) =
+        (∫ t, (a t - b t) ^ 2 + b t ^ 2) + ∫ t, 2 * ((a t - b t) * b t) :=
+      integral_add h_sq12 (hprod.const_mul 2)
+    have h_lin2 : (∫ t, (a t - b t) ^ 2 + b t ^ 2) =
+        (∫ t, (a t - b t) ^ 2) + ∫ t, b t ^ 2 := integral_add hab hb2
+    calc ∫ t, a t ^ 2
+        = (∫ t, (a t - b t) ^ 2) + (∫ t, b t ^ 2) + 2 * ∫ t, (a t - b t) * b t := by
+            rw [h_eq, h_lin1, h_lin2, integral_const_mul]
+      _ ≤ (∫ t, (a t - b t) ^ 2) + (∫ t, b t ^ 2) +
+            2 * (√(∫ t, (a t - b t) ^ 2) * √(∫ t, b t ^ 2)) := by
+            linarith [le_abs_self (∫ t, (a t - b t) * b t)]
+      _ = (√(∫ t, (a t - b t) ^ 2) + √(∫ t, b t ^ 2)) ^ 2 := by
+            rw [add_sq, Real.sq_sqrt (integral_nonneg fun _ ↦ sq_nonneg _),
+              Real.sq_sqrt (integral_nonneg fun _ ↦ sq_nonneg _)]; ring
+  calc √(∫ t, a t ^ 2)
+      ≤ √((√(∫ t, (a t - b t) ^ 2) + √(∫ t, b t ^ 2)) ^ 2) := Real.sqrt_le_sqrt hle
+    _ = √(∫ t, (a t - b t) ^ 2) + √(∫ t, b t ^ 2) :=
+        Real.sqrt_sq (add_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
+
+private lemma finiteKDE_hasDerivAt_bandwidth {K K' : ℝ → ℝ}
+    (hK_deriv : ∀ u, HasDerivAt K (K' u) u) {n : ℕ} (x : Fin n → ℝ) (t : ℝ)
+    {s : ℝ} (hs : s ≠ 0) :
+    HasDerivAt (fun v ↦ TauCeti.finiteKernelDensityEstimator K v x t)
+      (-s⁻¹ * TauCeti.finiteKernelDensityEstimator (fun u ↦ K u + u * K' u) s x t) s := by
+  let K_tilde : ℝ → ℝ := fun u ↦ K u + u * K' u
+  have heq : (fun v ↦ TauCeti.finiteKernelDensityEstimator K v x t) =
+      fun v ↦ (n : ℝ)⁻¹ * ∑ i : Fin n, v⁻¹ * K ((t - x i) / v) := by
+    ext v
+    rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin, Finset.mul_sum,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [mul_inv]; ring
+  have heq_rhs : -s⁻¹ * TauCeti.finiteKernelDensityEstimator K_tilde s x t =
+      (n : ℝ)⁻¹ * ∑ i : Fin n, (-s⁻¹ * (s⁻¹ * K_tilde ((t - x i) / s))) := by
+    rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+    simp only [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [mul_inv]; ring
+  rw [heq, heq_rhs]
+  refine HasDerivAt.const_mul (n : ℝ)⁻¹ (HasDerivAt.fun_sum fun i _ ↦ ?_)
+  have hinv : HasDerivAt (fun v : ℝ ↦ v⁻¹) (-(s ^ 2)⁻¹) s := hasDerivAt_inv hs
+  have harg : HasDerivAt (fun v : ℝ ↦ (t - x i) / v) ((t - x i) * -(s ^ 2)⁻¹) s := by
+    simpa only [div_eq_mul_inv] using hinv.const_mul (t - x i)
+  have hcomp : HasDerivAt (fun v : ℝ ↦ K ((t - x i) / v))
+      (K' ((t - x i) / s) * ((t - x i) * -(s ^ 2)⁻¹)) s :=
+    (hK_deriv ((t - x i) / s)).comp s harg
+  have hmul := hinv.mul hcomp
+  convert hmul using 1
+  dsimp only [K_tilde]
+  field_simp [hs]
+  ring
+
+private lemma c1_kernel_chaining_ennreal {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' f'' K K' : ℝ → ℝ}
+    (X : ℕ → Ω → ℝ) (hX_meas : ∀ i, Measurable (X i))
+    (hX_law : ∀ i, P.map (X i) = ν) (hX_indep : iIndepFun X P)
+    (hf : TauCeti.HasDensity ν volume f) {B_f B_f'' R₀ : ℝ} (hf_bdd : ∀ u, |f u| ≤ B_f)
+    (hf' : ∀ u, HasDerivAt f (f' u) u) (hf'' : ∀ u, HasDerivAt f' (f'' u) u)
+    (hcont'' : Continuous f'') (hf''_bdd : ∀ u, |f'' u| ≤ B_f'') (hf''_L2 : MemLp f'' 2 volume)
+    (hK_symm : ∀ u, K (-u) = K u) (hK_nonneg : ∀ u, 0 ≤ K u)
+    (hK_deriv : ∀ u, HasDerivAt K (K' u) u) (hcont_K' : Continuous K')
+    (hR₀ : 0 < R₀) (hK_supp : ∀ u, R₀ < |u| → K u = 0) (hK1 : ∫ u, K u = 1)
+    (hK_L2_pos : 0 < kernelL2NormSq K) :
+    ∃ h₀' > 0, ∃ C_chain : ℝ, 0 ≤ C_chain ∧
+      ∀ n : ℕ, 0 < n → ∀ h₁ ∈ Set.Ioc (0 : ℝ) h₀', ∀ ρ ∈ Set.Ioc (0 : ℝ) 1,
+        ∃ S : Ω → ℝ≥0∞, Measurable S ∧
+          (∀ ω, ∀ h ∈ Set.Icc h₁ ((1 + ρ) * h₁),
+            ENNReal.ofReal
+              (∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+                TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2) ≤
+              S ω) ∧
+          ∫⁻ ω, S ω ∂P ≤ ENNReal.ofReal (C_chain * ρ ^ 2 *
+            mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+              (fun i : Fin n ↦ X i ω) t)) := by
+  have hprob_nu : IsProbabilityMeasure ν := by
+    have hmap : IsProbabilityMeasure (P.map (X 0)) := inferInstance
+    rwa [hX_law 0] at hmap
+  have hK_cont : Continuous K := continuous_iff_continuousAt.mpr fun u ↦ (hK_deriv u).continuousAt
+  have hK_meas : Measurable K := hK_cont.measurable
+  have hK_int : Integrable K volume :=
+    hK_cont.integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          exact hu (hK_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))))
+  have hK_L2 : Integrable (fun u ↦ K u ^ 2) volume :=
+    (hK_cont.pow 2).integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          have h0 : K u = 0 := hK_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))
+          exact hu (by simp [h0]))
+  have hK_first : Integrable (fun u ↦ u * K u) volume :=
+    (continuous_id.mul hK_cont).integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          have h0 : K u = 0 := hK_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))
+          exact hu (by simp [h0]))
+  have hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume :=
+    ((continuous_id.pow 2).mul hK_cont).integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          have h0 : K u = 0 := hK_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))
+          exact hu (by simp [h0]))
+  have hK_symm_int : ∫ z, z * K z = 0 := by
+    have hneg : (∫ z, (-z) * K (-z)) = ∫ z, z * K z := by
+      simpa using integral_neg_eq_self (fun z ↦ z * K z) volume
+    have hflip : ∫ z, (-z) * K (-z) = -∫ z, z * K z := by
+      have heq : (fun z ↦ (-z) * K (-z)) = fun z ↦ -(z * K z) := by
+        ext z; rw [hK_symm z]; ring
+      rw [heq, integral_neg]
+    linarith
+  have hmu2_pos : 0 < kernelSecondMoment K :=
+    kernel_second_moment_pos hK_nonneg hK_deriv hK1 hK_second
+  let K_tilde : ℝ → ℝ := fun u ↦ K u + u * K' u
+  have hKt_cont : Continuous K_tilde := hK_cont.add (continuous_id.mul hcont_K')
+  have hKt_meas : Measurable K_tilde := hKt_cont.measurable
+  have hK'_supp (u : ℝ) (hu : R₀ < |u|) : K' u = 0 := by
+    have hev : ∀ᶠ v in 𝓝 u, K v = 0 := by
+      have hopen : IsOpen {v : ℝ | R₀ < |v|} := isOpen_lt continuous_const continuous_abs
+      exact Filter.eventually_of_mem (hopen.mem_nhds hu) fun v hv ↦ hK_supp v hv
+    have h0 : HasDerivAt K 0 u := (hasDerivAt_const u (0 : ℝ)).congr_of_eventuallyEq hev
+    exact (hK_deriv u).unique h0
+  have hKt_supp (u : ℝ) (hu : R₀ < |u|) : K_tilde u = 0 := by
+    dsimp only [K_tilde]; rw [hK_supp u hu, hK'_supp u hu, mul_zero, add_zero]
+  have hK'_odd (u : ℝ) : K' (-u) = -K' u := by
+    have h1 : HasDerivAt (fun v ↦ K (-v)) (-K' (-u)) u := by
+      convert (hK_deriv (-u)).comp u (hasDerivAt_neg u) using 1
+      · rfl
+      · ring
+    have h2 : HasDerivAt (fun v ↦ K (-v)) (K' u) u :=
+      (hK_deriv u).congr_of_eventuallyEq (Eventually.of_forall fun v ↦ hK_symm v)
+    linarith [h1.unique h2]
+  have hKt_symm (u : ℝ) : K_tilde (-u) = K_tilde u := by
+    dsimp only [K_tilde]; rw [hK_symm u, hK'_odd u]; ring
+  have hKt_int : Integrable K_tilde volume :=
+    hKt_cont.integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          exact hu (hKt_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))))
+  have hKt_L2 : Integrable (fun u ↦ K_tilde u ^ 2) volume :=
+    (hKt_cont.pow 2).integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          have h0 : K_tilde u = 0 := hKt_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))
+          exact hu (by simp [h0]))
+  have hKt_first : Integrable (fun u ↦ u * K_tilde u) volume :=
+    (continuous_id.mul hKt_cont).integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          have h0 : K_tilde u = 0 := hKt_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))
+          exact hu (by simp [h0]))
+  have hKt_second : Integrable (fun u ↦ u ^ 2 * |K_tilde u|) volume :=
+    ((continuous_id.pow 2).mul hKt_cont.abs).integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          have h0 : K_tilde u = 0 := hKt_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))
+          exact hu (by simp [h0]))
+  obtain ⟨B_Kt_raw, hBKt_raw⟩ :=
+    isCompact_Icc.exists_bound_of_continuousOn (hKt_cont.continuousOn (s := Set.Icc (-R₀) R₀))
+  set B_Kt : ℝ := max B_Kt_raw 0
+  have hBKt_nn : 0 ≤ B_Kt := le_max_right _ _
+  have hKt_bdd (u : ℝ) : |K_tilde u| ≤ B_Kt := by
+    by_cases hu : |u| ≤ R₀
+    · exact (Real.norm_eq_abs _ ▸ hBKt_raw u (abs_le.mp hu)).trans (le_max_left _ _)
+    · rw [hKt_supp u (lt_of_not_ge hu), abs_zero]; exact hBKt_nn
+  have hKt_mean0 : ∫ u, K_tilde u = 0 := by
+    have hsub : Set.Icc (-R₀) R₀ ⊆ Set.Icc (-R₀ - 1) (R₀ + 1) :=
+      fun u hu ↦ ⟨by linarith [hu.1], by linarith [hu.2]⟩
+    have hset : ∫ u, K_tilde u = ∫ u in (-R₀ - 1)..(R₀ + 1), K_tilde u := by
+      rw [intervalIntegral.integral_of_le (by linarith),
+        MeasureTheory.setIntegral_congr_set Ioc_ae_eq_Icc,
+        ← integral_indicator measurableSet_Icc]
+      refine integral_congr_ae (ae_of_all _ fun u ↦ ?_)
+      by_cases hu : u ∈ Set.Icc (-R₀ - 1) (R₀ + 1)
+      · simp [Set.indicator_of_mem hu]
+      · rw [Set.indicator_of_notMem hu]
+        exact (hKt_supp u (lt_of_not_ge fun hle ↦ hu (hsub (abs_le.mp hle))))
+    have hderiv_uk (u : ℝ) : HasDerivAt (fun v ↦ v * K v) (K_tilde u) u := by
+      have h1 := (hasDerivAt_id u).mul (hK_deriv u)
+      convert h1 using 1
+      · rfl
+      · dsimp only [K_tilde]; simp [id]
+    have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt
+      (a := -R₀ - 1) (b := R₀ + 1)
+      (fun u _ ↦ hderiv_uk u) (hKt_cont.intervalIntegrable (-R₀ - 1) (R₀ + 1))
+    have hK_hi : K (R₀ + 1) = 0 := hK_supp (R₀ + 1) (by rw [abs_of_pos (by linarith)]; linarith)
+    have hK_lo : K (-R₀ - 1) = 0 := hK_supp (-R₀ - 1) (by
+      rw [abs_of_neg (by linarith)]; linarith)
+    rw [hset, hftc, hK_hi, hK_lo]
+    ring
+  have hKt_moment1_0 : ∫ u, u * K_tilde u = 0 := by
+    have hneg : (∫ u, (-u) * K_tilde (-u)) = ∫ u, u * K_tilde u := by
+      simpa using integral_neg_eq_self (fun u ↦ u * K_tilde u) volume
+    have hflip : ∫ u, (-u) * K_tilde (-u) = -∫ u, u * K_tilde u := by
+      have heq : (fun u ↦ (-u) * K_tilde (-u)) = fun u ↦ -(u * K_tilde u) := by
+        ext u; rw [hKt_symm u]; ring
+      rw [heq, integral_neg]
+    linarith
+  have hKt_exp_eq {n : ℕ} (hn : 0 < n) {s : ℝ} (hs : 0 < s) (t : ℝ) :
+      P[fun ω ↦ TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t] =
+        ∫ u, K_tilde u * f (t - s * u) := by
+    have heq_sum :
+        (fun ω ↦ TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t) =
+          fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n, s⁻¹ * K_tilde ((t - X i ω) / s) := by
+      ext ω
+      rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+      simp only [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rw [mul_inv]; ring
+    have hi_int (i : Fin n) : Integrable (fun ω ↦ s⁻¹ * K_tilde ((t - X i ω) / s)) P :=
+      Integrable.of_bound
+        ((measurable_const.mul (hKt_meas.comp
+          ((measurable_const.sub (hX_meas i)).div_const s))).aestronglyMeasurable)
+        (s⁻¹ * B_Kt) (ae_of_all _ fun ω ↦ by
+          rw [Real.norm_eq_abs, abs_mul, abs_of_pos (inv_pos.mpr hs)]
+          exact mul_le_mul_of_nonneg_left (hKt_bdd _) (inv_pos.mpr hs).le)
+    rw [heq_sum, integral_const_mul, integral_finsetSum _ fun i _ ↦ hi_int i]
+    have hi_val (i : Fin n) :
+        (∫ ω, s⁻¹ * K_tilde ((t - X i ω) / s) ∂P) = ∫ u, K_tilde u * f (t - s * u) := by
+      have h_map :
+          (∫ ω, s⁻¹ * K_tilde ((t - X i ω) / s) ∂P) =
+            ∫ x, s⁻¹ * K_tilde ((t - x) / s) ∂ν := by
+        have hsm : AEStronglyMeasurable (fun x ↦ s⁻¹ * K_tilde ((t - x) / s)) (P.map (X i)) :=
+          (measurable_const.mul (hKt_meas.comp
+            ((measurable_const.sub measurable_id).div_const s))).aestronglyMeasurable
+        rw [← integral_map (hX_meas i).aemeasurable hsm, hX_law i]
+      rw [h_map, hf.integral_eq]
+      simp only [smul_eq_mul]
+      have h_shift :
+          (∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s))) =
+            ∫ y, f (t - y) * (s⁻¹ * K_tilde (y / s)) := by
+        simpa only [sub_sub_cancel] using
+          integral_sub_left_eq_self (fun y ↦ f (t - y) * (s⁻¹ * K_tilde (y / s))) volume t
+      rw [h_shift]
+      have h_scale :
+          (∫ y, f (t - y) * (s⁻¹ * K_tilde (y / s))) =
+            s * ∫ u, f (t - s * u) * (s⁻¹ * K_tilde ((s * u) / s)) := by
+        have hcomp :=
+          Measure.integral_comp_mul_left (fun y ↦ f (t - y) * (s⁻¹ * K_tilde (y / s))) s
+        rw [abs_inv, abs_of_pos hs] at hcomp
+        calc ∫ y, f (t - y) * (s⁻¹ * K_tilde (y / s))
+            = s * (s⁻¹ * ∫ y, f (t - y) * (s⁻¹ * K_tilde (y / s))) := by
+              field_simp [hs.ne']
+          _ = s * ∫ u, f (t - s * u) * (s⁻¹ * K_tilde ((s * u) / s)) := by
+              rw [hcomp]; rfl
+      rw [h_scale, ← integral_const_mul]
+      refine integral_congr_ae (ae_of_all _ fun u ↦ ?_)
+      dsimp only
+      have hus : (s * u) / s = u := by field_simp [hs.ne']
+      rw [hus]
+      field_simp [hs.ne']
+    simp_rw [hi_val, Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+    have hn_ne : (n : ℝ) ≠ 0 := (Nat.cast_pos.mpr hn).ne'
+    field_simp [hn_ne]
+  have hf_cont : Continuous f :=
+    continuous_iff_continuousAt.mpr fun u ↦ (hf' u).continuousAt
+  have hB_f''0 : 0 ≤ B_f'' := le_trans (abs_nonneg _) (hf''_bdd 0)
+  have hB_f0 : 0 ≤ B_f := le_trans (abs_nonneg _) (hf_bdd 0)
+  let W_Kt : ℝ := ∫ u, u ^ 2 * |K_tilde u|
+  have hW_nn : 0 ≤ W_Kt := integral_nonneg fun _ ↦ mul_nonneg (sq_nonneg _) (abs_nonneg _)
+  let C_bias : ℝ := W_Kt ^ 2 * ∫ x, f'' x ^ 2
+  have hCbias_nn : 0 ≤ C_bias := mul_nonneg (sq_nonneg _) (integral_nonneg fun _ ↦ sq_nonneg _)
+  have hKt_bias_enn {s : ℝ} (hs : 0 < s) :
+      ∫⁻ x, ENNReal.ofReal ((∫ u, K_tilde u * f (x - s * u)) ^ 2) ≤
+        ENNReal.ofReal (C_bias * s ^ 4) := by
+    let g_rem (x u : ℝ) : ℝ := ∫ τ in Set.Ioc (0 : ℝ) 1, |f'' (x - τ * s * u)|
+    have hg_cont (x : ℝ) : Continuous (g_rem x) := by
+      have hdom :
+          Continuous fun u : ℝ ↦ ∫ τ in (0 : ℝ)..1, |f'' (x - τ * s * u)| := by
+        refine intervalIntegral.continuous_of_dominated_interval (bound := fun _ ↦ B_f'')
+          (fun u ↦ (hcont''.abs.comp (continuous_const.sub
+            ((continuous_id.mul continuous_const).mul continuous_const))).aestronglyMeasurable)
+          (fun u ↦ ae_of_all _ fun τ _ ↦ by
+            simpa only [Real.norm_eq_abs, abs_abs] using hf''_bdd (x - τ * s * u))
+          intervalIntegrable_const
+          (ae_of_all _ fun τ _ ↦ hcont''.abs.comp
+            (continuous_const.sub (continuous_const.mul continuous_id)))
+      refine hdom.congr fun u ↦ ?_
+      simp [g_rem, intervalIntegral.integral_of_le zero_le_one]
+    have hg_nn (x u : ℝ) : 0 ≤ g_rem x u :=
+      setIntegral_nonneg measurableSet_Ioc fun _ _ ↦ abs_nonneg _
+    have hg_bdd (x u : ℝ) : g_rem x u ≤ B_f'' := by
+      have hint_g : IntegrableOn (fun τ ↦ |f'' (x - τ * s * u)|)
+          (Set.Ioc (0 : ℝ) 1) volume :=
+        ((hcont''.abs.comp (continuous_const.sub ((continuous_id.mul continuous_const).mul
+          continuous_const))).continuousOn.integrableOn_Icc).mono_set Ioc_subset_Icc_self
+      calc ∫ τ in Set.Ioc (0 : ℝ) 1, |f'' (x - τ * s * u)|
+          ≤ ∫ _τ in Set.Ioc (0 : ℝ) 1, B_f'' :=
+            setIntegral_mono_on hint_g (integrableOn_const (by simp [Real.volume_Ioc]))
+              measurableSet_Ioc fun τ _ ↦ hf''_bdd _
+        _ = B_f'' := by simp [Real.volume_real_Ioc_of_le zero_le_one]
+    have hpt_bound (x : ℝ) :
+        (∫ u, K_tilde u * f (x - s * u)) ^ 2 ≤
+          s ^ 4 * W_Kt *
+            ∫ u, (u ^ 2 * |K_tilde u|) * ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2 := by
+      have h1 : Integrable (fun u ↦ K_tilde u * f (x - s * u)) volume := by
+        refine (hKt_int.abs.const_mul B_f).mono'
+          ((hKt_meas.mul (hf_cont.comp (continuous_const.sub
+            (continuous_const.mul continuous_id))).measurable).aestronglyMeasurable)
+          (ae_of_all _ fun u ↦ ?_)
+        rw [Real.norm_eq_abs, abs_mul, mul_comm B_f]
+        exact mul_le_mul_of_nonneg_left (hf_bdd _) (abs_nonneg _)
+      have h2 : Integrable (fun u ↦ K_tilde u * f x) volume := hKt_int.mul_const _
+      have h3 : Integrable (fun u ↦ K_tilde u * (s * u * f' x)) volume := by
+        have heq : (fun u ↦ K_tilde u * (s * u * f' x)) =
+            fun u ↦ (s * f' x) * (u * K_tilde u) := by ext u; ring
+        rw [heq]; exact hKt_first.const_mul _
+      have hi2 : ∫ u, K_tilde u * f x = 0 := by rw [integral_mul_const, hKt_mean0, zero_mul]
+      have hi3 : ∫ u, K_tilde u * (s * u * f' x) = 0 := by
+        have heq : (fun u ↦ K_tilde u * (s * u * f' x)) =
+            fun u ↦ (s * f' x) * (u * K_tilde u) := by ext u; ring
+        rw [heq, integral_const_mul, hKt_moment1_0, mul_zero]
+      have hsub1 : (∫ u, K_tilde u * f (x - s * u)) =
+          ∫ u, K_tilde u * (f (x - s * u) - f x + s * u * f' x) := by
+        have hadd : (∫ u, (K_tilde u * f (x - s * u) - K_tilde u * f x) +
+            K_tilde u * (s * u * f' x)) =
+            (∫ u, K_tilde u * f (x - s * u) - K_tilde u * f x) +
+              ∫ u, K_tilde u * (s * u * f' x) := integral_add (h1.sub h2) h3
+        have hsub' : (∫ u, K_tilde u * f (x - s * u) - K_tilde u * f x) =
+            (∫ u, K_tilde u * f (x - s * u)) - ∫ u, K_tilde u * f x := integral_sub h1 h2
+        have hexp : (fun u ↦ K_tilde u * (f (x - s * u) - f x + s * u * f' x)) =
+            fun u ↦ (K_tilde u * f (x - s * u) - K_tilde u * f x) +
+              K_tilde u * (s * u * f' x) := by ext u; ring
+        rw [hexp, hadd, hsub', hi2, hi3]; ring
+      let h_rem (u : ℝ) : ℝ := ∫ τ in Set.Ioc (0 : ℝ) 1, (1 - τ) * f'' (x - τ * s * u)
+      have htaylor (u : ℝ) : K_tilde u * (f (x - s * u) - f x + s * u * f' x) =
+          s ^ 2 * (u ^ 2 * K_tilde u * h_rem u) := by
+        rw [second_order_taylor_integral_rem hf' hf'' hcont'' x (s * u),
+          intervalIntegral.integral_of_le zero_le_one]
+        have heq : ∫ τ in Set.Ioc (0 : ℝ) 1, (1 - τ) * f'' (x - τ * (s * u)) = h_rem u := by
+          refine setIntegral_congr_fun measurableSet_Ioc fun τ _ ↦ ?_
+          rw [mul_assoc]
+        rw [heq]; ring
+      have hsub2 : (∫ u, K_tilde u * f (x - s * u)) =
+          s ^ 2 * ∫ u, u ^ 2 * K_tilde u * h_rem u := by
+        rw [hsub1]
+        have heq : (fun u ↦ K_tilde u * (f (x - s * u) - f x + s * u * f' x)) =
+            fun u ↦ s ^ 2 * (u ^ 2 * K_tilde u * h_rem u) := funext htaylor
+        rw [heq, integral_const_mul]
+      have hh_rem_bdd (u : ℝ) : |h_rem u| ≤ g_rem x u := by
+        have hint_1t : IntegrableOn (fun τ ↦ (1 - τ) * f'' (x - τ * s * u))
+            (Set.Ioc (0 : ℝ) 1) volume :=
+          ((continuous_const.sub continuous_id).mul (hcont''.comp (continuous_const.sub
+            ((continuous_id.mul continuous_const).mul continuous_const)))
+            ).continuousOn.integrableOn_Icc.mono_set Ioc_subset_Icc_self
+        have hint_abs : IntegrableOn (fun τ ↦ |f'' (x - τ * s * u)|)
+            (Set.Ioc (0 : ℝ) 1) volume :=
+          ((hcont''.abs.comp (continuous_const.sub ((continuous_id.mul continuous_const).mul
+            continuous_const))).continuousOn.integrableOn_Icc).mono_set Ioc_subset_Icc_self
+        have hnorm : |h_rem u| ≤ ∫ τ in Set.Ioc (0 : ℝ) 1, |(1 - τ) * f'' (x - τ * s * u)| := by
+          simpa only [Real.norm_eq_abs] using
+            norm_integral_le_integral_norm (fun τ ↦ (1 - τ) * f'' (x - τ * s * u))
+        calc |h_rem u|
+            ≤ ∫ τ in Set.Ioc (0 : ℝ) 1, |(1 - τ) * f'' (x - τ * s * u)| := hnorm
+          _ ≤ ∫ τ in Set.Ioc (0 : ℝ) 1, |f'' (x - τ * s * u)| := by
+              refine setIntegral_mono_on hint_1t.norm hint_abs measurableSet_Ioc fun τ hτ ↦ ?_
+              rw [abs_mul, abs_of_nonneg (sub_nonneg.mpr hτ.2)]
+              exact mul_le_of_le_one_left (abs_nonneg _) (by linarith [hτ.1])
+      have hh_rem_cont : Continuous h_rem := by
+        have hdom : Continuous fun u : ℝ ↦
+            ∫ τ in (0 : ℝ)..1, (1 - τ) * f'' (x - τ * s * u) := by
+          refine intervalIntegral.continuous_of_dominated_interval (bound := fun _ ↦ B_f'')
+            (fun u ↦ ((continuous_const.sub continuous_id).mul (hcont''.comp
+              (continuous_const.sub ((continuous_id.mul continuous_const).mul continuous_const)))
+              ).aestronglyMeasurable)
+            (fun u ↦ ae_of_all _ fun τ hτ ↦ ?_)
+            intervalIntegrable_const
+            (ae_of_all _ fun τ _ ↦ (continuous_const.mul (hcont''.comp
+              (continuous_const.sub (continuous_const.mul continuous_id)))))
+          rw [Real.norm_eq_abs, abs_mul]
+          rw [Set.uIoc_of_le zero_le_one] at hτ
+          have h1τ : |1 - τ| ≤ 1 := by
+            rw [abs_of_nonneg (sub_nonneg.mpr hτ.2)]; linarith [hτ.1]
+          calc |1 - τ| * |f'' (x - τ * s * u)| ≤ 1 * B_f'' :=
+                mul_le_mul h1τ (hf''_bdd _) (abs_nonneg _) zero_le_one
+            _ = B_f'' := one_mul _
+        refine hdom.congr fun u ↦ ?_
+        simp [h_rem, intervalIntegral.integral_of_le zero_le_one]
+      have hmaj : Integrable (fun u ↦ (u ^ 2 * |K_tilde u|) * g_rem x u) volume := by
+        refine (hKt_second.const_mul B_f'').mono'
+          ((hKt_second.aestronglyMeasurable).mul (hg_cont x).aestronglyMeasurable)
+          (ae_of_all _ fun u ↦ ?_)
+        rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (mul_nonneg (sq_nonneg _) (abs_nonneg _)),
+          abs_of_nonneg (hg_nn x u), mul_comm B_f'']
+        exact mul_le_mul_of_nonneg_left (hg_bdd x u) (mul_nonneg (sq_nonneg _) (abs_nonneg _))
+      have hint_lhs : Integrable (fun u ↦ |u ^ 2 * K_tilde u * h_rem u|) volume := by
+        refine hmaj.mono'
+          (((continuous_id.pow 2).mul hKt_cont |>.mul hh_rem_cont).abs.aestronglyMeasurable)
+          (ae_of_all _ fun u ↦ ?_)
+        rw [Real.norm_eq_abs, abs_abs]
+        simp only [abs_mul, abs_of_nonneg (sq_nonneg u)]
+        exact mul_le_mul_of_nonneg_left (hh_rem_bdd u) (mul_nonneg (sq_nonneg _) (abs_nonneg _))
+      have habs_int : |∫ u, K_tilde u * f (x - s * u)| ≤
+          s ^ 2 * ∫ u, (u ^ 2 * |K_tilde u|) * g_rem x u := by
+        rw [hsub2, abs_mul, abs_of_nonneg (sq_nonneg s)]
+        refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg s)
+        calc |∫ u, u ^ 2 * K_tilde u * h_rem u|
+            ≤ ∫ u, |u ^ 2 * K_tilde u * h_rem u| := abs_integral_le_integral_abs
+          _ ≤ ∫ u, (u ^ 2 * |K_tilde u|) * g_rem x u := by
+              refine integral_mono hint_lhs hmaj fun u ↦ ?_
+              simp only [abs_mul, abs_of_nonneg (sq_nonneg u)]
+              exact mul_le_mul_of_nonneg_left (hh_rem_bdd u)
+                (mul_nonneg (sq_nonneg _) (abs_nonneg _))
+      have hsq1 : (∫ u, K_tilde u * f (x - s * u)) ^ 2 ≤
+          s ^ 4 * (∫ u, (u ^ 2 * |K_tilde u|) * g_rem x u) ^ 2 := by
+        have hp := pow_le_pow_left₀ (abs_nonneg _) habs_int 2
+        rw [sq_abs, mul_pow, show (s ^ 2) ^ 2 = s ^ 4 by ring] at hp
+        exact hp
+      have hmaj2 : Integrable (fun u ↦ (u ^ 2 * |K_tilde u|) * g_rem x u ^ 2) volume := by
+        refine (hKt_second.const_mul (B_f'' ^ 2)).mono'
+          ((hKt_second.aestronglyMeasurable).mul
+            ((hg_cont x).pow 2).aestronglyMeasurable) (ae_of_all _ fun u ↦ ?_)
+        rw [Real.norm_eq_abs, abs_mul,
+          abs_of_nonneg (mul_nonneg (sq_nonneg u) (abs_nonneg (K_tilde u))),
+          abs_of_nonneg (sq_nonneg (g_rem x u)), mul_comm (B_f'' ^ 2)]
+        exact mul_le_mul_of_nonneg_left
+          (pow_le_pow_left₀ (hg_nn x u) (hg_bdd x u) 2)
+          (mul_nonneg (sq_nonneg _) (abs_nonneg _))
+      have hcs := sq_integral_mul_weight_le
+        (fun u ↦ mul_nonneg (sq_nonneg _) (abs_nonneg _)) hKt_second hmaj hmaj2
+      have hrem_sq (u : ℝ) :
+          g_rem x u ^ 2 ≤ ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2 := by
+        have hint_1 : IntegrableOn (fun τ ↦ f'' (x - τ * s * u)) (Set.Ioc (0 : ℝ) 1) volume :=
+          (hcont''.comp (continuous_const.sub ((continuous_id.mul continuous_const).mul
+            continuous_const))).continuousOn.integrableOn_Icc.mono_set Ioc_subset_Icc_self
+        have hint_2 : IntegrableOn (fun τ ↦ f'' (x - τ * s * u) ^ 2)
+            (Set.Ioc (0 : ℝ) 1) volume :=
+          ((hcont''.pow 2).comp (continuous_const.sub ((continuous_id.mul continuous_const).mul
+            continuous_const))).continuousOn.integrableOn_Icc.mono_set Ioc_subset_Icc_self
+        have hsqτ := sq_setIntegral_abs_le measurableSet_Ioc (by simp [Real.volume_Ioc])
+          hint_1 hint_2
+        simpa [g_rem, Real.volume_real_Ioc_of_le zero_le_one] using hsqτ
+      have hcont_r2 : Continuous fun u ↦ ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2 := by
+        have hdom : Continuous fun u : ℝ ↦
+            ∫ τ in (0 : ℝ)..1, f'' (x - τ * s * u) ^ 2 := by
+          refine intervalIntegral.continuous_of_dominated_interval (bound := fun _ ↦ B_f'' ^ 2)
+            (fun u ↦ ((hcont''.pow 2).comp (continuous_const.sub
+              ((continuous_id.mul continuous_const).mul continuous_const))).aestronglyMeasurable)
+            (fun u ↦ ae_of_all _ fun τ _ ↦ by
+              rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
+              exact (sq_abs (f'' (x - τ * s * u))).symm.trans_le
+                (pow_le_pow_left₀ (abs_nonneg _) (hf''_bdd (x - τ * s * u)) 2))
+            intervalIntegrable_const
+            (ae_of_all _ fun τ _ ↦ (hcont''.pow 2).comp
+              (continuous_const.sub (continuous_const.mul continuous_id)))
+        refine hdom.congr fun u ↦ ?_
+        simp [intervalIntegral.integral_of_le zero_le_one]
+      have hr2_bdd (u : ℝ) : ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2 ≤ B_f'' ^ 2 := by
+        have hint_r : IntegrableOn (fun τ ↦ f'' (x - τ * s * u) ^ 2)
+            (Set.Ioc (0 : ℝ) 1) volume :=
+          (((hcont''.pow 2).comp (continuous_const.sub ((continuous_id.mul continuous_const).mul
+            continuous_const))).continuousOn.integrableOn_Icc).mono_set Ioc_subset_Icc_self
+        calc ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2
+            ≤ ∫ _τ in Set.Ioc (0 : ℝ) 1, B_f'' ^ 2 := by
+              refine setIntegral_mono_on hint_r (integrableOn_const (by simp [Real.volume_Ioc]))
+                measurableSet_Ioc fun τ _ ↦ ?_
+              exact (sq_abs (f'' (x - τ * s * u))).symm.trans_le
+                (pow_le_pow_left₀ (abs_nonneg _) (hf''_bdd (x - τ * s * u)) 2)
+          _ = B_f'' ^ 2 := by simp [Real.volume_real_Ioc_of_le zero_le_one]
+      have hmaj_r2 : Integrable
+          (fun u ↦ (u ^ 2 * |K_tilde u|) * ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2)
+          volume := by
+        refine (hKt_second.const_mul (B_f'' ^ 2)).mono'
+          (hKt_second.aestronglyMeasurable.mul hcont_r2.aestronglyMeasurable)
+          (ae_of_all _ fun u ↦ ?_)
+        have hr_nn : 0 ≤ ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2 :=
+          setIntegral_nonneg measurableSet_Ioc fun _ _ ↦ sq_nonneg _
+        rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (mul_nonneg (sq_nonneg _) (abs_nonneg _)),
+          abs_of_nonneg hr_nn, mul_comm (B_f'' ^ 2)]
+        exact mul_le_mul_of_nonneg_left (hr2_bdd u) (mul_nonneg (sq_nonneg _) (abs_nonneg _))
+      have h_int_mono :
+          (∫ u, (u ^ 2 * |K_tilde u|) * g_rem x u ^ 2) ≤
+            ∫ u, (u ^ 2 * |K_tilde u|) * ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2 :=
+        integral_mono hmaj2 hmaj_r2 fun u ↦
+          mul_le_mul_of_nonneg_left (hrem_sq u) (mul_nonneg (sq_nonneg _) (abs_nonneg _))
+      calc (∫ u, K_tilde u * f (x - s * u)) ^ 2
+          ≤ s ^ 4 * (∫ u, (u ^ 2 * |K_tilde u|) * g_rem x u) ^ 2 := hsq1
+        _ ≤ s ^ 4 * (W_Kt * ∫ u, (u ^ 2 * |K_tilde u|) * g_rem x u ^ 2) :=
+            mul_le_mul_of_nonneg_left hcs (by positivity)
+        _ ≤ s ^ 4 * (W_Kt * ∫ u, (u ^ 2 * |K_tilde u|) *
+              ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2) :=
+            mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left h_int_mono hW_nn) (by positivity)
+        _ = s ^ 4 * W_Kt * ∫ u, (u ^ 2 * |K_tilde u|) *
+              ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2 := by ring
+    have hpt_enn (x : ℝ) :
+        ENNReal.ofReal ((∫ u, K_tilde u * f (x - s * u)) ^ 2) ≤
+          ENNReal.ofReal (s ^ 4 * W_Kt) *
+            ∫⁻ u, ENNReal.ofReal (u ^ 2 * |K_tilde u|) *
+              ∫⁻ τ in Set.Ioc (0 : ℝ) 1, ENNReal.ofReal (f'' (x - τ * s * u) ^ 2) := by
+      have hle1 : ENNReal.ofReal ((∫ u, K_tilde u * f (x - s * u)) ^ 2) ≤
+          ENNReal.ofReal (s ^ 4 * W_Kt) *
+            ENNReal.ofReal (∫ u, (u ^ 2 * |K_tilde u|) *
+              ∫ τ in Set.Ioc (0 : ℝ) 1, f'' (x - τ * s * u) ^ 2) := by
+        rw [← ENNReal.ofReal_mul (mul_nonneg (by positivity) hW_nn)]
+        exact ENNReal.ofReal_le_ofReal (hpt_bound x)
+      refine hle1.trans (mul_le_mul_of_nonneg_left ?_ bot_le)
+      refine (ofReal_integral_le_lintegral_ofReal (ae_of_all _ fun u ↦ mul_nonneg
+        (mul_nonneg (sq_nonneg _) (abs_nonneg _))
+        (setIntegral_nonneg measurableSet_Ioc fun _ _ ↦ sq_nonneg _))).trans ?_
+      refine lintegral_mono fun u ↦ ?_
+      rw [ENNReal.ofReal_mul (mul_nonneg (sq_nonneg _) (abs_nonneg _))]
+      exact mul_le_mul_of_nonneg_left
+        (ofReal_integral_le_lintegral_ofReal (ae_of_all _ fun _ ↦ sq_nonneg _)) bot_le
+    have hmeas_F : Measurable fun p : (ℝ × ℝ) × ℝ ↦
+        ENNReal.ofReal (p.1.2 ^ 2 * |K_tilde p.1.2|) *
+          ENNReal.ofReal (f'' (p.1.1 - p.2 * s * p.1.2) ^ 2) := by
+      have hm1 : Measurable fun p : (ℝ × ℝ) × ℝ ↦ p.1.2 ^ 2 * |K_tilde p.1.2| :=
+        ((measurable_id.pow_const 2).mul hKt_cont.abs.measurable).comp
+          (measurable_snd.comp measurable_fst)
+      have hm2 : Measurable fun p : (ℝ × ℝ) × ℝ ↦ f'' (p.1.1 - p.2 * s * p.1.2) ^ 2 := by
+        refine (hcont''.measurable.comp ?_).pow_const 2
+        exact (measurable_fst.comp measurable_fst).sub
+          ((measurable_snd.mul_const s).mul (measurable_snd.comp measurable_fst))
+      exact (ENNReal.measurable_ofReal.comp hm1).mul (ENNReal.measurable_ofReal.comp hm2)
+    have hmeas_tau : Measurable fun p : ℝ × ℝ ↦ ∫⁻ τ in Set.Ioc (0 : ℝ) 1,
+        ENNReal.ofReal (p.2 ^ 2 * |K_tilde p.2|) * ENNReal.ofReal (f'' (p.1 - τ * s * p.2) ^ 2) :=
+      hmeas_F.lintegral_prod_right' (ν := volume.restrict (Set.Ioc (0 : ℝ) 1))
+    calc ∫⁻ x, ENNReal.ofReal ((∫ u, K_tilde u * f (x - s * u)) ^ 2)
+        ≤ ∫⁻ x, ENNReal.ofReal (s ^ 4 * W_Kt) *
+            ∫⁻ u, ∫⁻ τ in Set.Ioc (0 : ℝ) 1,
+              ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (f'' (x - τ * s * u) ^ 2) := by
+            refine lintegral_mono fun x ↦ (hpt_enn x).trans_eq ?_
+            congr 1; refine lintegral_congr fun u ↦ ?_
+            exact (lintegral_const_mul _ (ENNReal.measurable_ofReal.comp ((hcont''.measurable.comp
+              (measurable_const.sub ((measurable_id.mul_const s).mul_const u))).pow_const 2))).symm
+      _ = ENNReal.ofReal (s ^ 4 * W_Kt) *
+            ∫⁻ x, ∫⁻ u, ∫⁻ τ in Set.Ioc (0 : ℝ) 1,
+              ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (f'' (x - τ * s * u) ^ 2) :=
+            lintegral_const_mul _ hmeas_tau.lintegral_prod_right'
+      _ = ENNReal.ofReal (s ^ 4 * W_Kt) *
+            ∫⁻ u, ∫⁻ x, ∫⁻ τ in Set.Ioc (0 : ℝ) 1,
+              ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (f'' (x - τ * s * u) ^ 2) := by
+            congr 1; exact lintegral_lintegral_swap hmeas_tau.aemeasurable
+      _ = ENNReal.ofReal (s ^ 4 * W_Kt) *
+            ∫⁻ u, ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (∫ y, f'' y ^ 2) := by
+            congr 1; refine lintegral_congr fun u ↦ ?_
+            have hswap2 :
+                (∫⁻ x, ∫⁻ τ in Set.Ioc (0 : ℝ) 1,
+                  ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (f'' (x - τ * s * u) ^ 2)) =
+                  ∫⁻ τ in Set.Ioc (0 : ℝ) 1, ∫⁻ x,
+                    ENNReal.ofReal (u ^ 2 * |K_tilde u|) *
+                      ENNReal.ofReal (f'' (x - τ * s * u) ^ 2) := by
+              refine lintegral_lintegral_swap ?_
+              have hm_xt : Measurable fun p : ℝ × ℝ ↦
+                  ENNReal.ofReal (u ^ 2 * |K_tilde u|) *
+                    ENNReal.ofReal (f'' (p.1 - p.2 * s * u) ^ 2) :=
+                measurable_const.mul (ENNReal.measurable_ofReal.comp ((hcont''.measurable.comp
+                  (measurable_fst.sub ((measurable_snd.mul_const s).mul_const u))).pow_const 2))
+              exact hm_xt.aemeasurable
+            rw [hswap2]
+            have hinner (τ : ℝ) :
+                (∫⁻ x, ENNReal.ofReal (u ^ 2 * |K_tilde u|) *
+                  ENNReal.ofReal (f'' (x - τ * s * u) ^ 2)) =
+                  ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (∫ y, f'' y ^ 2) := by
+              have hf''2_int : Integrable (fun y ↦ f'' y ^ 2) volume := by
+                simpa [pow_two] using hf''_L2.integrable_sq
+              have hm_f2 : Measurable fun x : ℝ ↦ ENNReal.ofReal (f'' (x - τ * s * u) ^ 2) :=
+                ENNReal.measurable_ofReal.comp ((hcont''.measurable.comp
+                  (measurable_id.sub_const _)).pow_const 2)
+              rw [lintegral_const_mul _ hm_f2,
+                lintegral_sub_right_eq_self (fun y ↦ ENNReal.ofReal (f'' y ^ 2)) (τ * s * u),
+                ← ofReal_integral_eq_lintegral_ofReal hf''2_int (ae_of_all _ fun _ ↦ sq_nonneg _)]
+            have h_vol1 : (∫⁻ _τ in Set.Ioc (0 : ℝ) 1,
+                ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (∫ y, f'' y ^ 2)) =
+                ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (∫ y, f'' y ^ 2) := by
+              rw [setLIntegral_const, Real.volume_Ioc, sub_zero, ENNReal.ofReal_one, mul_one]
+            calc ∫⁻ τ in Set.Ioc (0 : ℝ) 1, ∫⁻ x,
+                    ENNReal.ofReal (u ^ 2 * |K_tilde u|) *
+                      ENNReal.ofReal (f'' (x - τ * s * u) ^ 2)
+                = ∫⁻ _τ in Set.Ioc (0 : ℝ) 1,
+                    ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (∫ y, f'' y ^ 2) :=
+                    setLIntegral_congr_fun measurableSet_Ioc (fun τ _ ↦ hinner τ)
+              _ = ENNReal.ofReal (u ^ 2 * |K_tilde u|) * ENNReal.ofReal (∫ y, f'' y ^ 2) :=
+                    h_vol1
+      _ = ENNReal.ofReal (C_bias * s ^ 4) := by
+            have hm_w : Measurable fun u : ℝ ↦ ENNReal.ofReal (u ^ 2 * |K_tilde u|) :=
+              ENNReal.measurable_ofReal.comp
+                ((measurable_id.pow_const 2).mul hKt_cont.abs.measurable)
+            rw [lintegral_mul_const _ hm_w,
+              ← ofReal_integral_eq_lintegral_ofReal hKt_second
+                (ae_of_all _ fun _ ↦ mul_nonneg (sq_nonneg _) (abs_nonneg _)),
+              ← ENNReal.ofReal_mul hW_nn,
+              ← ENNReal.ofReal_mul (mul_nonneg (by positivity) hW_nn)]
+            congr 1; dsimp only [C_bias]; ring
+  have hKt_var_bias_enn {n : ℕ} (hn : 0 < n) {s : ℝ} (hs : 0 < s) :
+      ∫⁻ t, ∫⁻ ω,
+          ENNReal.ofReal (TauCeti.finiteKernelDensityEstimator K_tilde s
+            (fun i : Fin n ↦ X i ω) t ^ 2) ∂P ≤
+        ENNReal.ofReal ((∫ u, K_tilde u ^ 2) / ((n : ℝ) * s) + C_bias * s ^ 4) := by
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    have hpt_t (t : ℝ) :
+        ∫⁻ ω, ENNReal.ofReal (TauCeti.finiteKernelDensityEstimator K_tilde s
+            (fun i : Fin n ↦ X i ω) t ^ 2) ∂P ≤
+          ENNReal.ofReal ((n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2) +
+            ENNReal.ofReal ((∫ u, K_tilde u * f (t - s * u)) ^ 2) := by
+      let Y : Ω → ℝ := fun ω ↦
+        TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t
+      let Z : Fin n → Ω → ℝ := fun i ω ↦ s⁻¹ * K_tilde ((t - X i ω) / s)
+      have hY_eq : Y = fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n, Z i ω := by
+        ext ω
+        dsimp only [Y]
+        rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+        simp only [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        dsimp only [Z]; rw [mul_inv]; ring
+      have hZ_meas (i : Fin n) : Measurable (Z i) :=
+        measurable_const.mul (hKt_meas.comp ((measurable_const.sub (hX_meas i)).div_const s))
+      have hZ_bdd (i : Fin n) (ω : Ω) : |Z i ω| ≤ s⁻¹ * B_Kt := by
+        rw [abs_mul, abs_of_pos (inv_pos.mpr hs)]
+        exact mul_le_mul_of_nonneg_left (hKt_bdd _) (inv_pos.mpr hs).le
+      have hZ_mem (i : Fin n) : MemLp (Z i) 2 P :=
+        MemLp.of_bound (hZ_meas i).aestronglyMeasurable (s⁻¹ * B_Kt)
+          (ae_of_all _ fun ω ↦ by rw [Real.norm_eq_abs]; exact hZ_bdd i ω)
+      have hY_meas : Measurable Y := by
+        rw [hY_eq]; exact (Finset.measurable_sum _ fun i _ ↦ hZ_meas i).const_mul _
+      have hY_bdd (ω : Ω) : |Y ω| ≤ s⁻¹ * B_Kt := by
+        rw [hY_eq, abs_mul, abs_of_pos (inv_pos.mpr hn_pos)]
+        calc (n : ℝ)⁻¹ * |∑ i : Fin n, Z i ω|
+            ≤ (n : ℝ)⁻¹ * ∑ i : Fin n, |Z i ω| :=
+              mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (inv_nonneg.mpr hn_pos.le)
+          _ ≤ (n : ℝ)⁻¹ * ∑ _i : Fin n, s⁻¹ * B_Kt :=
+              mul_le_mul_of_nonneg_left
+                (Finset.sum_le_sum fun i _ ↦ hZ_bdd i ω) (inv_nonneg.mpr hn_pos.le)
+          _ = s⁻¹ * B_Kt := by
+              simp [Finset.sum_const, nsmul_eq_mul]; field_simp [hn_pos.ne']
+      have hY_mem : MemLp Y 2 P :=
+        MemLp.of_bound hY_meas.aestronglyMeasurable (s⁻¹ * B_Kt)
+          (ae_of_all _ fun ω ↦ by rw [Real.norm_eq_abs]; exact hY_bdd ω)
+      have hvar_Y : P[fun ω ↦ Y ω ^ 2] = Var[Y; P] + P[Y] ^ 2 := by
+        have hveq := Ch03.variance_eq_sub_sq hY_mem
+        change Var[Y; P] = P[fun ω ↦ Y ω ^ 2] - P[Y] ^ 2 at hveq
+        linarith
+      have hZ_indep : iIndepFun Z P :=
+        (hX_indep.precomp Fin.val_injective).comp (fun _ u ↦ s⁻¹ * K_tilde ((t - u) / s))
+          (fun _ ↦ measurable_const.mul
+            (hKt_meas.comp ((measurable_const.sub measurable_id).div_const s)))
+      have hsum_fn : (fun ω ↦ ∑ i : Fin n, Z i ω) = ∑ i : Fin n, Z i := by
+        ext ω; simp [Finset.sum_apply]
+      have hvar_sum : Var[fun ω ↦ ∑ i : Fin n, Z i ω; P] = ∑ i : Fin n, Var[Z i; P] := by
+        rw [hsum_fn]
+        exact Ch03.variance_finset_sum_of_indep (fun _ _ _ _ hij ↦ hZ_indep.indepFun hij)
+          (fun i _ ↦ hZ_mem i)
+      have hvar_i (i : Fin n) : Var[Z i; P] ≤ ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2 := by
+        have h1 : Var[Z i; P] ≤ P[fun ω ↦ Z i ω ^ 2] := by
+          have hveq := Ch03.variance_eq_sub_sq (hZ_mem i)
+          change Var[Z i; P] = P[fun ω ↦ Z i ω ^ 2] - P[Z i] ^ 2 at hveq
+          linarith [sq_nonneg P[Z i]]
+        have h2 : P[fun ω ↦ Z i ω ^ 2] = ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2 := by
+          have hsm :
+              AEStronglyMeasurable (fun x ↦ (s⁻¹ * K_tilde ((t - x) / s)) ^ 2) (P.map (X i)) :=
+            ((measurable_const.mul (hKt_meas.comp
+              ((measurable_const.sub measurable_id).div_const s))).pow_const 2).aestronglyMeasurable
+          have h_map : P[fun ω ↦ Z i ω ^ 2] =
+              ∫ x, (s⁻¹ * K_tilde ((t - x) / s)) ^ 2 ∂ν := by
+            change (∫ ω, (fun x ↦ (s⁻¹ * K_tilde ((t - x) / s)) ^ 2) (X i ω) ∂P) = _
+            rw [← integral_map (hX_meas i).aemeasurable hsm, hX_law i]
+          rw [h_map, hf.integral_eq]
+          simp only [smul_eq_mul, mul_comm]
+        exact h1.trans_eq h2
+      have hvar_bound :
+          Var[Y; P] ≤ (n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2 := by
+        have hvc : Var[Y; P] = ((n : ℝ)⁻¹) ^ 2 * Var[fun ω ↦ ∑ i : Fin n, Z i ω; P] := by
+          rw [hY_eq]; simpa [Real.norm_eq_abs, sq_abs] using
+            variance_const_mul (n : ℝ)⁻¹ (fun ω ↦ ∑ i : Fin n, Z i ω) P
+        rw [hvc, hvar_sum]
+        calc ((n : ℝ)⁻¹) ^ 2 * ∑ i : Fin n, Var[Z i; P]
+            ≤ ((n : ℝ)⁻¹) ^ 2 *
+                ∑ _i : Fin n, ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2 := by
+              refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ ↦ hvar_i i) (sq_nonneg _)
+          _ = (n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2 := by
+              simp [Finset.sum_const, nsmul_eq_mul]; field_simp [hn_pos.ne']
+      have hPy : P[Y] = ∫ u, K_tilde u * f (t - s * u) := hKt_exp_eq hn hs t
+      have hle_P : ∫ ω, Y ω ^ 2 ∂P ≤
+          ((n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2) +
+            (∫ u, K_tilde u * f (t - s * u)) ^ 2 := by
+        rw [hvar_Y, hPy]; linarith
+      rw [← ofReal_integral_eq_lintegral_ofReal hY_mem.integrable_sq
+        (ae_of_all _ fun _ ↦ sq_nonneg _)]
+      refine (ENNReal.ofReal_le_ofReal hle_P).trans_eq ?_
+      refine ENNReal.ofReal_add (mul_nonneg (inv_nonneg.mpr hn_pos.le) ?_) (sq_nonneg _)
+      exact integral_nonneg_of_ae (by
+        filter_upwards [hf.ae_nonneg] with x hx
+        exact mul_nonneg hx (sq_nonneg _))
+    have hf_int1 : ∫ x, f x = 1 := by
+      have h1 : (∫ x, f x) = ∫ _x, (1 : ℝ) ∂ν := by
+        rw [hf.integral_eq]; simp
+      simpa using h1
+    have hterm1 :
+        ∫⁻ t, ENNReal.ofReal ((n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2) ≤
+          ENNReal.ofReal ((∫ u, K_tilde u ^ 2) / ((n : ℝ) * s)) := by
+      have hinner_t (t : ℝ) :
+          ENNReal.ofReal ((n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2) ≤
+            ENNReal.ofReal (n : ℝ)⁻¹ * ∫⁻ x, ENNReal.ofReal (f x) *
+              ENNReal.ofReal ((s⁻¹ * K_tilde ((t - x) / s)) ^ 2) := by
+        rw [ENNReal.ofReal_mul (inv_nonneg.mpr hn_pos.le)]
+        refine mul_le_mul_of_nonneg_left ?_ bot_le
+        refine (ofReal_integral_le_lintegral_ofReal (by
+          filter_upwards [hf.ae_nonneg] with x hx
+          exact mul_nonneg hx (sq_nonneg _))).trans_eq ?_
+        refine lintegral_congr_ae ?_
+        filter_upwards [hf.ae_nonneg] with x hx
+        rw [ENNReal.ofReal_mul hx]
+      have hmeas_tx : Measurable fun p : ℝ × ℝ ↦
+          ENNReal.ofReal (f p.2) * ENNReal.ofReal ((s⁻¹ * K_tilde ((p.1 - p.2) / s)) ^ 2) :=
+        (ENNReal.measurable_ofReal.comp (hf.measurable.comp measurable_snd)).mul
+          (ENNReal.measurable_ofReal.comp (Measurable.pow_const (measurable_const.mul
+            (hKt_meas.comp ((measurable_fst.sub measurable_snd).div_const s))) 2))
+      have hswap_tx :
+          (∫⁻ t, ∫⁻ x, ENNReal.ofReal (f x) * ENNReal.ofReal ((s⁻¹ * K_tilde ((t - x) / s)) ^ 2)) =
+            ∫⁻ x, ENNReal.ofReal (f x) *
+              ∫⁻ t, ENNReal.ofReal ((s⁻¹ * K_tilde ((t - x) / s)) ^ 2) := by
+        rw [lintegral_lintegral_swap hmeas_tx.aemeasurable]
+        refine lintegral_congr fun x ↦ ?_
+        exact lintegral_const_mul _ (ENNReal.measurable_ofReal.comp ((measurable_const.mul
+          (hKt_meas.comp ((measurable_id.sub_const x).div_const s))).pow_const 2))
+      have h_scale_int : Integrable (fun y ↦ (s⁻¹ * K_tilde (y / s)) ^ 2) volume := by
+        have heq : (fun y ↦ (s⁻¹ * K_tilde (y / s)) ^ 2) =
+            fun y ↦ s⁻¹ ^ 2 * K_tilde (y / s) ^ 2 := by ext y; ring
+        rw [heq]
+        refine Integrable.const_mul ?_ _
+        simpa only [div_eq_inv_mul, mul_comm] using
+          (integrable_comp_mul_left_iff (fun u ↦ K_tilde u ^ 2) (inv_ne_zero hs.ne')).mpr hKt_L2
+      have h_scale_val : (∫ y, (s⁻¹ * K_tilde (y / s)) ^ 2) = s⁻¹ * ∫ u, K_tilde u ^ 2 := by
+        have heq : (fun y ↦ (s⁻¹ * K_tilde (y / s)) ^ 2) =
+            fun y ↦ s⁻¹ ^ 2 * K_tilde (y / s) ^ 2 := by ext y; ring
+        rw [heq, integral_const_mul, Measure.integral_comp_div (fun u ↦ K_tilde u ^ 2) s,
+          smul_eq_mul, abs_of_pos hs]
+        field_simp [hs.ne']
+      have hinner_x (x : ℝ) :
+          (∫⁻ t, ENNReal.ofReal ((s⁻¹ * K_tilde ((t - x) / s)) ^ 2)) =
+            ENNReal.ofReal (s⁻¹ * ∫ u, K_tilde u ^ 2) := by
+        rw [lintegral_sub_right_eq_self (fun y ↦ ENNReal.ofReal ((s⁻¹ * K_tilde (y / s)) ^ 2)) x,
+          ← ofReal_integral_eq_lintegral_ofReal h_scale_int (ae_of_all _ fun _ ↦ sq_nonneg _),
+          h_scale_val]
+      calc ∫⁻ t, ENNReal.ofReal ((n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2)
+          ≤ ∫⁻ t, ENNReal.ofReal (n : ℝ)⁻¹ * ∫⁻ x, ENNReal.ofReal (f x) *
+              ENNReal.ofReal ((s⁻¹ * K_tilde ((t - x) / s)) ^ 2) := lintegral_mono hinner_t
+        _ = ENNReal.ofReal (n : ℝ)⁻¹ * ∫⁻ t, ∫⁻ x, ENNReal.ofReal (f x) *
+              ENNReal.ofReal ((s⁻¹ * K_tilde ((t - x) / s)) ^ 2) :=
+            lintegral_const_mul _ (hmeas_tx.lintegral_prod_right')
+        _ = ENNReal.ofReal (n : ℝ)⁻¹ *
+              ∫⁻ x, ENNReal.ofReal (f x) * ENNReal.ofReal (s⁻¹ * ∫ u, K_tilde u ^ 2) := by
+            rw [hswap_tx]; congr 1; exact lintegral_congr fun x ↦ by rw [hinner_x x]
+        _ = ENNReal.ofReal (n : ℝ)⁻¹ *
+              (ENNReal.ofReal (∫ x, f x) * ENNReal.ofReal (s⁻¹ * ∫ u, K_tilde u ^ 2)) := by
+            have hm_f : Measurable fun x : ℝ ↦ ENNReal.ofReal (f x) :=
+              ENNReal.measurable_ofReal.comp hf.measurable
+            rw [lintegral_mul_const _ hm_f,
+              ← ofReal_integral_eq_lintegral_ofReal hf.integrable hf.ae_nonneg]
+        _ = ENNReal.ofReal ((∫ u, K_tilde u ^ 2) / ((n : ℝ) * s)) := by
+            rw [hf_int1, ENNReal.ofReal_one, one_mul,
+              ← ENNReal.ofReal_mul (inv_nonneg.mpr hn_pos.le)]
+            congr 1; ring
+    have hm_bias :
+        Measurable fun t : ℝ ↦ ENNReal.ofReal ((∫ u, K_tilde u * f (t - s * u)) ^ 2) := by
+      have hsm : StronglyMeasurable fun p : ℝ × ℝ ↦ K_tilde p.2 * f (p.1 - s * p.2) :=
+        ((hKt_meas.comp measurable_snd).mul
+          ((hf_cont.comp (continuous_fst.sub
+            (continuous_const.mul continuous_snd))).measurable)).stronglyMeasurable
+      exact ENNReal.measurable_ofReal.comp ((hsm.integral_prod_right').measurable.pow_const 2)
+    calc ∫⁻ t, ∫⁻ ω, ENNReal.ofReal (TauCeti.finiteKernelDensityEstimator K_tilde s
+            (fun i : Fin n ↦ X i ω) t ^ 2) ∂P
+        ≤ ∫⁻ t, (ENNReal.ofReal ((n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2) +
+            ENNReal.ofReal ((∫ u, K_tilde u * f (t - s * u)) ^ 2)) := lintegral_mono hpt_t
+      _ = (∫⁻ t, ENNReal.ofReal ((n : ℝ)⁻¹ * ∫ x, f x * (s⁻¹ * K_tilde ((t - x) / s)) ^ 2)) +
+            ∫⁻ t, ENNReal.ofReal ((∫ u, K_tilde u * f (t - s * u)) ^ 2) :=
+          lintegral_add_right _ hm_bias
+      _ ≤ ENNReal.ofReal ((∫ u, K_tilde u ^ 2) / ((n : ℝ) * s)) +
+            ENNReal.ofReal (C_bias * s ^ 4) := add_le_add hterm1 (hKt_bias_enn hs)
+      _ = ENNReal.ofReal ((∫ u, K_tilde u ^ 2) / ((n : ℝ) * s) + C_bias * s ^ 4) :=
+          (ENNReal.ofReal_add (div_nonneg (integral_nonneg fun _ ↦ sq_nonneg _)
+            (mul_nonneg hn_pos.le hs.le)) (mul_nonneg hCbias_nn (by positivity))).symm
+  let h_v : ℝ := kernelL2NormSq K / (2 * ((∫ z, |K z|) ^ 2 * (∫ x, f x ^ 2) + 1))
+  have hh_v_pos : 0 < h_v := by
+    have hc_nn : 0 ≤ (∫ z, |K z|) ^ 2 * ∫ x, f x ^ 2 :=
+      mul_nonneg (sq_nonneg _) (integral_nonneg fun _ ↦ sq_nonneg _)
+    exact div_pos hK_L2_pos (mul_pos two_pos (by linarith))
+  have hf_L2 : MemLp f 2 volume := hasDensity_memLp_two_of_bdd hf hf_bdd
+  have hbias_asymp := kdeConv_integrated_bias_sq_asymptotic hK_nonneg hK_meas hK_int hK1 hK_first
+    hK_symm_int hK_second hf' hf'' hcont'' hf''_bdd hf''_L2 hf_bdd
+  obtain ⟨h_b, hh_b_pos, hh_b_bound⟩ : ∃ h_b > 0, ∀ n : ℕ, 0 < n → ∀ s ∈ Set.Ioc (0 : ℝ) h_b,
+      16 * C_bias * s ^ 4 ≤
+        (128 * W_Kt ^ 2 / kernelSecondMoment K ^ 2) *
+          mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K s
+            (fun i : Fin n ↦ X i ω) t) := by
+    by_cases hI2 : ∫ x, f'' x ^ 2 = 0
+    · refine ⟨1, zero_lt_one, fun n hn s hs ↦ ?_⟩
+      have hCb0 : C_bias = 0 := by simp [C_bias, hI2]
+      rw [hCb0]; simp only [mul_zero, zero_mul]
+      exact mul_nonneg (by positivity) (integral_nonneg fun _ ↦ integral_nonneg fun _ ↦ sq_nonneg _)
+    · have hI2_pos : 0 < ∫ x, f'' x ^ 2 :=
+        lt_of_le_of_ne (integral_nonneg fun _ ↦ sq_nonneg _) (Ne.symm hI2)
+      let L_b : ℝ := (1 / 4) * kernelSecondMoment K ^ 2 * ∫ x, f'' x ^ 2
+      have hLb_pos : 0 < L_b := mul_pos (mul_pos (by norm_num) (sq_pos_of_pos hmu2_pos)) hI2_pos
+      have hev := (tendsto_order.1 hbias_asymp.2).1 (L_b / 2)
+        (by dsimp only [L_b] at *; linarith)
+      rw [Filter.eventually_iff_exists_mem] at hev
+      obtain ⟨U, hU_mem, hU_prop⟩ := hev
+      obtain ⟨r, hr_pos, hr_sub⟩ := Metric.mem_nhdsWithin_iff.mp hU_mem
+      refine ⟨r / 2, half_pos hr_pos, fun n hn s hs ↦ ?_⟩
+      have hs_mem : s ∈ U := hr_sub ⟨by
+        rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_pos hs.1]
+        linarith [hs.2, hr_pos], hs.1⟩
+      have hs_lb : (L_b / 2) * s ^ 4 ≤ ∫ x, ((∫ z, K z * f (x - s * z)) - f x) ^ 2 := by
+        have hlt := hU_prop s hs_mem
+        exact (le_div_iff₀ (pow_pos hs.1 4)).mp hlt.le
+      have hdecomp := kde_mise_decomp (P := P) hn hs.1 (fun i : Fin n ↦ X i)
+        (fun i ↦ hX_meas i) hf_L2 hK_meas hK_L2
+      have hvar_nn : 0 ≤ ∫ x, Var[fun ω ↦
+          TauCeti.finiteKernelDensityEstimator K s (fun i : Fin n ↦ X i ω) x; P] :=
+        integral_nonneg fun _ ↦ variance_nonneg _ _
+      have hexp_eq (x : ℝ) :
+          P[fun ω ↦ TauCeti.finiteKernelDensityEstimator K s (fun i : Fin n ↦ X i ω) x] =
+            ∫ z, K z * f (x - s * z) :=
+        (finiteKDE_expectation_eq_conv hn hs.1 (fun i : Fin n ↦ X i) (fun i ↦ hX_meas i)
+          (fun i ↦ hX_law i) hf hK_meas x
+          (finiteKDE_integrable_kernel_nu hs.1 hf hK_meas hK_int hf_bdd)).2
+      have hbias_le_mise :
+          (L_b / 2) * s ^ 4 ≤
+            mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K s
+              (fun i : Fin n ↦ X i ω) t) := by
+        have h_eq_x (x : ℝ) :
+            ((∫ z, K z * f (x - s * z)) - f x) ^ 2 =
+              (P[fun ω ↦ TauCeti.finiteKernelDensityEstimator K s
+                (fun i : Fin n ↦ X i ω) x] - f x) ^ 2 := by rw [hexp_eq x]
+        calc (L_b / 2) * s ^ 4
+            ≤ ∫ x, ((∫ z, K z * f (x - s * z)) - f x) ^ 2 := hs_lb
+          _ = ∫ x, (P[fun ω ↦ TauCeti.finiteKernelDensityEstimator K s
+                (fun i : Fin n ↦ X i ω) x] - f x) ^ 2 :=
+              integral_congr_ae (ae_of_all _ h_eq_x)
+          _ ≤ mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K s
+                (fun i : Fin n ↦ X i ω) t) := by linarith
+      calc 16 * C_bias * s ^ 4
+          = (128 * W_Kt ^ 2 / kernelSecondMoment K ^ 2) * ((L_b / 2) * s ^ 4) := by
+            dsimp only [C_bias, L_b]
+            field_simp [hmu2_pos.ne']
+            ring
+        _ ≤ (128 * W_Kt ^ 2 / kernelSecondMoment K ^ 2) *
+              mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K s
+                (fun i : Fin n ↦ X i ω) t) :=
+            mul_le_mul_of_nonneg_left hbias_le_mise (by positivity)
+  let h₀' : ℝ := min h_v h_b
+  let C_chain : ℝ :=
+    2 * (∫ u, K_tilde u ^ 2) / kernelL2NormSq K + 128 * W_Kt ^ 2 / kernelSecondMoment K ^ 2
+  refine ⟨h₀', lt_min hh_v_pos hh_b_pos, C_chain, by positivity, ?_⟩
+  intro n hn h₁ hh₁ ρ hρ
+  let I_h : Set ℝ := Set.Ioc h₁ ((1 + ρ) * h₁)
+  let S : Ω → ℝ≥0∞ := fun ω ↦
+    ENNReal.ofReal (ρ / h₁) *
+      ∫⁻ s in I_h, ∫⁻ t, ENNReal.ofReal
+        (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2)
+  have hS_meas : Measurable S := by
+    have hm_t : Measurable fun p : (Ω × ℝ) × ℝ ↦
+        ENNReal.ofReal (TauCeti.finiteKernelDensityEstimator K_tilde p.1.2
+          (fun i : Fin n ↦ X i p.1.1) p.2 ^ 2) := by
+      have heq :
+          (fun p : (Ω × ℝ) × ℝ ↦
+            TauCeti.finiteKernelDensityEstimator K_tilde p.1.2
+              (fun i : Fin n ↦ X i p.1.1) p.2) =
+            fun p ↦ ((n : ℝ) * p.1.2)⁻¹ * ∑ i : Fin n,
+              K_tilde ((p.2 - X i p.1.1) / p.1.2) := by
+        ext p; rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+      refine ENNReal.measurable_ofReal.comp ((Measurable.pow_const ?_ 2))
+      rw [heq]
+      refine ((measurable_const.mul (measurable_snd.comp measurable_fst)).inv).mul
+        (Finset.measurable_sum _ fun i _ ↦ ?_)
+      exact hKt_meas.comp ((measurable_snd.sub
+        ((hX_meas i).comp (measurable_fst.comp measurable_fst))).div
+        (measurable_snd.comp measurable_fst))
+    have hm_s : Measurable fun p : Ω × ℝ ↦ ∫⁻ t,
+        ENNReal.ofReal (TauCeti.finiteKernelDensityEstimator K_tilde p.2
+          (fun i : Fin n ↦ X i p.1) t ^ 2) :=
+      hm_t.lintegral_prod_right'
+    exact measurable_const.mul (hm_s.lintegral_prod_right' (ν := volume.restrict I_h))
+  have hS_pt (ω : Ω) (h : ℝ) (hh : h ∈ Set.Icc h₁ ((1 + ρ) * h₁)) (t : ℝ) :
+      (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+        TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2 ≤
+        (ρ / h₁) * ∫ s in Set.Ioc h₁ h,
+          TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2 := by
+    have hft_cont_on : ContinuousOn
+        (fun s ↦ TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t)
+        (Set.Icc h₁ h) := by
+      have heq : (fun s ↦
+          TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t) =
+          fun s ↦ ((n : ℝ) * s)⁻¹ * ∑ i : Fin n, K_tilde ((t - X i ω) / s) := by
+        ext s; rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+      rw [heq]
+      have h_fin_cont : ∀ m (g : Fin m → ℝ → ℝ),
+          (∀ i, ContinuousOn (g i) (Set.Icc h₁ h)) →
+          ContinuousOn (fun s ↦ ∑ i : Fin m, g i s) (Set.Icc h₁ h) := by
+        intro m
+        induction m with
+        | zero => intro _ _; simpa using continuousOn_const
+        | succ m ih =>
+            intro g hg
+            have heq_s : (fun s ↦ ∑ i : Fin (m + 1), g i s) =
+                fun s ↦ (∑ i : Fin m, g i.castSucc s) + g (Fin.last m) s := by
+              ext s; exact Fin.sum_univ_castSucc (fun i ↦ g i s)
+            rw [heq_s]
+            exact (ih (fun i ↦ g i.castSucc) fun i ↦ hg _).add (hg _)
+      have hs0 : ∀ s ∈ Set.Icc h₁ h, s ≠ 0 := fun s hs ↦ (lt_of_lt_of_le hh₁.1 hs.1).ne'
+      have hsum_cont : ContinuousOn (fun s ↦ ∑ i : Fin n, K_tilde ((t - X i ω) / s))
+          (Set.Icc h₁ h) :=
+        h_fin_cont n (fun i s ↦ K_tilde ((t - X i ω) / s)) fun i ↦
+          hKt_cont.comp_continuousOn (continuousOn_const.div continuousOn_id hs0)
+      refine ContinuousOn.mul ?_ hsum_cont
+      exact (continuousOn_const.mul continuousOn_id).inv₀
+        fun s hs ↦ mul_ne_zero (Nat.cast_pos.mpr hn).ne' (hs0 s hs)
+    have h_int_deriv : IntervalIntegrable (fun s ↦
+        -s⁻¹ * TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t)
+        volume h₁ h := by
+      refine ContinuousOn.intervalIntegrable_of_Icc hh.1 ?_
+      have hs0 : ∀ s ∈ Set.Icc h₁ h, s ≠ 0 := fun s hs ↦ (lt_of_lt_of_le hh₁.1 hs.1).ne'
+      exact ((continuousOn_id.inv₀ hs0).neg).mul hft_cont_on
+    have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt
+      (fun s hs ↦ finiteKDE_hasDerivAt_bandwidth hK_deriv (fun i ↦ X i ω) t
+        (by
+          rw [Set.uIcc_of_le hh.1] at hs
+          exact (lt_of_lt_of_le hh₁.1 hs.1).ne'))
+      h_int_deriv
+    have h_ft_int : IntegrableOn
+        (fun s ↦ TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t)
+        (Set.Ioc h₁ h) volume := hft_cont_on.integrableOn_Icc.mono_set Ioc_subset_Icc_self
+    have h_ft2_int : IntegrableOn
+        (fun s ↦ TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2)
+        (Set.Ioc h₁ h) volume :=
+      (hft_cont_on.pow 2).integrableOn_Icc.mono_set Ioc_subset_Icc_self
+    have h_abs_le :
+        |TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+          TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t| ≤
+          h₁⁻¹ * ∫ s in Set.Ioc h₁ h,
+            |TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t| := by
+      rw [← hftc, intervalIntegral.integral_of_le hh.1]
+      have hnorm :
+          |∫ s in Set.Ioc h₁ h, -s⁻¹ *
+            TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t| ≤
+          ∫ s in Set.Ioc h₁ h, |-s⁻¹ *
+            TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t| := by
+        simpa only [Real.norm_eq_abs] using norm_integral_le_integral_norm
+          (fun s ↦ -s⁻¹ * TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t)
+      calc |∫ s in Set.Ioc h₁ h,
+              -s⁻¹ * TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t|
+          ≤ ∫ s in Set.Ioc h₁ h,
+              |-s⁻¹ * TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t| :=
+            hnorm
+        _ ≤ ∫ s in Set.Ioc h₁ h, h₁⁻¹ *
+              |TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t| := by
+            refine setIntegral_mono_on ?_ (h_ft_int.abs.const_mul h₁⁻¹)
+              measurableSet_Ioc fun s hs ↦ ?_
+            · have hs0 : ∀ u ∈ Set.Icc h₁ h, u ≠ 0 := fun u hu ↦ (lt_of_lt_of_le hh₁.1 hu.1).ne'
+              exact (((continuousOn_id.inv₀ hs0).neg).mul hft_cont_on).abs.integrableOn_Icc.mono_set
+                Ioc_subset_Icc_self
+            · rw [abs_mul, abs_neg, abs_of_pos (inv_pos.mpr (hh₁.1.trans hs.1))]
+              exact mul_le_mul_of_nonneg_right
+                (inv_anti₀ hh₁.1 hs.1.le) (abs_nonneg _)
+        _ = h₁⁻¹ * ∫ s in Set.Ioc h₁ h,
+              |TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t| :=
+            integral_const_mul _ _
+    have hsq_p := pow_le_pow_left₀ (abs_nonneg _) h_abs_le 2
+    rw [sq_abs, mul_pow] at hsq_p
+    have hcs_s := sq_setIntegral_abs_le measurableSet_Ioc (by simp [Real.volume_Ioc])
+      h_ft_int h_ft2_int
+    have hvol_le : volume.real (Set.Ioc h₁ h) ≤ ρ * h₁ := by
+      rw [Real.volume_real_Ioc_of_le hh.1]
+      linarith [hh.2]
+    have h_ft2_nn : 0 ≤ ∫ s in Set.Ioc h₁ h,
+        TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2 :=
+      setIntegral_nonneg measurableSet_Ioc fun _ _ ↦ sq_nonneg _
+    calc (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+          TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2
+        ≤ (h₁⁻¹) ^ 2 * (∫ s in Set.Ioc h₁ h,
+            |TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t|) ^ 2 :=
+          hsq_p
+      _ ≤ (h₁⁻¹) ^ 2 * (volume.real (Set.Ioc h₁ h) * ∫ s in Set.Ioc h₁ h,
+            TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) :=
+          mul_le_mul_of_nonneg_left hcs_s (sq_nonneg _)
+      _ ≤ (h₁⁻¹) ^ 2 * ((ρ * h₁) * ∫ s in Set.Ioc h₁ h,
+            TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hvol_le h_ft2_nn) (sq_nonneg _)
+      _ = (ρ / h₁) * ∫ s in Set.Ioc h₁ h,
+            TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2 := by
+          field_simp [hh₁.1.ne']
+  have hS_bound (ω : Ω) (h : ℝ) (hh : h ∈ Set.Icc h₁ ((1 + ρ) * h₁)) :
+      ENNReal.ofReal (∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+        TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2) ≤ S ω := by
+    have h1 : ∀ t, ENNReal.ofReal ((TauCeti.finiteKernelDensityEstimator K h
+        (fun i : Fin n ↦ X i ω) t -
+        TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2) ≤
+        ENNReal.ofReal (ρ / h₁) * ∫⁻ s in I_h, ENNReal.ofReal
+          (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) := by
+      intro t
+      have h_le := ENNReal.ofReal_le_ofReal (hS_pt ω h hh t)
+      rw [ENNReal.ofReal_mul (div_nonneg hρ.1.le hh₁.1.le)] at h_le
+      refine h_le.trans (mul_le_mul_of_nonneg_left ?_ bot_le)
+      refine (ofReal_integral_le_lintegral_ofReal (ae_of_all _ fun _ ↦ sq_nonneg _)).trans ?_
+      exact lintegral_mono_set (Set.Ioc_subset_Ioc_right hh.2)
+    refine (ofReal_integral_le_lintegral_ofReal (ae_of_all _ fun _ ↦ sq_nonneg _)).trans ?_
+    refine (lintegral_mono h1).trans ?_
+    have hm_st : Measurable fun p : ℝ × ℝ ↦ ENNReal.ofReal
+        (TauCeti.finiteKernelDensityEstimator K_tilde p.2 (fun i : Fin n ↦ X i ω) p.1 ^ 2) := by
+      have heq : (fun p : ℝ × ℝ ↦ TauCeti.finiteKernelDensityEstimator K_tilde p.2
+            (fun i : Fin n ↦ X i ω) p.1) =
+          fun p ↦ ((n : ℝ) * p.2)⁻¹ * ∑ i : Fin n, K_tilde ((p.1 - X i ω) / p.2) := by
+        ext p; rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+      refine ENNReal.measurable_ofReal.comp ((Measurable.pow_const ?_ 2))
+      rw [heq]
+      exact ((measurable_const.mul measurable_snd).inv).mul
+        (Finset.measurable_sum _ fun i _ ↦
+          hKt_meas.comp ((measurable_fst.sub measurable_const).div measurable_snd))
+    rw [lintegral_const_mul _ (hm_st.lintegral_prod_right' (ν := volume.restrict I_h)),
+      lintegral_lintegral_swap (μ := volume) (ν := volume.restrict I_h) hm_st.aemeasurable]
+  have hS_exp : ∫⁻ ω, S ω ∂P ≤ ENNReal.ofReal (C_chain * ρ ^ 2 *
+      mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+        (fun i : Fin n ↦ X i ω) t)) := by
+    let F_ws : Ω → ℝ → ℝ≥0∞ := fun ω s ↦ ∫⁻ t, ENNReal.ofReal
+      (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2)
+    have hm_ws : Measurable (Function.uncurry F_ws) := by
+      have hm_t : Measurable fun p : (Ω × ℝ) × ℝ ↦
+          ENNReal.ofReal (TauCeti.finiteKernelDensityEstimator K_tilde p.1.2
+            (fun i : Fin n ↦ X i p.1.1) p.2 ^ 2) := by
+        have heq : (fun p : (Ω × ℝ) × ℝ ↦ TauCeti.finiteKernelDensityEstimator K_tilde p.1.2
+              (fun i : Fin n ↦ X i p.1.1) p.2) =
+            fun p ↦ ((n : ℝ) * p.1.2)⁻¹ * ∑ i : Fin n,
+              K_tilde ((p.2 - X i p.1.1) / p.1.2) := by
+          ext p; rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+        refine ENNReal.measurable_ofReal.comp ((Measurable.pow_const ?_ 2))
+        rw [heq]
+        refine ((measurable_const.mul (measurable_snd.comp measurable_fst)).inv).mul
+          (Finset.measurable_sum _ fun i _ ↦ ?_)
+        exact hKt_meas.comp ((measurable_snd.sub ((hX_meas i).comp
+          (measurable_fst.comp measurable_fst))).div (measurable_snd.comp measurable_fst))
+      exact hm_t.lintegral_prod_right'
+    have hm_wt : Measurable fun p : (ℝ × Ω) × ℝ ↦ ENNReal.ofReal
+        (TauCeti.finiteKernelDensityEstimator K_tilde p.1.1
+          (fun i : Fin n ↦ X i p.1.2) p.2 ^ 2) := by
+      have heq : (fun p : (ℝ × Ω) × ℝ ↦ TauCeti.finiteKernelDensityEstimator K_tilde p.1.1
+            (fun i : Fin n ↦ X i p.1.2) p.2) =
+          fun p ↦ ((n : ℝ) * p.1.1)⁻¹ * ∑ i : Fin n,
+            K_tilde ((p.2 - X i p.1.2) / p.1.1) := by
+        ext p; rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+      refine ENNReal.measurable_ofReal.comp ((Measurable.pow_const ?_ 2))
+      rw [heq]
+      refine ((measurable_const.mul (measurable_fst.comp measurable_fst)).inv).mul
+        (Finset.measurable_sum _ fun i _ ↦ ?_)
+      exact hKt_meas.comp ((measurable_snd.sub ((hX_meas i).comp
+        (measurable_snd.comp measurable_fst))).div (measurable_fst.comp measurable_fst))
+    have hsw1 : ∫⁻ ω, S ω ∂P = ENNReal.ofReal (ρ / h₁) * ∫⁻ s in I_h, ∫⁻ t, ∫⁻ ω, ENNReal.ofReal
+        (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) ∂P := by
+      have hm_fws : Measurable fun ω ↦ ∫⁻ s in I_h, F_ws ω s :=
+        hm_ws.lintegral_prod_right' (ν := (volume : Measure ℝ).restrict I_h)
+      change (∫⁻ ω, (ENNReal.ofReal (ρ / h₁) * ∫⁻ s in I_h, F_ws ω s) ∂P) = _
+      rw [lintegral_const_mul _ hm_fws,
+        lintegral_lintegral_swap (μ := P) (ν := (volume : Measure ℝ).restrict I_h)
+          hm_ws.aemeasurable]
+      congr 1
+      refine lintegral_congr fun s ↦ ?_
+      have h_wt_s : Measurable fun p : Ω × ℝ ↦ ENNReal.ofReal
+          (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i p.1) p.2 ^ 2) :=
+        hm_wt.comp ((measurable_const.prodMk measurable_fst).prodMk measurable_snd)
+      exact lintegral_lintegral_swap (μ := P) (ν := volume) h_wt_s.aemeasurable
+    have hinner_s : ∀ s ∈ I_h, ∫⁻ t, ∫⁻ ω, ENNReal.ofReal
+        (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) ∂P ≤
+        ENNReal.ofReal (C_chain * mise P f (fun ω t ↦
+          TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t)) := by
+      intro s hs
+      have hs_pos : 0 < s := hh₁.1.trans hs.1
+      have hs_le_2h : s ≤ 2 * h₁ := hs.2.trans (by nlinarith [hρ.2, hh₁.1])
+      have hs4_le : s ^ 4 ≤ 16 * h₁ ^ 4 := by
+        have hp := pow_le_pow_left₀ hs_pos.le hs_le_2h 4
+        nlinarith [pow_pos hh₁.1 4]
+      have h_var_mise : (∫ u, K_tilde u ^ 2) / ((n : ℝ) * h₁) ≤
+          (2 * (∫ u, K_tilde u ^ 2) / kernelL2NormSq K) *
+            mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+              (fun i : Fin n ↦ X i ω) t) := by
+        have hh1_le_v : h₁ ≤ h_v := hh₁.2.trans (min_le_left _ _)
+        have hge := kde_mise_ge_half_var hn hh₁.1 (fun i : Fin n ↦ X i) (fun i ↦ hX_meas i)
+          (fun i ↦ hX_law i) (hX_indep.precomp Fin.val_injective) hf hK_meas hK_int hK_L2
+          hf_bdd hh1_le_v
+        have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+        calc (∫ u, K_tilde u ^ 2) / ((n : ℝ) * h₁)
+            = (2 * (∫ u, K_tilde u ^ 2) / kernelL2NormSq K) *
+                (kernelL2NormSq K / (2 * (n : ℝ) * h₁)) := by
+              field_simp [hK_L2_pos.ne', hn_pos.ne', hh₁.1.ne']
+          _ ≤ (2 * (∫ u, K_tilde u ^ 2) / kernelL2NormSq K) *
+                mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+                  (fun i : Fin n ↦ X i ω) t) :=
+              mul_le_mul_of_nonneg_left hge (by positivity)
+      have hh1_mem_b : h₁ ∈ Set.Ioc 0 h_b := ⟨hh₁.1, hh₁.2.trans (min_le_right _ _)⟩
+      have h_bias_mise := hh_b_bound n hn h₁ hh1_mem_b
+      have h_s_le : (∫ u, K_tilde u ^ 2) / ((n : ℝ) * s) + C_bias * s ^ 4 ≤
+          C_chain * mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+            (fun i : Fin n ↦ X i ω) t) := by
+        have hinv : ((n : ℝ) * s)⁻¹ ≤ ((n : ℝ) * h₁)⁻¹ := by
+          have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+          exact inv_anti₀ (mul_pos hn_pos hh₁.1) (mul_le_mul_of_nonneg_left hs.1.le hn_pos.le)
+        calc (∫ u, K_tilde u ^ 2) / ((n : ℝ) * s) + C_bias * s ^ 4
+            ≤ (∫ u, K_tilde u ^ 2) / ((n : ℝ) * h₁) + 16 * C_bias * h₁ ^ 4 := by
+              refine add_le_add ?_ ?_
+              · simp only [div_eq_mul_inv]
+                exact mul_le_mul_of_nonneg_left hinv (integral_nonneg fun _ ↦ sq_nonneg _)
+              · calc C_bias * s ^ 4 ≤ C_bias * (16 * h₁ ^ 4) :=
+                      mul_le_mul_of_nonneg_left hs4_le hCbias_nn
+                  _ = 16 * C_bias * h₁ ^ 4 := by ring
+          _ ≤ (2 * (∫ u, K_tilde u ^ 2) / kernelL2NormSq K) *
+                  mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+                    (fun i : Fin n ↦ X i ω) t) +
+                (128 * W_Kt ^ 2 / kernelSecondMoment K ^ 2) *
+                  mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+                    (fun i : Fin n ↦ X i ω) t) := add_le_add h_var_mise h_bias_mise
+          _ = C_chain * mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+                (fun i : Fin n ↦ X i ω) t) := by dsimp only [C_chain]; ring
+      exact (hKt_var_bias_enn hn hs_pos).trans (ENNReal.ofReal_le_ofReal h_s_le)
+    rw [hsw1]
+    have hvol_Ih : volume I_h = ENNReal.ofReal (ρ * h₁) := by
+      rw [Real.volume_Ioc, show (1 + ρ) * h₁ - h₁ = ρ * h₁ by ring]
+    have hconst_int :
+        (∫⁻ s in I_h, ∫⁻ t, ∫⁻ ω, ENNReal.ofReal
+          (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) ∂P) ≤
+          ENNReal.ofReal (C_chain * mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+            (fun i : Fin n ↦ X i ω) t)) * ENNReal.ofReal (ρ * h₁) := by
+      calc (∫⁻ s in I_h, ∫⁻ t, ∫⁻ ω, ENNReal.ofReal
+              (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) ∂P)
+          ≤ ∫⁻ _s in I_h, ENNReal.ofReal (C_chain * mise P f (fun ω t ↦
+              TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t)) :=
+            setLIntegral_mono' measurableSet_Ioc hinner_s
+        _ = ENNReal.ofReal (C_chain * mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+              (fun i : Fin n ↦ X i ω) t)) * ENNReal.ofReal (ρ * h₁) := by
+            rw [setLIntegral_const, hvol_Ih]
+    calc ENNReal.ofReal (ρ / h₁) * ∫⁻ s in I_h, ∫⁻ t, ∫⁻ ω, ENNReal.ofReal
+            (TauCeti.finiteKernelDensityEstimator K_tilde s (fun i : Fin n ↦ X i ω) t ^ 2) ∂P
+        ≤ ENNReal.ofReal (ρ / h₁) * (ENNReal.ofReal (C_chain * mise P f (fun ω t ↦
+            TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t)) *
+              ENNReal.ofReal (ρ * h₁)) := mul_le_mul_of_nonneg_left hconst_int bot_le
+      _ = ENNReal.ofReal (C_chain * ρ ^ 2 * mise P f (fun ω t ↦
+            TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t)) := by
+          have hm_nn : 0 ≤ C_chain * mise P f (fun ω t ↦
+              TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) :=
+            mul_nonneg (by positivity)
+              (integral_nonneg fun _ ↦ integral_nonneg fun _ ↦ sq_nonneg _)
+          rw [← ENNReal.ofReal_mul hm_nn, ← ENNReal.ofReal_mul (div_nonneg hρ.1.le hh₁.1.le)]
+          congr 1; field_simp [hh₁.1.ne']
+  exact ⟨S, hS_meas, hS_bound, hS_exp⟩
+
+/-- **Stone's Asymptotic Optimality Over the Continuous Bandwidth Interval `[n^{-1+δ}, n^{-δ}]`**
+(Wasserman, Theorem 20.16):
+For a symmetric `C¹` compactly supported kernel `K ≥ 0` with `∫ K = 1` and `0 < R(K)`, bounded
+density `f` with continuous bounded `f'' ∈ L²(ℝ)`, and `δ ∈ (0, 1/2)`, cross-validation on the
+explicit `O((log n)^3)` fine net `H n := stoneFineGeometricGrid δ n ⊆ [n^{-1+δ}, n^{-δ}]`
+achieves asymptotic oracle optimality against the continuous infimum over all
+`h ∈ [n^{-1+δ}, n^{-δ}]`:
+`ISE(f̂_{n, h_cv}, f) / inf_{h ∈ [n^{-1+δ}, n^{-δ}]} ISE(f̂_{n, h}, f) → 1` in probability. -/
+theorem stone_kde_cv_optimality_continuous {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f f' f'' K K' : ℝ → ℝ} {X : ℕ → Ω → ℝ}
+    (hX_meas : ∀ i, Measurable (X i)) (hX_law : ∀ i, P.map (X i) = ν)
+    (hX_indep : iIndepFun X P) (hf : TauCeti.HasDensity ν volume f)
+    {B_f B_f'' R₀ : ℝ} (hf_bdd : ∀ u, |f u| ≤ B_f)
+    (hf' : ∀ u, HasDerivAt f (f' u) u) (hf'' : ∀ u, HasDerivAt f' (f'' u) u)
+    (hcont'' : Continuous f'') (hf''_bdd : ∀ u, |f'' u| ≤ B_f'') (hf''_L2 : MemLp f'' 2 volume)
+    (hK_symm : ∀ u, K (-u) = K u) (hK_nonneg : ∀ u, 0 ≤ K u)
+    (hK_deriv : ∀ u, HasDerivAt K (K' u) u) (hcont_K' : Continuous K')
+    (hR₀ : 0 < R₀) (hK_supp : ∀ u, R₀ < |u| → K u = 0) (hK1 : ∫ u, K u = 1)
+    (hK_L2_pos : 0 < kernelL2NormSq K) {δ : ℝ} (hδ : δ ∈ Set.Ioo (0 : ℝ) (1 / 2)) :
+    let H : ℕ → Finset ℝ := stoneFineGeometricGrid δ
+    (∀ n, (H n).Nonempty) ∧
+      (∀ n, ∀ h ∈ H n, 0 < h) ∧
+      (∀ n : ℕ, 5 ≤ n → ∀ h ∈ H n, h ∈ Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ))) ∧
+      (∀ n ω, ∃ h_min ∈ H n, ∀ h ∈ H n,
+        kdeCV K h_min (fun i : Fin n ↦ X i ω) ≤ kdeCV K h (fun i : Fin n ↦ X i ω)) ∧
+      (∀ (h_cv : ℕ → Ω → ℝ),
+        (∀ n ω, h_cv n ω ∈ H n) →
+        (∀ n ω, ∀ h ∈ H n,
+          kdeCV K (h_cv n ω) (fun i : Fin n ↦ X i ω) ≤ kdeCV K h (fun i : Fin n ↦ X i ω)) →
+        let ISE : ℕ → Ω → ℝ → ℝ := fun n ω h ↦
+          ise f (fun t ↦ TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t)
+        ∀ η > 0, Tendsto
+          (fun n ↦ P.real {ω | η < |ISE n ω (h_cv n ω) /
+            sInf (ISE n ω '' Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ))) - 1|})
+          Filter.atTop (𝓝 0)) := by
+  intro H
+  have hprob_nu : IsProbabilityMeasure ν := by
+    have hmap : IsProbabilityMeasure (P.map (X 0)) := inferInstance
+    rwa [hX_law 0] at hmap
+  have hK_cont : Continuous K := continuous_iff_continuousAt.mpr fun u ↦ (hK_deriv u).continuousAt
+  have hK_meas : Measurable K := hK_cont.measurable
+  have hK_int : Integrable K volume :=
+    hK_cont.integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          exact hu (hK_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))))
+  have hK_L2 : Integrable (fun u ↦ K u ^ 2) volume :=
+    (hK_cont.pow 2).integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := -R₀) (b := R₀))
+        fun u hu ↦ by
+          by_contra hnot
+          have h0 : K u = 0 := hK_supp u (lt_of_not_ge fun h ↦ hnot (abs_le.mp h))
+          exact hu (by simp [h0]))
+  obtain ⟨hH, hH_pos, hH_icc, h_cover, hH_sup, hH_sum, hcard_rho_tend⟩ :=
+    stoneFineGeometricGrid_props hδ
+  refine ⟨hH, hH_pos, hH_icc, ?_, ?_⟩
+  · intro n ω
+    exact Finset.exists_min_image (H n) (fun h ↦ kdeCV K h (fun i : Fin n ↦ X i ω)) (hH n)
+  intro h_cv hcv_mem hcv_min ISE η hη
+  have hstone := stone_kde_cv_optimality hX_meas hX_law hX_indep hf hK_symm hK_meas hK_int
+    hK_L2 hK_L2_pos hf_bdd H hH hH_pos hH_sup hH_sum h_cv hcv_mem hcv_min
+  obtain ⟨h₀', hh0'_pos, C_chain, hCchain_nn, hchain⟩ :=
+    c1_kernel_chaining_ennreal X hX_meas hX_law hX_indep hf hf_bdd hf' hf'' hcont'' hf''_bdd
+      hf''_L2 hK_symm hK_nonneg hK_deriv hcont_K' hR₀ hK_supp hK1 hK_L2_pos
+  have hf_L2 : MemLp f 2 volume := hasDensity_memLp_two_of_bdd hf hf_bdd
+  have hB0 : 0 ≤ B_f := le_trans (abs_nonneg _) (hf_bdd 0)
+  set I_K1 : ℝ := ∫ z, |K z|
+  set R_K : ℝ := kernelL2NormSq K
+  set h₀ : ℝ := R_K / (2 * (I_K1 ^ 2 * (∫ x, f x ^ 2) + 1))
+  have hh0_pos : 0 < h₀ := by
+    have hden_pos : 0 < 2 * (I_K1 ^ 2 * (∫ x, f x ^ 2) + 1) := by
+      have hc_nn : 0 ≤ I_K1 ^ 2 * ∫ x, f x ^ 2 :=
+        mul_nonneg (sq_nonneg _) (integral_nonneg fun _ ↦ sq_nonneg _)
+      exact mul_pos two_pos (by linarith [hc_nn])
+    exact div_pos hK_L2_pos hden_pos
+  set C₁ : ℝ := 120 * B_f * I_K1 ^ 2 / R_K + 336 * I_K1 ^ 4 * B_f ^ 2 * h₀ / R_K ^ 2
+  have hC1_nn : 0 ≤ C₁ := by positivity
+  let MISE : ℕ → ℝ → ℝ := fun n h ↦
+    mise P f (fun ω t ↦ TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t)
+  set m : ℝ := min η 1
+  have hm_pos : 0 < m := lt_min hη zero_lt_one
+  have hm_le_eta : m ≤ η := min_le_left _ _
+  have hm_le_1 : m ≤ 1 := min_le_right _ _
+  set ε₀ : ℝ := m / 4
+  set ε₂ : ℝ := m / 16
+  have hε0_pos : 0 < ε₀ := by positivity
+  have hε2_pos : 0 < ε₂ := by positivity
+  have h1m2_pos : 0 < 1 - 2 * ε₂ := by dsimp only [ε₂]; linarith
+  have h_sup_le : ∀ᶠ n in Filter.atTop, (H n).sup' (hH n) id ≤ min h₀ h₀' :=
+    (tendsto_order.1 hH_sup).2 (min h₀ h₀') (lt_min hh0_pos hh0'_pos) |>.mono fun _ h ↦ h.le
+  have h_ev : ∀ᶠ n in Filter.atTop,
+      5 ≤ n ∧ stoneFineStep n ≤ 1 ∧ ∀ h₁ ∈ H n, h₁ ≤ h₀ ∧ h₁ ≤ h₀' := by
+    filter_upwards [eventually_ge_atTop 5, h_sup_le] with n hn5 hsup
+    refine ⟨hn5, (stoneFineStep_pos_lt_one n).2.le, fun h₁ hh₁ ↦ ?_⟩
+    have hle := (Finset.le_sup' id hh₁).trans hsup
+    exact ⟨hle.trans (min_le_left _ _), hle.trans (min_le_right _ _)⟩
+  have h_unif_ise :
+      Tendsto (fun n ↦ P.real {ω | ∃ h₁ ∈ H n, (1 / 2 : ℝ) * MISE n h₁ < |ISE n ω h₁ - MISE n h₁|})
+        Filter.atTop (𝓝 0) := by
+    have hub : ∀ᶠ n in Filter.atTop,
+        P.real {ω | ∃ h₁ ∈ H n, (1 / 2 : ℝ) * MISE n h₁ < |ISE n ω h₁ - MISE n h₁|} ≤
+          (4 * C₁) * ∑ h₁ ∈ H n, (h₁ + (n : ℝ)⁻¹) := by
+      filter_upwards [h_ev] with n ⟨hn5, _, hh_le⟩
+      have hn : 0 < n := by omega
+      have hsub : {ω | ∃ h₁ ∈ H n, (1 / 2 : ℝ) * MISE n h₁ < |ISE n ω h₁ - MISE n h₁|} ⊆
+          ⋃ h₁ ∈ H n, {ω | (1 / 2 : ℝ) * MISE n h₁ ≤ |ISE n ω h₁ - MISE n h₁|} := by
+        intro ω ⟨h₁, hh₁, hlt⟩
+        exact Set.mem_biUnion hh₁ hlt.le
+      have hterm (h₁ : ℝ) (hh₁ : h₁ ∈ H n) :
+          P.real {ω | (1 / 2 : ℝ) * MISE n h₁ ≤ |ISE n ω h₁ - MISE n h₁|} ≤
+            4 * C₁ * (h₁ + (n : ℝ)⁻¹) := by
+        have hh1_pos : 0 < h₁ := hH_pos n h₁ hh₁
+        have hm_pos : 0 < MISE n h₁ := by
+          have hge := kde_mise_ge_half_var hn hh1_pos (fun i : Fin n ↦ X i) (fun i ↦ hX_meas i)
+            (fun i ↦ hX_law i) (hX_indep.precomp Fin.val_injective) hf hK_meas hK_int hK_L2
+            hf_bdd (hh_le h₁ hh₁).1
+          have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+          exact lt_of_lt_of_le (div_pos hK_L2_pos (by positivity)) hge
+        have hl2 := kde_ise_sub_mise_l2_bound hn hh1_pos (fun i : Fin n ↦ X i)
+          (fun i ↦ hX_meas i) (fun i ↦ hX_law i) (hX_indep.precomp Fin.val_injective)
+          hf hK_meas hK_int hK_L2 hK_L2_pos hf_bdd (hh_le h₁ hh₁).1
+        have hcheb_real :
+            P.real {ω | (1 / 2 : ℝ) * MISE n h₁ ≤ |ISE n ω h₁ - MISE n h₁|} ≤
+              (∫ ω, (ISE n ω h₁ - MISE n h₁) ^ 2 ∂P) / ((1 / 2 : ℝ) * MISE n h₁) ^ 2 := by
+          have hm_cheb := Ch04.markov_inequality (μ := P)
+            (ae_of_all _ fun ω ↦ sq_nonneg (ISE n ω h₁ - MISE n h₁))
+            hl2.1 (by positivity : 0 < ((1 / 2 : ℝ) * MISE n h₁) ^ 2)
+          refine (measureReal_mono ?_ (measure_ne_top P _)).trans hm_cheb
+          intro ω hω
+          rw [Set.mem_ofPred_eq] at hω ⊢
+          have hp := pow_le_pow_left₀ (by positivity) hω 2
+          rwa [sq_abs] at hp
+        calc P.real {ω | (1 / 2 : ℝ) * MISE n h₁ ≤ |ISE n ω h₁ - MISE n h₁|}
+            ≤ (∫ ω, (ISE n ω h₁ - MISE n h₁) ^ 2 ∂P) / ((1 / 2 : ℝ) * MISE n h₁) ^ 2 :=
+              hcheb_real
+          _ ≤ (C₁ * (h₁ + (n : ℝ)⁻¹) * MISE n h₁ ^ 2) / ((1 / 2 : ℝ) * MISE n h₁) ^ 2 :=
+              div_le_div_of_nonneg_right hl2.2 (sq_nonneg _)
+          _ = 4 * C₁ * (h₁ + (n : ℝ)⁻¹) := by field_simp [hm_pos.ne']; ring
+      calc P.real {ω | ∃ h₁ ∈ H n, (1 / 2 : ℝ) * MISE n h₁ < |ISE n ω h₁ - MISE n h₁|}
+          ≤ P.real (⋃ h₁ ∈ H n, {ω | (1 / 2 : ℝ) * MISE n h₁ ≤ |ISE n ω h₁ - MISE n h₁|}) :=
+            measureReal_mono hsub (measure_ne_top P _)
+        _ ≤ ∑ h₁ ∈ H n, P.real {ω | (1 / 2 : ℝ) * MISE n h₁ ≤ |ISE n ω h₁ - MISE n h₁|} :=
+            measureReal_biUnion_finset_le _ _
+        _ ≤ ∑ h₁ ∈ H n, 4 * C₁ * (h₁ + (n : ℝ)⁻¹) :=
+            Finset.sum_le_sum fun h₁ hh₁ ↦ hterm h₁ hh₁
+        _ = (4 * C₁) * ∑ h₁ ∈ H n, (h₁ + (n : ℝ)⁻¹) := by rw [← Finset.mul_sum]
+    have hrhs : Tendsto (fun n ↦ (4 * C₁) * ∑ h₁ ∈ H n, (h₁ + (n : ℝ)⁻¹)) Filter.atTop (𝓝 0) := by
+      simpa using hH_sum.const_mul (4 * C₁)
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs
+      (Eventually.of_forall fun _ ↦ measureReal_nonneg) hub
+  let S_n : ∀ n : ℕ, 0 < n → ∀ h₁ ∈ H n, Ω → ℝ≥0∞ := fun n hn h₁ hh₁ ω ↦
+    if hh_le : h₁ ∈ Set.Ioc (0 : ℝ) h₀' ∧ stoneFineStep n ∈ Set.Ioc (0 : ℝ) 1 then
+      (hchain n hn h₁ hh_le.1 (stoneFineStep n) hh_le.2).choose ω
+    else 0
+  have hB_unif :
+      Tendsto (fun n ↦
+        if hn : 0 < n then
+          P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+            ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω}
+        else 0) Filter.atTop (𝓝 0) := by
+    have hub : ∀ᶠ n in Filter.atTop,
+        (if hn : 0 < n then
+          P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+            ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω}
+        else 0) ≤ ((H n).card : ℝ) * stoneFineStep n ^ 2 * (C_chain / ε₂ ^ 2) := by
+      filter_upwards [h_ev] with n ⟨hn5, hrho_le, hh_le⟩
+      have hn : 0 < n := by omega
+      have h_dite_eq :
+          (if hn' : 0 < n then
+            P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn' h₁ hh₁ ω}
+          else 0) =
+            P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω} := by
+        split_ifs
+        rfl
+      rw [h_dite_eq]
+      have hsub :
+          {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+            ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω} ⊆
+            ⋃ h₁ ∈ H n, {ω | ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω} := by
+        intro ω ⟨h₁, hh₁, hge⟩
+        exact Set.mem_biUnion hh₁ ⟨hh₁, hge⟩
+      have hterm (h₁ : ℝ) (hh₁ : h₁ ∈ H n) :
+          P.real {ω | ∃ hh₁ : h₁ ∈ H n,
+            ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω} ≤
+            stoneFineStep n ^ 2 * (C_chain / ε₂ ^ 2) := by
+        have hh1_pos : 0 < h₁ := hH_pos n h₁ hh₁
+        have hmem_pair : h₁ ∈ Set.Ioc (0 : ℝ) h₀' ∧ stoneFineStep n ∈ Set.Ioc (0 : ℝ) 1 :=
+          ⟨⟨hh1_pos, (hh_le h₁ hh₁).2⟩, ⟨(stoneFineStep_pos_lt_one n).1, hrho_le⟩⟩
+        have hspec := (hchain n hn h₁ hmem_pair.1 (stoneFineStep n) hmem_pair.2).choose_spec
+        let S_this := (hchain n hn h₁ hmem_pair.1 (stoneFineStep n) hmem_pair.2).choose
+        have hset_eq :
+            {ω | ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω} =
+              {ω | ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_this ω} := by
+          ext ω; simp only [Set.mem_ofPred_eq, S_n]
+          split_ifs
+          exact ⟨fun ⟨_, h⟩ ↦ h, fun h ↦ ⟨hh₁, h⟩⟩
+        rw [hset_eq]
+        have hm_pos : 0 < MISE n h₁ := by
+          have hge := kde_mise_ge_half_var hn hh1_pos (fun i : Fin n ↦ X i) (fun i ↦ hX_meas i)
+            (fun i ↦ hX_law i) (hX_indep.precomp Fin.val_injective) hf hK_meas hK_int hK_L2
+            hf_bdd (hh_le h₁ hh₁).1
+          have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+          exact lt_of_lt_of_le (div_pos hK_L2_pos (by positivity)) hge
+        have hthr_pos : 0 < ε₂ ^ 2 * MISE n h₁ := by positivity
+        have hmk := meas_ge_le_lintegral_div (μ := P) hspec.1.aemeasurable
+          (ENNReal.ofReal_pos.mpr hthr_pos).ne' ENNReal.ofReal_ne_top
+        have hle_enn :
+            P {ω | ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_this ω} ≤
+              ENNReal.ofReal (stoneFineStep n ^ 2 * (C_chain / ε₂ ^ 2)) := by
+          refine hmk.trans ?_
+          have hnum : (∫⁻ ω, S_this ω ∂P) ≤
+              ENNReal.ofReal (C_chain * stoneFineStep n ^ 2 * MISE n h₁) := hspec.2.2
+          refine (ENNReal.div_le_div_right hnum _).trans_eq ?_
+          have hrw : C_chain * stoneFineStep n ^ 2 * MISE n h₁ =
+              (stoneFineStep n ^ 2 * (C_chain / ε₂ ^ 2)) * (ε₂ ^ 2 * MISE n h₁) := by
+            field_simp [hε2_pos.ne']
+          rw [hrw, ENNReal.ofReal_mul (by positivity),
+            ENNReal.mul_div_cancel_right (ENNReal.ofReal_pos.mpr hthr_pos).ne'
+              ENNReal.ofReal_ne_top]
+        simpa only [Measure.real] using
+          ENNReal.toReal_le_of_le_ofReal (by positivity) hle_enn
+      calc P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω}
+          ≤ P.real (⋃ h₁ ∈ H n, {ω | ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω}) :=
+            measureReal_mono hsub (measure_ne_top P _)
+        _ ≤ ∑ h₁ ∈ H n, P.real {ω | ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω} :=
+            measureReal_biUnion_finset_le _ _
+        _ ≤ ∑ _h₁ ∈ H n, stoneFineStep n ^ 2 * (C_chain / ε₂ ^ 2) :=
+            Finset.sum_le_sum fun h₁ hh₁ ↦ hterm h₁ hh₁
+        _ = ((H n).card : ℝ) * stoneFineStep n ^ 2 * (C_chain / ε₂ ^ 2) := by
+            simp [Finset.sum_const, nsmul_eq_mul, mul_assoc]
+    have hrhs : Tendsto (fun n ↦ ((H n).card : ℝ) * stoneFineStep n ^ 2 * (C_chain / ε₂ ^ 2))
+        Filter.atTop (𝓝 0) := by
+      simpa using hcard_rho_tend.mul_const (C_chain / ε₂ ^ 2)
+    exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hrhs
+      (Eventually.of_forall fun n ↦ by
+        split_ifs <;> [exact measureReal_nonneg; exact le_rfl]) hub
+  have hbad_sum_tend : Tendsto
+      (fun n ↦
+        P.real {ω | ε₀ < |ISE n ω (h_cv n ω) / (H n).inf' (hH n) (ISE n ω) - 1|} +
+          P.real {ω | ∃ h₁ ∈ H n, (1 / 2 : ℝ) * MISE n h₁ < |ISE n ω h₁ - MISE n h₁|} +
+          if hn : 0 < n then
+            P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω}
+          else 0)
+      Filter.atTop (𝓝 0) := by
+    simpa only [add_zero] using ((hstone ε₀ hε0_pos).add h_unif_ise).add hB_unif
+  have h_sub_ev : ∀ᶠ n in Filter.atTop,
+      P.real {ω | η < |ISE n ω (h_cv n ω) /
+          sInf (ISE n ω '' Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ))) - 1|} ≤
+        P.real {ω | ε₀ < |ISE n ω (h_cv n ω) / (H n).inf' (hH n) (ISE n ω) - 1|} +
+          P.real {ω | ∃ h₁ ∈ H n, (1 / 2 : ℝ) * MISE n h₁ < |ISE n ω h₁ - MISE n h₁|} +
+          if hn : 0 < n then
+            P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω}
+          else 0 := by
+    filter_upwards [h_ev] with n ⟨hn5, hrho_le, hh_le⟩
+    have hn : 0 < n := by omega
+    have h_dite_eq :
+        (if hn' : 0 < n then
+          P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+            ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn' h₁ hh₁ ω}
+        else 0) =
+          P.real {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+            ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω} := by
+      split_ifs
+      rfl
+    rw [h_dite_eq]
+    let E1 := {ω | ε₀ < |ISE n ω (h_cv n ω) / (H n).inf' (hH n) (ISE n ω) - 1|}
+    let E2 := {ω | ∃ h₁ ∈ H n, (1 / 2 : ℝ) * MISE n h₁ < |ISE n ω h₁ - MISE n h₁|}
+    let E3 := {ω | ∃ h₁ : ℝ, ∃ hh₁ : h₁ ∈ H n,
+      ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) ≤ S_n n hn h₁ hh₁ ω}
+    have hsubset :
+        {ω | η < |ISE n ω (h_cv n ω) /
+          sInf (ISE n ω '' Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ))) - 1|} ⊆
+          E1 ∪ E2 ∪ E3 := by
+      intro ω hω
+      by_contra hnot
+      simp only [Set.mem_union, not_or] at hnot
+      rcases hnot with ⟨⟨hnot1, hnot2⟩, hnot3⟩
+      simp only [E1, E2, E3, Set.mem_ofPred_eq] at hnot1 hnot2 hnot3
+      push Not at hnot1 hnot2 hnot3
+      let I_n : Set ℝ := Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ))
+      have hI_ne : I_n.Nonempty := by
+        obtain ⟨h0, hh0⟩ := hH n
+        exact ⟨h0, hH_icc n hn5 h0 hh0⟩
+      have hISE_nn (h : ℝ) : 0 ≤ ISE n ω h := integral_nonneg fun _ ↦ sq_nonneg _
+      have hBdd_below : BddBelow (ISE n ω '' I_n) := ⟨0, by rintro _ ⟨h, _, rfl⟩; exact hISE_nn h⟩
+      have hMdisc_pos : 0 < (H n).inf' (hH n) (ISE n ω) := by
+        obtain ⟨h_opt, hh_opt, hh_eq⟩ := (H n).exists_mem_eq_inf' (hH n) (ISE n ω)
+        rw [hh_eq]
+        have hh_pos : 0 < h_opt := hH_pos n h_opt hh_opt
+        have hm_pos : 0 < MISE n h_opt := by
+          have hge := kde_mise_ge_half_var hn hh_pos (fun i : Fin n ↦ X i) (fun i ↦ hX_meas i)
+            (fun i ↦ hX_law i) (hX_indep.precomp Fin.val_injective) hf hK_meas hK_int hK_L2
+            hf_bdd (hh_le h_opt hh_opt).1
+          have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+          exact lt_of_lt_of_le (div_pos hK_L2_pos (by positivity)) hge
+        have h_diff := hnot2 h_opt hh_opt
+        rw [abs_le] at h_diff
+        linarith
+      have hMcont_le_disc : sInf (ISE n ω '' I_n) ≤ (H n).inf' (hH n) (ISE n ω) := by
+        obtain ⟨h_opt, hh_opt, hh_eq⟩ := (H n).exists_mem_eq_inf' (hH n) (ISE n ω)
+        rw [hh_eq]
+        exact csInf_le hBdd_below ⟨h_opt, hH_icc n hn5 h_opt hh_opt, rfl⟩
+      have h_lb_all : ∀ y ∈ ISE n ω '' I_n,
+          (1 - 2 * ε₂) ^ 2 * (H n).inf' (hH n) (ISE n ω) ≤ y := by
+        rintro _ ⟨h, hh_in, rfl⟩
+        obtain ⟨h₁, hh₁, hh_ge, hh_le_cov⟩ := h_cover n hn5 h hh_in
+        have hh1_pos : 0 < h₁ := hH_pos n h₁ hh₁
+        have hh_pos : 0 < h := hh1_pos.trans_le hh_ge
+        have hmem_pair : h₁ ∈ Set.Ioc (0 : ℝ) h₀' ∧ stoneFineStep n ∈ Set.Ioc (0 : ℝ) 1 :=
+          ⟨⟨hh1_pos, (hh_le h₁ hh₁).2⟩, ⟨(stoneFineStep_pos_lt_one n).1, hrho_le⟩⟩
+        have hspec := (hchain n hn h₁ hmem_pair.1 (stoneFineStep n) hmem_pair.2).choose_spec
+        let S_this := (hchain n hn h₁ hmem_pair.1 (stoneFineStep n) hmem_pair.2).choose
+        have hS_lt : S_this ω < ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) := by
+          have hns := hnot3 h₁ hh₁
+          dsimp only [S_n] at hns
+          split_ifs at hns
+          exact hns
+        have hdiff_enn :
+            ENNReal.ofReal
+              (∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+                TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2) <
+              ENNReal.ofReal (ε₂ ^ 2 * MISE n h₁) :=
+          (hspec.2.1 ω h ⟨hh_ge, hh_le_cov⟩).trans_lt hS_lt
+        have hdiff_le :
+            ∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+              TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2 ≤
+              ε₂ ^ 2 * MISE n h₁ := by
+          have h1 := ENNReal.toReal_mono ENNReal.ofReal_ne_top hdiff_enn.le
+          have hmise_nn : 0 ≤ MISE n h₁ :=
+            integral_nonneg fun _ ↦ integral_nonneg fun _ ↦ sq_nonneg _
+          rw [ENNReal.toReal_ofReal (integral_nonneg fun _ ↦ sq_nonneg _),
+            ENNReal.toReal_ofReal (by positivity)] at h1
+          exact h1
+        have hm1_pos : 0 < MISE n h₁ := by
+          have hge := kde_mise_ge_half_var hn hh1_pos (fun i : Fin n ↦ X i) (fun i ↦ hX_meas i)
+            (fun i ↦ hX_law i) (hX_indep.precomp Fin.val_injective) hf hK_meas hK_int hK_L2
+            hf_bdd (hh_le h₁ hh₁).1
+          have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+          exact lt_of_lt_of_le (div_pos hK_L2_pos (by positivity)) hge
+        have hmise_le_2ise : MISE n h₁ ≤ 2 * ISE n ω h₁ := by
+          have hd := hnot2 h₁ hh₁
+          rw [abs_le] at hd
+          linarith
+        have hdiff_ise :
+            ∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+              TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2 ≤
+              (2 * ε₂) ^ 2 * ISE n ω h₁ := by
+          calc ∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+                  TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2
+              ≤ ε₂ ^ 2 * MISE n h₁ := hdiff_le
+            _ ≤ ε₂ ^ 2 * (2 * ISE n ω h₁) := mul_le_mul_of_nonneg_left hmise_le_2ise (sq_nonneg _)
+            _ ≤ (2 * ε₂) ^ 2 * ISE n ω h₁ := by
+                have hise_nn := hISE_nn h₁
+                nlinarith [sq_nonneg ε₂]
+        have hk_sq (s : ℝ) (hs : 0 < s) :
+            Integrable (fun t ↦
+              TauCeti.finiteKernelDensityEstimator K s (fun i : Fin n ↦ X i ω) t ^ 2) volume :=
+          (finiteKDE_sq_integrable_vol hn hs hK_meas hK_L2 (fun i ↦ X i ω)).1
+        have hk_meas (s : ℝ) : Measurable
+            (fun t ↦ TauCeti.finiteKernelDensityEstimator K s (fun i : Fin n ↦ X i ω) t) := by
+          have heq :
+              (fun t ↦ TauCeti.finiteKernelDensityEstimator K s (fun i : Fin n ↦ X i ω) t) =
+                fun t ↦ ((n : ℝ) * s)⁻¹ * ∑ i : Fin n, K ((t - X i ω) / s) := by
+            ext t; rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+          rw [heq]
+          exact Measurable.const_mul (Finset.measurable_sum _ fun i _ ↦
+            hK_meas.comp ((measurable_id.sub_const _).div_const s)) _
+        have hm_h : MemLp (fun t ↦
+            TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t) 2 volume :=
+          (memLp_two_iff_integrable_sq (hk_meas h).aestronglyMeasurable).mpr (hk_sq h hh_pos)
+        have hm_h1 : MemLp (fun t ↦
+            TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) 2 volume :=
+          (memLp_two_iff_integrable_sq (hk_meas h₁).aestronglyMeasurable).mpr (hk_sq h₁ hh1_pos)
+        have htri := l2_triangle_sqrt_sq (hm_h1.sub hf_L2) (hm_h.sub hf_L2)
+        have hsqrt_diff :
+            √(∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+              TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2) ≤
+              (2 * ε₂) * √(ISE n ω h₁) := by
+          calc √(∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+                  TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2)
+              ≤ √((2 * ε₂) ^ 2 * ISE n ω h₁) := Real.sqrt_le_sqrt hdiff_ise
+            _ = √((2 * ε₂) ^ 2) * √(ISE n ω h₁) := Real.sqrt_mul (sq_nonneg _) _
+            _ = (2 * ε₂) * √(ISE n ω h₁) := by rw [Real.sqrt_sq (by positivity)]
+        have hsqrt_rearr : (1 - 2 * ε₂) * √(ISE n ω h₁) ≤ √(ISE n ω h) := by
+          have hint_eq :
+              (∫ t, (((fun t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+                (fun i : Fin n ↦ X i ω) t) - f) t -
+                ((fun t ↦ TauCeti.finiteKernelDensityEstimator K h
+                  (fun i : Fin n ↦ X i ω) t) - f) t) ^ 2) =
+                ∫ t, (TauCeti.finiteKernelDensityEstimator K h (fun i : Fin n ↦ X i ω) t -
+                  TauCeti.finiteKernelDensityEstimator K h₁ (fun i : Fin n ↦ X i ω) t) ^ 2 := by
+            refine integral_congr_ae (ae_of_all _ fun t ↦ ?_)
+            simp only [Pi.sub_apply]; ring
+          have heq1 :
+              (∫ t, ((fun t ↦ TauCeti.finiteKernelDensityEstimator K h₁
+                (fun i : Fin n ↦ X i ω) t) - f) t ^ 2) = ISE n ω h₁ := rfl
+          have heq2 :
+              (∫ t, ((fun t ↦ TauCeti.finiteKernelDensityEstimator K h
+                (fun i : Fin n ↦ X i ω) t) - f) t ^ 2) = ISE n ω h := rfl
+          rw [hint_eq, heq1, heq2] at htri
+          linarith [htri, hsqrt_diff]
+        have hsq_rearr := pow_le_pow_left₀ (mul_nonneg h1m2_pos.le (Real.sqrt_nonneg _))
+          hsqrt_rearr 2
+        rw [mul_pow, Real.sq_sqrt (hISE_nn h₁), Real.sq_sqrt (hISE_nn h)] at hsq_rearr
+        have hdisc_le_h1 : (H n).inf' (hH n) (ISE n ω) ≤ ISE n ω h₁ := Finset.inf'_le (ISE n ω) hh₁
+        exact (mul_le_mul_of_nonneg_left hdisc_le_h1 (sq_nonneg _)).trans hsq_rearr
+      have hMcont_ge : (1 - 2 * ε₂) ^ 2 * (H n).inf' (hH n) (ISE n ω) ≤ sInf (ISE n ω '' I_n) :=
+        le_csInf (hI_ne.image _) h_lb_all
+      have hMcont_pos : 0 < sInf (ISE n ω '' I_n) :=
+        lt_of_lt_of_le (mul_pos (sq_pos_of_pos h1m2_pos) hMdisc_pos) hMcont_ge
+      have hdisc_le_cv : (H n).inf' (hH n) (ISE n ω) ≤ ISE n ω (h_cv n ω) :=
+        Finset.inf'_le (ISE n ω) (hcv_mem n ω)
+      have hratio_ge1 : 1 ≤ ISE n ω (h_cv n ω) / sInf (ISE n ω '' I_n) :=
+        (one_le_div hMcont_pos).mpr (hMcont_le_disc.trans hdisc_le_cv)
+      have hdisc_ratio_le : ISE n ω (h_cv n ω) / (H n).inf' (hH n) (ISE n ω) ≤ 1 + ε₀ := by
+        rw [abs_le] at hnot1
+        linarith
+      have hcv_le_ub : ISE n ω (h_cv n ω) ≤ (1 + ε₀) * (H n).inf' (hH n) (ISE n ω) :=
+        (div_le_iff₀ hMdisc_pos).mp hdisc_ratio_le
+      have hratio_le_ub : ISE n ω (h_cv n ω) / sInf (ISE n ω '' I_n) ≤
+          (1 + ε₀) / (1 - 2 * ε₂) ^ 2 := by
+        rw [div_le_iff₀ hMcont_pos]
+        calc ISE n ω (h_cv n ω)
+            ≤ (1 + ε₀) * (H n).inf' (hH n) (ISE n ω) := hcv_le_ub
+          _ = ((1 + ε₀) / (1 - 2 * ε₂) ^ 2) *
+                ((1 - 2 * ε₂) ^ 2 * (H n).inf' (hH n) (ISE n ω)) := by
+              field_simp [h1m2_pos.ne']
+          _ ≤ ((1 + ε₀) / (1 - 2 * ε₂) ^ 2) * sInf (ISE n ω '' I_n) :=
+              mul_le_mul_of_nonneg_left hMcont_ge (by positivity)
+      have hratio_lt_eta : (1 + ε₀) / (1 - 2 * ε₂) ^ 2 ≤ 1 + η := by
+        rw [div_le_iff₀ (sq_pos_of_pos h1m2_pos)]
+        have hsq_ge : 1 - m / 4 ≤ (1 - 2 * ε₂) ^ 2 := by
+          dsimp only [ε₂]; nlinarith
+        have hprod_ge : 1 + m / 2 ≤ (1 + m) * (1 - 2 * ε₂) ^ 2 := by
+          calc 1 + m / 2 ≤ (1 + m) * (1 - m / 4) := by nlinarith
+            _ ≤ (1 + m) * (1 - 2 * ε₂) ^ 2 := mul_le_mul_of_nonneg_left hsq_ge (by linarith)
+        have hprod_eta : 1 + ε₀ ≤ (1 + η) * (1 - 2 * ε₂) ^ 2 := by
+          dsimp only [ε₀]
+          calc 1 + m / 4 ≤ 1 + m / 2 := by linarith
+            _ ≤ (1 + m) * (1 - 2 * ε₂) ^ 2 := hprod_ge
+            _ ≤ (1 + η) * (1 - 2 * ε₂) ^ 2 := mul_le_mul_of_nonneg_right (by linarith) (sq_nonneg _)
+        exact hprod_eta
+      rw [Set.mem_ofPred_eq, abs_of_nonneg (sub_nonneg.mpr hratio_ge1)] at hω
+      linarith
+    calc P.real {ω | η < |ISE n ω (h_cv n ω) /
+            sInf (ISE n ω '' Set.Icc ((n : ℝ) ^ (-1 + δ)) ((n : ℝ) ^ (-δ))) - 1|}
+        ≤ P.real (E1 ∪ E2 ∪ E3) := measureReal_mono hsubset (measure_ne_top P _)
+      _ ≤ P.real (E1 ∪ E2) + P.real E3 := measureReal_union_le _ _
+      _ ≤ P.real E1 + P.real E2 + P.real E3 := by linarith [measureReal_union_le (μ := P) E1 E2]
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hbad_sum_tend
+    (Eventually.of_forall fun _ ↦ measureReal_nonneg) h_sub_ev
+
+/-! ### Theorem 20.21: Random-Design Nadaraya–Watson Asymptotics & Non-Compact Kernels -/
+
+/-- Conditional bias of the Nadaraya–Watson estimator at `t` given fixed or observed covariates
+`x`: `∑_i l_i(t) r(x_i) - r(t)` (Wasserman, Theorem 20.21). -/
+noncomputable def nwCondBias {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (r : ℝ → ℝ) (x : Fin n → ℝ)
+    (t : ℝ) : ℝ :=
+  (∑ i : Fin n, nwWeight K h x t i * r (x i)) - r t
+
+/-- Conditional variance of the Nadaraya–Watson estimator at `t` given covariates `x` under
+conditionally uncorrelated homoscedastic noise of variance `σ ^ 2` (Wasserman, Theorem 20.21):
+`σ ^ 2 ∑_i l_i(t) ^ 2`. -/
+noncomputable def nwCondVar {n : ℕ} (K : ℝ → ℝ) (h σ : ℝ) (x : Fin n → ℝ) (t : ℝ) : ℝ :=
+  σ ^ 2 * ∑ i : Fin n, nwWeight K h x t i ^ 2
+
+/-- Conditional mean squared error `Bias_cond ^ 2 + Var_cond` of the Nadaraya–Watson estimator
+at `t` given covariates `x` (Wasserman, Theorem 20.21). -/
+noncomputable def nwCondMSE {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (r : ℝ → ℝ) (σ : ℝ)
+    (x : Fin n → ℝ) (t : ℝ) : ℝ :=
+  nwCondBias K h r x t ^ 2 + nwCondVar K h σ x t
+
+/-- **Fixed-Design Exact MSE Bridge for `nwCondMSE`** (Wasserman, Theorem 20.21):
+for any fixed design vector `x : Fin n → ℝ` and independent zero-mean noise `ε_i` with
+`Var(ε_i) = σ ^ 2`, `MSE(r̂(t), r(t)) = nwCondMSE K h r σ x t`. -/
+theorem nwCondMSE_eq_mse {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (r : ℝ → ℝ) (x : Fin n → ℝ)
+    (t : ℝ) (ε : Fin n → Ω → ℝ) (hε_mem : ∀ i, MemLp (ε i) 2 P)
+    (hε_indep : iIndepFun ε P) (hε_mean : ∀ i, P[ε i] = 0) {σ : ℝ}
+    (hε_var : ∀ i, Var[ε i; P] = σ ^ 2) :
+    Ch06.mse P (fun ω ↦ nadarayaWatson K h x (fun i ↦ r (x i) + ε i ω) t) (r t) =
+      nwCondMSE K h r σ x t := by
+  rw [nadarayaWatson_mse K h r x t ε hε_mem hε_indep hε_mean, nwCondMSE, nwCondBias,
+    nwCondVar, Finset.mul_sum]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ ↦ ?_
+  rw [hε_var i, mul_comm]
+
+/-- **Random-Design Conditional MSE Identity** (Wasserman, Theorem 20.21):
+When `(X_1, …, X_n)` and `(ε_1, …, ε_n)` are independent, with `ε_i` mutually independent,
+zero-mean, variance `σ ^ 2`, and `r(X_i) ∈ L²(P)`, the conditional expectation of
+`(r̂_n(t) - r(t)) ^ 2` given `(X_1, …, X_n)` equals `nwCondMSE K h r σ (X ·) t` almost surely. -/
+theorem nadarayaWatson_condExp_sq_eq_nwCondMSE (K : ℝ → ℝ) (h : ℝ) (r : ℝ → ℝ) (t : ℝ)
+    {Ω : Type*} [mΩ : MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {n : ℕ} (X ε : Fin n → Ω → ℝ) (hX_meas : ∀ i, Measurable (X i))
+    (hε_meas : ∀ i, Measurable (ε i))
+    (hXε_indep : IndepFun (fun ω i ↦ X i ω) (fun ω i ↦ ε i ω) P)
+    (hε_indep : iIndepFun ε P) (hε_mem : ∀ i, MemLp (ε i) 2 P)
+    (hε_mean : ∀ i, P[ε i] = 0) {σ : ℝ} (hε_var : ∀ i, Var[ε i; P] = σ ^ 2)
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_meas : Measurable K) (hr_meas : Measurable r)
+    (hr_mem : ∀ i, MemLp (fun ω ↦ r (X i ω)) 2 P) :
+    P[(fun ω ↦ (nadarayaWatson K h (fun i ↦ X i ω)
+        (fun i ↦ r (X i ω) + ε i ω) t - r t) ^ 2) |
+      MeasurableSpace.comap (fun ω (i : Fin n) ↦ X i ω) inferInstance] =ᵐ[P]
+      fun ω ↦ nwCondMSE K h r σ (fun i ↦ X i ω) t := by
+  let Xvec : Ω → Fin n → ℝ := fun ω i ↦ X i ω
+  have hXvec_mΩ : Measurable Xvec := measurable_pi_iff.mpr hX_meas
+  have hεvec_mΩ : Measurable (fun ω (i : Fin n) ↦ ε i ω) := measurable_pi_iff.mpr hε_meas
+  have hmX : MeasurableSpace.comap Xvec MeasurableSpace.pi ≤ mΩ := hXvec_mΩ.comap_le
+  have hmε :
+      MeasurableSpace.comap (fun ω (i : Fin n) ↦ ε i ω) MeasurableSpace.pi ≤ mΩ :=
+    hεvec_mΩ.comap_le
+  have hεij_mean (i j : Fin n) : P[fun ω ↦ ε i ω * ε j ω] = if i = j then σ ^ 2 else 0 := by
+    split_ifs with hij
+    · subst hij
+      have hv := variance_eq_sub (hε_mem i)
+      change Var[ε i; P] = P[fun ω ↦ ε i ω ^ 2] - P[ε i] ^ 2 at hv
+      rw [hε_var i, hε_mean i] at hv
+      have hsq : P[fun ω ↦ ε i ω ^ 2] = σ ^ 2 := by linarith
+      simpa only [pow_two] using hsq
+    · have hindep_ij := hε_indep.indepFun hij
+      rw [hindep_ij.integral_fun_mul_eq_mul_integral (hε_meas i).aestronglyMeasurable
+        (hε_meas j).aestronglyMeasurable, hε_mean i, zero_mul]
+  let mX : MeasurableSpace Ω := MeasurableSpace.comap Xvec MeasurableSpace.pi
+  let mε : MeasurableSpace Ω :=
+    MeasurableSpace.comap (fun ω (i : Fin n) ↦ ε i ω) MeasurableSpace.pi
+  have hindep : Indep mε mX P := hXε_indep.symm
+  have hXvec_meas : @Measurable Ω (Fin n → ℝ) mX MeasurableSpace.pi Xvec :=
+    fun _ hs ↦ ⟨_, hs, rfl⟩
+  have hεvec_meas : @Measurable Ω (Fin n → ℝ) mε MeasurableSpace.pi (fun ω i ↦ ε i ω) :=
+    fun _ hs ↦ ⟨_, hs, rfl⟩
+  have hpi_meas (i : Fin n) : @Measurable (Fin n → ℝ) ℝ MeasurableSpace.pi inferInstance
+      (fun v ↦ v i) :=
+    (continuous_apply i).measurable
+  have hXi_measX (i : Fin n) : @Measurable Ω ℝ mX inferInstance (fun ω ↦ X i ω) :=
+    (hpi_meas i).comp hXvec_meas
+  let w : Fin n → Ω → ℝ := fun i ω ↦ nwWeight K h (Xvec ω) t i
+  have hw_measX (i : Fin n) : @Measurable Ω ℝ mX inferInstance (w i) := by
+    refine Measurable.div ?_ (Finset.measurable_sum _ fun j _ ↦ ?_)
+    · exact hK_meas.comp (((measurable_const.sub (hXi_measX i)).div_const h))
+    · exact hK_meas.comp (((measurable_const.sub (hXi_measX j)).div_const h))
+  have hw_abs_le (i : Fin n) (ω : Ω) : |w i ω| ≤ 1 := by
+    dsimp only [w, nwWeight]
+    have hden_nn : 0 ≤ ∑ j : Fin n, K ((t - Xvec ω j) / h) :=
+      Finset.sum_nonneg fun j _ ↦ hK_nonneg _
+    have hnum_nn : 0 ≤ K ((t - Xvec ω i) / h) := hK_nonneg _
+    rw [abs_of_nonneg (div_nonneg hnum_nn hden_nn)]
+    by_cases hden0 : ∑ j : Fin n, K ((t - Xvec ω j) / h) = 0
+    · rw [hden0, div_zero]; exact zero_le_one
+    · have hden_pos : 0 < ∑ j : Fin n, K ((t - Xvec ω j) / h) :=
+        lt_of_le_of_ne hden_nn (Ne.symm hden0)
+      exact (div_le_one hden_pos).mpr (Finset.single_le_sum (f := fun j ↦ K ((t - Xvec ω j) / h))
+        (fun j _ ↦ hK_nonneg _) (Finset.mem_univ i))
+  let b : Ω → ℝ := fun ω ↦ nwCondBias K h r (Xvec ω) t
+  have hb_measX : @Measurable Ω ℝ mX inferInstance b :=
+    (Finset.measurable_sum _ fun i _ ↦
+      (hw_measX i).mul (hr_meas.comp (hXi_measX i))).sub measurable_const
+  have hb_mem : MemLp b 2 P := by
+    have hbound : MemLp (fun ω ↦ (∑ i : Fin n, |r (X i ω)|) + |r t|) 2 P := by
+      convert (memLp_finsetSum' Finset.univ fun i _ ↦ (hr_mem i).abs).add (memLp_const |r t|)
+        using 1
+      ext ω; simp
+    refine hbound.mono (hb_measX.mono hmX le_rfl).aestronglyMeasurable
+      (ae_of_all P fun ω ↦ ?_)
+    simp only [Real.norm_eq_abs, b, nwCondBias, Xvec]
+    have hsum_le : |∑ i : Fin n, w i ω * r (X i ω)| ≤ ∑ i : Fin n, |r (X i ω)| :=
+      (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ ↦ by
+        rw [abs_mul]
+        exact mul_le_of_le_one_left (abs_nonneg _) (hw_abs_le i ω))
+    have hge : 0 ≤ (∑ i : Fin n, |r (X i ω)|) + |r t| :=
+      add_nonneg (Finset.sum_nonneg fun _ _ ↦ abs_nonneg _) (abs_nonneg _)
+    rw [abs_of_nonneg hge]
+    linarith [abs_sub (∑ x, nwWeight K h (fun i ↦ X i ω) t x * r (X x ω)) (r t), hsum_le]
+  have hb2_int : Integrable (fun ω ↦ b ω ^ 2) P := hb_mem.integrable_sq
+  have hbw_mem (i : Fin n) : MemLp (fun ω ↦ b ω * w i ω) 2 P :=
+    hb_mem.mono ((hb_measX.mul (hw_measX i)).mono hmX le_rfl).aestronglyMeasurable
+      (ae_of_all P fun ω ↦ by
+        simp only [Real.norm_eq_abs, abs_mul]
+        exact mul_le_of_le_one_right (abs_nonneg _) (hw_abs_le i ω))
+  have hbwε_int (i : Fin n) : Integrable (fun ω ↦ (b ω * w i ω) * ε i ω) P :=
+    (hbw_mem i).integrable_mul (hε_mem i)
+  have hwwε_int (i j : Fin n) :
+      Integrable (fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) P := by
+    have hεij : Integrable (fun ω ↦ |ε i ω * ε j ω|) P :=
+      ((hε_mem i).integrable_mul (hε_mem j)).abs
+    refine hεij.mono' (((((hw_measX i).mul (hw_measX j)).mono hmX le_rfl).mul
+      ((hε_meas i).mul (hε_meas j))).aestronglyMeasurable) (ae_of_all P fun ω ↦ ?_)
+    simp only [Real.norm_eq_abs, abs_mul]
+    have hww : |w i ω| * |w j ω| ≤ 1 := by
+      have := mul_le_mul (hw_abs_le i ω) (hw_abs_le j ω) (abs_nonneg _) zero_le_one
+      simpa using this
+    exact mul_le_of_le_one_left (by positivity) hww
+  have hε_ce (i : Fin n) : P[ε i | mX] =ᵐ[P] 0 := by
+    have hεi_mε : StronglyMeasurable[mε] (ε i) :=
+      ((hpi_meas i).comp hεvec_meas).stronglyMeasurable
+    filter_upwards [condExp_indep_eq hmε hmX hεi_mε hindep] with ω hω
+    simpa [hε_mean i] using hω
+  have hεij_ce (i j : Fin n) :
+      P[(fun ω ↦ ε i ω * ε j ω) | mX] =ᵐ[P] fun _ ↦ if i = j then σ ^ 2 else 0 := by
+    have hεi_mε : @Measurable Ω ℝ mε inferInstance (ε i) := (hpi_meas i).comp hεvec_meas
+    have hεj_mε : @Measurable Ω ℝ mε inferInstance (ε j) := (hpi_meas j).comp hεvec_meas
+    have hεij_mε : StronglyMeasurable[mε] (fun ω ↦ ε i ω * ε j ω) :=
+      (hεi_mε.mul hεj_mε).stronglyMeasurable
+    filter_upwards [condExp_indep_eq hmε hmX hεij_mε hindep] with ω hω
+    rw [hω, hεij_mean i j]
+  have hdecomp :
+      (fun ω ↦ (nadarayaWatson K h (fun i ↦ X i ω)
+          (fun i ↦ r (X i ω) + ε i ω) t - r t) ^ 2) =
+        (fun ω ↦ b ω ^ 2) +
+          ((∑ i : Fin n, fun ω ↦ 2 * ((b ω * w i ω) * ε i ω)) +
+            ∑ i : Fin n, ∑ j : Fin n, fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) := by
+    ext ω
+    have hnw :
+        nadarayaWatson K h (fun i ↦ X i ω) (fun i ↦ r (X i ω) + ε i ω) t - r t =
+          b ω + ∑ i : Fin n, w i ω * ε i ω := by
+      simp only [nadarayaWatson, b, nwCondBias, w, nwWeight, Xvec]
+      have h1 :
+          ∑ i : Fin n, K ((t - X i ω) / h) * (r (X i ω) + ε i ω) =
+            (∑ i : Fin n, K ((t - X i ω) / h) * r (X i ω)) +
+              ∑ i : Fin n, K ((t - X i ω) / h) * ε i ω := by
+        rw [← Finset.sum_add_distrib]
+        exact Finset.sum_congr rfl fun i _ ↦ mul_add _ _ _
+      rw [h1, add_div]
+      have h2 :
+          (∑ i : Fin n, K ((t - X i ω) / h) * r (X i ω)) /
+              ∑ j : Fin n, K ((t - X j ω) / h) =
+            ∑ i : Fin n, K ((t - X i ω) / h) /
+              (∑ j : Fin n, K ((t - X j ω) / h)) * r (X i ω) := by
+        rw [Finset.sum_div]
+        exact Finset.sum_congr rfl fun i _ ↦ (div_mul_eq_mul_div _ _ _).symm
+      have h3 :
+          (∑ i : Fin n, K ((t - X i ω) / h) * ε i ω) /
+              ∑ j : Fin n, K ((t - X j ω) / h) =
+            ∑ i : Fin n, K ((t - X i ω) / h) /
+              (∑ j : Fin n, K ((t - X j ω) / h)) * ε i ω := by
+        rw [Finset.sum_div]
+        exact Finset.sum_congr rfl fun i _ ↦ (div_mul_eq_mul_div _ _ _).symm
+      rw [h2, h3]; ring
+    rw [hnw]
+    simp only [Pi.add_apply, Finset.sum_apply]
+    have hcross : 2 * b ω * ∑ i : Fin n, w i ω * ε i ω =
+        ∑ i : Fin n, 2 * (b ω * w i ω * ε i ω) := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun i _ ↦ by ring
+    have hsq_sum : (∑ i : Fin n, w i ω * ε i ω) ^ 2 =
+        ∑ i : Fin n, ∑ j : Fin n, (w i ω * w j ω) * (ε i ω * ε j ω) := by
+      rw [sq, Finset.sum_mul]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun j _ ↦ by ring
+    rw [add_sq', hcross, hsq_sum]
+    ring
+  rw [hdecomp]
+  have hterm1 : P[(fun ω ↦ b ω ^ 2) | mX] =ᵐ[P] fun ω ↦ b ω ^ 2 :=
+    EventuallyEq.of_eq (condExp_of_stronglyMeasurable hmX (hb_measX.pow_const 2).stronglyMeasurable
+      hb2_int)
+  have hterm2_i (i : Fin n) :
+      P[(fun ω ↦ 2 * ((b ω * w i ω) * ε i ω)) | mX] =ᵐ[P] 0 := by
+    have hsm : P[(fun ω ↦ (b ω * w i ω) * ε i ω) | mX] =ᵐ[P]
+        (fun ω ↦ b ω * w i ω) * P[ε i | mX] :=
+      condExp_mul_of_stronglyMeasurable_left (hb_measX.mul (hw_measX i)).stronglyMeasurable
+        (hbwε_int i) ((hε_mem i).integrable one_le_two)
+    have hc := condExp_smul (m₀ := mΩ) (μ := P) (2 : ℝ) (fun ω ↦ (b ω * w i ω) * ε i ω) mX
+    filter_upwards [hc, hsm, hε_ce i] with ω hωc hωm hω0
+    change P[(fun ω ↦ 2 * ((b ω * w i ω) * ε i ω)) | mX] ω = 0
+    have heq : (fun ω ↦ 2 * ((b ω * w i ω) * ε i ω)) =
+        (2 : ℝ) • fun ω ↦ (b ω * w i ω) * ε i ω := rfl
+    rw [← heq] at hωc
+    rw [hωc]
+    simp only [Pi.smul_apply, smul_eq_mul, hωm, Pi.mul_apply, hω0, Pi.zero_apply, mul_zero]
+  have hterm3_ij (i j : Fin n) :
+      P[(fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) | mX] =ᵐ[P]
+        fun ω ↦ (w i ω * w j ω) * (if i = j then σ ^ 2 else 0) := by
+    have hsm := condExp_mul_of_stronglyMeasurable_left
+      ((hw_measX i).mul (hw_measX j)).stronglyMeasurable (hwwε_int i j)
+      ((hε_mem i).integrable_mul (hε_mem j))
+    filter_upwards [hsm, hεij_ce i j] with ω hωm hωc
+    change P[(fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) | mX] ω = _ at hωm ⊢
+    rw [hωm]
+    exact congrArg ((w i ω * w j ω) * ·) hωc
+  have hsum2_int :
+      Integrable (∑ i : Fin n, fun ω ↦ 2 * ((b ω * w i ω) * ε i ω)) P := by
+    convert integrable_finsetSum Finset.univ fun i _ ↦ (hbwε_int i).const_mul 2 using 1
+    ext ω; simp
+  have hsum3_int :
+      Integrable (∑ i : Fin n, ∑ j : Fin n, fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) P := by
+    convert integrable_finsetSum Finset.univ fun i _ ↦
+      integrable_finsetSum Finset.univ fun j _ ↦ hwwε_int i j using 1
+    ext ω; simp
+  have hadd1 := condExp_add hb2_int (hsum2_int.add hsum3_int) mX
+  have hadd2 := condExp_add hsum2_int hsum3_int mX
+  have hs2 := condExp_finsetSum (fun i (_ : i ∈ (Finset.univ : Finset (Fin n))) ↦
+    (hbwε_int i).const_mul 2) mX
+  have hs3_i (i : Fin n) := condExp_finsetSum (fun j (_ : j ∈ (Finset.univ : Finset (Fin n))) ↦
+    hwwε_int i j) mX
+  have hs3 := condExp_finsetSum (s := Finset.univ)
+    (f := fun i ↦ ∑ j : Fin n, fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω))
+    (fun i _ ↦ by
+      convert integrable_finsetSum Finset.univ fun j _ ↦ hwwε_int i j using 1
+      ext ω; simp)
+    mX
+  have h2_all : (∀ᵐ ω ∂P, ∀ i : Fin n,
+      P[(fun ω ↦ 2 * ((b ω * w i ω) * ε i ω)) | mX] ω = 0) :=
+    ae_all_iff.mpr fun i ↦ hterm2_i i
+  have h3_all : (∀ᵐ ω ∂P, ∀ i j : Fin n,
+      P[(fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) | mX] ω =
+        (w i ω * w j ω) * (if i = j then σ ^ 2 else 0)) :=
+    ae_all_iff.mpr fun i ↦ ae_all_iff.mpr fun j ↦ hterm3_ij i j
+  have hs3_i_all : (∀ᵐ ω ∂P, ∀ i : Fin n,
+      P[(∑ j : Fin n, fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) | mX] ω =
+        ∑ j : Fin n, P[(fun ω ↦ (w i ω * w j ω) * (ε i ω * ε j ω)) | mX] ω) :=
+    ae_all_iff.mpr fun i ↦ by filter_upwards [hs3_i i] with ω hω; simpa using hω
+  filter_upwards [hterm1, hadd1, hadd2, hs2, hs3, hs3_i_all, h2_all, h3_all] with
+    ω hω1 hωa1 hωa2 hωs2 hωs3 hωs3i hω2 hω3
+  rw [hωa1, Pi.add_apply, hω1, hωa2, Pi.add_apply, hωs2, hωs3]
+  simp only [Finset.sum_apply, hωs3i, hω2, hω3, Finset.sum_const_zero, zero_add]
+  simp only [nwCondMSE, nwCondVar, b, w, Xvec]
+  congr 1
+  calc ∑ i : Fin n, ∑ j : Fin n,
+          nwWeight K h (fun k ↦ X k ω) t i * nwWeight K h (fun k ↦ X k ω) t j *
+            (if i = j then σ ^ 2 else 0)
+      = ∑ i : Fin n, nwWeight K h (fun k ↦ X k ω) t i ^ 2 * σ ^ 2 := by
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        rw [Finset.sum_eq_single i]
+        · simp [sq]
+        · intro j _ hji; simp [Ne.symm hji]
+        · intro hi; exact absurd (Finset.mem_univ i) hi
+    _ = σ ^ 2 * ∑ i : Fin n, nwWeight K h (fun k ↦ X k ω) t i ^ 2 := by
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun i _ ↦ mul_comm _ _
+
+private noncomputable def nwDenomEmp {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (x : Fin n → ℝ)
+    (t : ℝ) : ℝ :=
+  TauCeti.finiteKernelDensityEstimator K h x t
+
+private noncomputable def nwBiasNumEmp {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (r : ℝ → ℝ)
+    (x : Fin n → ℝ) (t : ℝ) : ℝ :=
+  (n : ℝ)⁻¹ * ∑ i : Fin n, h⁻¹ * (K ((t - x i) / h) * (r (x i) - r t))
+
+private noncomputable def nwVarNumEmp {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (x : Fin n → ℝ)
+    (t : ℝ) : ℝ :=
+  (n : ℝ)⁻¹ * ∑ i : Fin n, h⁻¹ * K ((t - x i) / h) ^ 2
+
+private lemma nwCondMSE_eq_of_denom_pos {n : ℕ} (hn : 0 < n) {h : ℝ} (hh : 0 < h)
+    (K r : ℝ → ℝ) (σ : ℝ) (x : Fin n → ℝ) (t : ℝ)
+    (hden : 0 < nwDenomEmp K h x t) :
+    nwCondBias K h r x t = nwBiasNumEmp K h r x t / nwDenomEmp K h x t ∧
+      (n : ℝ) * h * nwCondVar K h σ x t =
+        σ ^ 2 * nwVarNumEmp K h x t / nwDenomEmp K h x t ^ 2 ∧
+      nwCondMSE K h r σ x t =
+        (nwBiasNumEmp K h r x t / nwDenomEmp K h x t) ^ 2 +
+          σ ^ 2 * nwVarNumEmp K h x t / (((n : ℝ) * h) * nwDenomEmp K h x t ^ 2) := by
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hnh_pos : 0 < (n : ℝ) * h := mul_pos hn_pos hh
+  have hden_eq : nwDenomEmp K h x t = ((n : ℝ) * h)⁻¹ * ∑ j : Fin n, K ((t - x j) / h) := by
+    rw [nwDenomEmp, TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+  have hden_ne : nwDenomEmp K h x t ≠ 0 := hden.ne'
+  have hS_ne : (∑ j : Fin n, K ((t - x j) / h)) ≠ 0 := by
+    intro h0
+    rw [h0, mul_zero] at hden_eq
+    exact hden_ne hden_eq
+  have hbias_num_eq :
+      nwBiasNumEmp K h r x t =
+        ((n : ℝ) * h)⁻¹ * ∑ i : Fin n, K ((t - x i) / h) * (r (x i) - r t) := by
+    rw [nwBiasNumEmp, Finset.mul_sum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [mul_inv]; ring
+  have hvar_num_eq :
+      nwVarNumEmp K h x t = ((n : ℝ) * h)⁻¹ * ∑ i : Fin n, K ((t - x i) / h) ^ 2 := by
+    rw [nwVarNumEmp, Finset.mul_sum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [mul_inv]; ring
+  have hbias : nwCondBias K h r x t = nwBiasNumEmp K h r x t / nwDenomEmp K h x t := by
+    rw [nwCondBias, hbias_num_eq, hden_eq,
+      mul_div_mul_left _ _ (inv_ne_zero hnh_pos.ne')]
+    have hr_sub :
+        (∑ i : Fin n, K ((t - x i) / h) * (r (x i) - r t)) /
+            ∑ j : Fin n, K ((t - x j) / h) =
+          (∑ i : Fin n, K ((t - x i) / h) * r (x i)) /
+            (∑ j : Fin n, K ((t - x j) / h)) - r t := by
+      have hsplit :
+          ∑ i : Fin n, K ((t - x i) / h) * (r (x i) - r t) =
+            (∑ i : Fin n, K ((t - x i) / h) * r (x i)) -
+              (∑ i : Fin n, K ((t - x i) / h)) * r t := by
+        rw [Finset.sum_mul, ← Finset.sum_sub_distrib]
+        exact Finset.sum_congr rfl fun i _ ↦ mul_sub _ _ _
+      rw [hsplit, sub_div, mul_div_cancel_left₀ _ hS_ne]
+    rw [hr_sub, Finset.sum_div]
+    congr 1
+    exact Finset.sum_congr rfl fun i _ ↦ by rw [nwWeight, div_mul_eq_mul_div]
+  have hvar :
+      (n : ℝ) * h * nwCondVar K h σ x t = σ ^ 2 * nwVarNumEmp K h x t / nwDenomEmp K h x t ^ 2 := by
+    rw [nwCondVar, hvar_num_eq, hden_eq]
+    have hsum_w :
+        ∑ i : Fin n, nwWeight K h x t i ^ 2 =
+          (∑ i : Fin n, K ((t - x i) / h) ^ 2) / (∑ j : Fin n, K ((t - x j) / h)) ^ 2 := by
+      rw [Finset.sum_div]
+      exact Finset.sum_congr rfl fun i _ ↦ by rw [nwWeight, div_pow]
+    rw [hsum_w]
+    field_simp [hnh_pos.ne', hS_ne]
+  have hmse :
+      nwCondMSE K h r σ x t =
+        (nwBiasNumEmp K h r x t / nwDenomEmp K h x t) ^ 2 +
+          σ ^ 2 * nwVarNumEmp K h x t / (((n : ℝ) * h) * nwDenomEmp K h x t ^ 2) := by
+    rw [nwCondMSE, hbias]
+    congr 1
+    have hvar' : nwCondVar K h σ x t =
+        σ ^ 2 * nwVarNumEmp K h x t / (((n : ℝ) * h) * nwDenomEmp K h x t ^ 2) := by
+      field_simp [hnh_pos.ne', hden_ne]
+      calc nwCondVar K h σ x t * ↑n * h * nwDenomEmp K h x t ^ 2
+          = ((n : ℝ) * h * nwCondVar K h σ x t) * nwDenomEmp K h x t ^ 2 := by ring
+        _ = (σ ^ 2 * nwVarNumEmp K h x t / nwDenomEmp K h x t ^ 2) *
+              nwDenomEmp K h x t ^ 2 := by rw [hvar]
+        _ = σ ^ 2 * nwVarNumEmp K h x t := div_mul_cancel₀ _ (pow_ne_zero 2 hden_ne)
+    exact hvar'
+  exact ⟨hbias, hvar, hmse⟩
+
+private lemma nw_noncompact_kernel_integrable {K : ℝ → ℝ} {L_K : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1) (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0)) :
+    Continuous K ∧
+      Integrable K volume ∧
+      (∃ M_K > 0, ∀ u, K u ≤ M_K) ∧
+      Integrable (fun u ↦ |u| * K u) volume ∧
+      Integrable (fun u ↦ u * K u) volume ∧
+      Integrable (fun u ↦ K u ^ 2) volume ∧
+      Integrable (fun u ↦ u ^ 2 * K u ^ 2) volume ∧
+      Integrable (fun u ↦ K u ^ 4) volume ∧
+      0 < kernelL2NormSq K ∧
+      (∀ ε > 0, ∃ R > 0, ∀ u : ℝ, R ≤ |u| → |u| ^ 3 * K u ≤ ε) := by
+  have hK_cont : Continuous K := by
+    rw [Metric.continuous_iff]
+    intro u ε hε
+    let L : ℝ := max L_K 1
+    have hL : 0 < L := by positivity
+    refine ⟨ε / L, div_pos hε hL, fun v hv ↦ ?_⟩
+    rw [Real.dist_eq] at hv ⊢
+    calc |K v - K u| ≤ L_K * |v - u| := hK_lip v u
+      _ ≤ L * |v - u| := mul_le_mul_of_nonneg_right (le_max_left _ _) (abs_nonneg _)
+      _ < L * (ε / L) := mul_lt_mul_of_pos_left hv hL
+      _ = ε := mul_div_cancel₀ _ hL.ne'
+  have hK_int : Integrable K volume := by
+    by_contra hni
+    rw [integral_undef hni] at hK1
+    norm_num at hK1
+  have hdecay_eps : ∀ ε > 0, ∃ R > 0, ∀ u : ℝ, R ≤ |u| → |u| ^ 3 * K u ≤ ε := by
+    intro ε hε
+    obtain ⟨s, hs_cpt, hs_sub⟩ := mem_cocompact.mp (hK_decay (Metric.ball_mem_nhds 0 hε))
+    obtain ⟨R₀, hR₀⟩ := hs_cpt.isBounded.subset_ball (0 : ℝ)
+    refine ⟨max R₀ 1, by positivity, fun u hu ↦ ?_⟩
+    have hu_nmem : u ∉ s := fun hus ↦ by
+      have hball : |u| < R₀ := by simpa [Real.dist_eq, sub_zero] using hR₀ hus
+      linarith [le_max_left R₀ 1]
+    have hlt := hs_sub hu_nmem
+    rw [Set.mem_preimage, Metric.mem_ball, dist_zero_right, Real.norm_eq_abs] at hlt
+    exact (le_abs_self _).trans hlt.le
+  have hMK : ∃ M_K > 0, ∀ u, K u ≤ M_K := by
+    obtain ⟨R, hR, hR_le⟩ := hdecay_eps 1 zero_lt_one
+    let R₁ : ℝ := max R 1
+    have hR₁ : 1 ≤ R₁ := le_max_right R 1
+    obtain ⟨C, hC⟩ := isCompact_Icc.exists_bound_of_continuousOn
+      (hK_cont.continuousOn (s := Set.Icc (-R₁) R₁))
+    refine ⟨max C 1, by positivity, fun u ↦ ?_⟩
+    by_cases hu : |u| ≤ R₁
+    · have huIcc : u ∈ Set.Icc (-R₁) R₁ := abs_le.mp hu
+      have hb := hC u huIcc
+      rw [Real.norm_eq_abs, abs_of_nonneg (hK_nonneg u)] at hb
+      exact hb.trans (le_max_left C 1)
+    · have huR₁ : R₁ ≤ |u| := (lt_of_not_ge hu).le
+      have huR : R ≤ |u| := (le_max_left R 1).trans huR₁
+      have hu1 : 1 ≤ |u| := hR₁.trans huR₁
+      have hcube : 1 ≤ |u| ^ 3 := one_le_pow₀ hu1
+      calc K u ≤ |u| ^ 3 * K u := le_mul_of_one_le_left (hK_nonneg u) hcube
+        _ ≤ 1 := hR_le u huR
+        _ ≤ max C 1 := le_max_right C 1
+  obtain ⟨M_K, hMK_pos, hMK_le⟩ := hMK
+  have habs_int : Integrable (fun u ↦ |u| * K u) volume := by
+    refine (hK_int.add hK_second).mono'
+      (continuous_abs.aestronglyMeasurable.mul hK_cont.aestronglyMeasurable)
+      (ae_of_all volume fun u ↦ ?_)
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (abs_nonneg u) (hK_nonneg u))]
+    have h1u : |u| ≤ 1 + u ^ 2 := by
+      nlinarith [sq_abs u, sq_nonneg (|u| - 1 / 2)]
+    calc |u| * K u ≤ (1 + u ^ 2) * K u := mul_le_mul_of_nonneg_right h1u (hK_nonneg u)
+      _ = K u + u ^ 2 * K u := by ring
+  have hu_int : Integrable (fun u ↦ u * K u) volume := by
+    refine habs_int.mono' (continuous_id.aestronglyMeasurable.mul hK_cont.aestronglyMeasurable) ?_
+    refine ae_of_all volume fun u ↦ ?_
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hK_nonneg u)]
+  have hK2_int : Integrable (fun u ↦ K u ^ 2) volume := by
+    refine (hK_int.const_mul M_K).mono' (hK_cont.pow 2).aestronglyMeasurable ?_
+    refine ae_of_all volume fun u ↦ ?_
+    rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _), sq]
+    exact mul_le_mul_of_nonneg_right (hMK_le u) (hK_nonneg u)
+  have hu2K2_int : Integrable (fun u ↦ u ^ 2 * K u ^ 2) volume := by
+    refine (hK_second.const_mul M_K).mono'
+      ((continuous_pow 2).mul (hK_cont.pow 2)).aestronglyMeasurable ?_
+    refine ae_of_all volume fun u ↦ ?_
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (sq_nonneg u) (sq_nonneg _))]
+    calc u ^ 2 * K u ^ 2 = K u * (u ^ 2 * K u) := by ring
+      _ ≤ M_K * (u ^ 2 * K u) :=
+          mul_le_mul_of_nonneg_right (hMK_le u) (mul_nonneg (sq_nonneg u) (hK_nonneg u))
+  have hK4_int : Integrable (fun u ↦ K u ^ 4) volume := by
+    refine (hK2_int.const_mul (M_K ^ 2)).mono' (hK_cont.pow 4).aestronglyMeasurable ?_
+    refine ae_of_all volume fun u ↦ ?_
+    rw [Real.norm_eq_abs, abs_of_nonneg (pow_nonneg (hK_nonneg u) 4)]
+    have h4 : K u ^ 4 = K u ^ 2 * K u ^ 2 := by ring
+    rw [h4]
+    exact mul_le_mul_of_nonneg_right
+      (pow_le_pow_left₀ (hK_nonneg u) (hMK_le u) 2) (sq_nonneg _)
+  have hL2_pos : 0 < kernelL2NormSq K := by
+    have hex : ∃ u₀ : ℝ, 0 < K u₀ := by
+      by_contra h0
+      push Not at h0
+      have hall0 : ∀ u, K u = 0 := fun u ↦ le_antisymm (h0 u) (hK_nonneg u)
+      have h0int : ∫ u, K u = 0 := by simp [hall0]
+      linarith
+    obtain ⟨u₀, hu₀⟩ := hex
+    obtain ⟨δ, hδ_pos, hδ⟩ := Metric.continuous_iff.mp hK_cont u₀ (K u₀ / 2) (half_pos hu₀)
+    have hsub : Set.Ioo (u₀ - δ) (u₀ + δ) ⊆ {u | K u₀ / 2 ≤ K u} := by
+      intro u hu
+      have hdist : dist u u₀ < δ := by
+        rw [Real.dist_eq, abs_lt]
+        exact ⟨by linarith [hu.1], by linarith [hu.2]⟩
+      have hk := hδ u hdist
+      rw [Real.dist_eq] at hk
+      obtain ⟨hkl, _⟩ := abs_lt.mp hk
+      change K u₀ / 2 ≤ K u
+      linarith
+    have hset_int :
+        (K u₀ / 2) ^ 2 * (volume.real (Set.Ioo (u₀ - δ) (u₀ + δ))) ≤
+          ∫ u in Set.Ioo (u₀ - δ) (u₀ + δ), K u ^ 2 := by
+      calc (K u₀ / 2) ^ 2 * volume.real (Set.Ioo (u₀ - δ) (u₀ + δ))
+          = ∫ _ in Set.Ioo (u₀ - δ) (u₀ + δ), (K u₀ / 2) ^ 2 := by
+            rw [setIntegral_const, smul_eq_mul, mul_comm]
+        _ ≤ ∫ u in Set.Ioo (u₀ - δ) (u₀ + δ), K u ^ 2 := by
+            refine setIntegral_mono_on (integrableOn_const
+              (hs := measure_Ioo_lt_top.ne)) hK2_int.integrableOn measurableSet_Ioo
+              fun u hu ↦ pow_le_pow_left₀ (by positivity) (hsub hu) 2
+    have hvol : 0 < volume.real (Set.Ioo (u₀ - δ) (u₀ + δ)) := by
+      rw [Real.volume_real_Ioo, max_eq_left (by linarith)]
+      linarith
+    have hpos_sub : 0 < ∫ u in Set.Ioo (u₀ - δ) (u₀ + δ), K u ^ 2 :=
+      lt_of_lt_of_le (mul_pos (sq_pos_of_pos (half_pos hu₀)) hvol) hset_int
+    exact lt_of_lt_of_le hpos_sub
+      (setIntegral_le_integral hK2_int (ae_of_all _ fun _ ↦ sq_nonneg _))
+  exact ⟨hK_cont, hK_int, ⟨M_K, hMK_pos, hMK_le⟩, habs_int, hu_int, hK2_int,
+    hu2K2_int, hK4_int, hL2_pos, hdecay_eps⟩
+
+private lemma tail_integral_tendsto_zero {g : ℝ → ℝ} (hg_nn : ∀ u, 0 ≤ g u)
+    (hg_int : Integrable g volume) (ε : ℝ) (hε : 0 < ε) :
+    ∃ R > 0, ∫ u in {u : ℝ | R ≤ |u|}, g u ≤ ε := by
+  let G : ℕ → ℝ → ℝ := fun n u ↦ Set.indicator {u : ℝ | (n : ℝ) ≤ |u|} g u
+  have hG_meas (n : ℕ) : AEStronglyMeasurable (G n) volume :=
+    hg_int.aestronglyMeasurable.indicator
+      (measurableSet_le measurable_const continuous_abs.measurable)
+  have hG_bound (n : ℕ) : ∀ᵐ u ∂volume, ‖G n u‖ ≤ g u := ae_of_all volume fun u ↦ by
+    rw [Real.norm_eq_abs, abs_of_nonneg (Set.indicator_nonneg (fun v _ ↦ hg_nn v) u)]
+    by_cases hu : (n : ℝ) ≤ |u|
+    · simp [hu]
+    · simp [hu, hg_nn u]
+  have hG_lim : ∀ᵐ u ∂volume, Tendsto (fun n : ℕ ↦ G n u) atTop (𝓝 0) :=
+    ae_of_all volume fun u ↦ by
+      refine tendsto_const_nhds.congr' ?_
+      filter_upwards [eventually_ge_atTop (Nat.floor |u| + 1)] with n hn
+      have hgt : |u| < (n : ℝ) := by
+        have hlt : |u| < (Nat.floor |u| + 1 : ℕ) := by
+          push_cast; exact Nat.lt_floor_add_one |u|
+        exact lt_of_lt_of_le hlt (Nat.cast_le.mpr hn)
+      simp [G, hgt.not_ge]
+  have htend := tendsto_integral_of_dominated_convergence g hG_meas hg_int hG_bound hG_lim
+  obtain ⟨N, hN⟩ := (Metric.tendsto_atTop.mp htend) ε hε
+  let M : ℕ := max N 1
+  have hM := hN M (le_max_left N 1)
+  simp only [Real.dist_eq, integral_zero, sub_zero] at hM
+  rw [abs_of_nonneg (integral_nonneg fun u ↦ Set.indicator_nonneg (fun v _ ↦ hg_nn v) u)] at hM
+  refine ⟨(M : ℝ), Nat.cast_pos.mpr (lt_of_lt_of_le zero_lt_one (le_max_right N 1)), ?_⟩
+  rw [← integral_indicator (measurableSet_le measurable_const continuous_abs.measurable)]
+  exact hM.le
+
+private lemma nw_iid_avg_expectation_and_var {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} {f : ℝ → ℝ} {n : ℕ} (hn : 0 < n)
+    {h : ℝ} (hh : 0 < h) (X : Fin n → Ω → ℝ) (hX_meas : ∀ i, Measurable (X i))
+    (hX_law : ∀ i, P.map (X i) = ν) (hX_indep : iIndepFun X P)
+    (hf : TauCeti.HasDensity ν volume f) (hf_nn : ∀ x, 0 ≤ f x)
+    {w g : ℝ → ℝ} {M_w : ℝ} (hw_nn : ∀ u, 0 ≤ w u) (hw_le : ∀ u, w u ≤ M_w)
+    (hw_meas : Measurable w) (hg_meas : Measurable g)
+    (hg2_int : Integrable (fun x ↦ f x * g x ^ 2) volume) (t : ℝ) :
+    let A : Ω → ℝ := fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n, h⁻¹ * (w ((t - X i ω) / h) * g (X i ω))
+    Integrable A P ∧
+      MemLp A 2 P ∧
+      P[A] = (∫ u, w u * g (t - h * u) * f (t - h * u)) ∧
+      P[A] = h⁻¹ * (∫ x, w ((t - x) / h) * g x * f x) ∧
+      Var[A; P] ≤ ((n : ℝ) * h)⁻¹ * (h⁻¹ * ∫ x, w ((t - x) / h) ^ 2 * g x ^ 2 * f x) := by
+  intro A
+  have hν_prob : IsProbabilityMeasure ν := ⟨by
+    rw [← hX_law ⟨0, hn⟩, Measure.map_apply (hX_meas ⟨0, hn⟩) MeasurableSet.univ,
+      Set.preimage_univ, measure_univ]⟩
+  have hf_int : Integrable f volume := hf.integrable
+  have hfg1_int : Integrable (fun x ↦ f x * |g x|) volume := by
+    refine (hf_int.add hg2_int).mono'
+      (hf.measurable.aestronglyMeasurable.mul
+        (continuous_abs.measurable.comp hg_meas).aestronglyMeasurable)
+      (ae_of_all volume fun x ↦ ?_)
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (hf_nn x) (abs_nonneg _))]
+    have h1g : |g x| ≤ 1 + g x ^ 2 := by nlinarith [sq_abs (g x), sq_nonneg (|g x| - 1 / 2)]
+    calc f x * |g x| ≤ f x * (1 + g x ^ 2) := mul_le_mul_of_nonneg_left h1g (hf_nn x)
+      _ = f x + f x * g x ^ 2 := by ring
+  let φ : ℝ → ℝ := fun x ↦ h⁻¹ * (w ((t - x) / h) * g x)
+  have hφ_meas : Measurable φ :=
+    measurable_const.mul ((hw_meas.comp ((measurable_const.sub measurable_id).div_const h)).mul
+      hg_meas)
+  have hMw_nn : 0 ≤ M_w := (hw_nn 0).trans (hw_le 0)
+  have hφ_int_nu : Integrable φ ν := by
+    rw [hf.integrable_iff]
+    refine (hfg1_int.const_mul (h⁻¹ * M_w)).mono'
+      (hf.measurable.aestronglyMeasurable.smul hφ_meas.aestronglyMeasurable)
+      (ae_of_all volume fun x ↦ ?_)
+    rw [smul_eq_mul, Real.norm_eq_abs, abs_mul, abs_mul, abs_mul, abs_of_nonneg (hf_nn x),
+      abs_of_nonneg (inv_nonneg.mpr hh.le), abs_of_nonneg (hw_nn _)]
+    calc f x * (h⁻¹ * (w ((t - x) / h) * |g x|))
+        ≤ f x * (h⁻¹ * (M_w * |g x|)) :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+            (hw_le _) (abs_nonneg _)) (inv_nonneg.mpr hh.le)) (hf_nn x)
+      _ = (h⁻¹ * M_w) * (f x * |g x|) := by ring
+  have hφ2_int_nu : Integrable (fun x ↦ φ x ^ 2) ν := by
+    rw [hf.integrable_iff]
+    refine (hg2_int.const_mul (h⁻¹ ^ 2 * M_w ^ 2)).mono'
+      (hf.measurable.aestronglyMeasurable.smul (hφ_meas.pow_const 2).aestronglyMeasurable)
+      (ae_of_all volume fun x ↦ ?_)
+    rw [smul_eq_mul, Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (hf_nn x) (sq_nonneg _))]
+    have hsq : f x * φ x ^ 2 = h⁻¹ ^ 2 * (w ((t - x) / h) ^ 2 * (f x * g x ^ 2)) := by
+      dsimp only [φ]; ring
+    rw [hsq]
+    have hle : w ((t - x) / h) ^ 2 ≤ M_w ^ 2 :=
+      pow_le_pow_left₀ (hw_nn ((t - x) / h)) (hw_le ((t - x) / h)) 2
+    have hfg_nn : 0 ≤ f x * g x ^ 2 := mul_nonneg (hf_nn x) (sq_nonneg (g x))
+    calc h⁻¹ ^ 2 * (w ((t - x) / h) ^ 2 * (f x * g x ^ 2))
+        ≤ h⁻¹ ^ 2 * (M_w ^ 2 * (f x * g x ^ 2)) :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hle hfg_nn) (sq_nonneg h⁻¹)
+      _ = h⁻¹ ^ 2 * M_w ^ 2 * (f x * g x ^ 2) := by ring
+  have hmem_i (i : Fin n) : MemLp (fun ω ↦ φ (X i ω)) 2 P := by
+    change MemLp (φ ∘ X i) 2 P
+    rw [← memLp_map_measure_iff hφ_meas.aestronglyMeasurable (hX_meas i).aemeasurable, hX_law i,
+      memLp_two_iff_integrable_sq hφ_meas.aestronglyMeasurable]
+    exact hφ2_int_nu
+  have hint_i (i : Fin n) : Integrable (fun ω ↦ φ (X i ω)) P :=
+    (hmem_i i).integrable one_le_two
+  have hA_eq : A = fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n, φ (X i ω) := rfl
+  have hA_mem : MemLp A 2 P := by
+    convert (memLp_finsetSum' Finset.univ fun i _ ↦ hmem_i i).const_mul (n : ℝ)⁻¹ using 1
+    ext ω
+    simp only [A, Finset.sum_apply, φ]
+  have hA_int : Integrable A P := hA_mem.integrable one_le_two
+  have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+  have hmean_i (i : Fin n) : P[fun ω ↦ φ (X i ω)] = h⁻¹ * ∫ x, w ((t - x) / h) * g x * f x := by
+    rw [← integral_map (hX_meas i).aemeasurable hφ_meas.aestronglyMeasurable, hX_law i,
+      hf.integral_mul_eq φ, ← integral_const_mul]
+    refine integral_congr_ae (ae_of_all volume fun x ↦ ?_)
+    dsimp only [φ]; ring
+  have hmean_x : P[A] = h⁻¹ * ∫ x, w ((t - x) / h) * g x * f x := by
+    rw [hA_eq, integral_const_mul, integral_finsetSum _ fun i _ ↦ hint_i i]
+    simp only [hmean_i, Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+    rw [← mul_assoc, inv_mul_cancel₀ hn_pos.ne', one_mul]
+  have hsubst :
+      h⁻¹ * ∫ x, w ((t - x) / h) * g x * f x = ∫ u, w u * g (t - h * u) * f (t - h * u) := by
+    have h1 :
+        ∫ x, w ((t - x) / h) * g x * f x = ∫ v, w (v / h) * g (t - v) * f (t - v) := by
+      rw [← integral_sub_left_eq_self (fun x ↦ w ((t - x) / h) * g x * f x) volume t]
+      refine integral_congr_ae (ae_of_all _ fun v ↦ ?_)
+      simp only [sub_sub_cancel]
+    have hc := Measure.integral_comp_mul_left (fun v ↦ w (v / h) * g (t - v) * f (t - v)) h
+    simp only [smul_eq_mul, abs_of_pos (inv_pos.mpr hh)] at hc
+    have hzu : ∫ z, w (h * z / h) * g (t - h * z) * f (t - h * z) =
+        ∫ z, w z * g (t - h * z) * f (t - h * z) := by
+      refine integral_congr_ae (ae_of_all _ fun z ↦ ?_)
+      dsimp only
+      rw [mul_div_cancel_left₀ _ hh.ne']
+    rw [h1]
+    exact hc.symm.trans hzu
+  have hmean_u : P[A] = ∫ u, w u * g (t - h * u) * f (t - h * u) := hmean_x.trans hsubst
+  have hvar :
+      Var[A; P] ≤ ((n : ℝ) * h)⁻¹ * (h⁻¹ * ∫ x, w ((t - x) / h) ^ 2 * g x ^ 2 * f x) := by
+    have hindep_φ : iIndepFun (fun i ω ↦ φ (X i ω)) P := hX_indep.comp (fun _ ↦ φ) (fun _ ↦ hφ_meas)
+    have hsum_fn : (fun ω ↦ ∑ i : Fin n, φ (X i ω)) = ∑ i : Fin n, fun ω ↦ φ (X i ω) := by
+      ext ω; simp
+    have hvar_sum : Var[∑ i : Fin n, fun ω ↦ φ (X i ω); P] =
+        ∑ i : Fin n, Var[fun ω ↦ φ (X i ω); P] :=
+      Ch03.variance_finset_sum_of_indep (fun _ _ _ _ hij ↦ hindep_φ.indepFun hij)
+        fun i _ ↦ hmem_i i
+    have hvar_i (i : Fin n) :
+        Var[fun ω ↦ φ (X i ω); P] ≤ h⁻¹ ^ 2 * ∫ x, w ((t - x) / h) ^ 2 * g x ^ 2 * f x := by
+      have hv := variance_eq_sub (hmem_i i)
+      change Var[fun ω ↦ φ (X i ω); P] =
+        P[fun ω ↦ φ (X i ω) ^ 2] - P[fun ω ↦ φ (X i ω)] ^ 2 at hv
+      have hsq_ge : 0 ≤ P[fun ω ↦ φ (X i ω)] ^ 2 := sq_nonneg _
+      have he2 : P[fun ω ↦ φ (X i ω) ^ 2] =
+          h⁻¹ ^ 2 * ∫ x, w ((t - x) / h) ^ 2 * g x ^ 2 * f x := by
+        have hm2 : Measurable (fun x ↦ φ x ^ 2) := hφ_meas.pow_const 2
+        rw [← integral_map (hX_meas i).aemeasurable hm2.aestronglyMeasurable, hX_law i,
+          hf.integral_mul_eq (fun x ↦ φ x ^ 2), ← integral_const_mul]
+        refine integral_congr_ae (ae_of_all volume fun x ↦ ?_)
+        dsimp only [φ]; ring
+      linarith
+    have hA_var : Var[A; P] = (n : ℝ)⁻¹ ^ 2 * ∑ i : Fin n, Var[fun ω ↦ φ (X i ω); P] := by
+      rw [hA_eq, variance_const_mul, hsum_fn, hvar_sum]
+    calc Var[A; P]
+        = (n : ℝ)⁻¹ ^ 2 * ∑ i : Fin n, Var[fun ω ↦ φ (X i ω); P] := hA_var
+      _ ≤ (n : ℝ)⁻¹ ^ 2 *
+            ∑ _ : Fin n, (h⁻¹ ^ 2 * ∫ x, w ((t - x) / h) ^ 2 * g x ^ 2 * f x) := by
+          refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ ↦ hvar_i i) (sq_nonneg _)
+      _ = ((n : ℝ) * h)⁻¹ * (h⁻¹ * ∫ x, w ((t - x) / h) ^ 2 * g x ^ 2 * f x) := by
+          simp only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+          field_simp [hn_pos.ne', hh.ne']
+  exact ⟨hA_int, hA_mem, hmean_u, hmean_x, hvar⟩
+
+private lemma nw_kernel_conv_unif_asymp {w f : ℝ → ℝ} {f_max a b : ℝ}
+    (hw_nn : ∀ u, 0 ≤ w u) (hw_int : Integrable w volume)
+    (hf_cont : Continuous f) (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max)
+    (_hab : a ≤ b) :
+    ∀ ε > 0, ∃ h₀ > 0, ∀ h ∈ Set.Ioo 0 h₀, ∀ t ∈ Set.Icc a b,
+      |(∫ u, w u * f (t - h * u)) - (∫ u, w u) * f t| ≤ ε := by
+  intro ε hε
+  let I_w : ℝ := (∫ u, w u) + 1
+  have hIw_pos : 0 < I_w := add_pos_of_nonneg_of_pos (integral_nonneg hw_nn) zero_lt_one
+  let F_max : ℝ := max f_max 1
+  have hF_pos : 0 < F_max := by positivity
+  obtain ⟨R, hR_pos, hR_tail⟩ := tail_integral_tendsto_zero hw_nn hw_int (ε / (4 * F_max))
+    (by positivity)
+  have huc := isCompact_Icc.uniformContinuousOn_of_continuous
+    (hf_cont.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  rw [Metric.uniformContinuousOn_iff] at huc
+  obtain ⟨δ, hδ_pos, hδ⟩ := huc (ε / (2 * I_w)) (by positivity)
+  let h₀ : ℝ := min 1 δ / (R + 1)
+  have hh₀_pos : 0 < h₀ := by positivity
+  refine ⟨h₀, hh₀_pos, fun h hh t ht ↦ ?_⟩
+  have hh_pos : 0 < h := hh.1
+  have hh_lt : h < h₀ := hh.2
+  have hint1 : Integrable (fun u ↦ w u * f (t - h * u)) volume := by
+    refine (hw_int.const_mul f_max).mono'
+      (hw_int.aestronglyMeasurable.mul (hf_cont.comp (continuous_const.sub
+        (continuous_const.mul continuous_id))).aestronglyMeasurable) (ae_of_all _ fun u ↦ ?_)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hw_nn u), abs_of_nonneg (hf_nn _)]
+    rw [mul_comm]; exact mul_le_mul_of_nonneg_right (hf_le _) (hw_nn u)
+  have hint2 : Integrable (fun u ↦ w u * f t) volume := hw_int.mul_const (f t)
+  have hsub_eq : (∫ u, w u * f (t - h * u)) - (∫ u, w u) * f t =
+      ∫ u, w u * (f (t - h * u) - f t) := by
+    rw [← integral_mul_const, ← integral_sub hint1 hint2]
+    refine integral_congr_ae (ae_of_all _ fun u ↦ by ring)
+  rw [hsub_eq]
+  have hint_diff : Integrable (fun u ↦ w u * |f (t - h * u) - f t|) volume := by
+    refine (hw_int.const_mul F_max).mono'
+      (hw_int.aestronglyMeasurable.mul ((hf_cont.comp (continuous_const.sub
+        (continuous_const.mul continuous_id))).sub continuous_const).abs.aestronglyMeasurable)
+      (ae_of_all _ fun u ↦ ?_)
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (hw_nn u) (abs_nonneg _)), mul_comm]
+    have hdiff : |f (t - h * u) - f t| ≤ F_max := by
+      have h1 : f (t - h * u) - f t ≤ f_max := by linarith [hf_le (t - h * u), hf_nn t]
+      have h2 : -(f (t - h * u) - f t) ≤ f_max := by linarith [hf_le t, hf_nn (t - h * u)]
+      exact (abs_le.mpr ⟨by linarith, by linarith⟩).trans (le_max_left _ _)
+    exact mul_le_mul_of_nonneg_right hdiff (hw_nn u)
+  have hS_meas : MeasurableSet {u : ℝ | R ≤ |u|} :=
+    measurableSet_le measurable_const continuous_abs.measurable
+  have hnorm_le : |∫ u, w u * (f (t - h * u) - f t)| ≤
+      ∫ u, w u * |f (t - h * u) - f t| := by
+    calc |∫ u, w u * (f (t - h * u) - f t)|
+        = ‖∫ u, w u * (f (t - h * u) - f t)‖ := (Real.norm_eq_abs _).symm
+      _ ≤ ∫ u, ‖w u * (f (t - h * u) - f t)‖ := norm_integral_le_integral_norm _
+      _ = ∫ u, w u * |f (t - h * u) - f t| := integral_congr_ae (ae_of_all _ fun u ↦ by
+          dsimp only; rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hw_nn u)])
+  have hsplit := integral_add_compl hS_meas hint_diff
+  have houter : ∫ u in {u : ℝ | R ≤ |u|}, w u * |f (t - h * u) - f t| ≤ ε / 4 := by
+    calc ∫ u in {u : ℝ | R ≤ |u|}, w u * |f (t - h * u) - f t|
+        ≤ ∫ u in {u : ℝ | R ≤ |u|}, F_max * w u := by
+          refine setIntegral_mono_on hint_diff.integrableOn
+            (hw_int.const_mul F_max).integrableOn hS_meas fun u _ ↦ ?_
+          rw [mul_comm]
+          refine mul_le_mul_of_nonneg_right ?_ (hw_nn u)
+          have h1 : f (t - h * u) - f t ≤ F_max := by
+            linarith [hf_le (t - h * u), hf_nn t, le_max_left f_max 1]
+          have h2 : -(f (t - h * u) - f t) ≤ F_max := by
+            linarith [hf_le t, hf_nn (t - h * u), le_max_left f_max 1]
+          exact abs_le.mpr ⟨by linarith, by linarith⟩
+      _ = F_max * ∫ u in {u : ℝ | R ≤ |u|}, w u := by rw [integral_const_mul]
+      _ ≤ F_max * (ε / (4 * F_max)) := mul_le_mul_of_nonneg_left hR_tail hF_pos.le
+      _ = ε / 4 := by field_simp [hF_pos.ne']
+  have hinner : ∫ u in {u : ℝ | R ≤ |u|}ᶜ, w u * |f (t - h * u) - f t| ≤ ε / 2 := by
+    have hle_pt : ∀ u ∈ {u : ℝ | R ≤ |u|}ᶜ,
+        w u * |f (t - h * u) - f t| ≤ (ε / (2 * I_w)) * w u := by
+      intro u hu
+      have hu_lt : |u| < R := lt_of_not_ge hu
+      have hhu : h * |u| < min 1 δ := by
+        calc h * |u| < h₀ * R := mul_lt_mul' hh_lt.le hu_lt (abs_nonneg u) hh₀_pos
+          _ = min 1 δ * (R / (R + 1)) := by dsimp only [h₀]; ring
+          _ ≤ min 1 δ * 1 := mul_le_mul_of_nonneg_left
+              ((div_le_one (by positivity)).mpr (by linarith)) (by positivity)
+          _ = min 1 δ := mul_one _
+      have hdist_1 : |t - h * u - t| ≤ 1 := by
+        have : t - h * u - t = -(h * u) := by ring
+        rw [this, abs_neg, abs_mul, abs_of_pos hh_pos]
+        exact (hhu.trans_le (min_le_left _ _)).le
+      have hdist_δ : dist (t - h * u) t < δ := by
+        rw [Real.dist_eq]
+        have : t - h * u - t = -(h * u) := by ring
+        rw [this, abs_neg, abs_mul, abs_of_pos hh_pos]
+        exact hhu.trans_le (min_le_right _ _)
+      have hmem1 : t - h * u ∈ Set.Icc (a - 1) (b + 1) := by
+        obtain ⟨hlo, hhi⟩ := abs_le.mp hdist_1
+        exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+      have hmem2 : t ∈ Set.Icc (a - 1) (b + 1) := ⟨by linarith [ht.1], by linarith [ht.2]⟩
+      have hfc := hδ (t - h * u) hmem1 t hmem2 hdist_δ
+      rw [Real.dist_eq] at hfc
+      rw [mul_comm ((ε / (2 * I_w)))]
+      exact mul_le_mul_of_nonneg_left hfc.le (hw_nn u)
+    calc ∫ u in {u : ℝ | R ≤ |u|}ᶜ, w u * |f (t - h * u) - f t|
+        ≤ ∫ u in {u : ℝ | R ≤ |u|}ᶜ, (ε / (2 * I_w)) * w u :=
+          setIntegral_mono_on hint_diff.integrableOn
+            (hw_int.const_mul (ε / (2 * I_w))).integrableOn hS_meas.compl hle_pt
+      _ = (ε / (2 * I_w)) * ∫ u in {u : ℝ | R ≤ |u|}ᶜ, w u := by rw [integral_const_mul]
+      _ ≤ (ε / (2 * I_w)) * ∫ u, w u := by
+          refine mul_le_mul_of_nonneg_left
+            (setIntegral_le_integral hw_int (ae_of_all _ hw_nn)) (by positivity)
+      _ ≤ (ε / (2 * I_w)) * I_w := by
+          refine mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+      _ = ε / 2 := by field_simp [hIw_pos.ne']
+  linarith
+
+private lemma nw_bias_inner_unif_asymp {K f f' r r' r'' : ℝ → ℝ}
+    {L_K f_max a b : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1) (hK_symm : ∫ z, z * K z = 0)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf_deriv : ∀ u, HasDerivAt f (f' u) u) (hcont_f' : Continuous f')
+    (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max)
+    (hr' : ∀ u, HasDerivAt r (r' u) u) (hr'' : ∀ u, HasDerivAt r' (r'' u) u)
+    (hcont_r'' : Continuous r'') (_hab : a ≤ b) :
+    ∀ ε > 0, ∃ h₀ ∈ Set.Ioo (0 : ℝ) 1, ∀ h ∈ Set.Ioo 0 h₀, ∀ t ∈ Set.Icc a b,
+      |(∫ u in {u : ℝ | |u| ≤ h⁻¹}, K u * (r (t - h * u) - r t) * f (t - h * u)) -
+          (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t) * h ^ 2| ≤
+        ε * h ^ 2 := by
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  have hK_cont := hK_props.1
+  have hK_int := hK_props.2.1
+  obtain ⟨M_K, _, hMK_le⟩ := hK_props.2.2.1
+  have hu_int := hK_props.2.2.2.2.1
+  have hf_cont : Continuous f := continuous_iff_continuousAt.mpr fun u ↦ (hf_deriv u).continuousAt
+  have hr_cont : Continuous r := continuous_iff_continuousAt.mpr fun u ↦ (hr' u).continuousAt
+  have hr'_cont : Continuous r' := continuous_iff_continuousAt.mpr fun u ↦ (hr'' u).continuousAt
+  intro ε hε
+  obtain ⟨B_r', hBr'⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (hr'_cont.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  obtain ⟨B_r'', hBr''⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (hcont_r''.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  obtain ⟨B_f', hBf'⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (hcont_f'.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  let F_max : ℝ := max f_max 1
+  let B_all : ℝ := max (max B_r' B_r'') (max B_f' F_max) + 1
+  have hB_pos : 0 < B_all := by positivity
+  have hF_pos : 0 < F_max := by positivity
+  let C_Q : ℝ := 3 * B_all ^ 2 + 1
+  have hCQ_pos : 0 < C_Q := by positivity
+  let I_2 : ℝ := kernelSecondMoment K + 1
+  have hI2_pos : 0 < I_2 :=
+    add_pos_of_nonneg_of_pos (integral_nonneg fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u))
+      zero_lt_one
+  obtain ⟨M, hM_pos, hM_tail⟩ := tail_integral_tendsto_zero
+    (fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u)) hK_second
+    (ε / (8 * (C_Q + 1))) (by positivity)
+  have huc_r'' := isCompact_Icc.uniformContinuousOn_of_continuous
+    (hcont_r''.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  have huc_r' := isCompact_Icc.uniformContinuousOn_of_continuous
+    (hr'_cont.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  have huc_f' := isCompact_Icc.uniformContinuousOn_of_continuous
+    (hcont_f'.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  rw [Metric.uniformContinuousOn_iff] at huc_r'' huc_r' huc_f'
+  obtain ⟨δ1, hδ1_pos, hδ1⟩ := huc_r'' (ε / (8 * I_2 * B_all)) (by positivity)
+  obtain ⟨δ2, hδ2_pos, hδ2⟩ := huc_r' (ε / (16 * I_2 * B_all)) (by positivity)
+  obtain ⟨δ3, hδ3_pos, hδ3⟩ := huc_f' (ε / (16 * I_2 * B_all)) (by positivity)
+  let δ_uc : ℝ := min δ1 (min δ2 δ3)
+  let h₀ : ℝ := min (1 / 2) (min (1 / (M + 1)) (δ_uc / (M + 1)))
+  have hh₀_pos : 0 < h₀ := by positivity
+  have hh₀_lt1 : h₀ < 1 := by
+    calc h₀ ≤ 1 / 2 := min_le_left _ _
+      _ < 1 := by norm_num
+  refine ⟨h₀, ⟨hh₀_pos, hh₀_lt1⟩, fun h hh t ht ↦ ?_⟩
+  have hh_pos : 0 < h := hh.1
+  have hh_lt : h < h₀ := hh.2
+  have hh_le_half : h < 1 / 2 := hh_lt.trans_le (min_le_left _ _)
+  have hh_M : h * M < 1 := by
+    have hh_M1 : h < 1 / (M + 1) :=
+      hh_lt.trans_le ((min_le_right _ _).trans (min_le_left _ _))
+    calc h * M < (1 / (M + 1)) * (M + 1) := mul_lt_mul'' hh_M1 (by linarith) hh_pos.le hM_pos.le
+      _ = 1 := by field_simp [(by linarith : M + 1 ≠ 0)]
+  have hh_uc : h * M < δ_uc := by
+    have hh_uc1 : h < δ_uc / (M + 1) :=
+      hh_lt.trans_le ((min_le_right _ _).trans (min_le_right _ _))
+    calc h * M < (δ_uc / (M + 1)) * (M + 1) :=
+          mul_lt_mul'' hh_uc1 (by linarith) hh_pos.le hM_pos.le
+      _ = δ_uc := by field_simp [(by linarith : M + 1 ≠ 0)]
+  have hM_lt_inv : M < h⁻¹ := by
+    calc M = M * 1 := (mul_one M).symm
+      _ = M * (h * h⁻¹) := by rw [mul_inv_cancel₀ hh_pos.ne']
+      _ = (h * M) * h⁻¹ := by ring
+      _ < 1 * h⁻¹ := mul_lt_mul_of_pos_right hh_M (inv_pos.mpr hh_pos)
+      _ = h⁻¹ := one_mul h⁻¹
+  let U : Set ℝ := {u : ℝ | |u| ≤ h⁻¹}
+  have hU_meas : MeasurableSet U := measurableSet_le continuous_abs.measurable measurable_const
+  have hK_U_cpt : IsCompact (Set.Icc (-h⁻¹) h⁻¹) := isCompact_Icc
+  let Q : ℝ → ℝ := fun u ↦
+    f t * (∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u))) +
+      (∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u))) *
+        (∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u)))
+  have hQ_cont : Continuous Q := by
+    have hc1 : Continuous fun u : ℝ ↦ ∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u)) :=
+      intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+        (by fun_prop) 0 1
+    have hc2 : Continuous fun u : ℝ ↦ ∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u)) :=
+      intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+        (by fun_prop) 0 1
+    have hc3 : Continuous fun u : ℝ ↦ ∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u)) :=
+      intervalIntegral.continuous_parametric_intervalIntegral_of_continuous'
+        (by fun_prop) 0 1
+    exact (continuous_const.mul hc1).add (hc2.mul hc3)
+  have hmain_id (u : ℝ) :
+      K u * (r (t - h * u) - r t) * f (t - h * u) =
+        -(h * r' t * f t) * (u * K u) + h ^ 2 * (u ^ 2 * K u * Q u) := by
+    have htay := second_order_taylor_integral_rem hr' hr'' hcont_r'' t (h * u)
+    have hftc_r :
+        r (t - h * u) - r t = -(h * u) * ∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u)) := by
+      let φ : ℝ → ℝ := fun τ ↦ r (t - τ * (h * u))
+      have hderiv : ∀ τ ∈ Set.uIcc (0 : ℝ) 1,
+          HasDerivAt φ (-(h * u) * r' (t - τ * (h * u))) τ := fun τ _ ↦ by
+        have hlin : HasDerivAt (fun τ ↦ t - τ * (h * u)) (0 - 1 * (h * u)) τ :=
+          (hasDerivAt_const τ t).sub ((hasDerivAt_id τ).mul_const (h * u))
+        exact ((hr' (t - τ * (h * u))).comp τ hlin).congr_deriv (by ring)
+      have hint_iv : IntervalIntegrable (fun τ ↦ -(h * u) * r' (t - τ * (h * u))) volume 0 1 :=
+        (by fun_prop : Continuous fun τ ↦ -(h * u) * r' (t - τ * (h * u))).intervalIntegrable 0 1
+      have hval := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv hint_iv
+      rw [intervalIntegral.integral_const_mul] at hval
+      simpa [φ] using hval.symm
+    have hftc_f :
+        f (t - h * u) - f t = -(h * u) * ∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u)) := by
+      let φ : ℝ → ℝ := fun τ ↦ f (t - τ * (h * u))
+      have hderiv : ∀ τ ∈ Set.uIcc (0 : ℝ) 1,
+          HasDerivAt φ (-(h * u) * f' (t - τ * (h * u))) τ := fun τ _ ↦ by
+        have hlin : HasDerivAt (fun τ ↦ t - τ * (h * u)) (0 - 1 * (h * u)) τ :=
+          (hasDerivAt_const τ t).sub ((hasDerivAt_id τ).mul_const (h * u))
+        exact ((hf_deriv (t - τ * (h * u))).comp τ hlin).congr_deriv (by ring)
+      have hint_iv : IntervalIntegrable (fun τ ↦ -(h * u) * f' (t - τ * (h * u))) volume 0 1 :=
+        (by fun_prop : Continuous fun τ ↦ -(h * u) * f' (t - τ * (h * u))).intervalIntegrable 0 1
+      have hval := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv hint_iv
+      rw [intervalIntegral.integral_const_mul] at hval
+      simpa [φ] using hval.symm
+    have h1 :
+        (r (t - h * u) - r t) * f (t - h * u) =
+          (r (t - h * u) - r t) * f t + (r (t - h * u) - r t) * (f (t - h * u) - f t) := by
+      ring
+    rw [mul_assoc, h1]
+    have hr_sub : r (t - h * u) - r t =
+        -(h * u) * r' t + (h * u) ^ 2 * ∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u)) := by
+      linarith [htay]
+    have hrf : (r (t - h * u) - r t) * f t =
+        -(h * u) * r' t * f t +
+          (h * u) ^ 2 * (f t * ∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u))) := by
+      rw [hr_sub]; ring
+    have hrf' : (r (t - h * u) - r t) * (f (t - h * u) - f t) =
+        (h * u) ^ 2 * ((∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u))) *
+          (∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u)))) := by
+      rw [hftc_r, hftc_f]; ring
+    rw [hrf, hrf']
+    dsimp only [Q]
+    ring
+  have hLHS_intOn :
+      IntegrableOn (fun u ↦ K u * (r (t - h * u) - r t) * f (t - h * u)) U volume := by
+    have hU_eq : U = Set.Icc (-h⁻¹) h⁻¹ := by
+      ext u; simp only [U, Set.mem_ofPred_eq, Set.mem_Icc, abs_le]
+    rw [hU_eq]
+    exact (by fun_prop : Continuous fun u ↦ K u * (r (t - h * u) - r t) * f (t - h * u))
+      |>.continuousOn.integrableOn_Icc
+  have hLin_intOn : IntegrableOn (fun u ↦ -(h * r' t * f t) * (u * K u)) U volume :=
+    (hu_int.const_mul (-(h * r' t * f t))).integrableOn
+  have hQuad_intOn : IntegrableOn (fun u ↦ h ^ 2 * (u ^ 2 * K u * Q u)) U volume := by
+    have hU_eq : U = Set.Icc (-h⁻¹) h⁻¹ := by
+      ext u; simp only [U, Set.mem_ofPred_eq, Set.mem_Icc, abs_le]
+    rw [hU_eq]
+    exact (by fun_prop : Continuous fun u ↦ h ^ 2 * (u ^ 2 * K u * Q u))
+      |>.continuousOn.integrableOn_Icc
+  have hsplit_int :
+      ∫ u in U, K u * (r (t - h * u) - r t) * f (t - h * u) =
+        -(h * r' t * f t) * (∫ u in U, u * K u) +
+          h ^ 2 * ∫ u in U, u ^ 2 * K u * Q u := by
+    have heq : ∫ u in U, K u * (r (t - h * u) - r t) * f (t - h * u) =
+        ∫ u in U, (-(h * r' t * f t) * (u * K u) + h ^ 2 * (u ^ 2 * K u * Q u)) := by
+      refine setIntegral_congr_fun hU_meas fun u _ ↦ hmain_id u
+    rw [heq, integral_add hLin_intOn hQuad_intOn, integral_const_mul, integral_const_mul]
+  let Q₀ : ℝ := (1 / 2) * (r'' t * f t + 2 * r' t * f' t)
+  have hQ_bound_U : ∀ u ∈ U, |Q u - Q₀| ≤ C_Q := by
+    intro u hu
+    have hu_le : h * |u| ≤ 1 := by
+      have : |u| ≤ h⁻¹ := hu
+      calc h * |u| ≤ h * h⁻¹ := mul_le_mul_of_nonneg_left this hh_pos.le
+        _ = 1 := mul_inv_cancel₀ hh_pos.ne'
+    have hτ_mem (τ : ℝ) (hτ : τ ∈ Set.Icc (0 : ℝ) 1) :
+        t - τ * (h * u) ∈ Set.Icc (a - 1) (b + 1) := by
+      have habs : |τ * (h * u)| ≤ 1 := by
+        rw [abs_mul, abs_of_nonneg hτ.1, abs_mul, abs_of_pos hh_pos]
+        calc τ * (h * |u|) ≤ 1 * 1 := mul_le_mul hτ.2 hu_le (by positivity) zero_le_one
+          _ = 1 := one_mul 1
+      obtain ⟨hl, hr⟩ := abs_le.mp habs
+      exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+    have ht_mem : t ∈ Set.Icc (a - 1) (b + 1) := ⟨by linarith [ht.1], by linarith [ht.2]⟩
+    have hft_le : |f t| ≤ B_all := by
+      rw [abs_of_nonneg (hf_nn t)]
+      exact ((hf_le t).trans (le_max_left f_max 1)).trans
+        (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (by linarith)))
+    have hr''_le (x : ℝ) (hx : x ∈ Set.Icc (a - 1) (b + 1)) : |r'' x| ≤ B_all := by
+      have h0 := hBr'' x hx
+      rw [Real.norm_eq_abs] at h0
+      exact h0.trans (le_trans (le_max_right _ _) (le_trans (le_max_left _ _) (by linarith)))
+    have hr'_le (x : ℝ) (hx : x ∈ Set.Icc (a - 1) (b + 1)) : |r' x| ≤ B_all := by
+      have h0 := hBr' x hx
+      rw [Real.norm_eq_abs] at h0
+      exact h0.trans (le_trans (le_max_left _ _) (le_trans (le_max_left _ _) (by linarith)))
+    have hf'_le (x : ℝ) (hx : x ∈ Set.Icc (a - 1) (b + 1)) : |f' x| ≤ B_all := by
+      have h0 := hBf' x hx
+      rw [Real.norm_eq_abs] at h0
+      exact h0.trans (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (by linarith)))
+    have hI1_le : |∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u))| ≤ B_all / 2 := by
+      have hm := intervalIntegral.abs_integral_le_integral_abs (μ := volume) (a := (0 : ℝ))
+        (b := 1) (f := fun τ ↦ (1 - τ) * r'' (t - τ * (h * u))) (by norm_num)
+      have hb : ∫ τ in (0 : ℝ)..1, |(1 - τ) * r'' (t - τ * (h * u))| ≤
+          ∫ τ in (0 : ℝ)..1, (1 - τ) * B_all := by
+        refine intervalIntegral.integral_mono_on (by norm_num)
+          (Continuous.intervalIntegrable (by fun_prop) 0 1)
+          (Continuous.intervalIntegrable (by fun_prop) 0 1)
+          fun τ hτ ↦ ?_
+        rw [abs_mul, abs_of_nonneg (by linarith [hτ.2])]
+        exact mul_le_mul_of_nonneg_left (hr''_le _ (hτ_mem τ hτ)) (by linarith [hτ.2])
+      have hv : ∫ τ in (0 : ℝ)..1, (1 - τ) * B_all = B_all / 2 := by
+        rw [intervalIntegral.integral_mul_const]
+        have h1t : ∫ τ in (0 : ℝ)..1, (1 - τ) = 1 / 2 := by
+          rw [intervalIntegral.integral_sub (f := fun _ ↦ (1 : ℝ)) (g := fun τ ↦ τ)
+            intervalIntegrable_const (Continuous.intervalIntegrable (by fun_prop) 0 1)]
+          simp; norm_num
+        rw [h1t]; ring
+      linarith
+    have hI2_le : |∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u))| ≤ B_all := by
+      have hm := intervalIntegral.abs_integral_le_integral_abs (a := (0 : ℝ)) (b := 1)
+        (f := fun τ ↦ r' (t - τ * (h * u))) (μ := volume) (by norm_num)
+      have hb : ∫ τ in (0 : ℝ)..1, |r' (t - τ * (h * u))| ≤ ∫ _ in (0 : ℝ)..1, B_all :=
+        intervalIntegral.integral_mono_on (by norm_num)
+          (Continuous.intervalIntegrable (by fun_prop) 0 1)
+          intervalIntegrable_const fun τ hτ ↦ hr'_le _ (hτ_mem τ hτ)
+      simpa using hm.trans hb
+    have hI3_le : |∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))| ≤ B_all := by
+      have hm := intervalIntegral.abs_integral_le_integral_abs (a := (0 : ℝ)) (b := 1)
+        (f := fun τ ↦ f' (t - τ * (h * u))) (μ := volume) (by norm_num)
+      have hb : ∫ τ in (0 : ℝ)..1, |f' (t - τ * (h * u))| ≤ ∫ _ in (0 : ℝ)..1, B_all :=
+        intervalIntegral.integral_mono_on (by norm_num)
+          (Continuous.intervalIntegrable (by fun_prop) 0 1)
+          intervalIntegrable_const fun τ hτ ↦ hf'_le _ (hτ_mem τ hτ)
+      simpa using hm.trans hb
+    have hQ_le : |Q u| ≤ (3 / 2) * B_all ^ 2 := by
+      calc |Q u| ≤ |f t| * |∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u))| +
+              |∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u))| *
+                |∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))| := by
+            dsimp only [Q]
+            exact (abs_add_le _ _).trans (add_le_add (by rw [abs_mul]) (by rw [abs_mul]))
+        _ ≤ B_all * (B_all / 2) + B_all * B_all :=
+            add_le_add (mul_le_mul hft_le hI1_le (abs_nonneg _) hB_pos.le)
+              (mul_le_mul hI2_le hI3_le (abs_nonneg _) hB_pos.le)
+        _ = (3 / 2) * B_all ^ 2 := by ring
+    have hQ₀_le : |Q₀| ≤ (3 / 2) * B_all ^ 2 := by
+      dsimp only [Q₀]
+      calc |(1 / 2) * (r'' t * f t + 2 * r' t * f' t)|
+          ≤ (1 / 2) * (|r'' t| * |f t| + 2 * (|r' t| * |f' t|)) := by
+            rw [abs_mul, abs_of_pos (by norm_num)]
+            refine mul_le_mul_of_nonneg_left ((abs_add_le _ _).trans (add_le_add
+              (by rw [abs_mul])
+              (by rw [abs_mul, abs_mul, abs_of_pos (by norm_num), mul_assoc])))
+              (by norm_num)
+        _ ≤ (1 / 2) * (B_all * B_all + 2 * (B_all * B_all)) := by
+            refine mul_le_mul_of_nonneg_left (add_le_add
+              (mul_le_mul (hr''_le t ht_mem) hft_le (abs_nonneg _) hB_pos.le)
+              (mul_le_mul_of_nonneg_left (mul_le_mul (hr'_le t ht_mem) (hf'_le t ht_mem)
+                (abs_nonneg _) hB_pos.le) (by norm_num))) (by norm_num)
+        _ = (3 / 2) * B_all ^ 2 := by ring
+    have h3 : (3 / 2 : ℝ) * B_all ^ 2 + (3 / 2) * B_all ^ 2 = 3 * B_all ^ 2 := by ring
+    calc |Q u - Q₀| ≤ |Q u| + |Q₀| := abs_sub _ _
+      _ ≤ (3 / 2) * B_all ^ 2 + (3 / 2) * B_all ^ 2 := add_le_add hQ_le hQ₀_le
+      _ = 3 * B_all ^ 2 := h3
+      _ ≤ C_Q := by dsimp only [C_Q]; linarith
+  let Mset : Set ℝ := {u : ℝ | M ≤ |u|}
+  have hMset_meas : MeasurableSet Mset :=
+    measurableSet_le measurable_const continuous_abs.measurable
+  have hMset_sub : Uᶜ ⊆ Mset := fun u hu ↦ by
+    have hgt : h⁻¹ < |u| := lt_of_not_ge hu
+    exact (hM_lt_inv.trans hgt).le
+  have hlin_err :
+      h⁻¹ * |r' t * f t * ∫ u in U, u * K u| ≤ ε / 8 := by
+    have hsplit_u := integral_add_compl hU_meas hu_int
+    have hsum0 : ∫ u in U, u * K u = -(∫ u in Uᶜ, u * K u) := by
+      have : (∫ u in U, u * K u) + ∫ u in Uᶜ, u * K u = 0 := by
+        rw [hsplit_u, hK_symm]
+      linarith
+    have hle_uc : |∫ u in Uᶜ, u * K u| ≤ h * ∫ u in Mset, u ^ 2 * K u := by
+      rw [← Real.norm_eq_abs]
+      calc ‖∫ u in Uᶜ, u * K u‖
+          ≤ ∫ u in Uᶜ, ‖u * K u‖ := norm_integral_le_integral_norm _
+        _ = ∫ u in Uᶜ, |u| * K u := setIntegral_congr_fun hU_meas.compl fun u _ ↦ by
+            rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hK_nonneg u)]
+        _ ≤ ∫ u in Uᶜ, h * (u ^ 2 * K u) := by
+            refine setIntegral_mono_on hK_props.2.2.2.1.integrableOn
+              (hK_second.const_mul h).integrableOn hU_meas.compl fun u hu ↦ ?_
+            have hgt : h⁻¹ < |u| := lt_of_not_ge hu
+            have h1lt : 1 ≤ h * |u| := by
+              calc 1 = h * h⁻¹ := (mul_inv_cancel₀ hh_pos.ne').symm
+                _ ≤ h * |u| := mul_le_mul_of_nonneg_left hgt.le hh_pos.le
+            calc |u| * K u = 1 * (|u| * K u) := (one_mul _).symm
+              _ ≤ (h * |u|) * (|u| * K u) :=
+                  mul_le_mul_of_nonneg_right h1lt (mul_nonneg (abs_nonneg u) (hK_nonneg u))
+              _ = h * (u ^ 2 * K u) := by rw [← sq_abs u]; ring
+        _ = h * ∫ u in Uᶜ, u ^ 2 * K u := by rw [integral_const_mul]
+        _ ≤ h * ∫ u in Mset, u ^ 2 * K u := by
+            refine mul_le_mul_of_nonneg_left ?_ hh_pos.le
+            exact setIntegral_mono_set hK_second.integrableOn
+              (ae_of_all _ fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u))
+              (ae_of_all _ fun _ hu ↦ hMset_sub hu)
+    have hrtf_le : |r' t * f t| ≤ C_Q := by
+      have ht_mem : t ∈ Set.Icc (a - 1) (b + 1) := ⟨by linarith [ht.1], by linarith [ht.2]⟩
+      have h0 := hBr' t ht_mem
+      rw [Real.norm_eq_abs] at h0
+      have hr't : |r' t| ≤ B_all :=
+        h0.trans (le_trans (le_max_left _ _) (le_trans (le_max_left _ _) (by linarith)))
+      have hft : |f t| ≤ B_all := by
+        rw [abs_of_nonneg (hf_nn t)]
+        exact ((hf_le t).trans (le_max_left f_max 1)).trans
+          (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (by linarith)))
+      have hmul : |r' t * f t| ≤ B_all ^ 2 := by
+        rw [abs_mul, sq]; exact mul_le_mul hr't hft (abs_nonneg _) hB_pos.le
+      dsimp only [C_Q]; nlinarith [sq_nonneg B_all]
+    calc h⁻¹ * |r' t * f t * ∫ u in U, u * K u|
+        = h⁻¹ * (|r' t * f t| * |∫ u in Uᶜ, u * K u|) := by
+          rw [abs_mul, hsum0, abs_neg]
+      _ ≤ h⁻¹ * (C_Q * (h * ∫ u in Mset, u ^ 2 * K u)) := by
+          refine mul_le_mul_of_nonneg_left (mul_le_mul hrtf_le hle_uc (abs_nonneg _) hCQ_pos.le)
+            (inv_nonneg.mpr hh_pos.le)
+      _ = C_Q * ∫ u in Mset, u ^ 2 * K u := by
+          have : h⁻¹ * (C_Q * (h * ∫ u in Mset, u ^ 2 * K u)) =
+              (h⁻¹ * h) * (C_Q * ∫ u in Mset, u ^ 2 * K u) := by ring
+          rw [this, inv_mul_cancel₀ hh_pos.ne', one_mul]
+      _ ≤ C_Q * (ε / (8 * (C_Q + 1))) := mul_le_mul_of_nonneg_left hM_tail hCQ_pos.le
+      _ ≤ ε / 8 := by
+          have hrew : C_Q * (ε / (8 * (C_Q + 1))) = (C_Q / (C_Q + 1)) * (ε / 8) := by
+            field_simp [hCQ_pos.ne']
+          rw [hrew]
+          have hle1 : C_Q / (C_Q + 1) ≤ 1 :=
+            (div_le_one (by linarith [hCQ_pos])).mpr (by linarith)
+          exact mul_le_of_le_one_left (by positivity) hle1
+  have hQ₀_int_miss : |Q₀| * |∫ u in Uᶜ, u ^ 2 * K u| ≤ ε / 8 := by
+    have hQ₀_le_CQ : |Q₀| ≤ C_Q := by
+      have ht_mem : t ∈ Set.Icc (a - 1) (b + 1) := ⟨by linarith [ht.1], by linarith [ht.2]⟩
+      have hft : |f t| ≤ B_all := by
+        rw [abs_of_nonneg (hf_nn t)]
+        exact ((hf_le t).trans (le_max_left f_max 1)).trans
+          (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (by linarith)))
+      have hr''t : |r'' t| ≤ B_all := by
+        have h0 := hBr'' t ht_mem; rw [Real.norm_eq_abs] at h0
+        exact h0.trans (le_trans (le_max_right _ _) (le_trans (le_max_left _ _) (by linarith)))
+      have hr't : |r' t| ≤ B_all := by
+        have h0 := hBr' t ht_mem; rw [Real.norm_eq_abs] at h0
+        exact h0.trans (le_trans (le_max_left _ _) (le_trans (le_max_left _ _) (by linarith)))
+      have hf't : |f' t| ≤ B_all := by
+        have h0 := hBf' t ht_mem; rw [Real.norm_eq_abs] at h0
+        exact h0.trans (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (by linarith)))
+      calc |Q₀| ≤ (1 / 2) * (B_all * B_all + 2 * (B_all * B_all)) := by
+            dsimp only [Q₀]
+            rw [abs_mul, abs_of_pos (by norm_num)]
+            refine mul_le_mul_of_nonneg_left ((abs_add_le _ _).trans (add_le_add
+              (by rw [abs_mul]; exact mul_le_mul hr''t hft (abs_nonneg _) hB_pos.le)
+              (by rw [abs_mul, abs_mul, abs_of_pos (by norm_num), mul_assoc]
+                  exact mul_le_mul_of_nonneg_left (mul_le_mul hr't hf't (abs_nonneg _) hB_pos.le)
+                    (by norm_num)))) (by norm_num)
+        _ = (3 / 2) * B_all ^ 2 := by ring
+        _ ≤ C_Q := by dsimp only [C_Q]; nlinarith [sq_nonneg B_all]
+    have huc_le : |∫ u in Uᶜ, u ^ 2 * K u| ≤ ∫ u in Mset, u ^ 2 * K u := by
+      rw [abs_of_nonneg (setIntegral_nonneg hU_meas.compl fun u _ ↦
+        mul_nonneg (sq_nonneg u) (hK_nonneg u))]
+      exact setIntegral_mono_set hK_second.integrableOn
+        (ae_of_all _ fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u))
+        (ae_of_all _ fun _ hu ↦ hMset_sub hu)
+    calc |Q₀| * |∫ u in Uᶜ, u ^ 2 * K u|
+        ≤ C_Q * ∫ u in Mset, u ^ 2 * K u :=
+          mul_le_mul hQ₀_le_CQ huc_le (abs_nonneg _) hCQ_pos.le
+      _ ≤ C_Q * (ε / (8 * (C_Q + 1))) := mul_le_mul_of_nonneg_left hM_tail hCQ_pos.le
+      _ ≤ ε / 8 := by
+          have hrew : C_Q * (ε / (8 * (C_Q + 1))) = (C_Q / (C_Q + 1)) * (ε / 8) := by
+            field_simp [hCQ_pos.ne']
+          rw [hrew]
+          have hle1 : C_Q / (C_Q + 1) ≤ 1 :=
+            (div_le_one (by linarith [hCQ_pos])).mpr (by linarith)
+          exact mul_le_of_le_one_left (by positivity) hle1
+  have hQdiff_int : IntegrableOn (fun u ↦ u ^ 2 * K u * |Q u - Q₀|) U volume := by
+    have hU_eq : U = Set.Icc (-h⁻¹) h⁻¹ := by
+      ext u; simp only [U, Set.mem_ofPred_eq, Set.mem_Icc, abs_le]
+    rw [hU_eq]
+    exact (by fun_prop : Continuous fun u ↦ u ^ 2 * K u * |Q u - Q₀|)
+      |>.continuousOn.integrableOn_Icc
+  have hQ_inner_err : |∫ u in U, u ^ 2 * K u * (Q u - Q₀)| ≤ 3 * ε / 8 := by
+    have hU1_meas : MeasurableSet (U ∩ Mset) := hU_meas.inter hMset_meas
+    have hU2_meas : MeasurableSet (U ∩ Msetᶜ) := hU_meas.inter hMset_meas.compl
+    have hnorm : |∫ u in U, u ^ 2 * K u * (Q u - Q₀)| ≤
+        ∫ u in U, u ^ 2 * K u * |Q u - Q₀| := by
+      rw [← Real.norm_eq_abs]
+      calc ‖∫ u in U, u ^ 2 * K u * (Q u - Q₀)‖
+          ≤ ∫ u in U, ‖u ^ 2 * K u * (Q u - Q₀)‖ := norm_integral_le_integral_norm _
+        _ = ∫ u in U, u ^ 2 * K u * |Q u - Q₀| := setIntegral_congr_fun hU_meas fun u _ ↦ by
+            rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (mul_nonneg (sq_nonneg u) (hK_nonneg u))]
+    have hU_union : U = (U ∩ Mset) ∪ (U ∩ Msetᶜ) := by
+      ext u; simp only [Set.mem_union, Set.mem_inter_iff, Set.mem_compl_iff]; tauto
+    have hU_disj : Disjoint (U ∩ Mset) (U ∩ Msetᶜ) :=
+      Set.disjoint_iff.mpr fun u ⟨h1, h2⟩ ↦ h2.2 h1.2
+    have hadd_u : ∫ u in U, u ^ 2 * K u * |Q u - Q₀| =
+        (∫ u in U ∩ Mset, u ^ 2 * K u * |Q u - Q₀|) +
+          ∫ u in U ∩ Msetᶜ, u ^ 2 * K u * |Q u - Q₀| := by
+      conv_lhs => rw [hU_union]
+      exact setIntegral_union hU_disj hU2_meas (hQdiff_int.mono_set Set.inter_subset_left)
+        (hQdiff_int.mono_set Set.inter_subset_left)
+    have htail_piece : ∫ u in U ∩ Mset, u ^ 2 * K u * |Q u - Q₀| ≤ ε / 8 := by
+      calc ∫ u in U ∩ Mset, u ^ 2 * K u * |Q u - Q₀|
+          ≤ ∫ u in U ∩ Mset, C_Q * (u ^ 2 * K u) := by
+            refine setIntegral_mono_on (hQdiff_int.mono_set Set.inter_subset_left)
+              (hK_second.const_mul C_Q).integrableOn hU1_meas fun u hu ↦ ?_
+            rw [mul_comm]
+            exact mul_le_mul_of_nonneg_right (hQ_bound_U u hu.1)
+              (mul_nonneg (sq_nonneg u) (hK_nonneg u))
+        _ = C_Q * ∫ u in U ∩ Mset, u ^ 2 * K u := by rw [integral_const_mul]
+        _ ≤ C_Q * ∫ u in Mset, u ^ 2 * K u := by
+            refine mul_le_mul_of_nonneg_left
+              (setIntegral_mono_set hK_second.integrableOn
+                (ae_of_all _ fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u))
+                (ae_of_all _ fun _ hu ↦ Set.inter_subset_right hu)) hCQ_pos.le
+        _ ≤ C_Q * (ε / (8 * (C_Q + 1))) := mul_le_mul_of_nonneg_left hM_tail hCQ_pos.le
+        _ ≤ ε / 8 := by
+            have hrew : C_Q * (ε / (8 * (C_Q + 1))) = (C_Q / (C_Q + 1)) * (ε / 8) := by
+              field_simp [hCQ_pos.ne']
+            rw [hrew]
+            have hle1 : C_Q / (C_Q + 1) ≤ 1 :=
+              (div_le_one (by linarith [hCQ_pos])).mpr (by linarith)
+            exact mul_le_of_le_one_left (by positivity) hle1
+    have huc_piece : ∫ u in U ∩ Msetᶜ, u ^ 2 * K u * |Q u - Q₀| ≤ ε / 4 := by
+      have hQ_uc : ∀ u ∈ U ∩ Msetᶜ, |Q u - Q₀| ≤ ε / (4 * I_2) := by
+        intro u hu
+        have hu_lt : |u| < M := lt_of_not_ge hu.2
+        have hhu_uc : h * |u| < δ_uc :=
+          (mul_lt_mul_of_pos_left hu_lt hh_pos).trans hh_uc
+        have hhu_1 : h * |u| ≤ 1 :=
+          (mul_lt_mul_of_pos_left hu_lt hh_pos).le.trans hh_M.le
+        have ht_mem : t ∈ Set.Icc (a - 1) (b + 1) := ⟨by linarith [ht.1], by linarith [ht.2]⟩
+        have hτ_mem (τ : ℝ) (hτ : τ ∈ Set.Icc (0 : ℝ) 1) :
+            t - τ * (h * u) ∈ Set.Icc (a - 1) (b + 1) := by
+          have habs : |τ * (h * u)| ≤ 1 := by
+            rw [abs_mul, abs_of_nonneg hτ.1, abs_mul, abs_of_pos hh_pos]
+            exact (mul_le_mul hτ.2 hhu_1 (by positivity) zero_le_one).trans (by ring_nf; rfl)
+          obtain ⟨hl, hr⟩ := abs_le.mp habs
+          exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+        have hdist (τ : ℝ) (hτ : τ ∈ Set.Icc (0 : ℝ) 1) :
+            dist (t - τ * (h * u)) t < δ_uc := by
+          rw [Real.dist_eq]
+          have hsub : t - τ * (h * u) - t = -(τ * (h * u)) := by ring
+          rw [hsub, abs_neg, abs_mul, abs_of_nonneg hτ.1, abs_mul, abs_of_pos hh_pos]
+          calc τ * (h * |u|) ≤ 1 * (h * |u|) := mul_le_mul_of_nonneg_right hτ.2 (by positivity)
+            _ = h * |u| := one_mul _
+            _ < δ_uc := hhu_uc
+        have hr''_uc :
+            |∫ τ in (0 : ℝ)..1, (1 - τ) * (r'' (t - τ * (h * u)) - r'' t)| ≤
+              ε / (8 * I_2 * B_all) := by
+          have hm := intervalIntegral.abs_integral_le_integral_abs (a := (0 : ℝ)) (b := 1)
+            (f := fun τ ↦ (1 - τ) * (r'' (t - τ * (h * u)) - r'' t)) (μ := volume) (by norm_num)
+          have hb : ∫ τ in (0 : ℝ)..1, |(1 - τ) * (r'' (t - τ * (h * u)) - r'' t)| ≤
+              ∫ τ in (0 : ℝ)..1, (1 - τ) * (ε / (8 * I_2 * B_all)) := by
+            refine intervalIntegral.integral_mono_on (by norm_num)
+              (Continuous.intervalIntegrable (by fun_prop) 0 1)
+              (Continuous.intervalIntegrable (by fun_prop) 0 1)
+              fun τ hτ ↦ ?_
+            rw [abs_mul, abs_of_nonneg (by linarith [hτ.2])]
+            have hd := hδ1 (t - τ * (h * u)) (hτ_mem τ hτ) t ht_mem
+              ((hdist τ hτ).trans_le (min_le_left _ _))
+            rw [Real.dist_eq] at hd
+            exact mul_le_mul_of_nonneg_left hd.le (by linarith [hτ.2])
+          have hv : ∫ τ in (0 : ℝ)..1, (1 - τ) * (ε / (8 * I_2 * B_all)) =
+              (1 / 2) * (ε / (8 * I_2 * B_all)) := by
+            rw [intervalIntegral.integral_mul_const]
+            have h1t : ∫ τ in (0 : ℝ)..1, (1 - τ) = 1 / 2 := by
+              rw [intervalIntegral.integral_sub (f := fun _ ↦ (1 : ℝ)) (g := fun τ ↦ τ)
+                intervalIntegrable_const (Continuous.intervalIntegrable (by fun_prop) 0 1)]
+              simp; norm_num
+            rw [h1t]
+          linarith [show (1 / 2 : ℝ) * (ε / (8 * I_2 * B_all)) ≤ ε / (8 * I_2 * B_all) by
+            nlinarith [show (0 : ℝ) < ε / (8 * I_2 * B_all) by positivity]]
+        have hr'_uc :
+            |∫ τ in (0 : ℝ)..1, (r' (t - τ * (h * u)) - r' t)| ≤ ε / (16 * I_2 * B_all) := by
+          have hm := intervalIntegral.abs_integral_le_integral_abs (a := (0 : ℝ)) (b := 1)
+            (f := fun τ ↦ r' (t - τ * (h * u)) - r' t) (μ := volume) (by norm_num)
+          have hb : ∫ τ in (0 : ℝ)..1, |r' (t - τ * (h * u)) - r' t| ≤
+              ∫ _ in (0 : ℝ)..1, (ε / (16 * I_2 * B_all)) :=
+            intervalIntegral.integral_mono_on (by norm_num)
+              (Continuous.intervalIntegrable (by fun_prop) 0 1)
+              intervalIntegrable_const fun τ hτ ↦ by
+                have hd := hδ2 (t - τ * (h * u)) (hτ_mem τ hτ) t ht_mem
+                  ((hdist τ hτ).trans_le ((min_le_right _ _).trans (min_le_left _ _)))
+                rw [Real.dist_eq] at hd; exact hd.le
+          simpa using hm.trans hb
+        have hf'_uc :
+            |∫ τ in (0 : ℝ)..1, (f' (t - τ * (h * u)) - f' t)| ≤ ε / (16 * I_2 * B_all) := by
+          have hm := intervalIntegral.abs_integral_le_integral_abs (a := (0 : ℝ)) (b := 1)
+            (f := fun τ ↦ f' (t - τ * (h * u)) - f' t) (μ := volume) (by norm_num)
+          have hb : ∫ τ in (0 : ℝ)..1, |f' (t - τ * (h * u)) - f' t| ≤
+              ∫ _ in (0 : ℝ)..1, (ε / (16 * I_2 * B_all)) :=
+            intervalIntegral.integral_mono_on (by norm_num)
+              (Continuous.intervalIntegrable (by fun_prop) 0 1)
+              intervalIntegrable_const fun τ hτ ↦ by
+                have hd := hδ3 (t - τ * (h * u)) (hτ_mem τ hτ) t ht_mem
+                  ((hdist τ hτ).trans_le ((min_le_right _ _).trans (min_le_right _ _)))
+                rw [Real.dist_eq] at hd; exact hd.le
+          simpa using hm.trans hb
+        have hft : |f t| ≤ B_all := by
+          rw [abs_of_nonneg (hf_nn t)]
+          exact ((hf_le t).trans (le_max_left f_max 1)).trans
+            (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (by linarith)))
+        have hr't : |r' t| ≤ B_all := by
+          have h0 := hBr' t ht_mem; rw [Real.norm_eq_abs] at h0
+          exact h0.trans (le_trans (le_max_left _ _) (le_trans (le_max_left _ _) (by linarith)))
+        have hIf'_le : |∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))| ≤ B_all := by
+          have hm := intervalIntegral.abs_integral_le_integral_abs (a := (0 : ℝ)) (b := 1)
+            (f := fun τ ↦ f' (t - τ * (h * u))) (μ := volume) (by norm_num)
+          have hb : ∫ τ in (0 : ℝ)..1, |f' (t - τ * (h * u))| ≤ ∫ _ in (0 : ℝ)..1, B_all :=
+            intervalIntegral.integral_mono_on (by norm_num)
+              (Continuous.intervalIntegrable (by fun_prop) 0 1)
+              intervalIntegrable_const fun τ hτ ↦ by
+                have h0 := hBf' _ (hτ_mem τ hτ); rw [Real.norm_eq_abs] at h0
+                exact h0.trans (le_trans (le_max_left _ _)
+                  (le_trans (le_max_right _ _) (by linarith)))
+          simpa using hm.trans hb
+        have hterm1_id :
+            f t * (∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u))) - (1 / 2) * r'' t * f t =
+              f t * ∫ τ in (0 : ℝ)..1, (1 - τ) * (r'' (t - τ * (h * u)) - r'' t) := by
+          have hsub : ∫ τ in (0 : ℝ)..1, (1 - τ) * (r'' (t - τ * (h * u)) - r'' t) =
+              (∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u))) - (1 / 2) * r'' t := by
+            have h1 : (fun τ ↦ (1 - τ) * (r'' (t - τ * (h * u)) - r'' t)) =
+                (fun τ ↦ (1 - τ) * r'' (t - τ * (h * u)) - (1 - τ) * r'' t) := by
+              ext τ; ring
+            rw [h1, intervalIntegral.integral_sub
+              (Continuous.intervalIntegrable (by fun_prop) 0 1)
+              (Continuous.intervalIntegrable (by fun_prop) 0 1)]
+            rw [intervalIntegral.integral_mul_const]
+            have h1t : ∫ τ in (0 : ℝ)..1, (1 - τ) = 1 / 2 := by
+              rw [intervalIntegral.integral_sub (f := fun _ ↦ (1 : ℝ)) (g := fun τ ↦ τ)
+                intervalIntegrable_const (Continuous.intervalIntegrable (by fun_prop) 0 1)]
+              simp; norm_num
+            rw [h1t]
+          rw [hsub]; ring
+        have hterm2_id :
+            (∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u))) *
+                (∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))) - r' t * f' t =
+              (∫ τ in (0 : ℝ)..1, (r' (t - τ * (h * u)) - r' t)) *
+                  (∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))) +
+                r' t * (∫ τ in (0 : ℝ)..1, (f' (t - τ * (h * u)) - f' t)) := by
+          have hr1 : ∫ τ in (0 : ℝ)..1, (r' (t - τ * (h * u)) - r' t) =
+              (∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u))) - r' t := by
+            rw [intervalIntegral.integral_sub
+              (Continuous.intervalIntegrable (by fun_prop) 0 1) intervalIntegrable_const]
+            simp
+          have hf1 : ∫ τ in (0 : ℝ)..1, (f' (t - τ * (h * u)) - f' t) =
+              (∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))) - f' t := by
+            rw [intervalIntegral.integral_sub
+              (Continuous.intervalIntegrable (by fun_prop) 0 1) intervalIntegrable_const]
+            simp
+          rw [hr1, hf1]; ring
+        have hQ_sub : Q u - Q₀ =
+            (f t * (∫ τ in (0 : ℝ)..1, (1 - τ) * r'' (t - τ * (h * u))) - (1 / 2) * r'' t * f t) +
+              ((∫ τ in (0 : ℝ)..1, r' (t - τ * (h * u))) *
+                (∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))) - r' t * f' t) := by
+          dsimp only [Q, Q₀]; ring
+        rw [hQ_sub, hterm1_id, hterm2_id]
+        calc |f t * (∫ τ in (0 : ℝ)..1, (1 - τ) * (r'' (t - τ * (h * u)) - r'' t)) +
+                ((∫ τ in (0 : ℝ)..1, (r' (t - τ * (h * u)) - r' t)) *
+                  (∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))) +
+                  r' t * (∫ τ in (0 : ℝ)..1, (f' (t - τ * (h * u)) - f' t)))|
+            ≤ |f t| * |∫ τ in (0 : ℝ)..1, (1 - τ) * (r'' (t - τ * (h * u)) - r'' t)| +
+                (|∫ τ in (0 : ℝ)..1, (r' (t - τ * (h * u)) - r' t)| *
+                  |∫ τ in (0 : ℝ)..1, f' (t - τ * (h * u))| +
+                  |r' t| * |∫ τ in (0 : ℝ)..1, (f' (t - τ * (h * u)) - f' t)|) := by
+              exact (abs_add_le _ _).trans (add_le_add (by rw [abs_mul])
+                ((abs_add_le _ _).trans (add_le_add (by rw [abs_mul]) (by rw [abs_mul]))))
+          _ ≤ B_all * (ε / (8 * I_2 * B_all)) +
+                (ε / (16 * I_2 * B_all) * B_all + B_all * (ε / (16 * I_2 * B_all))) :=
+              add_le_add (mul_le_mul hft hr''_uc (abs_nonneg _) hB_pos.le)
+                (add_le_add (mul_le_mul hr'_uc hIf'_le (abs_nonneg _) (by positivity))
+                  (mul_le_mul hr't hf'_uc (abs_nonneg _) hB_pos.le))
+          _ = ε / (4 * I_2) := by field_simp [hB_pos.ne', hI2_pos.ne']; ring
+      calc ∫ u in U ∩ Msetᶜ, u ^ 2 * K u * |Q u - Q₀|
+          ≤ ∫ u in U ∩ Msetᶜ, (ε / (4 * I_2)) * (u ^ 2 * K u) := by
+            refine setIntegral_mono_on (hQdiff_int.mono_set Set.inter_subset_left)
+              (hK_second.const_mul (ε / (4 * I_2))).integrableOn hU2_meas fun u hu ↦ ?_
+            rw [mul_comm]
+            exact mul_le_mul_of_nonneg_right (hQ_uc u hu) (mul_nonneg (sq_nonneg u) (hK_nonneg u))
+        _ = (ε / (4 * I_2)) * ∫ u in U ∩ Msetᶜ, u ^ 2 * K u := by rw [integral_const_mul]
+        _ ≤ (ε / (4 * I_2)) * kernelSecondMoment K := by
+            refine mul_le_mul_of_nonneg_left (setIntegral_le_integral hK_second
+              (ae_of_all _ fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u))) (by positivity)
+        _ ≤ (ε / (4 * I_2)) * I_2 := by
+            refine mul_le_mul_of_nonneg_left (by dsimp only [I_2]; linarith) (by positivity)
+        _ = ε / 4 := by field_simp [hI2_pos.ne']
+    linarith
+  have hQuad_all :
+      |(∫ u in U, u ^ 2 * K u * Q u) - kernelSecondMoment K * Q₀| ≤ ε / 2 := by
+    have hsplit_2 := integral_add_compl hU_meas hK_second
+    have hQ₀_int_U : IntegrableOn (fun u ↦ u ^ 2 * K u * Q₀) U volume :=
+      (hK_second.mul_const Q₀).integrableOn
+    have hrew : (∫ u in U, u ^ 2 * K u * Q u) - kernelSecondMoment K * Q₀ =
+        (∫ u in U, u ^ 2 * K u * (Q u - Q₀)) - Q₀ * ∫ u in Uᶜ, u ^ 2 * K u := by
+      have hsub1 : (∫ u in U, u ^ 2 * K u * Q u) - (∫ u in U, u ^ 2 * K u * Q₀) =
+          ∫ u in U, u ^ 2 * K u * (Q u - Q₀) := by
+        rw [← integral_sub (by
+          have hU_eq : U = Set.Icc (-h⁻¹) h⁻¹ := by
+            ext u; simp only [U, Set.mem_ofPred_eq, Set.mem_Icc, abs_le]
+          rw [hU_eq]
+          exact (by fun_prop : Continuous fun u ↦ u ^ 2 * K u * Q u).continuousOn.integrableOn_Icc)
+          hQ₀_int_U]
+        exact setIntegral_congr_fun hU_meas fun u _ ↦ by ring
+      have h2 : ∫ u in U, u ^ 2 * K u * Q₀ = (∫ u in U, u ^ 2 * K u) * Q₀ := by
+        rw [integral_mul_const]
+      have h3 : (∫ u in U, u ^ 2 * K u) * Q₀ - kernelSecondMoment K * Q₀ =
+          -(Q₀ * ∫ u in Uᶜ, u ^ 2 * K u) := by
+        rw [kernelSecondMoment, ← hsplit_2]; ring
+      linarith
+    rw [hrew]
+    calc |(∫ u in U, u ^ 2 * K u * (Q u - Q₀)) - Q₀ * ∫ u in Uᶜ, u ^ 2 * K u|
+        ≤ |∫ u in U, u ^ 2 * K u * (Q u - Q₀)| + |Q₀ * ∫ u in Uᶜ, u ^ 2 * K u| :=
+          abs_sub _ _
+      _ ≤ 3 * ε / 8 + ε / 8 := by
+          have hQ₀_mul : |Q₀ * ∫ u in Uᶜ, u ^ 2 * K u| ≤ ε / 8 := by
+            rw [abs_mul]; exact hQ₀_int_miss
+          exact add_le_add hQ_inner_err hQ₀_mul
+      _ = ε / 2 := by ring
+  have hfinal_id :
+      (∫ u in U, K u * (r (t - h * u) - r t) * f (t - h * u)) -
+          (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t) * h ^ 2 =
+        h ^ 2 * (-(h⁻¹ * (r' t * f t * ∫ u in U, u * K u)) +
+          ((∫ u in U, u ^ 2 * K u * Q u) - kernelSecondMoment K * Q₀)) := by
+    rw [hsplit_int]
+    dsimp only [Q₀]
+    have hh_ne : h ≠ 0 := hh_pos.ne'
+    field_simp [hh_ne]
+    ring
+  rw [hfinal_id, abs_mul, abs_of_nonneg (sq_nonneg h)]
+  have hinner_sum :
+      |-(h⁻¹ * (r' t * f t * ∫ u in U, u * K u)) +
+          ((∫ u in U, u ^ 2 * K u * Q u) - kernelSecondMoment K * Q₀)| ≤ ε := by
+    calc _ ≤ |-(h⁻¹ * (r' t * f t * ∫ u in U, u * K u))| +
+            |(∫ u in U, u ^ 2 * K u * Q u) - kernelSecondMoment K * Q₀| := abs_add_le _ _
+      _ = h⁻¹ * |r' t * f t * ∫ u in U, u * K u| +
+            |(∫ u in U, u ^ 2 * K u * Q u) - kernelSecondMoment K * Q₀| := by
+          rw [abs_neg, abs_mul, abs_of_nonneg (inv_nonneg.mpr hh_pos.le)]
+      _ ≤ ε / 8 + ε / 2 := add_le_add hlin_err hQuad_all
+      _ ≤ ε := by linarith
+  calc h ^ 2 * _ ≤ h ^ 2 * ε := mul_le_mul_of_nonneg_left hinner_sum (sq_nonneg h)
+    _ = ε * h ^ 2 := mul_comm _ _
+
+private lemma nw_bias_num_unif_asymp {K f f' r r' r'' : ℝ → ℝ}
+    {L_K f_max a b : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1) (hK_symm : ∫ z, z * K z = 0)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf_deriv : ∀ u, HasDerivAt f (f' u) u) (hcont_f' : Continuous f')
+    (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max)
+    (hf_int1 : ∫ x, f x = 1)
+    (hr' : ∀ u, HasDerivAt r (r' u) u) (hr'' : ∀ u, HasDerivAt r' (r'' u) u)
+    (hcont_r'' : Continuous r'')
+    (hr2_int : Integrable (fun x ↦ f x * r x ^ 2) volume) (hab : a ≤ b) :
+    (∀ ε > 0, ∃ h₀ ∈ Set.Ioo (0 : ℝ) 1, ∀ h ∈ Set.Ioo 0 h₀, ∀ t ∈ Set.Icc a b,
+      |(h⁻¹ * ∫ x, K ((t - x) / h) * (r x - r t) * f x) -
+          (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t) * h ^ 2| ≤
+        ε * h ^ 2) ∧
+      (∀ ε > 0, ∃ h₀ > 0, ∀ h ∈ Set.Ioo 0 h₀, ∀ t ∈ Set.Icc a b,
+        h⁻¹ * ∫ x, K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x ≤ ε) := by
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  obtain ⟨hK_cont, _, ⟨M_K, hMK_pos, hMK_le⟩, _, _, _, _, _, _, hdecay⟩ := hK_props
+  have hf_cont : Continuous f := continuous_iff_continuousAt.mpr fun u ↦ (hf_deriv u).continuousAt
+  have hr_cont : Continuous r := continuous_iff_continuousAt.mpr fun u ↦ (hr' u).continuousAt
+  have hr'_cont : Continuous r' := continuous_iff_continuousAt.mpr fun u ↦ (hr'' u).continuousAt
+  have hf_int : Integrable f volume := by
+    by_contra hni
+    rw [integral_undef hni] at hf_int1
+    norm_num at hf_int1
+  have hfr_abs_int : Integrable (fun x ↦ |r x| * f x) volume := by
+    refine (hf_int.add hr2_int).mono'
+      (hr_cont.abs.aestronglyMeasurable.mul hf_cont.aestronglyMeasurable)
+      (ae_of_all _ fun x ↦ ?_)
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (abs_nonneg _) (hf_nn x))]
+    have h1r : |r x| ≤ 1 + r x ^ 2 := by nlinarith [sq_abs (r x), sq_nonneg (|r x| - 1 / 2)]
+    calc |r x| * f x ≤ (1 + r x ^ 2) * f x := mul_le_mul_of_nonneg_right h1r (hf_nn x)
+      _ = f x + f x * r x ^ 2 := by ring
+  obtain ⟨B_r, hBr⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (hr_cont.continuousOn (s := Set.Icc a b))
+  obtain ⟨B_r', hBr'⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (hr'_cont.continuousOn (s := Set.Icc (a - 1) (b + 1)))
+  let B_r0 : ℝ := max B_r 0
+  let B_r'0 : ℝ := max B_r' 0
+  have hIr1_nn : 0 ≤ ∫ x, |r x| * f x :=
+    integral_nonneg fun x ↦ mul_nonneg (abs_nonneg (r x)) (hf_nn x)
+  have hBr0_nn : 0 ≤ B_r0 := le_max_right _ _
+  have hBr'0_nn : 0 ≤ B_r'0 := le_max_right _ _
+  let I_r1 : ℝ := (∫ x, |r x| * f x) + B_r0 + 1
+  have hIr1_pos : 0 < I_r1 := by positivity
+  have hIr2_nn : 0 ≤ ∫ x, f x * r x ^ 2 :=
+    integral_nonneg fun x ↦ mul_nonneg (hf_nn x) (sq_nonneg (r x))
+  let I_r2 : ℝ := 2 * (∫ x, f x * r x ^ 2) + 2 * B_r0 ^ 2 + 1
+  have hIr2_pos : 0 < I_r2 := by positivity
+  have hpart1 : ∀ ε > 0, ∃ h₀ ∈ Set.Ioo (0 : ℝ) 1, ∀ h ∈ Set.Ioo 0 h₀, ∀ t ∈ Set.Icc a b,
+      |(h⁻¹ * ∫ x, K ((t - x) / h) * (r x - r t) * f x) -
+          (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t) * h ^ 2| ≤
+        ε * h ^ 2 := by
+    intro ε hε
+    obtain ⟨h₀₁, hh₀₁_Ioo, hinner⟩ := nw_bias_inner_unif_asymp hK_nonneg hK_lip hK1 hK_symm
+      hK_second hK_decay hf_deriv hcont_f' hf_nn hf_le hr' hr'' hcont_r'' hab (ε / 2) (half_pos hε)
+    obtain ⟨R₁, hR₁_pos, hR₁⟩ := hdecay (ε / (2 * I_r1)) (by positivity)
+    let h₀ : ℝ := min h₀₁ (1 / R₁)
+    have hh₀_pos : 0 < h₀ := lt_min hh₀₁_Ioo.1 (one_div_pos.mpr hR₁_pos)
+    have hh₀_lt1 : h₀ < 1 := (min_le_left _ _).trans_lt hh₀₁_Ioo.2
+    refine ⟨h₀, ⟨hh₀_pos, hh₀_lt1⟩, fun h hh t ht ↦ ?_⟩
+    have hh_pos : 0 < h := hh.1
+    have hh_lt1 : h < h₀₁ := hh.2.trans_le (min_le_left _ _)
+    have hh_lt2 : h < 1 / R₁ := hh.2.trans_le (min_le_right _ _)
+    have hfull_int : Integrable (fun x ↦ K ((t - x) / h) * (r x - r t) * f x) volume := by
+      refine ((hfr_abs_int.add (hf_int.const_mul |r t|)).const_mul M_K).mono'
+        (((hK_cont.comp ((continuous_const.sub continuous_id).div_const h)).mul
+          (hr_cont.sub continuous_const)).mul hf_cont).aestronglyMeasurable
+        (ae_of_all _ fun x ↦ ?_)
+      rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_nonneg (hK_nonneg _),
+        abs_of_nonneg (hf_nn x)]
+      calc K ((t - x) / h) * |r x - r t| * f x
+          ≤ M_K * (|r x| + |r t|) * f x :=
+            mul_le_mul_of_nonneg_right (mul_le_mul (hMK_le _) (abs_sub _ _) (abs_nonneg _)
+              hMK_pos.le) (hf_nn x)
+        _ = M_K * (|r x| * f x + |r t| * f x) := by ring
+    let S : Set ℝ := {x : ℝ | |x - t| ≤ 1}
+    have hS_meas : MeasurableSet S :=
+      measurableSet_le (continuous_id.sub continuous_const).abs.measurable measurable_const
+    have hsplit_x := integral_add_compl hS_meas hfull_int
+    have hsubst_S :
+        h⁻¹ * ∫ x in S, K ((t - x) / h) * (r x - r t) * f x =
+          ∫ u in {u : ℝ | |u| ≤ h⁻¹}, K u * (r (t - h * u) - r t) * f (t - h * u) := by
+      have hU_meas : MeasurableSet {u : ℝ | |u| ≤ h⁻¹} :=
+        measurableSet_le continuous_abs.measurable measurable_const
+      rw [← integral_indicator hS_meas, ← integral_indicator hU_meas]
+      let φ : ℝ → ℝ := fun x ↦ S.indicator (fun x ↦ K ((t - x) / h) * (r x - r t) * f x) x
+      have h1 : ∫ x, φ x = ∫ v, φ (t - v) := by
+        rw [← integral_sub_left_eq_self φ volume t]
+      have h2 := Measure.integral_comp_mul_left (fun v ↦ φ (t - v)) h
+      simp only [smul_eq_mul, abs_of_pos (inv_pos.mpr hh_pos)] at h2
+      have h3 : (fun u ↦ φ (t - h * u)) =
+          {u : ℝ | |u| ≤ h⁻¹}.indicator (fun u ↦ K u * (r (t - h * u) - r t) * f (t - h * u)) := by
+        ext u
+        have heq_mem : t - h * u ∈ S ↔ |u| ≤ h⁻¹ := by
+          simp only [S, Set.mem_ofPred_eq, sub_sub_cancel_left, abs_neg, abs_mul,
+            abs_of_pos hh_pos]
+          rw [← le_div_iff₀' hh_pos, one_div]
+        by_cases hu : |u| ≤ h⁻¹
+        · have hut : t - h * u ∈ S := heq_mem.mpr hu
+          dsimp only [φ]
+          rw [Set.indicator_of_mem hut, Set.indicator_of_mem hu, sub_sub_cancel,
+            mul_div_cancel_left₀ u hh_pos.ne']
+        · have hut : t - h * u ∉ S := fun hm ↦ hu (heq_mem.mp hm)
+          simp [φ, Set.indicator, hu, hut]
+      calc h⁻¹ * ∫ x, φ x = h⁻¹ * ∫ v, φ (t - v) := by rw [h1]
+        _ = ∫ u, φ (t - h * u) := h2.symm
+        _ = _ := by rw [h3]
+    have hrt_le : |r t| ≤ B_r0 := by
+      have h0 := hBr t ht; rw [Real.norm_eq_abs] at h0
+      exact h0.trans (le_max_left _ _)
+    have houter :
+        |h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x| ≤ (ε / 2) * h ^ 2 := by
+      have hpoint : ∀ x ∈ Sᶜ,
+          h⁻¹ * |K ((t - x) / h) * (r x - r t) * f x| ≤
+            h ^ 2 * (ε / (2 * I_r1)) * (|r x| * f x + B_r0 * f x) := by
+        intro x hx
+        have hx1 : 1 < |x - t| := lt_of_not_ge hx
+        have htx : 1 < |t - x| := by rwa [abs_sub_comm]
+        have hu_gt : R₁ < |(t - x) / h| := by
+          rw [abs_div, abs_of_pos hh_pos, lt_div_iff₀ hh_pos]
+          have hRh : R₁ * h < 1 := by
+            calc R₁ * h < R₁ * (1 / R₁) := mul_lt_mul_of_pos_left hh_lt2 hR₁_pos
+              _ = 1 := mul_div_cancel₀ 1 hR₁_pos.ne'
+          exact hRh.trans htx
+        have hdec := hR₁ ((t - x) / h) hu_gt.le
+        have hK_le : h⁻¹ ^ 3 * K ((t - x) / h) ≤ ε / (2 * I_r1) := by
+          have h1c : 1 ≤ |t - x| ^ 3 := one_le_pow₀ htx.le
+          have hid : h⁻¹ ^ 3 * K ((t - x) / h) * |t - x| ^ 3 =
+              |(t - x) / h| ^ 3 * K ((t - x) / h) := by
+            rw [abs_div, abs_of_pos hh_pos]
+            field_simp [hh_pos.ne']
+          calc h⁻¹ ^ 3 * K ((t - x) / h)
+              ≤ h⁻¹ ^ 3 * K ((t - x) / h) * |t - x| ^ 3 :=
+                le_mul_of_one_le_right (mul_nonneg (by positivity) (hK_nonneg _)) h1c
+            _ = |(t - x) / h| ^ 3 * K ((t - x) / h) := hid
+            _ ≤ ε / (2 * I_r1) := hdec
+        have hK1 : h⁻¹ * K ((t - x) / h) ≤ h ^ 2 * (ε / (2 * I_r1)) := by
+          calc h⁻¹ * K ((t - x) / h)
+              = h ^ 2 * (h⁻¹ ^ 3 * K ((t - x) / h)) := by field_simp [hh_pos.ne']
+            _ ≤ h ^ 2 * (ε / (2 * I_r1)) := mul_le_mul_of_nonneg_left hK_le (sq_nonneg h)
+        rw [abs_mul, abs_mul, abs_of_nonneg (hK_nonneg _), abs_of_nonneg (hf_nn x)]
+        calc h⁻¹ * (K ((t - x) / h) * |r x - r t| * f x)
+            = (h⁻¹ * K ((t - x) / h)) * (|r x - r t| * f x) := by ring
+          _ ≤ (h ^ 2 * (ε / (2 * I_r1))) * ((|r x| + B_r0) * f x) := by
+              have hrt_diff : |r x - r t| ≤ |r x| + B_r0 := by linarith [abs_sub (r x) (r t)]
+              exact mul_le_mul hK1 (mul_le_mul_of_nonneg_right hrt_diff (hf_nn x))
+                (mul_nonneg (abs_nonneg _) (hf_nn x)) (by positivity)
+          _ = h ^ 2 * (ε / (2 * I_r1)) * (|r x| * f x + B_r0 * f x) := by ring
+      calc |h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x|
+          = h⁻¹ * |∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x| := by
+            rw [abs_mul, abs_of_nonneg (inv_nonneg.mpr hh_pos.le)]
+        _ ≤ h⁻¹ * ∫ x in Sᶜ, |K ((t - x) / h) * (r x - r t) * f x| := by
+            refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr hh_pos.le)
+            rw [← Real.norm_eq_abs]
+            calc ‖∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x‖
+                ≤ ∫ x in Sᶜ, ‖K ((t - x) / h) * (r x - r t) * f x‖ :=
+                  norm_integral_le_integral_norm _
+              _ = ∫ x in Sᶜ, |K ((t - x) / h) * (r x - r t) * f x| := by
+                  refine setIntegral_congr_fun hS_meas.compl fun x _ ↦ ?_
+                  rw [Real.norm_eq_abs]
+        _ = ∫ x in Sᶜ, h⁻¹ * |K ((t - x) / h) * (r x - r t) * f x| := by rw [← integral_const_mul]
+        _ ≤ ∫ x in Sᶜ, h ^ 2 * (ε / (2 * I_r1)) * (|r x| * f x + B_r0 * f x) := by
+            refine setIntegral_mono_on (hfull_int.norm.const_mul h⁻¹).integrableOn
+              ((hfr_abs_int.add (hf_int.const_mul B_r0)).const_mul _).integrableOn
+              hS_meas.compl hpoint
+        _ ≤ h ^ 2 * (ε / (2 * I_r1)) * ∫ x, (|r x| * f x + B_r0 * f x) := by
+            rw [integral_const_mul]
+            refine mul_le_mul_of_nonneg_left (setIntegral_le_integral
+              (hfr_abs_int.add (hf_int.const_mul B_r0))
+              (ae_of_all _ fun x ↦ add_nonneg (mul_nonneg (abs_nonneg _) (hf_nn x))
+                (mul_nonneg hBr0_nn (hf_nn x))))
+              (by positivity)
+        _ ≤ h ^ 2 * (ε / (2 * I_r1)) * I_r1 := by
+            have hint_eq : ∫ x, (|r x| * f x + B_r0 * f x) = (∫ x, |r x| * f x) + B_r0 := by
+              rw [integral_add hfr_abs_int (hf_int.const_mul B_r0), integral_const_mul, hf_int1,
+                mul_one]
+            rw [hint_eq]
+            refine mul_le_mul_of_nonneg_left (by dsimp only [I_r1]; linarith) (by positivity)
+        _ = (ε / 2) * h ^ 2 := by field_simp [hIr1_pos.ne']
+    have hsplit_mul :
+        h⁻¹ * ∫ x, K ((t - x) / h) * (r x - r t) * f x =
+          (h⁻¹ * ∫ x in S, K ((t - x) / h) * (r x - r t) * f x) +
+            h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x := by
+      rw [← hsplit_x, mul_add]
+    rw [hsplit_mul, hsubst_S]
+    have hlin := hinner h ⟨hh_pos, hh_lt1⟩ t ht
+    calc |(∫ u in {u : ℝ | |u| ≤ h⁻¹}, K u * (r (t - h * u) - r t) * f (t - h * u)) +
+            (h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x) -
+            (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t) * h ^ 2|
+        = |((∫ u in {u : ℝ | |u| ≤ h⁻¹}, K u * (r (t - h * u) - r t) * f (t - h * u)) -
+            (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t) * h ^ 2) +
+            (h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x)| := congrArg abs (by ring)
+      _ ≤ |(∫ u in {u : ℝ | |u| ≤ h⁻¹}, K u * (r (t - h * u) - r t) * f (t - h * u)) -
+            (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t) * h ^ 2| +
+            |h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) * (r x - r t) * f x| := abs_add_le _ _
+      _ ≤ (ε / 2) * h ^ 2 + (ε / 2) * h ^ 2 := add_le_add hlin houter
+      _ = ε * h ^ 2 := by ring
+  have hpart2 : ∀ ε > 0, ∃ h₀ > 0, ∀ h ∈ Set.Ioo 0 h₀, ∀ t ∈ Set.Icc a b,
+      h⁻¹ * ∫ x, K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x ≤ ε := by
+    intro ε hε
+    let I_in : ℝ := kernelSecondMoment K * M_K * f_max + 1
+    have hIin_pos : 0 < I_in := by
+      have hkm : 0 ≤ kernelSecondMoment K :=
+        integral_nonneg fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u)
+      have hfmax_nn : 0 ≤ f_max := (hf_nn 0).trans (hf_le 0)
+      positivity
+    obtain ⟨R₁, hR₁_pos, hR₁⟩ := hdecay (ε / (2 * M_K * I_r2)) (by positivity)
+    let h₀ : ℝ := min 1 (min (1 / R₁) (√(ε / (2 * (B_r'0 ^ 2 * I_in + 1)))))
+    have hh₀_pos : 0 < h₀ := by positivity
+    refine ⟨h₀, hh₀_pos, fun h hh t ht ↦ ?_⟩
+    have hh_pos : 0 < h := hh.1
+    have hh_le1 : h ≤ 1 := (hh.2.trans_le (min_le_left _ _)).le
+    have hh_lt2 : h < 1 / R₁ := hh.2.trans_le ((min_le_right _ _).trans (min_le_left _ _))
+    have hh_sq : h ^ 2 * (B_r'0 ^ 2 * I_in + 1) ≤ ε / 2 := by
+      have hh3 : h ≤ √(ε / (2 * (B_r'0 ^ 2 * I_in + 1))) :=
+        (hh.2.trans_le ((min_le_right _ _).trans (min_le_right _ _))).le
+      have hsq : h ^ 2 ≤ ε / (2 * (B_r'0 ^ 2 * I_in + 1)) := by
+        calc h ^ 2 ≤ (√(ε / (2 * (B_r'0 ^ 2 * I_in + 1)))) ^ 2 :=
+              pow_le_pow_left₀ hh_pos.le hh3 2
+          _ = ε / (2 * (B_r'0 ^ 2 * I_in + 1)) := Real.sq_sqrt (by positivity)
+      calc h ^ 2 * (B_r'0 ^ 2 * I_in + 1)
+          ≤ (ε / (2 * (B_r'0 ^ 2 * I_in + 1))) * (B_r'0 ^ 2 * I_in + 1) :=
+            mul_le_mul_of_nonneg_right hsq (by positivity)
+        _ = ε / 2 := by field_simp [(by positivity : B_r'0 ^ 2 * I_in + 1 ≠ 0)]
+    have hfr2_sub : Integrable (fun x ↦ f x * (r x - r t) ^ 2) volume := by
+      refine ((hr2_int.const_mul 2).add (hf_int.const_mul (2 * r t ^ 2))).mono'
+        (hf_cont.aestronglyMeasurable.mul
+          ((hr_cont.sub continuous_const).pow 2).aestronglyMeasurable)
+        (ae_of_all _ fun x ↦ ?_)
+      rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (hf_nn x) (sq_nonneg _))]
+      have hsq : (r x - r t) ^ 2 ≤ 2 * r x ^ 2 + 2 * r t ^ 2 := by
+        nlinarith [sq_nonneg (r x + r t)]
+      calc f x * (r x - r t) ^ 2 ≤ f x * (2 * r x ^ 2 + 2 * r t ^ 2) :=
+            mul_le_mul_of_nonneg_left hsq (hf_nn x)
+        _ = 2 * (f x * r x ^ 2) + 2 * r t ^ 2 * f x := by ring
+    have hfull_int : Integrable (fun x ↦ K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x) volume := by
+      refine (hfr2_sub.const_mul (M_K ^ 2)).mono'
+        ((((hK_cont.comp ((continuous_const.sub continuous_id).div_const h)).pow 2).mul
+          ((hr_cont.sub continuous_const).pow 2)).mul hf_cont).aestronglyMeasurable
+        (ae_of_all _ fun x ↦ ?_)
+      rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (mul_nonneg (sq_nonneg _) (sq_nonneg _))
+        (hf_nn x))]
+      calc K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x
+          ≤ M_K ^ 2 * (r x - r t) ^ 2 * f x :=
+            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+              (pow_le_pow_left₀ (hK_nonneg _) (hMK_le _) 2) (sq_nonneg _)) (hf_nn x)
+        _ = M_K ^ 2 * (f x * (r x - r t) ^ 2) := by ring
+    let S : Set ℝ := {x : ℝ | |x - t| ≤ 1}
+    have hS_meas : MeasurableSet S :=
+      measurableSet_le (continuous_id.sub continuous_const).abs.measurable measurable_const
+    have hsplit_x := integral_add_compl hS_meas hfull_int
+    have hS_bound : h⁻¹ * ∫ x in S, K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x ≤ ε / 2 := by
+      have hrt_sub (x : ℝ) (hx : x ∈ S) : |r x - r t| ≤ B_r'0 * |x - t| := by
+        let φ : ℝ → ℝ := fun τ ↦ r (t + τ * (x - t))
+        have hderiv : ∀ τ ∈ Set.uIcc (0 : ℝ) 1,
+            HasDerivAt φ ((x - t) * r' (t + τ * (x - t))) τ := fun τ _ ↦ by
+          have hlin : HasDerivAt (fun τ ↦ t + τ * (x - t)) (0 + 1 * (x - t)) τ :=
+            (hasDerivAt_const τ t).add ((hasDerivAt_id τ).mul_const (x - t))
+          exact ((hr' (t + τ * (x - t))).comp τ hlin).congr_deriv (by ring)
+        have hint_iv : IntervalIntegrable (fun τ ↦ (x - t) * r' (t + τ * (x - t))) volume 0 1 :=
+          (by fun_prop : Continuous fun τ ↦ (x - t) * r' (t + τ * (x - t))).intervalIntegrable
+            0 1
+        have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv hint_iv
+        have hrx : r x - r t = (x - t) * ∫ τ in (0 : ℝ)..1, r' (t + τ * (x - t)) := by
+          rw [intervalIntegral.integral_const_mul] at hftc
+          simpa [φ] using hftc.symm
+        rw [hrx, abs_mul, mul_comm |x - t|]
+        refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
+        have hm := intervalIntegral.abs_integral_le_integral_abs (a := (0 : ℝ)) (b := 1)
+          (f := fun τ ↦ r' (t + τ * (x - t))) (μ := volume) (by norm_num)
+        have hx1 : |x - t| ≤ 1 := hx
+        have hb : ∫ τ in (0 : ℝ)..1, |r' (t + τ * (x - t))| ≤ ∫ _ in (0 : ℝ)..1, B_r'0 := by
+          refine intervalIntegral.integral_mono_on (by norm_num)
+            (Continuous.intervalIntegrable (by fun_prop) 0 1)
+            intervalIntegrable_const fun τ hτ ↦ ?_
+          have hmem : t + τ * (x - t) ∈ Set.Icc (a - 1) (b + 1) := by
+            have habs : |τ * (x - t)| ≤ 1 := by
+              rw [abs_mul, abs_of_nonneg hτ.1]
+              exact (mul_le_mul hτ.2 hx1 (abs_nonneg _) zero_le_one).trans (by ring_nf; rfl)
+            obtain ⟨hl, hr⟩ := abs_le.mp habs
+            exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+          have h0 := hBr' _ hmem; rw [Real.norm_eq_abs] at h0
+          exact h0.trans (le_max_left _ _)
+        simpa using hm.trans hb
+      have hK_dom : ∫ x in S, K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x ≤
+          (M_K * B_r'0 ^ 2 * f_max) * ∫ x in S, K ((t - x) / h) * (t - x) ^ 2 := by
+        have hR_int : IntegrableOn (fun x ↦ K ((t - x) / h) * (t - x) ^ 2) S volume := by
+          have hS_eq : S = Set.Icc (t - 1) (t + 1) := by
+            ext x
+            simp only [S, Set.mem_ofPred_eq, Set.mem_Icc, abs_le]
+            exact ⟨fun ⟨h1, h2⟩ ↦ ⟨by linarith, by linarith⟩,
+              fun ⟨h1, h2⟩ ↦ ⟨by linarith, by linarith⟩⟩
+          rw [hS_eq]
+          exact (by fun_prop : Continuous fun x ↦ K ((t - x) / h) * (t - x) ^ 2)
+            |>.continuousOn.integrableOn_Icc
+        rw [← integral_const_mul]
+        refine setIntegral_mono_on hfull_int.integrableOn (hR_int.const_mul _) hS_meas fun x hx ↦ ?_
+        have hsq : (r x - r t) ^ 2 ≤ B_r'0 ^ 2 * (t - x) ^ 2 := by
+          have h1 := hrt_sub x hx
+          have h2 : |r x - r t| ^ 2 ≤ (B_r'0 * |x - t|) ^ 2 :=
+            pow_le_pow_left₀ (abs_nonneg _) h1 2
+          rw [sq_abs, mul_pow, sq_abs] at h2
+          linarith [show (x - t) ^ 2 = (t - x) ^ 2 by ring]
+        calc K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x
+            ≤ (M_K * K ((t - x) / h)) * (B_r'0 ^ 2 * (t - x) ^ 2) * f_max := by
+              have hK2 : K ((t - x) / h) ^ 2 ≤ M_K * K ((t - x) / h) := by
+                rw [sq, mul_comm]
+                exact mul_le_mul_of_nonneg_right (hMK_le _) (hK_nonneg _)
+              exact mul_le_mul (mul_le_mul hK2 hsq (sq_nonneg _)
+                (mul_nonneg hMK_pos.le (hK_nonneg _))) (hf_le x) (hf_nn x)
+                (mul_nonneg (mul_nonneg hMK_pos.le (hK_nonneg _))
+                  (mul_nonneg (sq_nonneg B_r'0) (sq_nonneg _)))
+          _ = M_K * B_r'0 ^ 2 * f_max * (K ((t - x) / h) * (t - x) ^ 2) := by ring
+      have hsubst_2 :
+          h⁻¹ * ∫ x in S, K ((t - x) / h) * (t - x) ^ 2 ≤ h ^ 2 * kernelSecondMoment K := by
+        have hS_sub : h⁻¹ * ∫ x in S, K ((t - x) / h) * (t - x) ^ 2 =
+            h ^ 2 * ∫ u in {u : ℝ | |u| ≤ h⁻¹}, u ^ 2 * K u := by
+          have hU_meas : MeasurableSet {u : ℝ | |u| ≤ h⁻¹} :=
+            measurableSet_le continuous_abs.measurable measurable_const
+          rw [← integral_indicator hS_meas, ← integral_indicator hU_meas]
+          let φ : ℝ → ℝ := fun x ↦ S.indicator (fun x ↦ K ((t - x) / h) * (t - x) ^ 2) x
+          have h1 : ∫ x, φ x = ∫ v, φ (t - v) := by
+            rw [← integral_sub_left_eq_self φ volume t]
+          have h2 := Measure.integral_comp_mul_left (fun v ↦ φ (t - v)) h
+          simp only [smul_eq_mul, abs_of_pos (inv_pos.mpr hh_pos)] at h2
+          have h3 : (fun u ↦ φ (t - h * u)) =
+              fun u ↦ h ^ 2 * {u : ℝ | |u| ≤ h⁻¹}.indicator (fun u ↦ u ^ 2 * K u) u := by
+            ext u
+            have heq_mem : t - h * u ∈ S ↔ |u| ≤ h⁻¹ := by
+              simp only [S, Set.mem_ofPred_eq, sub_sub_cancel_left, abs_neg, abs_mul,
+                abs_of_pos hh_pos]
+              rw [← le_div_iff₀' hh_pos, one_div]
+            by_cases hu : |u| ≤ h⁻¹
+            · have hut : t - h * u ∈ S := heq_mem.mpr hu
+              have hu_mem : u ∈ {u : ℝ | |u| ≤ h⁻¹} := hu
+              have hid : (t - (t - h * u)) / h = u := by field_simp [hh_pos.ne']; ring
+              simp only [φ, Set.indicator, hut, hu_mem, ↓reduceIte, hid]
+              ring
+            · have hut : t - h * u ∉ S := fun hm ↦ hu (heq_mem.mp hm)
+              simp [φ, Set.indicator, hu, hut]
+          calc h⁻¹ * ∫ x, φ x = h⁻¹ * ∫ v, φ (t - v) := by rw [h1]
+            _ = ∫ u, φ (t - h * u) := h2.symm
+            _ = _ := by rw [h3, integral_const_mul]
+        rw [hS_sub]
+        exact mul_le_mul_of_nonneg_left
+          (setIntegral_le_integral hK_second
+            (ae_of_all _ fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u))) (sq_nonneg h)
+      have hfmax_nn : 0 ≤ f_max := (hf_nn 0).trans (hf_le 0)
+      calc h⁻¹ * ∫ x in S, K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x
+          ≤ h⁻¹ * ((M_K * B_r'0 ^ 2 * f_max) * ∫ x in S, K ((t - x) / h) * (t - x) ^ 2) :=
+            mul_le_mul_of_nonneg_left hK_dom (inv_nonneg.mpr hh_pos.le)
+        _ = (M_K * B_r'0 ^ 2 * f_max) * (h⁻¹ * ∫ x in S, K ((t - x) / h) * (t - x) ^ 2) := by ring
+        _ ≤ (M_K * B_r'0 ^ 2 * f_max) * (h ^ 2 * kernelSecondMoment K) :=
+            mul_le_mul_of_nonneg_left hsubst_2 (by positivity)
+        _ = h ^ 2 * (B_r'0 ^ 2 * (kernelSecondMoment K * M_K * f_max)) := by ring
+        _ ≤ h ^ 2 * (B_r'0 ^ 2 * I_in + 1) := by
+            refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg h)
+            have : kernelSecondMoment K * M_K * f_max ≤ I_in := by dsimp only [I_in]; linarith
+            nlinarith [sq_nonneg B_r'0]
+        _ ≤ ε / 2 := hh_sq
+    have hrt_le : |r t| ≤ B_r0 := by
+      have h0 := hBr t ht; rw [Real.norm_eq_abs] at h0
+      exact h0.trans (le_max_left _ _)
+    have hSc_bound : h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x ≤ ε / 2 := by
+      have hpoint : ∀ x ∈ Sᶜ,
+          h⁻¹ * (K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x) ≤
+            (ε / (2 * I_r2)) * (2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x) := by
+        intro x hx
+        have htx : 1 < |t - x| := by rw [abs_sub_comm]; exact lt_of_not_ge hx
+        have hu_gt : R₁ < |(t - x) / h| := by
+          rw [abs_div, abs_of_pos hh_pos, lt_div_iff₀ hh_pos]
+          have hRh : R₁ * h < 1 := by
+            calc R₁ * h < R₁ * (1 / R₁) := mul_lt_mul_of_pos_left hh_lt2 hR₁_pos
+              _ = 1 := mul_div_cancel₀ 1 hR₁_pos.ne'
+          exact hRh.trans htx
+        have hdec := hR₁ ((t - x) / h) hu_gt.le
+        have hK_le : h⁻¹ * K ((t - x) / h) ≤ ε / (2 * M_K * I_r2) := by
+          have h1c : 1 ≤ |t - x| ^ 3 := one_le_pow₀ htx.le
+          have hh2_le1 : h ^ 2 ≤ 1 := pow_le_one₀ hh_pos.le hh_le1
+          have hid : h⁻¹ ^ 3 * K ((t - x) / h) * |t - x| ^ 3 =
+              |(t - x) / h| ^ 3 * K ((t - x) / h) := by
+            rw [abs_div, abs_of_pos hh_pos]
+            field_simp [hh_pos.ne']
+          calc h⁻¹ * K ((t - x) / h)
+              = h ^ 2 * (h⁻¹ ^ 3 * K ((t - x) / h)) := by field_simp [hh_pos.ne']
+            _ ≤ 1 * (h⁻¹ ^ 3 * K ((t - x) / h) * |t - x| ^ 3) :=
+                mul_le_mul hh2_le1 (le_mul_of_one_le_right
+                  (mul_nonneg (pow_nonneg (inv_nonneg.mpr hh_pos.le) 3) (hK_nonneg _)) h1c)
+                  (mul_nonneg (pow_nonneg (inv_nonneg.mpr hh_pos.le) 3) (hK_nonneg _)) zero_le_one
+            _ = |(t - x) / h| ^ 3 * K ((t - x) / h) := by rw [one_mul, hid]
+            _ ≤ ε / (2 * M_K * I_r2) := hdec
+        have hK2_le : h⁻¹ * K ((t - x) / h) ^ 2 ≤ ε / (2 * I_r2) := by
+          calc h⁻¹ * K ((t - x) / h) ^ 2
+              = (h⁻¹ * K ((t - x) / h)) * K ((t - x) / h) := by ring
+            _ ≤ (ε / (2 * M_K * I_r2)) * M_K :=
+                mul_le_mul hK_le (hMK_le _) (hK_nonneg _)
+                  (div_nonneg hε.le (by positivity))
+            _ = ε / (2 * I_r2) := by field_simp [hMK_pos.ne', hIr2_pos.ne']
+        have hrf_le : (r x - r t) ^ 2 * f x ≤ 2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x := by
+          have h1 : (r x - r t) ^ 2 ≤ 2 * r x ^ 2 + 2 * B_r0 ^ 2 := by
+            have hsq_rt : r t ^ 2 ≤ B_r0 ^ 2 := by
+              rw [← sq_abs (r t)]
+              exact pow_le_pow_left₀ (abs_nonneg _) hrt_le 2
+            nlinarith [sq_nonneg (r x + r t)]
+          calc (r x - r t) ^ 2 * f x ≤ (2 * r x ^ 2 + 2 * B_r0 ^ 2) * f x :=
+                mul_le_mul_of_nonneg_right h1 (hf_nn x)
+            _ = 2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x := by ring
+        calc h⁻¹ * (K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x)
+            = (h⁻¹ * K ((t - x) / h) ^ 2) * ((r x - r t) ^ 2 * f x) := by ring
+          _ ≤ (ε / (2 * I_r2)) * (2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x) :=
+              mul_le_mul hK2_le hrf_le (mul_nonneg (sq_nonneg _) (hf_nn x))
+                (div_nonneg hε.le (by positivity))
+      have hdom_int : Integrable (fun x ↦
+          (ε / (2 * I_r2)) * (2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x)) volume :=
+        ((hr2_int.const_mul 2).add (hf_int.const_mul (2 * B_r0 ^ 2))).const_mul _
+      calc h⁻¹ * ∫ x in Sᶜ, K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x
+          = ∫ x in Sᶜ, h⁻¹ * (K ((t - x) / h) ^ 2 * (r x - r t) ^ 2 * f x) := by
+            rw [← integral_const_mul]
+        _ ≤ ∫ x in Sᶜ, (ε / (2 * I_r2)) * (2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x) :=
+            setIntegral_mono_on (hfull_int.const_mul h⁻¹).integrableOn hdom_int.integrableOn
+              hS_meas.compl hpoint
+        _ = (ε / (2 * I_r2)) * ∫ x in Sᶜ, (2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x) := by
+            rw [integral_const_mul]
+        _ ≤ (ε / (2 * I_r2)) * ∫ x, (2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x) := by
+            refine mul_le_mul_of_nonneg_left (setIntegral_le_integral
+              ((hr2_int.const_mul 2).add (hf_int.const_mul (2 * B_r0 ^ 2)))
+              (ae_of_all _ fun x ↦ add_nonneg (mul_nonneg (by norm_num)
+                (mul_nonneg (hf_nn x) (sq_nonneg _)))
+                (mul_nonneg (mul_nonneg (by norm_num) (sq_nonneg _)) (hf_nn x))))
+              (by positivity)
+        _ ≤ (ε / (2 * I_r2)) * I_r2 := by
+            have hint_eq : ∫ x, (2 * (f x * r x ^ 2) + 2 * B_r0 ^ 2 * f x) =
+                2 * (∫ x, f x * r x ^ 2) + 2 * B_r0 ^ 2 := by
+              rw [integral_add (hr2_int.const_mul 2) (hf_int.const_mul _), integral_const_mul,
+                integral_const_mul, hf_int1, mul_one]
+            rw [hint_eq]
+            refine mul_le_mul_of_nonneg_left (by dsimp only [I_r2]; linarith) (by positivity)
+        _ = ε / 2 := by field_simp [hIr2_pos.ne']
+    rw [← hsplit_x, mul_add]
+    linarith
+  exact ⟨hpart1, hpart2⟩
+
+private lemma nw_bias_sq_fluct_l1_bound {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {Z : Ω → ℝ} (hZ : MemLp Z 2 P) (m : ℝ) :
+    Integrable (fun ω ↦ |Z ω ^ 2 - m ^ 2|) P ∧
+      ∫ ω, |Z ω ^ 2 - m ^ 2| ∂P ≤
+        (Var[Z; P] + (P[Z] - m) ^ 2) + 2 * |m| * √(Var[Z; P] + (P[Z] - m) ^ 2) := by
+  have hZm : MemLp (fun ω ↦ Z ω - m) 2 P := hZ.sub (memLp_const m)
+  have hZm_sq : Integrable (fun ω ↦ (Z ω - m) ^ 2) P := hZm.integrable_sq
+  have hZm_int : Integrable (fun ω ↦ |Z ω - m|) P := (hZm.integrable one_le_two).abs
+  have hint_abs : Integrable (fun ω ↦ |Z ω ^ 2 - m ^ 2|) P := by
+    have h2 : Integrable (fun ω ↦ 2 * |m| * |Z ω - m| + (Z ω - m) ^ 2) P :=
+      (hZm_int.const_mul (2 * |m|)).add hZm_sq
+    refine h2.mono' (continuous_abs.comp_aestronglyMeasurable
+      ((hZ.aestronglyMeasurable.pow 2).sub aestronglyMeasurable_const))
+      (ae_of_all _ fun ω ↦ ?_)
+    rw [Real.norm_eq_abs, abs_abs]
+    have hid : Z ω ^ 2 - m ^ 2 = (Z ω - m) ^ 2 + 2 * m * (Z ω - m) := by ring
+    calc |Z ω ^ 2 - m ^ 2|
+        ≤ (Z ω - m) ^ 2 + 2 * |m| * |Z ω - m| := by
+          rw [hid]
+          refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
+          · rw [abs_of_nonneg (sq_nonneg _)]
+          · rw [abs_mul, abs_mul, abs_of_pos (by norm_num)]
+      _ = 2 * |m| * |Z ω - m| + (Z ω - m) ^ 2 := by ring
+  have hmse_id : ∫ ω, (Z ω - m) ^ 2 ∂P = Var[Z; P] + (P[Z] - m) ^ 2 := by
+    rw [add_comm]
+    simpa [Ch06.mse, Ch06.bias, sq] using Ch06.mse_eq_bias_sq_add_variance hZ m
+  have hl1_le : ∫ ω, |Z ω - m| ∂P ≤ √(∫ ω, (Z ω - m) ^ 2 ∂P) := by
+    have hv := variance_nonneg (fun ω ↦ |Z ω - m|) P
+    have hv_eq := variance_eq_sub hZm.abs
+    change Var[fun ω ↦ |Z ω - m|; P] =
+      P[fun ω ↦ |Z ω - m| ^ 2] - P[fun ω ↦ |Z ω - m|] ^ 2 at hv_eq
+    have hsq_eq : (fun ω ↦ |Z ω - m| ^ 2) = fun ω ↦ (Z ω - m) ^ 2 := by ext ω; rw [sq_abs]
+    rw [hsq_eq] at hv_eq
+    exact Real.le_sqrt_of_sq_le (by linarith)
+  have hmain : ∫ ω, |Z ω ^ 2 - m ^ 2| ∂P ≤
+      ∫ ω, ((Z ω - m) ^ 2 + 2 * |m| * |Z ω - m|) ∂P := by
+    refine integral_mono hint_abs (hZm_sq.add (hZm_int.const_mul (2 * |m|))) fun ω ↦ ?_
+    have hid : Z ω ^ 2 - m ^ 2 = (Z ω - m) ^ 2 + 2 * m * (Z ω - m) := by ring
+    rw [hid]
+    refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
+    · rw [abs_of_nonneg (sq_nonneg _)]
+    · rw [abs_mul, abs_mul, abs_of_pos (by norm_num)]
+  rw [integral_add hZm_sq (hZm_int.const_mul (2 * |m|)), integral_const_mul] at hmain
+  have hmul : 2 * |m| * ∫ ω, |Z ω - m| ∂P ≤ 2 * |m| * √(∫ ω, (Z ω - m) ^ 2 ∂P) :=
+    mul_le_mul_of_nonneg_left hl1_le (by positivity)
+  rw [hmse_id] at hmain hmul
+  exact ⟨hint_abs, by linarith⟩
+
+private lemma nwCondMSE_nonneg {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (r : ℝ → ℝ) (σ : ℝ)
+    (x : Fin n → ℝ) (t : ℝ) : 0 ≤ nwCondMSE K h r σ x t :=
+  add_nonneg (sq_nonneg _)
+    (mul_nonneg (sq_nonneg _) (Finset.sum_nonneg fun _ _ ↦ sq_nonneg _))
+
+private lemma nwDenomEmp_eq_kde {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (x : Fin n → ℝ) (t : ℝ) :
+    nwDenomEmp K h x t = TauCeti.finiteKernelDensityEstimator K h x t := rfl
+
+private lemma nwDenomEmp_eq_avg {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (x : Fin n → ℝ) (t : ℝ) :
+    nwDenomEmp K h x t =
+      (n : ℝ)⁻¹ * ∑ i : Fin n, h⁻¹ * (K ((t - x i) / h) * (1 : ℝ)) := by
+  rw [nwDenomEmp, TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin,
+    Finset.mul_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun _ _ ↦ by ring
+
+private lemma nwBiasNumEmp_eq_avg {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (r : ℝ → ℝ) (x : Fin n → ℝ)
+    (t : ℝ) :
+    nwBiasNumEmp K h r x t =
+      (n : ℝ)⁻¹ * ∑ i : Fin n, h⁻¹ * (K ((t - x i) / h) * (r (x i) - r t)) := rfl
+
+private lemma nwVarNumEmp_eq_avg {n : ℕ} (K : ℝ → ℝ) (h : ℝ) (x : Fin n → ℝ) (t : ℝ) :
+    nwVarNumEmp K h x t =
+      (n : ℝ)⁻¹ * ∑ i : Fin n, h⁻¹ * (K ((t - x i) / h) ^ 2 * (1 : ℝ)) := by
+  simp only [nwVarNumEmp, mul_one]
+
+private lemma l1_sub_le_sqrt_var_add_bias {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {Z : Ω → ℝ} (hZ : MemLp Z 2 P) (m : ℝ) :
+    ∫ ω, |Z ω - m| ∂P ≤ √(Var[Z; P] + (P[Z] - m) ^ 2) := by
+  have hZm : MemLp (fun ω ↦ Z ω - m) 2 P := hZ.sub (memLp_const m)
+  have hmse_id : ∫ ω, (Z ω - m) ^ 2 ∂P = Var[Z; P] + (P[Z] - m) ^ 2 := by
+    rw [add_comm]
+    simpa [Ch06.mse, Ch06.bias, sq] using Ch06.mse_eq_bias_sq_add_variance hZ m
+  have hv := variance_nonneg (fun ω ↦ |Z ω - m|) P
+  have hv_eq := variance_eq_sub hZm.abs
+  change Var[fun ω ↦ |Z ω - m|; P] =
+    P[fun ω ↦ |Z ω - m| ^ 2] - P[fun ω ↦ |Z ω - m|] ^ 2 at hv_eq
+  have hsq_eq : (fun ω ↦ |Z ω - m| ^ 2) = fun ω ↦ (Z ω - m) ^ 2 := by ext ω; rw [sq_abs]
+  rw [hsq_eq, hmse_id] at hv_eq
+  exact Real.le_sqrt_of_sq_le (by linarith)
+
+private lemma ennreal_markov_setIntegral_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {a b : ℝ} (hab : a ≤ b) (G : Ω → ℝ → ℝ)
+    (hG_nn : ∀ ω t, 0 ≤ G ω t) (hG_meas : Measurable (Function.uncurry G))
+    {B : ℝ} (hB : 0 ≤ B) (hG_le : ∀ t ∈ Set.Icc a b, ∫ ω, G ω t ∂P ≤ B)
+    (hG_int : ∀ t ∈ Set.Icc a b, Integrable (fun ω ↦ G ω t) P)
+    {η : ℝ} (hη : 0 < η) :
+    P.real {ω | η ≤ ∫ t in Set.Icc a b, G ω t} ≤ (b - a) * B / η := by
+  let ν : Measure ℝ := volume.restrict (Set.Icc a b)
+  let J : Ω → ENNReal := fun ω ↦ ∫⁻ t, ENNReal.ofReal (G ω t) ∂ν
+  have hm : Measurable fun p : Ω × ℝ ↦ ENNReal.ofReal (G p.1 p.2) :=
+    ENNReal.measurable_ofReal.comp hG_meas
+  have hJ_meas : Measurable J := hm.lintegral_prod_right' (ν := ν)
+  have hsub : {ω | η ≤ ∫ t in Set.Icc a b, G ω t} ⊆ {ω | ENNReal.ofReal η ≤ J ω} := by
+    intro ω hω
+    refine (ENNReal.ofReal_le_ofReal hω).trans ?_
+    exact ofReal_integral_le_lintegral_ofReal (ae_of_all _ fun t ↦ hG_nn ω t)
+  have hmk := mul_meas_ge_le_lintegral₀ (μ := P) hJ_meas.aemeasurable (ENNReal.ofReal η)
+  have hswap : ∫⁻ ω, J ω ∂P =
+      ∫⁻ t in Set.Icc a b, ∫⁻ ω, ENNReal.ofReal (G ω t) ∂P :=
+    lintegral_lintegral_swap (μ := P) (ν := ν) hm.aemeasurable
+  have hbound_t : ∫⁻ t in Set.Icc a b, ∫⁻ ω, ENNReal.ofReal (G ω t) ∂P ≤
+      ENNReal.ofReal ((b - a) * B) := by
+    have hpt : ∀ t ∈ Set.Icc a b,
+        ∫⁻ ω, ENNReal.ofReal (G ω t) ∂P ≤ ENNReal.ofReal B := by
+      intro t ht
+      rw [← ofReal_integral_eq_lintegral_ofReal (hG_int t ht)
+        (ae_of_all _ fun ω ↦ hG_nn ω t)]
+      exact ENNReal.ofReal_le_ofReal (hG_le t ht)
+    have hmono : ∫⁻ t in Set.Icc a b, ∫⁻ ω, ENNReal.ofReal (G ω t) ∂P ≤
+        ∫⁻ _ in Set.Icc a b, ENNReal.ofReal B :=
+      setLIntegral_mono' measurableSet_Icc hpt
+    refine hmono.trans ?_
+    rw [setLIntegral_const, Real.volume_Icc, ← ENNReal.ofReal_mul hB]
+    exact le_of_eq (congrArg ENNReal.ofReal (mul_comm B (b - a)))
+  have h_enn : ENNReal.ofReal η * P {ω | ENNReal.ofReal η ≤ J ω} ≤
+      ENNReal.ofReal ((b - a) * B) :=
+    hmk.trans (hswap ▸ hbound_t)
+  have h_real : η * P.real {ω | ENNReal.ofReal η ≤ J ω} ≤ (b - a) * B := by
+    have htr := ENNReal.toReal_mono ENNReal.ofReal_ne_top h_enn
+    rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal hη.le, ← measureReal_def,
+      ENNReal.toReal_ofReal (mul_nonneg (sub_nonneg.mpr hab) hB)] at htr
+    exact htr
+  have h_div : P.real {ω | ENNReal.ofReal η ≤ J ω} ≤ (b - a) * B / η :=
+    (le_div_iff₀' hη).mpr h_real
+  exact (measureReal_mono hsub (measure_ne_top P _)).trans h_div
+
+private lemma nw_condMSE_err_bound
+    {D B V m_B f_t R_K σ nh ρ f_min M_B : ℝ}
+    (hf_min : 0 < f_min) (hf_t : f_min ≤ f_t) (hD_close : |D - f_t| ≤ f_min / 2)
+    (hm_B : m_B ^ 2 ≤ M_B ^ 2 * ρ) (hnh : 0 < nh) (hρ : 0 < ρ) (hnh_ρ : nh⁻¹ ≤ ρ)
+    (hRK : 0 ≤ R_K) :
+    |(B ^ 2 / D ^ 2 + σ ^ 2 * V / (nh * D ^ 2)) -
+        (m_B ^ 2 / f_t ^ 2 + σ ^ 2 * (R_K * f_t) / (nh * f_t ^ 2))| / ρ ≤
+      (4 / f_min ^ 2) * (|B ^ 2 - m_B ^ 2| / ρ) +
+        (4 * σ ^ 2 / f_min ^ 2) * |V - R_K * f_t| +
+        (10 * M_B ^ 2 / f_min ^ 3 + 10 * σ ^ 2 * R_K / f_min ^ 2) * |D - f_t| := by
+  have hft_pos : 0 < f_t := hf_min.trans_le hf_t
+  obtain ⟨hD_lo, hD_hi⟩ := abs_le.mp hD_close
+  have hD_ge_half : f_min / 2 ≤ D := by linarith
+  have hD_pos : 0 < D := by linarith
+  have hDf_ge : f_min ^ 2 / 4 ≤ D ^ 2 := by nlinarith
+  have hD_sq_pos : 0 < D ^ 2 := sq_pos_of_pos hD_pos
+  have hD_inv : (D ^ 2)⁻¹ ≤ 4 / f_min ^ 2 := by
+    rw [inv_eq_one_div, div_le_div_iff₀ hD_sq_pos (sq_pos_of_pos hf_min)]
+    linarith
+  have hD_sum : |D + f_t| ≤ (5 / 2) * f_t := by
+    rw [abs_of_pos (by linarith)]
+    linarith
+  have hB_id : (B ^ 2 / D ^ 2 - m_B ^ 2 / f_t ^ 2) / ρ =
+      (B ^ 2 - m_B ^ 2) / (D ^ 2 * ρ) +
+        (m_B ^ 2 / ρ) * ((f_t + D) * (f_t - D)) / (D ^ 2 * f_t ^ 2) := by
+    field_simp [hD_pos.ne', hft_pos.ne', hρ.ne']; ring
+  have hV_id : (σ ^ 2 * V / (nh * D ^ 2) - σ ^ 2 * (R_K * f_t) / (nh * f_t ^ 2)) / ρ =
+      (nh * ρ)⁻¹ * (σ ^ 2 * (V - R_K * f_t) / D ^ 2 +
+        σ ^ 2 * R_K * f_t * ((f_t + D) * (f_t - D)) / (D ^ 2 * f_t ^ 2)) := by
+    field_simp [hnh.ne', hD_pos.ne', hft_pos.ne', hρ.ne']; ring
+  have hB_t1 : |(B ^ 2 - m_B ^ 2) / (D ^ 2 * ρ)| ≤
+      (4 / f_min ^ 2) * (|B ^ 2 - m_B ^ 2| / ρ) := by
+    rw [abs_div, abs_of_pos (mul_pos hD_sq_pos hρ),
+      show |B ^ 2 - m_B ^ 2| / (D ^ 2 * ρ) = (D ^ 2)⁻¹ * (|B ^ 2 - m_B ^ 2| / ρ) by ring]
+    exact mul_le_mul_of_nonneg_right hD_inv (div_nonneg (abs_nonneg _) hρ.le)
+  have hB_t2 : |(m_B ^ 2 / ρ) * ((f_t + D) * (f_t - D)) / (D ^ 2 * f_t ^ 2)| ≤
+      (10 * M_B ^ 2 / f_min ^ 3) * |D - f_t| := by
+    have hm_le : m_B ^ 2 / ρ ≤ M_B ^ 2 := (div_le_iff₀ hρ).mpr hm_B
+    have h1 : |m_B ^ 2 / ρ| = m_B ^ 2 / ρ := abs_of_nonneg (div_nonneg (sq_nonneg _) hρ.le)
+    rw [abs_div, abs_mul, abs_mul, h1, abs_of_pos (mul_pos hD_sq_pos (sq_pos_of_pos hft_pos)),
+      abs_sub_comm f_t D, add_comm f_t D]
+    have hnum : (m_B ^ 2 / ρ) * (|D + f_t| * |D - f_t|) ≤
+        M_B ^ 2 * ((5 / 2) * f_t * |D - f_t|) :=
+      mul_le_mul hm_le (mul_le_mul_of_nonneg_right hD_sum (abs_nonneg _))
+        (by positivity) (sq_nonneg _)
+    have hdiv : M_B ^ 2 * ((5 / 2) * f_t * |D - f_t|) / (D ^ 2 * f_t ^ 2) ≤
+        (10 * M_B ^ 2 / f_min ^ 3) * |D - f_t| := by
+      rw [show M_B ^ 2 * ((5 / 2) * f_t * |D - f_t|) / (D ^ 2 * f_t ^ 2) =
+          (5 / 2) * M_B ^ 2 * (D ^ 2)⁻¹ * f_t⁻¹ * |D - f_t| by
+        field_simp [hD_pos.ne', hft_pos.ne']]
+      have hft_inv : f_t⁻¹ ≤ f_min⁻¹ := inv_anti₀ hf_min hf_t
+      have hc : (5 / 2) * M_B ^ 2 * (D ^ 2)⁻¹ * f_t⁻¹ ≤ 10 * M_B ^ 2 / f_min ^ 3 := by
+        have hstep : (5 / 2) * M_B ^ 2 * (D ^ 2)⁻¹ * f_t⁻¹ ≤
+            (5 / 2) * M_B ^ 2 * (4 / f_min ^ 2) * f_min⁻¹ :=
+          mul_le_mul (mul_le_mul_of_nonneg_left hD_inv (by positivity)) hft_inv
+            (by positivity) (by positivity)
+        refine hstep.trans_eq ?_
+        field_simp [hf_min.ne']; ring
+      exact mul_le_mul_of_nonneg_right hc (abs_nonneg _)
+    exact (div_le_div_of_nonneg_right hnum (by positivity)).trans hdiv
+  have hV_t1 : |σ ^ 2 * (V - R_K * f_t) / D ^ 2| ≤
+      (4 * σ ^ 2 / f_min ^ 2) * |V - R_K * f_t| := by
+    rw [abs_div, abs_mul, abs_of_nonneg (sq_nonneg σ), abs_of_pos hD_sq_pos,
+      show σ ^ 2 * |V - R_K * f_t| / D ^ 2 = (σ ^ 2 * (D ^ 2)⁻¹) * |V - R_K * f_t| by ring]
+    refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
+    rw [show 4 * σ ^ 2 / f_min ^ 2 = σ ^ 2 * (4 / f_min ^ 2) by ring]
+    exact mul_le_mul_of_nonneg_left hD_inv (sq_nonneg _)
+  have hV_t2 : |σ ^ 2 * R_K * f_t * ((f_t + D) * (f_t - D)) / (D ^ 2 * f_t ^ 2)| ≤
+      (10 * σ ^ 2 * R_K / f_min ^ 2) * |D - f_t| := by
+    rw [abs_div, abs_mul, abs_mul, abs_mul, abs_mul, abs_of_nonneg (sq_nonneg σ),
+      abs_of_nonneg hRK, abs_of_pos hft_pos, abs_of_pos (mul_pos hD_sq_pos (sq_pos_of_pos hft_pos)),
+      add_comm f_t D, abs_sub_comm f_t D]
+    have hnum : σ ^ 2 * R_K * f_t * (|D + f_t| * |D - f_t|) ≤
+        σ ^ 2 * R_K * f_t * ((5 / 2) * f_t * |D - f_t|) :=
+      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hD_sum (abs_nonneg _)) (by positivity)
+    have hdiv : σ ^ 2 * R_K * f_t * ((5 / 2) * f_t * |D - f_t|) / (D ^ 2 * f_t ^ 2) ≤
+        (10 * σ ^ 2 * R_K / f_min ^ 2) * |D - f_t| := by
+      rw [show σ ^ 2 * R_K * f_t * ((5 / 2) * f_t * |D - f_t|) / (D ^ 2 * f_t ^ 2) =
+          (5 / 2) * σ ^ 2 * R_K * (D ^ 2)⁻¹ * |D - f_t| by
+        field_simp [hD_pos.ne', hft_pos.ne']]
+      refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
+      have hstep := mul_le_mul_of_nonneg_left hD_inv (show 0 ≤ (5 / 2) * σ ^ 2 * R_K by positivity)
+      refine hstep.trans_eq ?_; ring
+    exact (div_le_div_of_nonneg_right hnum (by positivity)).trans hdiv
+  have hnhρ_pos : 0 < (nh * ρ)⁻¹ := inv_pos.mpr (mul_pos hnh hρ)
+  have hnhρ_le : (nh * ρ)⁻¹ ≤ 1 := by
+    rw [show (nh * ρ)⁻¹ = nh⁻¹ / ρ by rw [mul_inv, div_eq_mul_inv]]
+    exact (div_le_one hρ).mpr hnh_ρ
+  have hsplit : ((B ^ 2 / D ^ 2 + σ ^ 2 * V / (nh * D ^ 2)) -
+      (m_B ^ 2 / f_t ^ 2 + σ ^ 2 * (R_K * f_t) / (nh * f_t ^ 2))) / ρ =
+      (B ^ 2 / D ^ 2 - m_B ^ 2 / f_t ^ 2) / ρ +
+        (σ ^ 2 * V / (nh * D ^ 2) - σ ^ 2 * (R_K * f_t) / (nh * f_t ^ 2)) / ρ := by ring
+  have hdiv_lhs : |(B ^ 2 / D ^ 2 + σ ^ 2 * V / (nh * D ^ 2)) -
+      (m_B ^ 2 / f_t ^ 2 + σ ^ 2 * (R_K * f_t) / (nh * f_t ^ 2))| / ρ =
+      |((B ^ 2 / D ^ 2 + σ ^ 2 * V / (nh * D ^ 2)) -
+        (m_B ^ 2 / f_t ^ 2 + σ ^ 2 * (R_K * f_t) / (nh * f_t ^ 2))) / ρ| := by
+    rw [abs_div, abs_of_pos hρ]
+  rw [hdiv_lhs, hsplit]
+  refine (abs_add_le _ _).trans ?_
+  have hB_le : |(B ^ 2 / D ^ 2 - m_B ^ 2 / f_t ^ 2) / ρ| ≤
+      (4 / f_min ^ 2) * (|B ^ 2 - m_B ^ 2| / ρ) + (10 * M_B ^ 2 / f_min ^ 3) * |D - f_t| := by
+    rw [hB_id]; exact (abs_add_le _ _).trans (add_le_add hB_t1 hB_t2)
+  have hV_le : |(σ ^ 2 * V / (nh * D ^ 2) - σ ^ 2 * (R_K * f_t) / (nh * f_t ^ 2)) / ρ| ≤
+      (4 * σ ^ 2 / f_min ^ 2) * |V - R_K * f_t| +
+        (10 * σ ^ 2 * R_K / f_min ^ 2) * |D - f_t| := by
+    rw [hV_id, abs_mul, abs_of_pos hnhρ_pos]
+    calc (nh * ρ)⁻¹ * |σ ^ 2 * (V - R_K * f_t) / D ^ 2 +
+          σ ^ 2 * R_K * f_t * ((f_t + D) * (f_t - D)) / (D ^ 2 * f_t ^ 2)|
+        ≤ 1 * (|σ ^ 2 * (V - R_K * f_t) / D ^ 2| +
+            |σ ^ 2 * R_K * f_t * ((f_t + D) * (f_t - D)) / (D ^ 2 * f_t ^ 2)|) :=
+          mul_le_mul hnhρ_le (abs_add_le _ _) (abs_nonneg _) zero_le_one
+      _ ≤ (4 * σ ^ 2 / f_min ^ 2) * |V - R_K * f_t| +
+            (10 * σ ^ 2 * R_K / f_min ^ 2) * |D - f_t| := by
+          rw [one_mul]; exact add_le_add hV_t1 hV_t2
+  linarith
+
+private lemma kernel_second_moment_pos_of_nonneg {K : ℝ → ℝ} (hK_nonneg : ∀ u, 0 ≤ K u)
+    (hK1 : ∫ u, K u = 1) (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume) :
+    0 < kernelSecondMoment K := by
+  have hnn : 0 ≤ kernelSecondMoment K :=
+    integral_nonneg fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u)
+  refine lt_of_le_of_ne hnn fun hzero ↦ ?_
+  have hzero' : ∫ u, u ^ 2 * K u = 0 := hzero.symm
+  have h_ae : (fun u : ℝ ↦ u ^ 2 * K u) =ᵐ[volume] 0 :=
+    (integral_eq_zero_iff_of_nonneg (fun u ↦ mul_nonneg (sq_nonneg u) (hK_nonneg u))
+      hK_second).mp hzero'
+  have h_ne0 : ∀ᵐ u ∂(volume : Measure ℝ), u ≠ 0 := by
+    rw [ae_iff]; simp
+  have hK_ae : K =ᵐ[volume] 0 := by
+    filter_upwards [h_ae, h_ne0] with u hu hne
+    have hsq : u ^ 2 ≠ 0 := pow_ne_zero 2 hne
+    exact (mul_eq_zero.mp hu).resolve_left hsq
+  have h1 : ∫ u, K u = 0 := by
+    simpa only [Pi.zero_apply, integral_zero] using integral_congr_ae hK_ae
+  linarith
+
+private lemma nw_bias_num_sq_fluct_unif_bound {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {K f f' r r' r'' : ℝ → ℝ} {L_K f_max a b : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1) (hK_symm : ∫ z, z * K z = 0)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf : TauCeti.HasDensity ν volume f) (hf_deriv : ∀ u, HasDerivAt f (f' u) u)
+    (hcont_f' : Continuous f') (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max)
+    (hr' : ∀ u, HasDerivAt r (r' u) u) (hr'' : ∀ u, HasDerivAt r' (r'' u) u)
+    (hcont_r'' : Continuous r'') (hr2_int : Integrable (fun x ↦ f x * r x ^ 2) volume)
+    (hab : a ≤ b) (X : (n : ℕ) → Fin n → Ω → ℝ)
+    (hX_meas : ∀ n i, Measurable (X n i)) (hX_law : ∀ n i, P.map (X n i) = ν)
+    (hX_indep : ∀ n, iIndepFun (X n) P) (h : ℕ → ℝ) (hh_pos : ∀ n, 0 < h n)
+    (hh_zero : Tendsto h atTop (𝓝 0))
+    (hnh_top : Tendsto (fun n : ℕ ↦ (n : ℝ) * h n) atTop atTop) :
+    let mB0 : ℝ → ℝ := fun t ↦ (1 / 2) * kernelSecondMoment K * (r'' t * f t + 2 * r' t * f' t)
+    ∀ η > 0, ∃ N : ℕ, ∀ n ≥ N, ∀ t ∈ Set.Icc a b,
+      Integrable (fun ω ↦ |nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 -
+        (mB0 t * h n ^ 2) ^ 2| / (h n ^ 4 + ((n : ℝ) * h n)⁻¹)) P ∧
+      ∫ ω, |nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 -
+          (mB0 t * h n ^ 2) ^ 2| / (h n ^ 4 + ((n : ℝ) * h n)⁻¹) ∂P ≤ η := by
+  intro mB0 η hη
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  have hK_cont := hK_props.1
+  obtain ⟨M_K, _, hMK_le⟩ := hK_props.2.2.1
+  have hf_cont : Continuous f := continuous_iff_continuousAt.mpr fun x ↦ (hf_deriv x).continuousAt
+  have hr_cont : Continuous r := continuous_iff_continuousAt.mpr fun x ↦ (hr' x).continuousAt
+  have hr'_cont : Continuous r' := continuous_iff_continuousAt.mpr fun x ↦ (hr'' x).continuousAt
+  have hf_int1 : ∫ x, f x = 1 := hf.integral_eq_one
+  have hf_int : Integrable f volume := hf.integrable
+  have hmB0_cont : Continuous mB0 := by dsimp only [mB0]; fun_prop
+  obtain ⟨t₀, _, ht₀⟩ := isCompact_Icc.exists_isMaxOn ⟨a, Set.left_mem_Icc.mpr hab⟩
+    (continuous_abs.comp hmB0_cont).continuousOn
+  let M_B : ℝ := |mB0 t₀| + 1
+  have hMB_pos : 0 < M_B := by positivity
+  have hmB_le : ∀ t ∈ Set.Icc a b, |mB0 t| ≤ M_B :=
+    fun t ht ↦ (show |mB0 t| ≤ |mB0 t₀| from ht₀ ht).trans (by dsimp only [M_B]; linarith)
+  let c : ℝ := min (η / 2) ((η / (4 * M_B)) ^ 2)
+  have hc_pos : 0 < c := by positivity
+  have hsqrt_c : √c ≤ η / (4 * M_B) :=
+    Real.sqrt_le_iff.mpr ⟨by positivity, min_le_right _ _⟩
+  have hc_η : c + 2 * M_B * √c ≤ η := by
+    have h1 : c ≤ η / 2 := min_le_left _ _
+    have h2 : 2 * M_B * √c ≤ η / 2 := by
+      have hm := mul_le_mul_of_nonneg_left hsqrt_c (show 0 ≤ 2 * M_B by positivity)
+      refine hm.trans_eq ?_; field_simp [hMB_pos.ne']; ring
+    linarith
+  have hsub := nw_bias_num_unif_asymp hK_nonneg hK_lip hK1 hK_symm hK_second hK_decay
+    hf_deriv hcont_f' hf_nn hf_le hf_int1 hr' hr'' hcont_r'' hr2_int hab
+  obtain ⟨h₁, hh₁, hbias⟩ := hsub.1 (√c) (Real.sqrt_pos.mpr hc_pos)
+  obtain ⟨h₂, hh₂, hvar⟩ := hsub.2 c hc_pos
+  have hh_lt : ∀ᶠ n : ℕ in atTop, h n < min h₁ h₂ :=
+    hh_zero.eventually (Iio_mem_nhds (lt_min hh₁.1 hh₂))
+  have hnh_ge1 : ∀ᶠ n : ℕ in atTop, 1 ≤ (n : ℝ) * h n := hnh_top.eventually_ge_atTop 1
+  obtain ⟨N, hN⟩ := (hh_lt.and hnh_ge1).exists_forall_of_atTop
+  refine ⟨N, fun n hn t ht ↦ ?_⟩
+  obtain ⟨hh_min, hnh_1⟩ := hN n hn
+  have hn_pos : 0 < n := by
+    by_contra h0; simp only [Nat.not_lt, Nat.le_zero] at h0
+    rw [h0] at hnh_1; norm_num at hnh_1
+  have hgn_meas : Measurable (fun x ↦ r x - r t) := (hr_cont.sub continuous_const).measurable
+  have hg2_int : Integrable (fun x ↦ f x * (r x - r t) ^ 2) volume := by
+    have hdom : Integrable (fun x ↦ 2 * (f x * r x ^ 2) + 2 * r t ^ 2 * f x) volume :=
+      (hr2_int.const_mul 2).add (hf_int.const_mul (2 * r t ^ 2))
+    refine hdom.mono' (by fun_prop : Continuous fun x ↦ f x * (r x - r t) ^ 2).aestronglyMeasurable
+      (ae_of_all _ fun x ↦ ?_)
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (hf_nn x) (sq_nonneg _))]
+    have hsq : (r x - r t) ^ 2 ≤ 2 * r x ^ 2 + 2 * r t ^ 2 := by nlinarith [sq_nonneg (r x + r t)]
+    calc f x * (r x - r t) ^ 2 ≤ f x * (2 * r x ^ 2 + 2 * r t ^ 2) :=
+          mul_le_mul_of_nonneg_left hsq (hf_nn x)
+      _ = 2 * (f x * r x ^ 2) + 2 * r t ^ 2 * f x := by ring
+  have havg := nw_iid_avg_expectation_and_var hn_pos (hh_pos n) (X n) (hX_meas n) (hX_law n)
+    (hX_indep n) hf hf_nn hK_nonneg hMK_le hK_cont.measurable hgn_meas hg2_int t
+  have hB_eq : (fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t) =
+      fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+        (h n)⁻¹ * (K ((t - X n i ω) / h n) * (r (X n i ω) - r t)) :=
+    funext fun ω ↦ nwBiasNumEmp_eq_avg K (h n) r (fun i ↦ X n i ω) t
+  rw [← hB_eq] at havg
+  obtain ⟨_, hZ_mem, _, hEZ_eq, hVar_le⟩ := havg
+  have hb_err : |P[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t] - mB0 t * h n ^ 2| ≤
+      √c * h n ^ 2 := by
+    rw [hEZ_eq]; exact hbias (h n) ⟨hh_pos n, hh_min.trans_le (min_le_left _ _)⟩ t ht
+  have hvar_err : Var[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t; P] ≤
+      c * ((n : ℝ) * h n)⁻¹ := by
+    have hv := hvar (h n) ⟨hh_pos n, hh_min.trans_le (min_le_right _ _)⟩ t ht
+    have hmul := mul_le_mul_of_nonneg_left hv (show 0 ≤ ((n : ℝ) * h n)⁻¹ by positivity)
+    exact hVar_le.trans (hmul.trans_eq (by ring))
+  have hfl := nw_bias_sq_fluct_l1_bound hZ_mem (mB0 t * h n ^ 2)
+  set ρ := h n ^ 4 + ((n : ℝ) * h n)⁻¹
+  have hρ_pos : 0 < ρ := by positivity
+  have hV_add : Var[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t; P] +
+      (P[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t] - mB0 t * h n ^ 2) ^ 2 ≤
+      c * ρ := by
+    have hsq_b : (P[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t] -
+        mB0 t * h n ^ 2) ^ 2 ≤ c * h n ^ 4 := by
+      calc _ ≤ (√c * h n ^ 2) ^ 2 := sq_le_sq' (abs_le.mp hb_err).1 (abs_le.mp hb_err).2
+        _ = c * h n ^ 4 := by rw [mul_pow, Real.sq_sqrt hc_pos.le]; ring
+    nlinarith [show ρ = h n ^ 4 + ((n : ℝ) * h n)⁻¹ from rfl]
+  have hm_bd : |mB0 t * h n ^ 2| ≤ M_B * √ρ := by
+    rw [abs_mul, abs_of_nonneg (sq_nonneg (h n))]
+    refine mul_le_mul (hmB_le t ht) ?_ (sq_nonneg _) hMB_pos.le
+    exact Real.le_sqrt_of_sq_le
+      (by dsimp only [ρ]; nlinarith [show 0 ≤ ((n : ℝ) * h n)⁻¹ by positivity])
+  have hmain_le : ∫ ω, |nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 -
+      (mB0 t * h n ^ 2) ^ 2| ∂P ≤ η * ρ := by
+    have hsqrt_v : √(Var[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t; P] +
+        (P[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t] - mB0 t * h n ^ 2) ^ 2) ≤
+        √c * √ρ := by
+      rw [← Real.sqrt_mul hc_pos.le]; exact Real.sqrt_le_sqrt hV_add
+    have hprod : 2 * |mB0 t * h n ^ 2| *
+        √(Var[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t; P] +
+          (P[fun ω ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t] - mB0 t * h n ^ 2) ^ 2) ≤
+        2 * M_B * √c * ρ := by
+      have h1 := mul_le_mul (mul_le_mul_of_nonneg_left hm_bd zero_le_two) hsqrt_v
+        (Real.sqrt_nonneg _) (by positivity)
+      refine h1.trans_eq ?_
+      rw [show 2 * (M_B * √ρ) * (√c * √ρ) = 2 * M_B * √c * (√ρ * √ρ) by ring,
+        Real.mul_self_sqrt hρ_pos.le]
+    have hc_mul : (c + 2 * M_B * √c) * ρ ≤ η * ρ := mul_le_mul_of_nonneg_right hc_η hρ_pos.le
+    linarith [hfl.2]
+  refine ⟨hfl.1.div_const ρ, ?_⟩
+  rw [integral_div, div_le_iff₀ hρ_pos]
+  exact hmain_le
+
+private lemma nw_var_num_fluct_unif_bound {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {K f : ℝ → ℝ} {L_K f_max a b : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf : TauCeti.HasDensity ν volume f) (hf_cont : Continuous f)
+    (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max) (hab : a ≤ b)
+    (X : (n : ℕ) → Fin n → Ω → ℝ) (hX_meas : ∀ n i, Measurable (X n i))
+    (hX_law : ∀ n i, P.map (X n i) = ν) (hX_indep : ∀ n, iIndepFun (X n) P)
+    (h : ℕ → ℝ) (hh_pos : ∀ n, 0 < h n) (hh_zero : Tendsto h atTop (𝓝 0))
+    (hnh_top : Tendsto (fun n : ℕ ↦ (n : ℝ) * h n) atTop atTop) :
+    ∀ η > 0, ∃ N : ℕ, ∀ n ≥ N, ∀ t ∈ Set.Icc a b,
+      Integrable (fun ω ↦ |nwVarNumEmp K (h n) (fun i ↦ X n i ω) t - kernelL2NormSq K * f t|) P ∧
+      ∫ ω, |nwVarNumEmp K (h n) (fun i ↦ X n i ω) t - kernelL2NormSq K * f t| ∂P ≤ η := by
+  intro η hη
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  have hK_cont := hK_props.1
+  obtain ⟨M_K, _, hMK_le⟩ := hK_props.2.2.1
+  have hK2_int : Integrable (fun u ↦ K u ^ 2) volume := hK_props.2.2.2.2.2.1
+  have hK4_int : Integrable (fun u ↦ K u ^ 4) volume := hK_props.2.2.2.2.2.2.2.1
+  have hf_int : Integrable f volume := hf.integrable
+  obtain ⟨h₀, hh₀_pos, hconv⟩ := nw_kernel_conv_unif_asymp (fun u ↦ sq_nonneg (K u))
+    hK2_int hf_cont hf_nn hf_le hab (η / 2) (by linarith)
+  let C4 : ℝ := max f_max 0 * ∫ u, K u ^ 4
+  have hh_lt : ∀ᶠ n : ℕ in atTop, h n < h₀ := hh_zero.eventually (Iio_mem_nhds hh₀_pos)
+  have hnh_big : ∀ᶠ n : ℕ in atTop, max 1 ((C4 + 1) / ((η / 2) ^ 2)) ≤ (n : ℝ) * h n :=
+    hnh_top.eventually_ge_atTop _
+  obtain ⟨N, hN⟩ := (hh_lt.and hnh_big).exists_forall_of_atTop
+  refine ⟨N, fun n hn t ht ↦ ?_⟩
+  obtain ⟨hh_n, hnh_n⟩ := hN n hn
+  have hnh_1 : 1 ≤ (n : ℝ) * h n := (le_max_left _ _).trans hnh_n
+  have hn_pos : 0 < n := by
+    by_contra h0; simp only [Nat.not_lt, Nat.le_zero] at h0
+    rw [h0] at hnh_1; norm_num at hnh_1
+  have havg := nw_iid_avg_expectation_and_var hn_pos (hh_pos n) (X n) (hX_meas n) (hX_law n)
+    (hX_indep n) hf hf_nn (g := fun _ ↦ (1 : ℝ)) (fun u ↦ sq_nonneg (K u))
+    (fun u ↦ pow_le_pow_left₀ (hK_nonneg u) (hMK_le u) 2)
+    (hK_cont.pow 2).measurable measurable_const (by simpa using hf_int) t
+  have hV_eq : (fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t) =
+      fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+        (h n)⁻¹ * (K ((t - X n i ω) / h n) ^ 2 * (1 : ℝ)) :=
+    funext fun ω ↦ nwVarNumEmp_eq_avg K (h n) (fun i ↦ X n i ω) t
+  rw [← hV_eq] at havg
+  obtain ⟨hZ_int, hZ_mem, hEZ_eq, _, hVar_le⟩ := havg
+  have hEZ_rw : P[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t] =
+      ∫ u, K u ^ 2 * f (t - h n * u) := by
+    rw [hEZ_eq]; simp only [mul_one]
+  have hmean_err : |P[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t] -
+      kernelL2NormSq K * f t| ≤ η / 2 := by
+    rw [hEZ_rw]
+    simpa [kernelL2NormSq] using hconv (h n) ⟨hh_pos n, hh_n⟩ t ht
+  have hvar_bd : Var[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t; P] ≤ (η / 2) ^ 2 := by
+    have hK4_subst : (h n)⁻¹ * ∫ x, (K ((t - x) / h n) ^ 2) ^ 2 * 1 ^ 2 * f x ≤ C4 := by
+      simp only [one_pow, mul_one, ← pow_mul]
+      have hle_pt : ∀ x, K ((t - x) / h n) ^ 4 * f x ≤ K ((t - x) / h n) ^ 4 * max f_max 0 :=
+        fun x ↦ mul_le_mul_of_nonneg_left ((hf_le x).trans (le_max_left _ _))
+          (pow_nonneg (hK_nonneg _) 4)
+      have hcomp_eq : (h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 4 = ∫ u, K u ^ 4 := by
+        have h1 : ∫ x, K ((t - x) / h n) ^ 4 = ∫ v, K (v / h n) ^ 4 :=
+          integral_sub_left_eq_self (fun x ↦ K (x / h n) ^ 4) volume t
+        have h2 := Measure.integral_comp_mul_left (fun v ↦ K v ^ 4) ((h n)⁻¹)
+        simp only [smul_eq_mul, inv_inv, abs_of_pos (hh_pos n)] at h2
+        rw [h1]
+        have h3 : (fun v ↦ K (v / h n) ^ 4) = fun v ↦ K ((h n)⁻¹ * v) ^ 4 := by
+          ext v; rw [div_eq_inv_mul]
+        rw [h3, h2]
+        field_simp [(hh_pos n).ne']
+      have hint_K4 : Integrable (fun x ↦ K ((t - x) / h n) ^ 4) volume := by
+        have h1 : Integrable (fun v ↦ K ((h n)⁻¹ * v) ^ 4) volume :=
+          hK4_int.comp_mul_left' (inv_ne_zero (hh_pos n).ne')
+        have h2 := h1.comp_sub_left t
+        refine h2.congr (ae_of_all _ fun x ↦ ?_)
+        dsimp only; rw [div_eq_inv_mul, mul_comm]
+      have hint_Kf : Integrable (fun x ↦ K ((t - x) / h n) ^ 4 * f x) volume := by
+        have hm_f : Continuous fun x ↦ K ((t - x) / h n) ^ 4 * f x :=
+          ((hK_cont.pow 4).comp ((continuous_const.sub continuous_id).div_const _)).mul hf_cont
+        refine (hint_K4.const_mul (max f_max 0)).mono' hm_f.aestronglyMeasurable
+          (ae_of_all _ fun x ↦ ?_)
+        rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (pow_nonneg (hK_nonneg _) 4) (hf_nn x))]
+        linarith [hle_pt x]
+      calc (h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 4 * f x
+          ≤ (h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 4 * max f_max 0 :=
+            mul_le_mul_of_nonneg_left (integral_mono hint_Kf (hint_K4.mul_const _) hle_pt)
+              (inv_pos.mpr (hh_pos n)).le
+        _ = C4 := by
+            rw [integral_mul_const,
+              show (h n)⁻¹ * ((∫ x, K ((t - x) / h n) ^ 4) * max f_max 0) =
+                max f_max 0 * ((h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 4) by ring, hcomp_eq]
+    have hnh_bd : ((n : ℝ) * h n)⁻¹ * C4 ≤ (η / 2) ^ 2 := by
+      have hnh_ge2 : (C4 + 1) / ((η / 2) ^ 2) ≤ (n : ℝ) * h n := (le_max_right _ _).trans hnh_n
+      have hη2 : 0 < (η / 2) ^ 2 := sq_pos_of_pos (by linarith)
+      rw [← one_div, div_mul_eq_mul_div, one_mul, div_le_iff₀ (by linarith)]
+      have hc := (div_le_iff₀ hη2).mp hnh_ge2
+      linarith
+    exact hVar_le.trans ((mul_le_mul_of_nonneg_left hK4_subst (by positivity)).trans hnh_bd)
+  have hl1 := l1_sub_le_sqrt_var_add_bias hZ_mem (kernelL2NormSq K * f t)
+  have hsum_sq : Var[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t; P] +
+      (P[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t] - kernelL2NormSq K * f t) ^ 2 ≤
+      η ^ 2 := by
+    have hb2 : (P[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t] -
+        kernelL2NormSq K * f t) ^ 2 ≤ (η / 2) ^ 2 :=
+      sq_le_sq' (abs_le.mp hmean_err).1 (abs_le.mp hmean_err).2
+    nlinarith
+  have hsqrt_le : √(Var[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t; P] +
+      (P[fun ω ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t] - kernelL2NormSq K * f t) ^ 2) ≤
+      η :=
+    Real.sqrt_le_iff.mpr ⟨hη.le, hsum_sq⟩
+  exact ⟨(hZ_int.sub (integrable_const _)).abs, hl1.trans hsqrt_le⟩
+
+/-- **Pointwise Random-Design Conditional MSE Expansion for Nadaraya–Watson**
+(Wasserman, Theorem 20.21): for i.i.d. covariate draws `(X_n,₁, …, X_n,n)` from density `f`,
+`K` non-negative, Lipschitz, normalized with `∫ z K(z) = 0`, `∫ z² K(z) < ∞`, and
+`|u|³ K(u) → 0`, `f ∈ C¹` bounded with `f(t) > 0`, `r ∈ C²` with `∫ f r² < ∞`, if `h_n → 0`
+and `n h_n → ∞`, then `nwCondMSE` converges in probability to
+`nwAsympBiasCoeff² h_n⁴ + σ² R(K) / (n h_n f(t))`, to `0`, and with ratio converging to `1`
+when the asymptotic bias and noise coefficients are nonzero. -/
+theorem nadarayaWatson_randomDesign_condMSE_asymptotic
+    {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {K f f' r r' r'' : ℝ → ℝ} {L_K f_max : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1) (hK_symm : ∫ z, z * K z = 0)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf : TauCeti.HasDensity ν volume f) (hf_deriv : ∀ u, HasDerivAt f (f' u) u)
+    (hcont_f' : Continuous f') (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max)
+    (hr' : ∀ u, HasDerivAt r (r' u) u) (hr'' : ∀ u, HasDerivAt r' (r'' u) u)
+    (hcont_r'' : Continuous r'') (hr2_int : Integrable (fun x ↦ f x * r x ^ 2) volume)
+    (X : (n : ℕ) → Fin n → Ω → ℝ) (hX_meas : ∀ n i, Measurable (X n i))
+    (hX_law : ∀ n i, P.map (X n i) = ν) (hX_indep : ∀ n, iIndepFun (X n) P)
+    (h : ℕ → ℝ) (hh_pos : ∀ n, 0 < h n) (hh_zero : Tendsto h atTop (𝓝 0))
+    (hnh_top : Tendsto (fun n : ℕ ↦ (n : ℝ) * h n) atTop atTop)
+    (t σ : ℝ) (hft_pos : 0 < f t) :
+    let asymp : ℕ → ℝ := fun n ↦
+      nwAsympBiasCoeff r' r'' f f' K t ^ 2 * h n ^ 4 +
+        σ ^ 2 * kernelL2NormSq K / ((n : ℝ) * h n * f t)
+    (∀ ε > 0, Tendsto (fun n ↦ P.real {ω | ε ≤
+        |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n| /
+          (h n ^ 4 + ((n : ℝ) * h n)⁻¹)}) atTop (𝓝 0)) ∧
+      (∀ ε > 0, Tendsto (fun n ↦ P.real {ω | ε ≤
+          nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t}) atTop (𝓝 0)) ∧
+      (nwAsympBiasCoeff r' r'' f f' K t ≠ 0 → 0 < σ →
+        ∀ ε > 0, Tendsto (fun n ↦ P.real {ω | ε ≤
+          |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t / asymp n - 1|}) atTop (𝓝 0)) := by
+  intro asymp
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  have hK_cont := hK_props.1
+  have hK_int := hK_props.2.1
+  obtain ⟨M_K, _, hMK_le⟩ := hK_props.2.2.1
+  have hRK_pos : 0 < kernelL2NormSq K := hK_props.2.2.2.2.2.2.2.2.1
+  have hf_cont : Continuous f := continuous_iff_continuousAt.mpr fun x ↦ (hf_deriv x).continuousAt
+  have hf_int : Integrable f volume := hf.integrable
+  let mB0 : ℝ → ℝ := fun s ↦ (1 / 2) * kernelSecondMoment K * (r'' s * f s + 2 * r' s * f' s)
+  have hmB_eq : nwAsympBiasCoeff r' r'' f f' K t * f t = mB0 t := by
+    dsimp only [nwAsympBiasCoeff, mB0]; field_simp [hft_pos.ne']
+  have hasymp_eq : ∀ n : ℕ, (n : ℝ) * h n ≠ 0 →
+      asymp n = (mB0 t * h n ^ 2) ^ 2 / f t ^ 2 +
+        σ ^ 2 * (kernelL2NormSq K * f t) / (((n : ℝ) * h n) * f t ^ 2) := by
+    intro n hnh_ne
+    dsimp only [asymp]
+    rw [← hmB_eq]
+    field_simp [hft_pos.ne', hnh_ne]
+  have hrel : ∀ ε > 0, Tendsto (fun n ↦ P.real {ω | ε ≤
+      |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n| /
+        (h n ^ 4 + ((n : ℝ) * h n)⁻¹)}) atTop (𝓝 0) := by
+    intro ε hε
+    rw [Metric.tendsto_atTop]
+    intro δ hδ
+    let C_D : ℝ :=
+      10 * (|mB0 t| + 1) ^ 2 / f t ^ 3 + 10 * σ ^ 2 * kernelL2NormSq K / f t ^ 2 + 1
+    have hCD_pos : 0 < C_D := by positivity
+    let δ_D : ℝ := min (f t / 2) (ε / (3 * C_D))
+    let η_B : ℝ := ε / (3 * (4 / f t ^ 2 + 1))
+    let η_V : ℝ := ε / (3 * (4 * σ ^ 2 / f t ^ 2 + 1))
+    have hδD_pos : 0 < δ_D := lt_min (by linarith) (by positivity)
+    have hηB_pos : 0 < η_B := by positivity
+    have hηV_pos : 0 < η_V := by positivity
+    obtain ⟨N_B, hN_B⟩ := nw_bias_num_sq_fluct_unif_bound hK_nonneg hK_lip hK1 hK_symm hK_second
+      hK_decay hf hf_deriv hcont_f' hf_nn hf_le hr' hr'' hcont_r'' hr2_int (le_rfl : t ≤ t)
+      X hX_meas hX_law hX_indep h hh_pos hh_zero hnh_top (η_B * (δ / 4)) (by positivity)
+    obtain ⟨N_V, hN_V⟩ := nw_var_num_fluct_unif_bound hK_nonneg hK_lip hK1 hK_second
+      hK_decay hf hf_cont hf_nn hf_le (le_rfl : t ≤ t) X hX_meas hX_law hX_indep h hh_pos
+      hh_zero hnh_top (η_V * (δ / 4)) (by positivity)
+    obtain ⟨h₀, hh₀_pos, hD_conv⟩ := nw_kernel_conv_unif_asymp hK_nonneg hK_int hf_cont hf_nn
+      hf_le le_rfl (δ_D / 2) (by linarith)
+    have hh_lt : ∀ᶠ n : ℕ in atTop, h n < h₀ := hh_zero.eventually (Iio_mem_nhds hh₀_pos)
+    let C_K2 : ℝ := max f_max 0 * kernelL2NormSq K
+    have hnh_big : ∀ᶠ n : ℕ in atTop,
+        max 1 ((C_K2 + 1) / ((δ_D / 2) ^ 2 * (δ / 4))) ≤ (n : ℝ) * h n :=
+      hnh_top.eventually_ge_atTop _
+    obtain ⟨N_D, hN_D⟩ := (hh_lt.and hnh_big).exists_forall_of_atTop
+    refine ⟨max N_D (max N_B N_V), fun n hn ↦ ?_⟩
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg]
+    have hn_D : N_D ≤ n := (le_max_left _ _).trans hn
+    have hn_B : N_B ≤ n := ((le_max_left _ _).trans (le_max_right _ _)).trans hn
+    have hn_V : N_V ≤ n := ((le_max_right _ _).trans (le_max_right _ _)).trans hn
+    obtain ⟨hh_D, hnh_D⟩ := hN_D n hn_D
+    have hnh_1 : 1 ≤ (n : ℝ) * h n := (le_max_left _ _).trans hnh_D
+    have hn_pos : 0 < n := by
+      by_contra h0; simp only [Nat.not_lt, Nat.le_zero] at h0
+      rw [h0] at hnh_1; norm_num at hnh_1
+    have hD_avg := nw_iid_avg_expectation_and_var hn_pos (hh_pos n) (X n) (hX_meas n) (hX_law n)
+      (hX_indep n) hf hf_nn (g := fun _ ↦ (1 : ℝ)) hK_nonneg hMK_le hK_cont.measurable
+      measurable_const (by simpa using hf_int) t
+    have hD_eq : (fun ω ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t) =
+        fun ω ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+          (h n)⁻¹ * (K ((t - X n i ω) / h n) * (1 : ℝ)) :=
+      funext fun ω ↦ nwDenomEmp_eq_avg K (h n) (fun i ↦ X n i ω) t
+    rw [← hD_eq] at hD_avg
+    obtain ⟨_, hD_mem, hED_eq, _, hVarD_le⟩ := hD_avg
+    have hED_err : |P[fun ω ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t] - f t| ≤ δ_D / 2 := by
+      rw [hED_eq]; simp only [mul_one]
+      have hc := hD_conv (h n) ⟨hh_pos n, hh_D⟩ t (Set.mem_Icc.mpr ⟨le_rfl, le_rfl⟩)
+      rwa [hK1, one_mul] at hc
+    have hVarD_bd : Var[fun ω ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t; P] ≤
+        (δ_D / 2) ^ 2 * (δ / 4) := by
+      have hK2_le : (h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 2 * 1 ^ 2 * f x ≤ C_K2 := by
+        simp only [one_pow, mul_one]
+        have hcomp : (h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 2 = kernelL2NormSq K := by
+          have h1 : ∫ x, K ((t - x) / h n) ^ 2 = ∫ v, K ((h n)⁻¹ * v) ^ 2 := by
+            rw [integral_sub_left_eq_self (fun x ↦ K (x / h n) ^ 2) volume t]
+            congr 1; ext v; rw [div_eq_inv_mul]
+          have h2 := Measure.integral_comp_mul_left (fun v ↦ K v ^ 2) ((h n)⁻¹)
+          simp only [smul_eq_mul, inv_inv, abs_of_pos (hh_pos n)] at h2
+          rw [h1, h2]; dsimp only [kernelL2NormSq]; field_simp [(hh_pos n).ne']
+        have hint_K2 : Integrable (fun x ↦ K ((t - x) / h n) ^ 2) volume := by
+          have h1 := hK_props.2.2.2.2.2.1.comp_mul_left' (inv_ne_zero (hh_pos n).ne')
+          refine (h1.comp_sub_left t).congr (ae_of_all _ fun x ↦ ?_)
+          dsimp only; rw [div_eq_inv_mul, mul_comm]
+        have hint_Kf : Integrable (fun x ↦ K ((t - x) / h n) ^ 2 * f x) volume := by
+          refine (hint_K2.mul_const (max f_max 0)).mono'
+            (((hK_cont.pow 2).comp
+              ((continuous_const.sub continuous_id).div_const _)).mul hf_cont).aestronglyMeasurable
+            (ae_of_all _ fun x ↦ ?_)
+          rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (sq_nonneg _) (hf_nn x))]
+          exact mul_le_mul_of_nonneg_left ((hf_le x).trans (le_max_left _ _)) (sq_nonneg _)
+        calc (h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 2 * f x
+            ≤ (h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 2 * max f_max 0 :=
+              mul_le_mul_of_nonneg_left (integral_mono hint_Kf (hint_K2.mul_const _) fun x ↦
+                mul_le_mul_of_nonneg_left ((hf_le x).trans (le_max_left _ _)) (sq_nonneg _))
+                (inv_pos.mpr (hh_pos n)).le
+          _ = C_K2 := by
+              rw [integral_mul_const,
+                show (h n)⁻¹ * ((∫ x, K ((t - x) / h n) ^ 2) * max f_max 0) =
+                  max f_max 0 * ((h n)⁻¹ * ∫ x, K ((t - x) / h n) ^ 2) by ring, hcomp]
+      have hnh_ge2 : (C_K2 + 1) / ((δ_D / 2) ^ 2 * (δ / 4)) ≤ (n : ℝ) * h n :=
+        (le_max_right _ _).trans hnh_D
+      have hden_pos : 0 < (δ_D / 2) ^ 2 * (δ / 4) := by positivity
+      have hnh_bd : ((n : ℝ) * h n)⁻¹ * C_K2 ≤ (δ_D / 2) ^ 2 * (δ / 4) := by
+        rw [← one_div, div_mul_eq_mul_div, one_mul, div_le_iff₀ (by positivity)]
+        have hc := (div_le_iff₀ hden_pos).mp hnh_ge2
+        linarith
+      exact hVarD_le.trans ((mul_le_mul_of_nonneg_left hK2_le (by positivity)).trans hnh_bd)
+    set ρ := h n ^ 4 + ((n : ℝ) * h n)⁻¹
+    have hρ_pos : 0 < ρ := by positivity
+    let S_D : Set Ω := {ω | δ_D < |nwDenomEmp K (h n) (fun i ↦ X n i ω) t - f t|}
+    let S_B : Set Ω := {ω | η_B ≤ |nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 -
+      (mB0 t * h n ^ 2) ^ 2| / ρ}
+    let S_V : Set Ω := {ω | η_V ≤ |nwVarNumEmp K (h n) (fun i ↦ X n i ω) t -
+      kernelL2NormSq K * f t|}
+    have hS_sub : {ω | ε ≤ |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n| / ρ} ⊆
+        S_D ∪ S_B ∪ S_V := by
+      intro ω hω
+      by_contra hnot
+      simp only [Set.mem_union, Set.mem_ofPred_eq, S_D, S_B, S_V, not_or, not_lt, not_le] at hnot
+      obtain ⟨⟨hD_ok, hB_ok⟩, hV_ok⟩ := hnot
+      have hden_pos : 0 < nwDenomEmp K (h n) (fun i ↦ X n i ω) t := by
+        linarith [(abs_le.mp (hD_ok.trans (min_le_left _ _))).1]
+      have hmse := (nwCondMSE_eq_of_denom_pos hn_pos (hh_pos n) K r σ _ t hden_pos).2.2
+      rw [Set.mem_ofPred_eq] at hω
+      rw [hmse, hasymp_eq n (by linarith)] at hω
+      have hm_sq : (mB0 t * h n ^ 2) ^ 2 ≤ (|mB0 t| + 1) ^ 2 * ρ := by
+        calc (mB0 t * h n ^ 2) ^ 2 = mB0 t ^ 2 * h n ^ 4 := by ring
+          _ ≤ (|mB0 t| + 1) ^ 2 * ρ :=
+            mul_le_mul (by nlinarith [sq_abs (mB0 t), abs_nonneg (mB0 t)])
+              (by dsimp only [ρ]
+                  linarith [inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg n) (hh_pos n).le)])
+              (by positivity) (by positivity)
+      have herr := nw_condMSE_err_bound
+        (D := nwDenomEmp K (h n) (fun i ↦ X n i ω) t)
+        (B := nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t)
+        (V := nwVarNumEmp K (h n) (fun i ↦ X n i ω) t)
+        (m_B := mB0 t * h n ^ 2) (f_t := f t) (R_K := kernelL2NormSq K) (σ := σ)
+        (nh := (n : ℝ) * h n) (ρ := ρ) (f_min := f t) (M_B := |mB0 t| + 1)
+        hft_pos le_rfl (hD_ok.trans (min_le_left _ _)) hm_sq
+        (by linarith : 0 < (n : ℝ) * h n) hρ_pos
+        (by dsimp only [ρ]; linarith [sq_nonneg (h n ^ 2)]) hRK_pos.le
+      have ht1 : (4 / f t ^ 2) * (|nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 -
+          (mB0 t * h n ^ 2) ^ 2| / ρ) < ε / 3 := by
+        have hlt := mul_lt_mul_of_pos_left hB_ok (show 0 < 4 / f t ^ 2 + 1 by positivity)
+        have h1 : (4 / f t ^ 2) * (|nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 -
+            (mB0 t * h n ^ 2) ^ 2| / ρ) ≤ (4 / f t ^ 2 + 1) *
+            (|nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 - (mB0 t * h n ^ 2) ^ 2| / ρ) :=
+          mul_le_mul_of_nonneg_right (by linarith) (div_nonneg (abs_nonneg _) hρ_pos.le)
+        refine h1.trans_lt (hlt.trans_le ?_)
+        have hpos : 0 < 4 / f t ^ 2 + 1 := by positivity
+        dsimp only [η_B]; exact le_of_eq (by field_simp [hpos.ne'])
+      have ht2 : (4 * σ ^ 2 / f t ^ 2) *
+          |nwVarNumEmp K (h n) (fun i ↦ X n i ω) t - kernelL2NormSq K * f t| < ε / 3 := by
+        have hlt := mul_lt_mul_of_pos_left hV_ok (show 0 < 4 * σ ^ 2 / f t ^ 2 + 1 by positivity)
+        have h1 : (4 * σ ^ 2 / f t ^ 2) *
+            |nwVarNumEmp K (h n) (fun i ↦ X n i ω) t - kernelL2NormSq K * f t| ≤
+            (4 * σ ^ 2 / f t ^ 2 + 1) *
+              |nwVarNumEmp K (h n) (fun i ↦ X n i ω) t - kernelL2NormSq K * f t| :=
+          mul_le_mul_of_nonneg_right (by linarith) (abs_nonneg _)
+        refine h1.trans_lt (hlt.trans_le ?_)
+        have hpos : 0 < 4 * σ ^ 2 / f t ^ 2 + 1 := by positivity
+        dsimp only [η_V]; exact le_of_eq (by field_simp [hpos.ne'])
+      have ht3 : (10 * (|mB0 t| + 1) ^ 2 / f t ^ 3 + 10 * σ ^ 2 * kernelL2NormSq K / f t ^ 2) *
+          |nwDenomEmp K (h n) (fun i ↦ X n i ω) t - f t| ≤ ε / 3 := by
+        have h1 : (10 * (|mB0 t| + 1) ^ 2 / f t ^ 3 + 10 * σ ^ 2 * kernelL2NormSq K / f t ^ 2) *
+            |nwDenomEmp K (h n) (fun i ↦ X n i ω) t - f t| ≤
+            C_D * (ε / (3 * C_D)) :=
+          mul_le_mul (by dsimp only [C_D]; linarith) (hD_ok.trans (min_le_right _ _))
+            (abs_nonneg _) hCD_pos.le
+        refine h1.trans_eq ?_; field_simp [hCD_pos.ne']
+      rw [div_pow] at hω; linarith [hω, herr]
+    have hPD : P.real S_D ≤ δ / 4 := by
+      have hsubD : S_D ⊆ {ω | δ_D / 2 ≤
+          |nwDenomEmp K (h n) (fun i ↦ X n i ω) t -
+            P[fun ω ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t]|} := by
+        intro ω hω
+        rw [Set.mem_ofPred_eq]
+        have hω' : δ_D < |nwDenomEmp K (h n) (fun i ↦ X n i ω) t - f t| := hω
+        have h1 := abs_sub_le (nwDenomEmp K (h n) (fun i ↦ X n i ω) t)
+          P[fun ω ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t] (f t)
+        linarith [h1, hED_err, hω']
+      have hcheb := Ch04.chebyshev_inequality hD_mem (by linarith : 0 < δ_D / 2)
+      have hbd : Var[fun ω ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t; P] / (δ_D / 2) ^ 2 ≤
+          δ / 4 := by
+        rw [div_le_iff₀ (sq_pos_of_pos (by linarith))]; linarith
+      exact (measureReal_mono hsubD (measure_ne_top P _)).trans (hcheb.trans hbd)
+    obtain ⟨hB_int, hB_le⟩ := hN_B n hn_B t (Set.mem_Icc.mpr ⟨le_rfl, le_rfl⟩)
+    have hPB : P.real S_B ≤ δ / 4 := by
+      have hmk := Ch04.markov_inequality
+        (ae_of_all _ fun ω ↦ div_nonneg (abs_nonneg _) hρ_pos.le) hB_int hηB_pos
+      refine hmk.trans ?_
+      rw [div_le_iff₀ hηB_pos]; linarith
+    obtain ⟨hV_int, hV_le⟩ := hN_V n hn_V t (Set.mem_Icc.mpr ⟨le_rfl, le_rfl⟩)
+    have hPV : P.real S_V ≤ δ / 4 := by
+      have hmk := Ch04.markov_inequality (ae_of_all _ fun ω ↦ abs_nonneg _) hV_int hηV_pos
+      refine hmk.trans ?_
+      rw [div_le_iff₀ hηV_pos]; linarith
+    calc P.real {ω | ε ≤ |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n| / ρ}
+        ≤ P.real (S_D ∪ S_B ∪ S_V) := measureReal_mono hS_sub (measure_ne_top P _)
+      _ ≤ P.real (S_D ∪ S_B) + P.real S_V := measureReal_union_le _ _
+      _ ≤ (P.real S_D + P.real S_B) + P.real S_V := add_le_add (measureReal_union_le _ _) le_rfl
+      _ ≤ δ / 4 + δ / 4 + δ / 4 := add_le_add (add_le_add hPD hPB) hPV
+      _ < δ := by linarith
+  refine ⟨hrel, ?_, ?_⟩
+  · intro ε hε
+    rw [Metric.tendsto_atTop]
+    intro δ hδ
+    have hnh_inv : Tendsto (fun n : ℕ ↦ ((n : ℝ) * h n)⁻¹) atTop (𝓝 0) :=
+      tendsto_inv_atTop_zero.comp hnh_top
+    have hρ_lim : Tendsto (fun n : ℕ ↦ h n ^ 4 + ((n : ℝ) * h n)⁻¹) atTop (𝓝 0) := by
+      simpa using (hh_zero.pow 4).add hnh_inv
+    have hasymp_lim : Tendsto asymp atTop (𝓝 0) := by
+      have h1 : Tendsto (fun n : ℕ ↦ nwAsympBiasCoeff r' r'' f f' K t ^ 2 * h n ^ 4)
+          atTop (𝓝 0) := by
+        simpa using (hh_zero.pow 4).const_mul (nwAsympBiasCoeff r' r'' f f' K t ^ 2)
+      have h2 : Tendsto (fun n : ℕ ↦ (σ ^ 2 * kernelL2NormSq K / f t) * ((n : ℝ) * h n)⁻¹)
+          atTop (𝓝 0) := by
+        simpa using hnh_inv.const_mul (σ ^ 2 * kernelL2NormSq K / f t)
+      have h2' : (fun n : ℕ ↦ (σ ^ 2 * kernelL2NormSq K / f t) * ((n : ℝ) * h n)⁻¹) =
+          fun n : ℕ ↦ σ ^ 2 * kernelL2NormSq K / ((n : ℝ) * h n * f t) := by
+        ext n; ring
+      rw [h2'] at h2
+      simpa [asymp] using h1.add h2
+    have h1 : ∀ᶠ n : ℕ in atTop, asymp n ≤ ε / 2 :=
+      hasymp_lim.eventually (Iic_mem_nhds (by linarith))
+    have h2 : ∀ᶠ n : ℕ in atTop, h n ^ 4 + ((n : ℝ) * h n)⁻¹ ≤ 1 :=
+      hρ_lim.eventually (Iic_mem_nhds zero_lt_one)
+    obtain ⟨N₁, hN₁⟩ := (h1.and h2).exists_forall_of_atTop
+    have hr := Metric.tendsto_atTop.mp (hrel (ε / 2) (by linarith)) δ hδ
+    obtain ⟨N₂, hN₂⟩ := hr
+    refine ⟨max N₁ N₂, fun n hn ↦ ?_⟩
+    obtain ⟨has_le, hρ_le1⟩ := hN₁ n ((le_max_left _ _).trans hn)
+    set ρ := h n ^ 4 + ((n : ℝ) * h n)⁻¹
+    have hρ_pos : 0 < ρ :=
+      add_pos_of_pos_of_nonneg (pow_pos (hh_pos n) 4)
+        (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg n) (hh_pos n).le))
+    have hsub : {ω | ε ≤ nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t} ⊆
+        {ω | ε / 2 ≤ |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n| / ρ} := by
+      intro ω hω
+      rw [Set.mem_ofPred_eq] at hω ⊢
+      have hle1 : ε / 2 ≤ nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n := by linarith
+      have hle2 : ε / 2 ≤ |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n| :=
+        hle1.trans (le_abs_self _)
+      exact (le_div_iff₀ hρ_pos).mpr ((mul_le_of_le_one_right (by linarith) hρ_le1).trans hle2)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg]
+    have hN2 := hN₂ n ((le_max_right _ _).trans hn)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at hN2
+    exact (measureReal_mono hsub (measure_ne_top P _)).trans_lt hN2
+  · intro hcoef hσ ε hε
+    rw [Metric.tendsto_atTop]
+    intro δ hδ
+    let c_B : ℝ := nwAsympBiasCoeff r' r'' f f' K t ^ 2
+    let c_V : ℝ := σ ^ 2 * kernelL2NormSq K / f t
+    let c_min : ℝ := min c_B c_V
+    have hcB_pos : 0 < c_B := sq_pos_of_ne_zero hcoef
+    have hcV_pos : 0 < c_V := by positivity
+    have hcmin_pos : 0 < c_min := lt_min hcB_pos hcV_pos
+    have hnh_pos_ev : ∀ᶠ n : ℕ in atTop, 0 < (n : ℝ) * h n := hnh_top.eventually_gt_atTop 0
+    obtain ⟨N₁, hN₁⟩ := hnh_pos_ev.exists_forall_of_atTop
+    obtain ⟨N₂, hN₂⟩ := Metric.tendsto_atTop.mp (hrel (c_min * ε) (mul_pos hcmin_pos hε)) δ hδ
+    refine ⟨max N₁ N₂, fun n hn ↦ ?_⟩
+    have hnh_pos : 0 < (n : ℝ) * h n := hN₁ n ((le_max_left _ _).trans hn)
+    set ρ := h n ^ 4 + ((n : ℝ) * h n)⁻¹
+    have hρ_pos : 0 < ρ :=
+      add_pos_of_pos_of_nonneg (pow_pos (hh_pos n) 4)
+        (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg n) (hh_pos n).le))
+    have hasymp_ge : c_min * ρ ≤ asymp n := by
+      have h1 : c_min * h n ^ 4 ≤ c_B * h n ^ 4 :=
+        mul_le_mul_of_nonneg_right (min_le_left _ _) (by positivity)
+      have h2 : c_min * ((n : ℝ) * h n)⁻¹ ≤ c_V * ((n : ℝ) * h n)⁻¹ :=
+        mul_le_mul_of_nonneg_right (min_le_right _ _) (by positivity)
+      have has_eq : asymp n = c_B * h n ^ 4 + c_V * ((n : ℝ) * h n)⁻¹ := by
+        dsimp only [asymp, c_B, c_V]; field_simp [hft_pos.ne', hnh_pos.ne']
+      linarith
+    have hasymp_pos : 0 < asymp n := (mul_pos hcmin_pos hρ_pos).trans_le hasymp_ge
+    have hsub : {ω | ε ≤ |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t / asymp n - 1|} ⊆
+        {ω | c_min * ε ≤ |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n| / ρ} := by
+      intro ω hω
+      rw [Set.mem_ofPred_eq] at hω ⊢
+      have heq : nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t / asymp n - 1 =
+          (nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asymp n) / asymp n := by
+        field_simp [hasymp_pos.ne']
+      rw [heq, abs_div, abs_of_pos hasymp_pos, le_div_iff₀ hasymp_pos] at hω
+      rw [le_div_iff₀ hρ_pos]
+      calc c_min * ε * ρ = ε * (c_min * ρ) := by ring
+        _ ≤ ε * asymp n := mul_le_mul_of_nonneg_left hasymp_ge hε.le
+        _ ≤ _ := hω
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg]
+    have hN2 := hN₂ n ((le_max_right _ _).trans hn)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at hN2
+    exact (measureReal_mono hsub (measure_ne_top P _)).trans_lt hN2
+
+/-- **Uniform KDE Consistency on a Compact Interval** (Wasserman, Theorem 20.21 helper):
+for i.i.d. draws `(X_n,₁, …, X_n,n)` from a continuous bounded density `f`, bounded Lipschitz
+kernel `K ≥ 0` with `∫ K = 1`, `∫ z² K(z) < ∞`, `|u|³ K(u) → 0`, if `h_n → 0` and
+`n h_n / log(1 / h_n) → ∞`, then `sup_{t ∈ [a, b]} |f̂_n(t) - f(t)| → 0` in probability. -/
+theorem kde_uniform_consistent_Icc
+    {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {K f : ℝ → ℝ} {L_K f_max a b : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf : TauCeti.HasDensity ν volume f) (hf_cont : Continuous f)
+    (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max) (hab : a ≤ b)
+    (X : (n : ℕ) → Fin n → Ω → ℝ) (hX_meas : ∀ n i, Measurable (X n i))
+    (hX_law : ∀ n i, P.map (X n i) = ν) (hX_indep : ∀ n, iIndepFun (X n) P)
+    (h : ℕ → ℝ) (hh_pos : ∀ n, 0 < h n) (hh_zero : Tendsto h atTop (𝓝 0))
+    (hlog : Tendsto (fun n : ℕ ↦ (n : ℝ) * h n / Real.log ((h n)⁻¹)) atTop atTop) :
+    ∀ ε > 0, Tendsto (fun n : ℕ ↦ P.real {ω | ∃ t ∈ Set.Icc a b,
+      ε ≤ |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t - f t|})
+      atTop (𝓝 0) := by
+  intro ε hε
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  have hK_cont := hK_props.1
+  have hK_int := hK_props.2.1
+  obtain ⟨M_K, hMK_pos, hMK_le⟩ := hK_props.2.2.1
+  have hK2_int : Integrable (fun u ↦ K u ^ 2) volume := hK_props.2.2.2.2.2.1
+  have hRK_pos : 0 < kernelL2NormSq K := hK_props.2.2.2.2.2.2.2.2.1
+  have hf_int1 : ∫ x, f x = 1 := hf.integral_eq_one
+  have hf_int : Integrable f volume := hf.integrable
+  have huc := (isCompact_Icc : IsCompact (Set.Icc a b)).uniformContinuousOn_of_continuous
+    hf_cont.continuousOn
+  rw [Metric.uniformContinuousOn_iff] at huc
+  obtain ⟨δ_f, hδf_pos, huc_f⟩ := huc (ε / 6) (by linarith)
+  obtain ⟨h₀, hh₀_pos, hconv⟩ := nw_kernel_conv_unif_asymp hK_nonneg hK_int hf_cont hf_nn
+    hf_le hab (ε / 6) (by linarith)
+  let L₀ : ℝ := max L_K 1
+  have hL₀_pos : 0 < L₀ := by positivity
+  have hL_le : L_K ≤ L₀ := le_max_left _ _
+  let C_den : ℝ := max f_max 0 * kernelL2NormSq K + M_K * (ε / 2) / 3 + 1
+  have hCden_pos : 0 < C_den := by positivity
+  let c₀ : ℝ := (ε / 2) ^ 2 / (2 * C_den)
+  have hc₀_pos : 0 < c₀ := by positivity
+  let C_grid : ℝ := (b - a) * max (2 / δ_f) (6 * L₀ / ε) + 2
+  have hCgrid_pos : 0 < C_grid := by
+    have : 0 ≤ (b - a) * max (2 / δ_f) (6 * L₀ / ε) :=
+      mul_nonneg (sub_nonneg.mpr hab) (by positivity)
+    linarith
+  rw [Metric.tendsto_atTop]
+  intro η hη
+  have hh_lt : ∀ᶠ n : ℕ in atTop, h n < min 1 (min h₀ (η / (2 * C_grid))) :=
+    hh_zero.eventually (Iio_mem_nhds (lt_min one_pos (lt_min hh₀_pos (by positivity))))
+  have hlog_ge : ∀ᶠ n : ℕ in atTop, 3 / c₀ ≤ (n : ℝ) * h n / Real.log ((h n)⁻¹) :=
+    hlog.eventually_ge_atTop (3 / c₀)
+  obtain ⟨N, hN⟩ := (hh_lt.and hlog_ge).exists_forall_of_atTop
+  refine ⟨N, fun n hn ↦ ?_⟩
+  rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg]
+  obtain ⟨hh_n, hlog_n⟩ := hN n hn
+  have hh_lt1 : h n < 1 := hh_n.trans_le (min_le_left _ _)
+  have hh_lt_h0 : h n < h₀ := hh_n.trans_le ((min_le_right _ _).trans (min_le_left _ _))
+  have hh_lt_η : h n < η / (2 * C_grid) :=
+    hh_n.trans_le ((min_le_right _ _).trans (min_le_right _ _))
+  have hinv_gt1 : 1 < (h n)⁻¹ := one_lt_inv₀ (hh_pos n) |>.mpr hh_lt1
+  have hlog_pos : 0 < Real.log ((h n)⁻¹) := Real.log_pos hinv_gt1
+  have hnh_pos : 0 < (n : ℝ) * h n := by
+    have h1 : 0 < 3 / c₀ := by positivity
+    have h2 : 0 < (n : ℝ) * h n / Real.log ((h n)⁻¹) := h1.trans_le hlog_n
+    have h3 := mul_pos h2 hlog_pos
+    rwa [div_mul_cancel₀ _ hlog_pos.ne'] at h3
+  have hn_pos : 0 < n := by
+    by_contra h0; simp only [Nat.not_lt, Nat.le_zero] at h0
+    rw [h0] at hnh_pos; simp at hnh_pos
+  have hhn_pos : 0 < h n := hh_pos n
+  let Δ : ℝ := min (δ_f / 2) (ε * (h n) ^ 2 / (6 * L₀))
+  have hΔ_pos : 0 < Δ := lt_min (by linarith) (by positivity)
+  let M : ℕ := Nat.floor ((b - a) / Δ) + 1
+  let s : ℕ → ℝ := fun k ↦ min b (a + (k : ℝ) * Δ)
+  have hs_mem : ∀ k, s k ∈ Set.Icc a b := by
+    intro k
+    refine ⟨le_min hab ?_, min_le_left _ _⟩
+    linarith [mul_nonneg (Nat.cast_nonneg k : 0 ≤ (k : ℝ)) hΔ_pos.le]
+  have hcover : {ω | ∃ t ∈ Set.Icc a b,
+      ε ≤ |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t - f t|} ⊆
+      ⋃ k ∈ Finset.range M,
+        {ω | ε / 2 ≤ |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k) -
+          ∫ x, K ((s k - x) / h n) * f x / h n|} := by
+    intro ω hω
+    obtain ⟨t, ht, ht_ge⟩ := hω
+    let k : ℕ := Nat.floor ((t - a) / Δ)
+    have hta_nn : 0 ≤ (t - a) / Δ := div_nonneg (sub_nonneg.mpr ht.1) hΔ_pos.le
+    have hk_le : (k : ℝ) ≤ (t - a) / Δ := Nat.floor_le hta_nn
+    have hk_lt : (t - a) / Δ < (k : ℝ) + 1 := Nat.lt_floor_add_one _
+    have hk_mem : k ∈ Finset.range M := by
+      rw [Finset.mem_range]
+      exact Nat.lt_succ_of_le (Nat.floor_mono (div_le_div_of_nonneg_right
+        (sub_le_sub_right ht.2 a) hΔ_pos.le))
+    have hsk_eq : s k = a + (k : ℝ) * Δ := by
+      refine min_eq_right ?_
+      have h1 : (k : ℝ) * Δ ≤ t - a := (le_div_iff₀ hΔ_pos).mp hk_le
+      linarith [ht.2]
+    have hdist_ts : |t - s k| < Δ := by
+      rw [hsk_eq]
+      have hlo : 0 ≤ t - (a + (k : ℝ) * Δ) := by
+        have h1 := (le_div_iff₀ hΔ_pos).mp hk_le; linarith
+      have hhi : t - (a + (k : ℝ) * Δ) < Δ := by
+        have h1 := (div_lt_iff₀ hΔ_pos).mp hk_lt; linarith
+      rw [abs_of_nonneg hlo]; exact hhi
+    have hkde_lip :
+        |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t -
+          TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k)| ≤ ε / 6 := by
+      rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum,
+        TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin,
+        ← mul_sub, ← Finset.sum_sub_distrib, abs_mul,
+        abs_of_pos (inv_pos.mpr hnh_pos)]
+      have hterm : ∀ i : Fin n,
+          |K ((t - X n i ω) / h n) - K ((s k - X n i ω) / h n)| ≤ L₀ * Δ / h n := by
+        intro i
+        have h1 := (hK_lip ((t - X n i ω) / h n) ((s k - X n i ω) / h n)).trans
+          (mul_le_mul_of_nonneg_right hL_le (abs_nonneg _))
+        have h2 : |(t - X n i ω) / h n - (s k - X n i ω) / h n| = |t - s k| / h n := by
+          rw [← sub_div, show (t - X n i ω) - (s k - X n i ω) = t - s k by ring,
+            abs_div, abs_of_pos (hh_pos n)]
+        rw [h2, ← mul_div_assoc] at h1
+        exact h1.trans (div_le_div_of_nonneg_right
+          (mul_le_mul_of_nonneg_left hdist_ts.le hL₀_pos.le) (hh_pos n).le)
+      have hsum : |∑ i : Fin n, (K ((t - X n i ω) / h n) - K ((s k - X n i ω) / h n))| ≤
+          (n : ℝ) * (L₀ * Δ / h n) := by
+        refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+        calc ∑ i : Fin n, |K ((t - X n i ω) / h n) - K ((s k - X n i ω) / h n)|
+            ≤ ∑ _i : Fin n, (L₀ * Δ / h n) := Finset.sum_le_sum fun i _ ↦ hterm i
+          _ = (n : ℝ) * (L₀ * Δ / h n) := by
+              rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+      calc ((n : ℝ) * h n)⁻¹ *
+            |∑ i : Fin n, (K ((t - X n i ω) / h n) - K ((s k - X n i ω) / h n))|
+          ≤ ((n : ℝ) * h n)⁻¹ * ((n : ℝ) * (L₀ * Δ / h n)) :=
+            mul_le_mul_of_nonneg_left hsum (inv_pos.mpr hnh_pos).le
+        _ = L₀ * Δ / (h n) ^ 2 := by field_simp [hnh_pos.ne', (hh_pos n).ne']
+        _ ≤ L₀ * (ε * (h n) ^ 2 / (6 * L₀)) / (h n) ^ 2 :=
+            div_le_div_of_nonneg_right
+              (mul_le_mul_of_nonneg_left (min_le_right _ _) hL₀_pos.le) (sq_nonneg _)
+        _ = ε / 6 := by field_simp [hL₀_pos.ne', (hh_pos n).ne']
+    have hf_uc : |f (s k) - f t| ≤ ε / 6 := by
+      have hd : dist (s k) t < δ_f := by
+        rw [Real.dist_eq, abs_sub_comm]
+        exact hdist_ts.trans_le ((min_le_left _ _).trans (by linarith))
+      have hu := huc_f (s k) (hs_mem k) t ht hd
+      rw [Real.dist_eq] at hu; exact hu.le
+    have havg_s := nw_iid_avg_expectation_and_var hn_pos (hh_pos n) (X n) (hX_meas n) (hX_law n)
+      (hX_indep n) hf hf_nn (g := fun _ ↦ (1 : ℝ)) hK_nonneg hMK_le hK_cont.measurable
+      measurable_const (by simpa using hf_int) (s k)
+    have hmean_eq : (∫ x, K ((s k - x) / h n) * f x / h n) =
+        ∫ u, K u * f (s k - h n * u) := by
+      obtain ⟨_, _, hE1, hE2, _⟩ := havg_s
+      simp only [mul_one] at hE1 hE2
+      rw [← hE1, hE2, ← integral_const_mul]
+      refine integral_congr_ae (ae_of_all _ fun x ↦ ?_)
+      dsimp only; ring
+    have hbias_s : |(∫ x, K ((s k - x) / h n) * f x / h n) - f (s k)| ≤ ε / 6 := by
+      rw [hmean_eq]
+      have hc := hconv (h n) ⟨hh_pos n, hh_lt_h0⟩ (s k) (hs_mem k)
+      rwa [hK1, one_mul] at hc
+    refine Set.mem_iUnion₂.mpr ⟨k, hk_mem, ?_⟩
+    rw [Set.mem_ofPred_eq]
+    have htri : |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t - f t| ≤
+        |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t -
+            TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k)| +
+          |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k) -
+            (∫ x, K ((s k - x) / h n) * f x / h n)| +
+          |(∫ x, K ((s k - x) / h n) * f x / h n) - f (s k)| +
+          |f (s k) - f t| := by
+      have h1 := abs_sub_le
+        (TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t)
+        (TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k)) (f t)
+      have h2 := abs_sub_le
+        (TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k))
+        (∫ x, K ((s k - x) / h n) * f x / h n) (f t)
+      have h3 := abs_sub_le
+        (∫ x, K ((s k - x) / h n) * f x / h n) (f (s k)) (f t)
+      linarith
+    linarith
+  have hsingle : ∀ k ∈ Finset.range M,
+      P.real {ω | ε / 2 ≤
+        |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k) -
+          ∫ x, K ((s k - x) / h n) * f x / h n|} ≤
+        2 * Real.exp (-c₀ * ((n : ℝ) * h n)) := by
+    intro k _
+    let sk := s k
+    let mu : ℝ := ∫ x, K ((sk - x) / h n) * f x
+    let Y : Fin n → Ω → ℝ := fun i ω ↦
+      ((n : ℝ) * h n)⁻¹ * (K ((sk - X n i ω) / h n) - mu)
+    have hK_c_meas : Measurable fun x ↦ K ((sk - x) / h n) :=
+      hK_cont.measurable.comp ((measurable_const.sub measurable_id).div_const _)
+    have hg_meas : ∀ i : Fin n, Measurable fun ω ↦ K ((sk - X n i ω) / h n) :=
+      fun i ↦ hK_c_meas.comp (hX_meas n i)
+    have hg_bd : ∀ i ω, |K ((sk - X n i ω) / h n)| ≤ M_K := fun i ω ↦ by
+      rw [abs_of_nonneg (hK_nonneg _)]; exact hMK_le _
+    have hmu_bounds : 0 ≤ mu ∧ mu ≤ M_K := by
+      have hint_Kf : Integrable (fun x ↦ K ((sk - x) / h n) * f x) volume := by
+        refine (hf_int.const_mul M_K).mono'
+          ((hK_c_meas.aestronglyMeasurable).mul hf_cont.aestronglyMeasurable)
+          (ae_of_all _ fun x ↦ ?_)
+        rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (hK_nonneg _) (hf_nn x))]
+        exact mul_le_mul_of_nonneg_right (hMK_le _) (hf_nn x)
+      refine ⟨integral_nonneg fun x ↦ mul_nonneg (hK_nonneg _) (hf_nn x), ?_⟩
+      calc mu ≤ ∫ x, M_K * f x :=
+            integral_mono hint_Kf (hf_int.const_mul M_K)
+              fun x ↦ mul_le_mul_of_nonneg_right (hMK_le _) (hf_nn x)
+        _ = M_K := by rw [integral_const_mul, hf_int1, mul_one]
+    have hY_indep : iIndepFun Y P :=
+      (hX_indep n).comp (fun _ x ↦ ((n : ℝ) * h n)⁻¹ * (K ((sk - x) / h n) - mu))
+        fun _ ↦ (hK_c_meas.sub measurable_const).const_mul _
+    have hY_aem : ∀ i ∈ (Finset.univ : Finset (Fin n)), AEMeasurable (Y i) P :=
+      fun i _ ↦ ((hg_meas i).sub measurable_const).const_mul _ |>.aemeasurable
+    have hg_int : ∀ i : Fin n, Integrable (fun ω ↦ K ((sk - X n i ω) / h n)) P := fun i ↦
+      Integrable.of_bound (hg_meas i).aestronglyMeasurable M_K (ae_of_all _ (hg_bd i))
+    have hEX : ∀ i : Fin n, P[fun ω ↦ K ((sk - X n i ω) / h n)] = mu := by
+      intro i
+      have h1 : ∫ ω, K ((sk - X n i ω) / h n) ∂P =
+          ∫ x, K ((sk - x) / h n) ∂(P.map (X n i)) := by
+        refine (integral_map (hX_meas n i).aemeasurable
+          (f := fun x ↦ K ((sk - x) / h n)) ?_).symm
+        exact hK_c_meas.aestronglyMeasurable
+      rw [h1, hX_law n i, hf.integral_mul_eq (fun x ↦ K ((sk - x) / h n))]
+    have hY_mean : ∀ i ∈ (Finset.univ : Finset (Fin n)), P[Y i] = 0 := by
+      intro i _
+      change ∫ ω, ((n : ℝ) * h n)⁻¹ * (K ((sk - X n i ω) / h n) - mu) ∂P = 0
+      rw [integral_const_mul, integral_sub (hg_int i) (integrable_const mu),
+        hEX i, integral_const, smul_eq_mul]
+      simp [probReal_univ]
+    have hY_bd : ∀ i ∈ (Finset.univ : Finset (Fin n)),
+        ∀ᵐ ω ∂P, |Y i ω| ≤ ((n : ℝ) * h n)⁻¹ * M_K := by
+      intro i _
+      refine ae_of_all _ fun ω ↦ ?_
+      dsimp only [Y]
+      rw [abs_mul, abs_of_pos (inv_pos.mpr hnh_pos)]
+      refine mul_le_mul_of_nonneg_left ?_ (inv_pos.mpr hnh_pos).le
+      have h0 := hK_nonneg ((sk - X n i ω) / h n)
+      have h1 := hMK_le ((sk - X n i ω) / h n)
+      exact abs_le.mpr ⟨by linarith [hmu_bounds.2], by linarith [hmu_bounds.1]⟩
+    have hbern := Ch04.bernstein_inequality_two_sided hY_indep (s := Finset.univ)
+      (b := ((n : ℝ) * h n)⁻¹ * M_K) (ε := ε / 2) hY_aem hY_mean hY_bd (by linarith)
+    have hsum_eq : ∀ ω, ∑ i : Fin n, Y i ω =
+        TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) sk -
+          ∫ x, K ((sk - x) / h n) * f x / h n := by
+      intro ω
+      rw [TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+      dsimp only [Y]
+      rw [← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_fin,
+        nsmul_eq_mul, integral_div]
+      change ((n : ℝ) * h n)⁻¹ * ((∑ i : Fin n, K ((sk - X n i ω) / h n)) - (n : ℝ) * mu) =
+        ((n : ℝ) * h n)⁻¹ * (∑ i : Fin n, K ((sk - X n i ω) / h n)) - mu / h n
+      field_simp [(hh_pos n).ne', (Nat.cast_ne_zero.mpr hn_pos.ne')]
+    have hvar_sum : ∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P ≤
+        ((n : ℝ) * h n)⁻¹ * (max f_max 0 * kernelL2NormSq K) := by
+      have hterm : ∀ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P ≤
+          ((n : ℝ) * h n)⁻¹ ^ 2 * (max f_max 0 * h n * kernelL2NormSq K) := by
+        intro i
+        have hY_sq : (fun ω ↦ Y i ω ^ 2) = fun ω ↦
+            ((n : ℝ) * h n)⁻¹ ^ 2 * (K ((sk - X n i ω) / h n) - mu) ^ 2 := by
+          ext ω; dsimp only [Y]; ring
+        rw [hY_sq, integral_const_mul]
+        refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)
+        have h2_int : Integrable (fun ω ↦ K ((sk - X n i ω) / h n) ^ 2) P :=
+          Integrable.of_bound ((hg_meas i).pow_const 2).aestronglyMeasurable (M_K ^ 2)
+            (ae_of_all _ fun ω ↦ by
+              rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
+              exact pow_le_pow_left₀ (hK_nonneg _) (hMK_le _) 2)
+        have h_exp : (fun ω ↦ (K ((sk - X n i ω) / h n) - mu) ^ 2) = fun ω ↦
+            K ((sk - X n i ω) / h n) ^ 2 - (2 * mu) * K ((sk - X n i ω) / h n) + mu ^ 2 := by
+          ext ω; ring
+        have h_sub_le : ∫ ω, (K ((sk - X n i ω) / h n) - mu) ^ 2 ∂P ≤
+            ∫ ω, K ((sk - X n i ω) / h n) ^ 2 ∂P := by
+          have hsub_int : Integrable (fun ω ↦ K ((sk - X n i ω) / h n) ^ 2 -
+              (2 * mu) * K ((sk - X n i ω) / h n)) P :=
+            h2_int.sub ((hg_int i).const_mul (2 * mu))
+          rw [h_exp, integral_add hsub_int (integrable_const _),
+            integral_sub h2_int ((hg_int i).const_mul (2 * mu)),
+            integral_const_mul, hEX i, integral_const, smul_eq_mul]
+          simp only [probReal_univ, one_mul]
+          linarith [sq_nonneg mu]
+        have hE2 : ∫ ω, K ((sk - X n i ω) / h n) ^ 2 ∂P =
+            ∫ x, K ((sk - x) / h n) ^ 2 * f x := by
+          have h1 : ∫ ω, K ((sk - X n i ω) / h n) ^ 2 ∂P =
+              ∫ x, K ((sk - x) / h n) ^ 2 ∂(P.map (X n i)) := by
+            refine (integral_map (hX_meas n i).aemeasurable
+              (f := fun x ↦ K ((sk - x) / h n) ^ 2) ?_).symm
+            exact (hK_c_meas.pow_const 2).aestronglyMeasurable
+          rw [h1, hX_law n i, hf.integral_mul_eq (fun x ↦ K ((sk - x) / h n) ^ 2)]
+        have hint_K2 : Integrable (fun x ↦ K ((sk - x) / h n) ^ 2) volume := by
+          have h1 := hK2_int.comp_mul_left' (inv_ne_zero (hh_pos n).ne')
+          refine (h1.comp_sub_left sk).congr (ae_of_all _ fun x ↦ ?_)
+          dsimp only; rw [div_eq_inv_mul, mul_comm]
+        have hint_K2f : Integrable (fun x ↦ K ((sk - x) / h n) ^ 2 * f x) volume := by
+          refine (hint_K2.mul_const (max f_max 0)).mono'
+            (((hK_c_meas.pow_const 2).aestronglyMeasurable).mul hf_cont.aestronglyMeasurable)
+            (ae_of_all _ fun x ↦ ?_)
+          rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (sq_nonneg _) (hf_nn x))]
+          exact mul_le_mul_of_nonneg_left ((hf_le x).trans (le_max_left _ _)) (sq_nonneg _)
+        have hcomp_k2 : ∫ x, K ((sk - x) / h n) ^ 2 = h n * kernelL2NormSq K := by
+          have h1 : ∫ x, K ((sk - x) / h n) ^ 2 = ∫ v, K ((h n)⁻¹ * v) ^ 2 := by
+            rw [integral_sub_left_eq_self (fun x ↦ K (x / h n) ^ 2) volume sk]
+            congr 1; ext v; rw [div_eq_inv_mul]
+          have h2 := Measure.integral_comp_mul_left (fun v ↦ K v ^ 2) ((h n)⁻¹)
+          simp only [smul_eq_mul, inv_inv, abs_of_pos (hh_pos n)] at h2
+          rw [h1, h2]; rfl
+        refine h_sub_le.trans ?_
+        rw [hE2]
+        calc ∫ x, K ((sk - x) / h n) ^ 2 * f x
+            ≤ ∫ x, K ((sk - x) / h n) ^ 2 * max f_max 0 :=
+              integral_mono hint_K2f (hint_K2.mul_const _) fun x ↦
+                mul_le_mul_of_nonneg_left ((hf_le x).trans (le_max_left _ _)) (sq_nonneg _)
+          _ = max f_max 0 * h n * kernelL2NormSq K := by
+              rw [integral_mul_const, hcomp_k2]; ring
+      calc ∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P
+          ≤ ∑ _i : Fin n, ((n : ℝ) * h n)⁻¹ ^ 2 * (max f_max 0 * h n * kernelL2NormSq K) :=
+            Finset.sum_le_sum fun i _ ↦ hterm i
+        _ = (n : ℝ) * (((n : ℝ) * h n)⁻¹ ^ 2 * (max f_max 0 * h n * kernelL2NormSq K)) := by
+            rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+        _ = ((n : ℝ) * h n)⁻¹ * (max f_max 0 * kernelL2NormSq K) := by
+            field_simp [hnh_pos.ne', (hh_pos n).ne', (Nat.cast_ne_zero.mpr hn_pos.ne')]
+    have hset_eq : {ω | ε / 2 ≤
+        |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) sk -
+          ∫ x, K ((sk - x) / h n) * f x / h n|} =
+        {ω | ε / 2 ≤ |∑ i : Fin n, Y i ω|} := by
+      ext ω; simp only [Set.mem_ofPred_eq, hsum_eq ω]
+    rw [hset_eq]
+    refine hbern.trans ?_
+    refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) zero_le_two
+    have hden1_pos : 0 < 2 * ((∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P) +
+        ((n : ℝ) * h n)⁻¹ * M_K * (ε / 2) / 3) := by
+      have hvs_nn : 0 ≤ ∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P :=
+        Finset.sum_nonneg fun i _ ↦ integral_nonneg fun ω ↦ sq_nonneg _
+      have hb_pos : 0 < ((n : ℝ) * h n)⁻¹ * M_K * (ε / 2) / 3 := by positivity
+      linarith
+    have hden_le : 2 * ((∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P) +
+        ((n : ℝ) * h n)⁻¹ * M_K * (ε / 2) / 3) ≤ ((n : ℝ) * h n)⁻¹ * (2 * C_den) := by
+      have h1 : (∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P) +
+          ((n : ℝ) * h n)⁻¹ * M_K * (ε / 2) / 3 ≤ ((n : ℝ) * h n)⁻¹ * C_den := by
+        have hpos : 0 < ((n : ℝ) * h n)⁻¹ := inv_pos.mpr hnh_pos
+        dsimp only [C_den]
+        calc (∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P) + ((n : ℝ) * h n)⁻¹ * M_K * (ε / 2) / 3
+            = (∑ i : Fin n, ∫ ω, Y i ω ^ 2 ∂P) +
+                ((n : ℝ) * h n)⁻¹ * (M_K * (ε / 2) / 3) := by ring
+          _ ≤ ((n : ℝ) * h n)⁻¹ * (max f_max 0 * kernelL2NormSq K) +
+                ((n : ℝ) * h n)⁻¹ * (M_K * (ε / 2) / 3) := add_le_add hvar_sum le_rfl
+          _ ≤ ((n : ℝ) * h n)⁻¹ * (max f_max 0 * kernelL2NormSq K +
+                M_K * (ε / 2) / 3 + 1) := by
+              rw [← mul_add]
+              exact mul_le_mul_of_nonneg_left (by linarith) hpos.le
+      exact (mul_le_mul_of_nonneg_left h1 zero_le_two).trans_eq (by ring)
+    rw [neg_div, neg_mul, neg_le_neg_iff]
+    have h1 := div_le_div_of_nonneg_left (sq_nonneg (ε / 2)) hden1_pos hden_le
+    refine (le_of_eq ?_).trans h1
+    dsimp only [c₀]
+    have hden_ne : ((n : ℝ) * h n)⁻¹ * (2 * C_den) ≠ 0 :=
+      mul_ne_zero (inv_ne_zero hnh_pos.ne') (by positivity)
+    rw [eq_div_iff hden_ne]
+    calc (ε / 2) ^ 2 / (2 * C_den) * ((n : ℝ) * h n) * (((n : ℝ) * h n)⁻¹ * (2 * C_den))
+        = ((ε / 2) ^ 2 / (2 * C_den) * (2 * C_den)) *
+            ((n : ℝ) * h n * ((n : ℝ) * h n)⁻¹) := by ring
+      _ = (ε / 2) ^ 2 := by
+            rw [div_mul_cancel₀ _ (by positivity), mul_inv_cancel₀ hnh_pos.ne', mul_one]
+  have hunion : P.real {ω | ∃ t ∈ Set.Icc a b,
+      ε ≤ |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t - f t|} ≤
+      (M : ℝ) * (2 * Real.exp (-c₀ * ((n : ℝ) * h n))) := by
+    calc P.real {ω | ∃ t ∈ Set.Icc a b,
+          ε ≤ |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t - f t|}
+        ≤ P.real (⋃ k ∈ Finset.range M,
+            {ω | ε / 2 ≤ |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k) -
+              ∫ x, K ((s k - x) / h n) * f x / h n|}) :=
+          measureReal_mono hcover (measure_ne_top P _)
+      _ ≤ ∑ k ∈ Finset.range M, P.real {ω | ε / 2 ≤
+            |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) (s k) -
+              ∫ x, K ((s k - x) / h n) * f x / h n|} := measureReal_biUnion_finset_le _ _
+      _ ≤ ∑ _k ∈ Finset.range M, 2 * Real.exp (-c₀ * ((n : ℝ) * h n)) :=
+          Finset.sum_le_sum hsingle
+      _ = (M : ℝ) * (2 * Real.exp (-c₀ * ((n : ℝ) * h n))) := by
+          rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+  have hM_le : (M : ℝ) ≤ C_grid * (h n)⁻¹ ^ 2 := by
+    have hm1 : (M : ℝ) ≤ (b - a) / Δ + 2 := by
+      have hfl := Nat.floor_le (div_nonneg (sub_nonneg.mpr hab) hΔ_pos.le)
+      dsimp only [M]; push_cast; linarith
+    have hinv_Δ : Δ⁻¹ ≤ max (2 / δ_f) (6 * L₀ / ε) * (h n)⁻¹ ^ 2 := by
+      have hsq_ge : 1 ≤ (h n)⁻¹ ^ 2 := one_le_pow₀ hinv_gt1.le
+      rcases le_total (δ_f / 2) (ε * (h n) ^ 2 / (6 * L₀)) with hle | hle
+      · rw [show Δ = δ_f / 2 from min_eq_left hle, inv_div]
+        calc 2 / δ_f ≤ (2 / δ_f) * (h n)⁻¹ ^ 2 := le_mul_of_one_le_right (by positivity) hsq_ge
+          _ ≤ max (2 / δ_f) (6 * L₀ / ε) * (h n)⁻¹ ^ 2 :=
+              mul_le_mul_of_nonneg_right (le_max_left _ _) (sq_nonneg _)
+      · rw [show Δ = ε * (h n) ^ 2 / (6 * L₀) from min_eq_right hle, inv_div]
+        have heq : 6 * L₀ / (ε * (h n) ^ 2) = (6 * L₀ / ε) * (h n)⁻¹ ^ 2 := by
+          field_simp [(hh_pos n).ne', hε.ne']
+        rw [heq]
+        exact mul_le_mul_of_nonneg_right (le_max_right _ _) (sq_nonneg _)
+    have hmul_ba : (b - a) / Δ ≤ (b - a) * max (2 / δ_f) (6 * L₀ / ε) * (h n)⁻¹ ^ 2 := by
+      rw [div_eq_mul_inv, mul_assoc]
+      exact mul_le_mul_of_nonneg_left hinv_Δ (sub_nonneg.mpr hab)
+    have h2 : (2 : ℝ) ≤ 2 * (h n)⁻¹ ^ 2 :=
+      le_mul_of_one_le_right zero_le_two (one_le_pow₀ hinv_gt1.le)
+    dsimp only [C_grid]
+    linarith
+  have hexp_le : (h n)⁻¹ ^ 2 * Real.exp (-c₀ * ((n : ℝ) * h n)) ≤ h n := by
+    have hlog_eq : Real.exp (Real.log ((h n)⁻¹)) = (h n)⁻¹ :=
+      Real.exp_log (inv_pos.mpr (hh_pos n))
+    have hsq_exp : (h n)⁻¹ ^ 2 = Real.exp (2 * Real.log ((h n)⁻¹)) := by
+      calc (h n)⁻¹ ^ 2 = Real.exp (Real.log ((h n)⁻¹)) ^ 2 := by rw [hlog_eq]
+        _ = Real.exp (2 * Real.log ((h n)⁻¹)) := by
+            rw [← Real.exp_natCast_mul]; push_cast; rfl
+    rw [hsq_exp, ← Real.exp_add]
+    have hexp_arg : 2 * Real.log ((h n)⁻¹) + (-c₀ * ((n : ℝ) * h n)) ≤ -Real.log ((h n)⁻¹) := by
+      have hm := mul_le_mul_of_nonneg_left hlog_n hc₀_pos.le
+      rw [show c₀ * (3 / c₀) = 3 by field_simp [hc₀_pos.ne'],
+        show c₀ * ((n : ℝ) * h n / Real.log ((h n)⁻¹)) =
+          c₀ * ((n : ℝ) * h n) / Real.log ((h n)⁻¹) by ring,
+        le_div_iff₀ hlog_pos] at hm
+      linarith
+    refine (Real.exp_le_exp.mpr hexp_arg).trans_eq ?_
+    rw [Real.exp_neg, hlog_eq, inv_inv]
+  have htot : (M : ℝ) * (2 * Real.exp (-c₀ * ((n : ℝ) * h n))) < η := by
+    calc (M : ℝ) * (2 * Real.exp (-c₀ * ((n : ℝ) * h n)))
+        ≤ (C_grid * (h n)⁻¹ ^ 2) * (2 * Real.exp (-c₀ * ((n : ℝ) * h n))) :=
+          mul_le_mul_of_nonneg_right hM_le (by positivity)
+      _ = (2 * C_grid) * ((h n)⁻¹ ^ 2 * Real.exp (-c₀ * ((n : ℝ) * h n))) := by ring
+      _ ≤ (2 * C_grid) * h n := mul_le_mul_of_nonneg_left hexp_le (by positivity)
+      _ < (2 * C_grid) * (η / (2 * C_grid)) := mul_lt_mul_of_pos_left hh_lt_η (by positivity)
+      _ = η := by field_simp [hCgrid_pos.ne']
+  exact hunion.trans_lt htot
+
+/-- **Integrated Random-Design Conditional MISE Expansion for Nadaraya–Watson**
+(Wasserman, Theorem 20.21): under `h_n → 0` and `n h_n / log(1 / h_n) → ∞` with `f > 0` on
+`[a, b]`, `∫_a^b nwCondMSE K h_n r σ X t` concentrates around
+`nwAsympMISE r' r'' f f' K a b σ n h_n` at relative error `o_P(h_n⁴ + (n h_n)⁻¹)`, converges in
+probability to `0`, and has ratio converging in probability to `1` when the asymptotic bias
+and noise coefficients are nonzero and `a < b`. -/
+theorem nadarayaWatson_randomDesign_condMISE_asymptotic
+    {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {K f f' r r' r'' : ℝ → ℝ} {L_K f_max : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1) (hK_symm : ∫ z, z * K z = 0)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf : TauCeti.HasDensity ν volume f) (hf_deriv : ∀ u, HasDerivAt f (f' u) u)
+    (hcont_f' : Continuous f') (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max)
+    (hr' : ∀ u, HasDerivAt r (r' u) u) (hr'' : ∀ u, HasDerivAt r' (r'' u) u)
+    (hcont_r'' : Continuous r'') (hr2_int : Integrable (fun x ↦ f x * r x ^ 2) volume)
+    (X : (n : ℕ) → Fin n → Ω → ℝ) (hX_meas : ∀ n i, Measurable (X n i))
+    (hX_law : ∀ n i, P.map (X n i) = ν) (hX_indep : ∀ n, iIndepFun (X n) P)
+    (h : ℕ → ℝ) (hh_pos : ∀ n, 0 < h n) (hh_zero : Tendsto h atTop (𝓝 0))
+    (hlog : Tendsto (fun n : ℕ ↦ (n : ℝ) * h n / Real.log ((h n)⁻¹)) atTop atTop)
+    {a b : ℝ} (hab : a ≤ b) (σ : ℝ) (hf_pos : ∀ t ∈ Set.Icc a b, 0 < f t) :
+    (∀ ε > 0, Tendsto (fun n : ℕ ↦ P.real {ω | ε ≤
+        |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+            nwAsympMISE r' r'' f f' K a b σ n (h n)| /
+          (h n ^ 4 + ((n : ℝ) * h n)⁻¹)}) atTop (𝓝 0)) ∧
+      (∀ ε > 0, Tendsto (fun n : ℕ ↦ P.real {ω | ε ≤
+          ∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t}) atTop (𝓝 0)) ∧
+      (0 < ∫ t in a..b, (r'' t + 2 * r' t * f' t / f t) ^ 2 → 0 < σ → a < b →
+        ∀ ε > 0, Tendsto (fun n : ℕ ↦ P.real {ω | ε ≤
+          |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) /
+            nwAsympMISE r' r'' f f' K a b σ n (h n) - 1|}) atTop (𝓝 0)) := by
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  have hK_cont := hK_props.1
+  have hRK_pos : 0 < kernelL2NormSq K := hK_props.2.2.2.2.2.2.2.2.1
+  have hf_cont : Continuous f := continuous_iff_continuousAt.mpr fun x ↦ (hf_deriv x).continuousAt
+  have hr_cont : Continuous r := continuous_iff_continuousAt.mpr fun x ↦ (hr' x).continuousAt
+  have hr'_cont : Continuous r' := continuous_iff_continuousAt.mpr fun x ↦ (hr'' x).continuousAt
+  have hnh_top : Tendsto (fun n : ℕ ↦ (n : ℝ) * h n) atTop atTop := by
+    rw [tendsto_atTop_atTop]
+    intro C
+    have h1 : ∀ᶠ n : ℕ in atTop, h n < (Real.exp 1)⁻¹ :=
+      hh_zero.eventually (Iio_mem_nhds (inv_pos.mpr (Real.exp_pos 1)))
+    have h2 : ∀ᶠ n : ℕ in atTop, max C 1 ≤ (n : ℝ) * h n / Real.log ((h n)⁻¹) :=
+      hlog.eventually_ge_atTop (max C 1)
+    obtain ⟨N, hN⟩ := (h1.and h2).exists_forall_of_atTop
+    refine ⟨N, fun n hn ↦ ?_⟩
+    obtain ⟨hh_exp, hq_ge⟩ := hN n hn
+    have hinv_exp : Real.exp 1 < (h n)⁻¹ := (lt_inv_comm₀ (hh_pos n) (Real.exp_pos 1)).mp hh_exp
+    have hlog_gt1 : 1 < Real.log ((h n)⁻¹) := by
+      have hlt := Real.log_lt_log (Real.exp_pos 1) hinv_exp
+      rwa [Real.log_exp] at hlt
+    have hlog_pos : 0 < Real.log ((h n)⁻¹) := zero_lt_one.trans hlog_gt1
+    have hm := mul_le_mul_of_nonneg_right hq_ge hlog_pos.le
+    rw [div_mul_cancel₀ _ hlog_pos.ne'] at hm
+    have hle_mul : max C 1 ≤ max C 1 * Real.log ((h n)⁻¹) :=
+      le_mul_of_one_le_right (by positivity) hlog_gt1.le
+    exact (le_max_left C 1).trans (hle_mul.trans hm)
+  obtain ⟨t_min, htmin_mem, htmin⟩ := isCompact_Icc.exists_isMinOn
+    ⟨a, Set.left_mem_Icc.mpr hab⟩ hf_cont.continuousOn
+  let f_min : ℝ := f t_min
+  have hfmin_pos : 0 < f_min := hf_pos t_min htmin_mem
+  have hf_ge_min : ∀ t ∈ Set.Icc a b, f_min ≤ f t := fun t ht ↦ htmin ht
+  let mB0 : ℝ → ℝ := fun s ↦ (1 / 2) * kernelSecondMoment K * (r'' s * f s + 2 * r' s * f' s)
+  have hmB0_cont : Continuous mB0 := by dsimp only [mB0]; fun_prop
+  obtain ⟨t_max, _, htmax⟩ := isCompact_Icc.exists_isMaxOn
+    ⟨a, Set.left_mem_Icc.mpr hab⟩ (continuous_abs.comp hmB0_cont).continuousOn
+  let M_B : ℝ := |mB0 t_max| + 1
+  have hMB_pos : 0 < M_B := by positivity
+  have hmB_le : ∀ t ∈ Set.Icc a b, |mB0 t| ≤ M_B :=
+    fun t ht ↦ (show |mB0 t| ≤ |mB0 t_max| from htmax ht).trans (by dsimp only [M_B]; linarith)
+  have hasymp_eq_int : ∀ n : ℕ, 0 < n →
+      nwAsympMISE r' r'' f f' K a b σ n (h n) =
+        ∫ t in a..b, ((mB0 t * h n ^ 2) ^ 2 / f t ^ 2 +
+          σ ^ 2 * (kernelL2NormSq K * f t) / ((n : ℝ) * h n * f t ^ 2)) := by
+    intro n hn_pos
+    have hnh_pos : 0 < (n : ℝ) * h n := mul_pos (Nat.cast_pos.mpr hn_pos) (hh_pos n)
+    have hcon_b : ContinuousOn (fun t ↦ (r'' t + 2 * r' t * f' t / f t) ^ 2) (Set.Icc a b) := by
+      have hdiv : ContinuousOn (fun t ↦ 2 * r' t * f' t / f t) (Set.Icc a b) :=
+        (by fun_prop : Continuous fun t ↦ 2 * r' t * f' t).continuousOn.div hf_cont.continuousOn
+          fun t ht ↦ (hf_pos t ht).ne'
+      exact ((hcont_r''.continuousOn.add hdiv).pow 2)
+    have hcon_v : ContinuousOn (fun t ↦ (f t)⁻¹) (Set.Icc a b) :=
+      hf_cont.continuousOn.inv₀ fun t ht ↦ (hf_pos t ht).ne'
+    have hi_b : IntervalIntegrable (fun t ↦ (r'' t + 2 * r' t * f' t / f t) ^ 2) volume a b :=
+      hcon_b.intervalIntegrable_of_Icc hab
+    have hi_v : IntervalIntegrable (fun t ↦ (f t)⁻¹) volume a b :=
+      hcon_v.intervalIntegrable_of_Icc hab
+    have hpt : Set.EqOn
+        (fun t ↦ (mB0 t * h n ^ 2) ^ 2 / f t ^ 2 +
+          σ ^ 2 * (kernelL2NormSq K * f t) / ((n : ℝ) * h n * f t ^ 2))
+        (fun t ↦ (1 / 4) * kernelSecondMoment K ^ 2 * (r'' t + 2 * r' t * f' t / f t) ^ 2 *
+            h n ^ 4 +
+          (σ ^ 2 * kernelL2NormSq K / ((n : ℝ) * h n)) * (f t)⁻¹) (Set.uIcc a b) := by
+      intro t ht
+      rw [Set.uIcc_of_le hab] at ht
+      have hft_ne : f t ≠ 0 := (hf_pos t ht).ne'
+      dsimp only [mB0]
+      field_simp [hft_ne, hnh_pos.ne']; ring
+    rw [intervalIntegral.integral_congr hpt,
+      intervalIntegral.integral_add
+        ((hi_b.const_mul _).mul_const _) (hi_v.const_mul _),
+      intervalIntegral.integral_mul_const, intervalIntegral.integral_const_mul,
+      intervalIntegral.integral_const_mul]
+    rfl
+  have hrel : ∀ ε > 0, Tendsto (fun n : ℕ ↦ P.real {ω | ε ≤
+      |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n)| /
+        (h n ^ 4 + ((n : ℝ) * h n)⁻¹)}) atTop (𝓝 0) := by
+    intro ε hε
+    rw [Metric.tendsto_atTop]
+    intro δ hδ
+    let C_D : ℝ :=
+      10 * M_B ^ 2 / f_min ^ 3 + 10 * σ ^ 2 * kernelL2NormSq K / f_min ^ 2 + 1
+    have hCD_pos : 0 < C_D := by positivity
+    let δ_D : ℝ := min (f_min / 2) (ε / (3 * C_D * (b - a + 1)))
+    let η_B : ℝ := ε / (3 * (4 / f_min ^ 2 + 1))
+    let η_V : ℝ := ε / (3 * (4 * σ ^ 2 / f_min ^ 2 + 1))
+    have hδD_pos : 0 < δ_D := lt_min (by linarith) (by positivity)
+    have hηB_pos : 0 < η_B := by positivity
+    have hηV_pos : 0 < η_V := by positivity
+    obtain ⟨N_D, hN_D⟩ := Metric.tendsto_atTop.mp (kde_uniform_consistent_Icc hK_nonneg hK_lip hK1
+      hK_second hK_decay hf hf_cont hf_nn hf_le hab X hX_meas hX_law hX_indep h hh_pos hh_zero
+      hlog δ_D hδD_pos) (δ / 4) (by linarith)
+    obtain ⟨N_B, hN_B⟩ := nw_bias_num_sq_fluct_unif_bound hK_nonneg hK_lip hK1 hK_symm hK_second
+      hK_decay hf hf_deriv hcont_f' hf_nn hf_le hr' hr'' hcont_r'' hr2_int hab X hX_meas
+      hX_law hX_indep h hh_pos hh_zero hnh_top
+      (η_B * (δ / 4) / (b - a + 1)) (by positivity)
+    obtain ⟨N_V, hN_V⟩ := nw_var_num_fluct_unif_bound hK_nonneg hK_lip hK1 hK_second
+      hK_decay hf hf_cont hf_nn hf_le hab X hX_meas hX_law hX_indep h hh_pos hh_zero hnh_top
+      (η_V * (δ / 4) / (b - a + 1)) (by positivity)
+    obtain ⟨N_nh, hN_nh⟩ := (hnh_top.eventually_ge_atTop 1).exists_forall_of_atTop
+    refine ⟨max N_nh (max N_D (max N_B N_V)), fun n hn ↦ ?_⟩
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg]
+    have hnh_1 : 1 ≤ (n : ℝ) * h n := hN_nh n ((le_max_left _ _).trans hn)
+    have hn_pos : 0 < n := by
+      by_contra h0; simp only [Nat.not_lt, Nat.le_zero] at h0
+      rw [h0] at hnh_1; norm_num at hnh_1
+    have hn_D : N_D ≤ n := ((le_max_left _ _).trans (le_max_right _ _)).trans hn
+    have hn_B : N_B ≤ n :=
+      ((le_max_left _ _).trans ((le_max_right _ _).trans (le_max_right _ _))).trans hn
+    have hn_V : N_V ≤ n :=
+      ((le_max_right _ _).trans ((le_max_right _ _).trans (le_max_right _ _))).trans hn
+    set ρ := h n ^ 4 + ((n : ℝ) * h n)⁻¹
+    have hρ_pos : 0 < ρ :=
+      add_pos_of_pos_of_nonneg (pow_pos (hh_pos n) 4)
+        (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg n) (hh_pos n).le))
+    let G_B : Ω → ℝ → ℝ := fun ω t ↦
+      |nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t ^ 2 - (mB0 t * h n ^ 2) ^ 2| / ρ
+    let G_V : Ω → ℝ → ℝ := fun ω t ↦
+      |nwVarNumEmp K (h n) (fun i ↦ X n i ω) t - kernelL2NormSq K * f t|
+    let B_D : Set Ω := {ω | ∃ t ∈ Set.Icc a b,
+      δ_D ≤ |TauCeti.finiteKernelDensityEstimator K (h n) (fun i ↦ X n i ω) t - f t|}
+    let B_B : Set Ω := {ω | η_B ≤ ∫ t in Set.Icc a b, G_B ω t}
+    let B_V : Set Ω := {ω | η_V ≤ ∫ t in Set.Icc a b, G_V ω t}
+    have hsub : {ω | ε ≤ |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n)| / ρ} ⊆
+        B_D ∪ B_B ∪ B_V := by
+      intro ω hω
+      by_contra hnot
+      simp only [Set.mem_union, Set.mem_ofPred_eq, B_D, B_B, B_V, not_or, not_le,
+        not_exists, not_and] at hnot
+      obtain ⟨⟨hD_ok, hB_ok⟩, hV_ok⟩ := hnot
+      have hden_pos : ∀ t ∈ Set.Icc a b, 0 < nwDenomEmp K (h n) (fun i ↦ X n i ω) t := by
+        intro t ht
+        have hdt := (hD_ok t ht).le
+        rw [← nwDenomEmp_eq_kde] at hdt
+        linarith [(abs_le.mp (hdt.trans (min_le_left _ _))).1, hf_ge_min t ht]
+      have hD_cont : Continuous fun t ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t := by
+        have heq : (fun t ↦ nwDenomEmp K (h n) (fun i ↦ X n i ω) t) =
+            fun t ↦ ((n : ℝ) * h n)⁻¹ * ∑ i : Fin n, K ((t - X n i ω) / h n) := by
+          ext t
+          rw [nwDenomEmp, TauCeti.finiteKernelDensityEstimator_eq_mul_sum, Fintype.card_fin]
+        rw [heq]
+        refine continuous_const.mul (continuous_finsetSum _ fun i _ ↦ ?_)
+        exact hK_cont.comp ((continuous_id.sub continuous_const).div_const _)
+      have hB_cont : Continuous fun t ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t := by
+        have heq : (fun t ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t) =
+            fun t ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+              (h n)⁻¹ * (K ((t - X n i ω) / h n) * (r (X n i ω) - r t)) :=
+          funext fun t ↦ nwBiasNumEmp_eq_avg K (h n) r (fun i ↦ X n i ω) t
+        rw [heq]
+        refine continuous_const.mul (continuous_finsetSum _ fun i _ ↦ ?_)
+        refine continuous_const.mul
+          ((hK_cont.comp ((continuous_id.sub continuous_const).div_const _)).mul ?_)
+        exact continuous_const.sub hr_cont
+      have hV_cont : Continuous fun t ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t := by
+        have heq : (fun t ↦ nwVarNumEmp K (h n) (fun i ↦ X n i ω) t) =
+            fun t ↦ (n : ℝ)⁻¹ * ∑ i : Fin n, (h n)⁻¹ * (K ((t - X n i ω) / h n) ^ 2 * 1) :=
+          funext fun t ↦ nwVarNumEmp_eq_avg K (h n) (fun i ↦ X n i ω) t
+        rw [heq]
+        refine continuous_const.mul (continuous_finsetSum _ fun i _ ↦ ?_)
+        exact continuous_const.mul
+          (((hK_cont.comp ((continuous_id.sub continuous_const).div_const _)).pow 2).mul
+            continuous_const)
+      have hmse_cont : ContinuousOn (fun t ↦ nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t)
+          (Set.Icc a b) := by
+        let expr : ℝ → ℝ := fun t ↦
+          (nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t /
+            nwDenomEmp K (h n) (fun i ↦ X n i ω) t) ^ 2 +
+            σ ^ 2 * nwVarNumEmp K (h n) (fun i ↦ X n i ω) t /
+              (((n : ℝ) * h n) * nwDenomEmp K (h n) (fun i ↦ X n i ω) t ^ 2)
+        have hexpr_cont : ContinuousOn expr (Set.Icc a b) := by
+          have hc1 : ContinuousOn (fun t ↦ nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t /
+              nwDenomEmp K (h n) (fun i ↦ X n i ω) t) (Set.Icc a b) :=
+            hB_cont.continuousOn.div hD_cont.continuousOn fun t ht ↦ (hden_pos t ht).ne'
+          have hc2 : ContinuousOn (fun t ↦ σ ^ 2 * nwVarNumEmp K (h n) (fun i ↦ X n i ω) t /
+              (((n : ℝ) * h n) * nwDenomEmp K (h n) (fun i ↦ X n i ω) t ^ 2)) (Set.Icc a b) :=
+            (continuous_const.mul hV_cont).continuousOn.div
+              ((continuous_const.mul (hD_cont.pow 2)).continuousOn)
+              fun t ht ↦ mul_ne_zero (by linarith) (pow_ne_zero 2 (hden_pos t ht).ne')
+          exact (hc1.pow 2).add hc2
+        refine hexpr_cont.congr fun t ht ↦ ?_
+        exact (nwCondMSE_eq_of_denom_pos hn_pos (hh_pos n) K r σ _ t (hden_pos t ht)).2.2
+      let asympFn : ℝ → ℝ := fun t ↦
+        (mB0 t * h n ^ 2) ^ 2 / f t ^ 2 +
+          σ ^ 2 * (kernelL2NormSq K * f t) / ((n : ℝ) * h n * f t ^ 2)
+      have hasymp_cont : ContinuousOn asympFn (Set.Icc a b) := by
+        have hc1 : ContinuousOn (fun t ↦ (mB0 t * h n ^ 2) ^ 2 / f t ^ 2) (Set.Icc a b) :=
+          ((hmB0_cont.mul continuous_const).pow 2).continuousOn.div
+            (hf_cont.pow 2).continuousOn fun t ht ↦ pow_ne_zero 2 (hf_pos t ht).ne'
+        have hc2 : ContinuousOn (fun t ↦
+            σ ^ 2 * (kernelL2NormSq K * f t) / ((n : ℝ) * h n * f t ^ 2)) (Set.Icc a b) :=
+          ((continuous_const.mul (continuous_const.mul hf_cont))).continuousOn.div
+            (continuous_const.mul (hf_cont.pow 2)).continuousOn
+            fun t ht ↦ mul_ne_zero (by linarith) (pow_ne_zero 2 (hf_pos t ht).ne')
+        exact hc1.add hc2
+      have hi_mse : IntervalIntegrable
+          (fun t ↦ nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) volume a b :=
+        hmse_cont.intervalIntegrable_of_Icc hab
+      have hi_as : IntervalIntegrable asympFn volume a b :=
+        hasymp_cont.intervalIntegrable_of_Icc hab
+      have hdiff_cont : ContinuousOn (fun t ↦
+          |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asympFn t| / ρ) (Set.Icc a b) :=
+        ((continuous_abs.comp_continuousOn (hmse_cont.sub hasymp_cont)).div_const ρ)
+      have hGB_cont : ContinuousOn (G_B ω) (Set.Icc a b) := by
+        have hG : Continuous (G_B ω) :=
+          (((hB_cont.pow 2).sub ((hmB0_cont.mul continuous_const).pow 2)).abs).div_const ρ
+        exact hG.continuousOn
+      have hGV_cont : ContinuousOn (G_V ω) (Set.Icc a b) := by
+        have hG : Continuous (G_V ω) :=
+          (hV_cont.sub (continuous_const.mul hf_cont)).abs
+        exact hG.continuousOn
+      have hrhs_cont : ContinuousOn (fun t ↦
+          (4 / f_min ^ 2) * G_B ω t + (4 * σ ^ 2 / f_min ^ 2) * G_V ω t +
+            C_D * δ_D) (Set.Icc a b) :=
+        (((continuousOn_const.mul hGB_cont).add (continuousOn_const.mul hGV_cont)).add
+          continuousOn_const)
+      have hpt_err : ∀ t ∈ Set.Icc a b,
+          |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asympFn t| / ρ ≤
+            (4 / f_min ^ 2) * G_B ω t + (4 * σ ^ 2 / f_min ^ 2) * G_V ω t + C_D * δ_D := by
+        intro t ht
+        have hdt := (hD_ok t ht).le
+        rw [← nwDenomEmp_eq_kde] at hdt
+        have hmse := (nwCondMSE_eq_of_denom_pos hn_pos (hh_pos n) K r σ _ t (hden_pos t ht)).2.2
+        have hm_sq : (mB0 t * h n ^ 2) ^ 2 ≤ M_B ^ 2 * ρ := by
+          calc (mB0 t * h n ^ 2) ^ 2 = mB0 t ^ 2 * h n ^ 4 := by ring
+            _ ≤ M_B ^ 2 * ρ := mul_le_mul
+                (by have := hmB_le t ht; nlinarith [sq_abs (mB0 t), abs_nonneg (mB0 t)])
+                (by dsimp only [ρ]
+                    linarith [inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg n) (hh_pos n).le)])
+                (by positivity) (by positivity)
+        have herr := nw_condMSE_err_bound
+          (D := nwDenomEmp K (h n) (fun i ↦ X n i ω) t)
+          (B := nwBiasNumEmp K (h n) r (fun i ↦ X n i ω) t)
+          (V := nwVarNumEmp K (h n) (fun i ↦ X n i ω) t)
+          (m_B := mB0 t * h n ^ 2) (f_t := f t) (R_K := kernelL2NormSq K) (σ := σ)
+          (nh := (n : ℝ) * h n) (ρ := ρ) (f_min := f_min) (M_B := M_B)
+          hfmin_pos (hf_ge_min t ht) (hdt.trans (min_le_left _ _)) hm_sq
+          (by linarith) hρ_pos (by dsimp only [ρ]; linarith [sq_nonneg (h n ^ 2)]) hRK_pos.le
+        rw [hmse, div_pow]
+        have hC_D : (10 * M_B ^ 2 / f_min ^ 3 + 10 * σ ^ 2 * kernelL2NormSq K / f_min ^ 2) *
+            |nwDenomEmp K (h n) (fun i ↦ X n i ω) t - f t| ≤ C_D * δ_D :=
+          mul_le_mul (by dsimp only [C_D]; linarith) hdt (abs_nonneg _) hCD_pos.le
+        dsimp only [asympFn, G_B, G_V]
+        linarith
+      have h_int_err : |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n)| / ρ ≤
+          (4 / f_min ^ 2) * (∫ t in Set.Icc a b, G_B ω t) +
+            (4 * σ ^ 2 / f_min ^ 2) * (∫ t in Set.Icc a b, G_V ω t) +
+            (b - a) * (C_D * δ_D) := by
+        rw [hasymp_eq_int n hn_pos, ← intervalIntegral.integral_sub hi_mse hi_as]
+        have h1 : |∫ t in a..b, (nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asympFn t)| / ρ ≤
+            ∫ t in Set.Icc a b, |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asympFn t| / ρ := by
+          refine (div_le_div_of_nonneg_right
+            (intervalIntegral.abs_integral_le_integral_abs (μ := volume) hab) hρ_pos.le).trans_eq ?_
+          rw [← intervalIntegral.integral_div, intervalIntegral.integral_of_le hab,
+            ← integral_Icc_eq_integral_Ioc]
+        have hmono : ∫ t in Set.Icc a b,
+            |nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t - asympFn t| / ρ ≤
+            ∫ t in Set.Icc a b, ((4 / f_min ^ 2) * G_B ω t +
+              (4 * σ ^ 2 / f_min ^ 2) * G_V ω t + C_D * δ_D) :=
+          setIntegral_mono_on hdiff_cont.integrableOn_Icc hrhs_cont.integrableOn_Icc
+            measurableSet_Icc hpt_err
+        have hiB : IntegrableOn (fun t ↦ (4 / f_min ^ 2) * G_B ω t) (Set.Icc a b) :=
+          hGB_cont.integrableOn_Icc.const_mul _
+        have hiV : IntegrableOn (fun t ↦ (4 * σ ^ 2 / f_min ^ 2) * G_V ω t) (Set.Icc a b) :=
+          hGV_cont.integrableOn_Icc.const_mul _
+        have hiBV : IntegrableOn
+            (fun t ↦ (4 / f_min ^ 2) * G_B ω t + (4 * σ ^ 2 / f_min ^ 2) * G_V ω t)
+            (Set.Icc a b) := hiB.add hiV
+        have hiC : IntegrableOn (fun _ : ℝ ↦ C_D * δ_D) (Set.Icc a b) :=
+          integrableOn_const (by rw [Real.volume_Icc]; exact ENNReal.ofReal_lt_top.ne)
+        have hrhs_eq : ∫ t in Set.Icc a b, ((4 / f_min ^ 2) * G_B ω t +
+              (4 * σ ^ 2 / f_min ^ 2) * G_V ω t + C_D * δ_D) =
+            (4 / f_min ^ 2) * (∫ t in Set.Icc a b, G_B ω t) +
+              (4 * σ ^ 2 / f_min ^ 2) * (∫ t in Set.Icc a b, G_V ω t) +
+              (b - a) * (C_D * δ_D) := by
+          rw [integral_add hiBV hiC, integral_add hiB hiV,
+            integral_const_mul, integral_const_mul, setIntegral_const,
+            Real.volume_real_Icc_of_le hab, smul_eq_mul]
+        exact h1.trans (hmono.trans_eq hrhs_eq)
+      have ht1 : (4 / f_min ^ 2) * (∫ t in Set.Icc a b, G_B ω t) < ε / 3 := by
+        have hlt := mul_lt_mul_of_pos_left hB_ok (show 0 < 4 / f_min ^ 2 + 1 by positivity)
+        have hnn : 0 ≤ ∫ t in Set.Icc a b, G_B ω t :=
+          setIntegral_nonneg measurableSet_Icc fun _ _ ↦ div_nonneg (abs_nonneg _) hρ_pos.le
+        have hle := mul_le_mul_of_nonneg_right
+          (show 4 / f_min ^ 2 ≤ 4 / f_min ^ 2 + 1 by linarith) hnn
+        have hpos : 0 < 4 / f_min ^ 2 + 1 := by positivity
+        refine (hle.trans_lt hlt).trans_le ?_
+        dsimp only [η_B]; exact le_of_eq (by field_simp [hpos.ne'])
+      have ht2 : (4 * σ ^ 2 / f_min ^ 2) * (∫ t in Set.Icc a b, G_V ω t) < ε / 3 := by
+        have hlt := mul_lt_mul_of_pos_left hV_ok (show 0 < 4 * σ ^ 2 / f_min ^ 2 + 1 by positivity)
+        have hnn : 0 ≤ ∫ t in Set.Icc a b, G_V ω t :=
+          setIntegral_nonneg measurableSet_Icc fun _ _ ↦ abs_nonneg _
+        have hle := mul_le_mul_of_nonneg_right
+          (show 4 * σ ^ 2 / f_min ^ 2 ≤ 4 * σ ^ 2 / f_min ^ 2 + 1 by linarith) hnn
+        have hpos : 0 < 4 * σ ^ 2 / f_min ^ 2 + 1 := by positivity
+        refine (hle.trans_lt hlt).trans_le ?_
+        dsimp only [η_V]; exact le_of_eq (by field_simp [hpos.ne'])
+      have ht3 : (b - a) * (C_D * δ_D) ≤ ε / 3 := by
+        have hle1 : (b - a) * (C_D * δ_D) ≤ (b - a + 1) * (C_D * (ε / (3 * C_D * (b - a + 1)))) :=
+          mul_le_mul (by linarith) (mul_le_mul_of_nonneg_left (min_le_right _ _) hCD_pos.le)
+            (by positivity) (by linarith [sub_nonneg.mpr hab])
+        have hba_pos : 0 < b - a + 1 := by linarith [sub_nonneg.mpr hab]
+        refine hle1.trans_eq ?_; field_simp [hCD_pos.ne', hba_pos.ne']
+      rw [Set.mem_ofPred_eq] at hω
+      linarith
+    have hPD : P.real B_D < δ / 4 := by
+      have h1 := hN_D n hn_D
+      rwa [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at h1
+    have hGB_meas : Measurable (Function.uncurry G_B) := by
+      change Measurable fun p : Ω × ℝ ↦
+        |((n : ℝ)⁻¹ * ∑ i : Fin n,
+          (h n)⁻¹ * (K ((p.2 - X n i p.1) / h n) * (r (X n i p.1) - r p.2))) ^ 2 -
+          (mB0 p.2 * h n ^ 2) ^ 2| / ρ
+      have hm_B : Measurable fun p : Ω × ℝ ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+          (h n)⁻¹ * (K ((p.2 - X n i p.1) / h n) * (r (X n i p.1) - r p.2)) := by
+        refine Measurable.const_mul (Finset.measurable_sum _ fun i _ ↦ ?_) _
+        refine Measurable.const_mul ?_ _
+        exact (hK_cont.measurable.comp ((measurable_snd.sub
+          ((hX_meas n i).comp measurable_fst)).div_const _)).mul
+          ((hr_cont.measurable.comp ((hX_meas n i).comp measurable_fst)).sub
+            (hr_cont.measurable.comp measurable_snd))
+      exact (continuous_abs.measurable.comp ((hm_B.pow_const 2).sub
+        (((hmB0_cont.measurable.comp measurable_snd).mul_const
+          (h n ^ 2)).pow_const 2))).div_const ρ
+    have hGV_meas : Measurable (Function.uncurry G_V) := by
+      change Measurable fun p : Ω × ℝ ↦
+        |((n : ℝ)⁻¹ * ∑ i : Fin n,
+          (h n)⁻¹ * K ((p.2 - X n i p.1) / h n) ^ 2) - kernelL2NormSq K * f p.2|
+      have hm_V : Measurable fun p : Ω × ℝ ↦ (n : ℝ)⁻¹ * ∑ i : Fin n,
+          (h n)⁻¹ * K ((p.2 - X n i p.1) / h n) ^ 2 := by
+        refine Measurable.const_mul (Finset.measurable_sum _ fun i _ ↦ ?_) _
+        exact Measurable.const_mul
+          ((hK_cont.measurable.comp ((measurable_snd.sub
+            ((hX_meas n i).comp measurable_fst)).div_const _)).pow_const 2) _
+      exact continuous_abs.measurable.comp
+        (hm_V.sub ((hf_cont.measurable.comp measurable_snd).const_mul _))
+    have hPB : P.real B_B ≤ δ / 4 := by
+      have hmk := ennreal_markov_setIntegral_le hab G_B
+        (fun _ _ ↦ div_nonneg (abs_nonneg _) hρ_pos.le) hGB_meas
+        (show 0 ≤ η_B * (δ / 4) / (b - a + 1) by positivity)
+        (fun t ht ↦ (hN_B n hn_B t ht).2) (fun t ht ↦ (hN_B n hn_B t ht).1) hηB_pos
+      refine hmk.trans ?_
+      have hba1 : 0 < b - a + 1 := by linarith [sub_nonneg.mpr hab]
+      calc (b - a) * (η_B * (δ / 4) / (b - a + 1)) / η_B
+          = ((b - a) / (b - a + 1)) * (δ / 4) := by field_simp [hηB_pos.ne', hba1.ne']
+        _ ≤ 1 * (δ / 4) := mul_le_mul_of_nonneg_right
+            ((div_le_one hba1).mpr (by linarith)) (by linarith)
+        _ = δ / 4 := one_mul _
+    have hPV : P.real B_V ≤ δ / 4 := by
+      have hmk := ennreal_markov_setIntegral_le hab G_V
+        (fun _ _ ↦ abs_nonneg _) hGV_meas
+        (show 0 ≤ η_V * (δ / 4) / (b - a + 1) by positivity)
+        (fun t ht ↦ (hN_V n hn_V t ht).2) (fun t ht ↦ (hN_V n hn_V t ht).1) hηV_pos
+      refine hmk.trans ?_
+      have hba1 : 0 < b - a + 1 := by linarith [sub_nonneg.mpr hab]
+      calc (b - a) * (η_V * (δ / 4) / (b - a + 1)) / η_V
+          = ((b - a) / (b - a + 1)) * (δ / 4) := by field_simp [hηV_pos.ne', hba1.ne']
+        _ ≤ 1 * (δ / 4) := mul_le_mul_of_nonneg_right
+            ((div_le_one hba1).mpr (by linarith)) (by linarith)
+        _ = δ / 4 := one_mul _
+    calc P.real {ω | ε ≤ |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n)| / ρ}
+        ≤ P.real (B_D ∪ B_B ∪ B_V) := measureReal_mono hsub (measure_ne_top P _)
+      _ ≤ P.real (B_D ∪ B_B) + P.real B_V := measureReal_union_le _ _
+      _ ≤ (P.real B_D + P.real B_B) + P.real B_V := add_le_add (measureReal_union_le _ _) le_rfl
+      _ < δ / 4 + δ / 4 + δ / 4 := by linarith
+      _ < δ := by linarith
+  refine ⟨hrel, ?_, ?_⟩
+  · intro ε hε
+    rw [Metric.tendsto_atTop]
+    intro δ hδ
+    have hnh_inv : Tendsto (fun n : ℕ ↦ ((n : ℝ) * h n)⁻¹) atTop (𝓝 0) :=
+      tendsto_inv_atTop_zero.comp hnh_top
+    have hρ_lim : Tendsto (fun n : ℕ ↦ h n ^ 4 + ((n : ℝ) * h n)⁻¹) atTop (𝓝 0) := by
+      simpa using (hh_zero.pow 4).add hnh_inv
+    let c₁ : ℝ :=
+      (1 / 4) * kernelSecondMoment K ^ 2 * ∫ t in a..b, (r'' t + 2 * r' t * f' t / f t) ^ 2
+    let c₂ : ℝ := σ ^ 2 * kernelL2NormSq K * ∫ t in a..b, (f t)⁻¹
+    have has_eq : ∀ n : ℕ, 0 < (n : ℝ) * h n →
+        nwAsympMISE r' r'' f f' K a b σ n (h n) = c₁ * h n ^ 4 + c₂ * ((n : ℝ) * h n)⁻¹ := by
+      intro n hnh_pos
+      dsimp only [nwAsympMISE, c₁, c₂]; field_simp [hnh_pos.ne']
+    have has_lim : Tendsto (fun n : ℕ ↦ c₁ * h n ^ 4 + c₂ * ((n : ℝ) * h n)⁻¹) atTop (𝓝 0) := by
+      simpa using ((hh_zero.pow 4).const_mul c₁).add (hnh_inv.const_mul c₂)
+    have h1 : ∀ᶠ n : ℕ in atTop, c₁ * h n ^ 4 + c₂ * ((n : ℝ) * h n)⁻¹ ≤ ε / 2 :=
+      has_lim.eventually (Iic_mem_nhds (by linarith))
+    have h2 : ∀ᶠ n : ℕ in atTop, h n ^ 4 + ((n : ℝ) * h n)⁻¹ ≤ 1 :=
+      hρ_lim.eventually (Iic_mem_nhds zero_lt_one)
+    have h3 : ∀ᶠ n : ℕ in atTop, 0 < (n : ℝ) * h n := hnh_top.eventually_gt_atTop 0
+    obtain ⟨N₁, hN₁⟩ := (h1.and (h2.and h3)).exists_forall_of_atTop
+    obtain ⟨N₂, hN₂⟩ := Metric.tendsto_atTop.mp (hrel (ε / 2) (by linarith)) δ hδ
+    refine ⟨max N₁ N₂, fun n hn ↦ ?_⟩
+    obtain ⟨has_le, hρ_le1, hnh_pos⟩ := hN₁ n ((le_max_left _ _).trans hn)
+    set ρ := h n ^ 4 + ((n : ℝ) * h n)⁻¹
+    have hρ_pos : 0 < ρ := add_pos_of_pos_of_nonneg (pow_pos (hh_pos n) 4)
+      (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg n) (hh_pos n).le))
+    have has_le' : nwAsympMISE r' r'' f f' K a b σ n (h n) ≤ ε / 2 := by
+      rw [has_eq n hnh_pos]; exact has_le
+    have hsub : {ω | ε ≤ ∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t} ⊆
+        {ω | ε / 2 ≤ |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n)| / ρ} := by
+      intro ω hω
+      rw [Set.mem_ofPred_eq] at hω ⊢
+      have h1 : ε / 2 ≤ (∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n) := by linarith
+      have h2 : ε / 2 ≤ |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n)| := h1.trans (le_abs_self _)
+      exact (le_div_iff₀ hρ_pos).mpr ((mul_le_of_le_one_right (by linarith) hρ_le1).trans h2)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg]
+    have hN2 := hN₂ n ((le_max_right _ _).trans hn)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at hN2
+    exact (measureReal_mono hsub (measure_ne_top P _)).trans_lt hN2
+  · intro hI_pos hσ hab_lt ε hε
+    rw [Metric.tendsto_atTop]
+    intro δ hδ
+    have hmu2_pos : 0 < kernelSecondMoment K :=
+      kernel_second_moment_pos_of_nonneg hK_nonneg hK1 hK_second
+    let f_up : ℝ := max f_max 1
+    have hfup_pos : 0 < f_up := by positivity
+    have hinv_int_pos : 0 < ∫ t in a..b, (f t)⁻¹ := by
+      have hcon : ContinuousOn (fun t ↦ (f t)⁻¹) (Set.Icc a b) :=
+        hf_cont.continuousOn.inv₀ fun t ht ↦ (hf_pos t ht).ne'
+      have hmono : ∫ _ in a..b, (f_up)⁻¹ ≤ ∫ t in a..b, (f t)⁻¹ :=
+        intervalIntegral.integral_mono_on hab intervalIntegrable_const
+          (hcon.intervalIntegrable_of_Icc hab) fun t ht ↦
+            inv_anti₀ (hf_pos t ht) ((hf_le t).trans (le_max_left _ _))
+      have hc : ∫ _ in a..b, (f_up)⁻¹ = (b - a) * (f_up)⁻¹ := by
+        rw [intervalIntegral.integral_const, smul_eq_mul]
+      have hpos : 0 < (b - a) * (f_up)⁻¹ := mul_pos (sub_pos.mpr hab_lt) (inv_pos.mpr hfup_pos)
+      linarith
+    let c₁ : ℝ :=
+      (1 / 4) * kernelSecondMoment K ^ 2 * ∫ t in a..b, (r'' t + 2 * r' t * f' t / f t) ^ 2
+    let c₂ : ℝ := σ ^ 2 * kernelL2NormSq K * ∫ t in a..b, (f t)⁻¹
+    let c_min : ℝ := min c₁ c₂
+    have hc1_pos : 0 < c₁ := by positivity
+    have hc2_pos : 0 < c₂ := by positivity
+    have hcmin_pos : 0 < c_min := lt_min hc1_pos hc2_pos
+    obtain ⟨N₁, hN₁⟩ := (hnh_top.eventually_gt_atTop 0).exists_forall_of_atTop
+    obtain ⟨N₂, hN₂⟩ := Metric.tendsto_atTop.mp (hrel (c_min * ε) (mul_pos hcmin_pos hε)) δ hδ
+    refine ⟨max N₁ N₂, fun n hn ↦ ?_⟩
+    have hnh_pos : 0 < (n : ℝ) * h n := hN₁ n ((le_max_left _ _).trans hn)
+    set ρ := h n ^ 4 + ((n : ℝ) * h n)⁻¹
+    have hρ_pos : 0 < ρ := add_pos_of_pos_of_nonneg (pow_pos (hh_pos n) 4)
+      (inv_nonneg.mpr (mul_nonneg (Nat.cast_nonneg n) (hh_pos n).le))
+    have has_eq : nwAsympMISE r' r'' f f' K a b σ n (h n) =
+        c₁ * h n ^ 4 + c₂ * ((n : ℝ) * h n)⁻¹ := by
+      dsimp only [nwAsympMISE, c₁, c₂]; field_simp [hnh_pos.ne']
+    have has_ge : c_min * ρ ≤ nwAsympMISE r' r'' f f' K a b σ n (h n) := by
+      rw [has_eq]
+      have h1 : c_min * h n ^ 4 ≤ c₁ * h n ^ 4 :=
+        mul_le_mul_of_nonneg_right (min_le_left _ _) (by positivity)
+      have h2 : c_min * ((n : ℝ) * h n)⁻¹ ≤ c₂ * ((n : ℝ) * h n)⁻¹ :=
+        mul_le_mul_of_nonneg_right (min_le_right _ _) (by positivity)
+      linarith
+    have has_pos : 0 < nwAsympMISE r' r'' f f' K a b σ n (h n) :=
+      (mul_pos hcmin_pos hρ_pos).trans_le has_ge
+    have hsub : {ω | ε ≤ |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) /
+          nwAsympMISE r' r'' f f' K a b σ n (h n) - 1|} ⊆
+        {ω | c_min * ε ≤ |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+          nwAsympMISE r' r'' f f' K a b σ n (h n)| / ρ} := by
+      intro ω hω
+      rw [Set.mem_ofPred_eq] at hω ⊢
+      have heq : (∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) /
+            nwAsympMISE r' r'' f f' K a b σ n (h n) - 1 =
+          ((∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) -
+            nwAsympMISE r' r'' f f' K a b σ n (h n)) /
+            nwAsympMISE r' r'' f f' K a b σ n (h n) := by
+        field_simp [has_pos.ne']
+      rw [heq, abs_div, abs_of_pos has_pos, le_div_iff₀ has_pos] at hω
+      rw [le_div_iff₀ hρ_pos]
+      calc c_min * ε * ρ = ε * (c_min * ρ) := by ring
+        _ ≤ ε * nwAsympMISE r' r'' f f' K a b σ n (h n) :=
+            mul_le_mul_of_nonneg_left has_ge hε.le
+        _ ≤ _ := hω
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg]
+    have hN2 := hN₂ n ((le_max_right _ _).trans hn)
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg measureReal_nonneg] at hN2
+    exact (measureReal_mono hsub (measure_ne_top P _)).trans_lt hN2
+
+/-- **Optimal `O(n^{-4/5})` Random-Design Rate for Nadaraya–Watson** (Wasserman, Theorem 20.21):
+choosing `h_n = (c₂ / (4 c₁ n))^{1/5}` (`kdeOptimalBandwidth`) achieves the optimal
+`C · n^{-4/5}` conditional MISE rate in probability. -/
+theorem nadarayaWatson_randomDesign_optimal_rate
+    {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} [IsProbabilityMeasure P]
+    {ν : Measure ℝ} [IsProbabilityMeasure ν]
+    {K f f' r r' r'' : ℝ → ℝ} {L_K f_max : ℝ}
+    (hK_nonneg : ∀ u, 0 ≤ K u) (hK_lip : ∀ u v, |K u - K v| ≤ L_K * |u - v|)
+    (hK1 : ∫ u, K u = 1) (hK_symm : ∫ z, z * K z = 0)
+    (hK_second : Integrable (fun u ↦ u ^ 2 * K u) volume)
+    (hK_decay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * K u) (cocompact ℝ) (𝓝 0))
+    (hf : TauCeti.HasDensity ν volume f) (hf_deriv : ∀ u, HasDerivAt f (f' u) u)
+    (hcont_f' : Continuous f') (hf_nn : ∀ x, 0 ≤ f x) (hf_le : ∀ x, f x ≤ f_max)
+    (hr' : ∀ u, HasDerivAt r (r' u) u) (hr'' : ∀ u, HasDerivAt r' (r'' u) u)
+    (hcont_r'' : Continuous r'') (hr2_int : Integrable (fun x ↦ f x * r x ^ 2) volume)
+    (X : (n : ℕ) → Fin n → Ω → ℝ) (hX_meas : ∀ n i, Measurable (X n i))
+    (hX_law : ∀ n i, P.map (X n i) = ν) (hX_indep : ∀ n, iIndepFun (X n) P)
+    {a b : ℝ} (hab_lt : a < b) (σ : ℝ) (hσ : 0 < σ)
+    (hf_pos : ∀ t ∈ Set.Icc a b, 0 < f t)
+    (hI_pos : 0 < ∫ t in a..b, (r'' t + 2 * r' t * f' t / f t) ^ 2) :
+    ∃ (h : ℕ → ℝ) (C : ℝ), (∀ n, 0 < h n) ∧ 0 < C ∧ Tendsto h atTop (𝓝 0) ∧
+      (∀ ε > 0, Tendsto (fun n : ℕ ↦ P.real {ω | ε ≤
+        |(∫ t in a..b, nwCondMSE K (h n) r σ (fun i ↦ X n i ω) t) /
+          (C * (n : ℝ) ^ (-(4 : ℝ) / 5)) - 1|}) atTop (𝓝 0)) := by
+  have hK_props := nw_noncompact_kernel_integrable hK_nonneg hK_lip hK1 hK_second hK_decay
+  have hRK_pos : 0 < kernelL2NormSq K := hK_props.2.2.2.2.2.2.2.2.1
+  have hmu2_pos : 0 < kernelSecondMoment K :=
+    kernel_second_moment_pos_of_nonneg hK_nonneg hK1 hK_second
+  have hf_cont : Continuous f := continuous_iff_continuousAt.mpr fun x ↦ (hf_deriv x).continuousAt
+  have hinv_int_pos : 0 < ∫ t in a..b, (f t)⁻¹ := by
+    have hcon : ContinuousOn (fun t ↦ (f t)⁻¹) (Set.Icc a b) :=
+      hf_cont.continuousOn.inv₀ fun t ht ↦ (hf_pos t ht).ne'
+    have hmono : ∫ _ in a..b, (max f_max 1)⁻¹ ≤ ∫ t in a..b, (f t)⁻¹ :=
+      intervalIntegral.integral_mono_on hab_lt.le intervalIntegrable_const
+        (hcon.intervalIntegrable_of_Icc hab_lt.le) fun t ht ↦
+          inv_anti₀ (hf_pos t ht) ((hf_le t).trans (le_max_left _ _))
+    have hc : ∫ _ in a..b, (max f_max 1)⁻¹ = (b - a) * (max f_max 1)⁻¹ := by
+      rw [intervalIntegral.integral_const, smul_eq_mul]
+    have hpos : 0 < (b - a) * (max f_max 1)⁻¹ :=
+      mul_pos (sub_pos.mpr hab_lt) (inv_pos.mpr (by positivity))
+    linarith
+  let c₁ : ℝ :=
+    (1 / 4) * kernelSecondMoment K ^ 2 * ∫ t in a..b, (r'' t + 2 * r' t * f' t / f t) ^ 2
+  let c₂ : ℝ := σ ^ 2 * kernelL2NormSq K * ∫ t in a..b, (f t)⁻¹
+  have hc1_pos : 0 < c₁ := by positivity
+  have hc2_pos : 0 < c₂ := by positivity
+  let a₀ : ℝ := (c₂ / (4 * c₁)) ^ ((1 : ℝ) / 5)
+  have ha₀_pos : 0 < a₀ := Real.rpow_pos_of_pos (by positivity) _
+  let h : ℕ → ℝ := fun n ↦ if n = 0 then 1 else kdeOptimalBandwidth c₁ c₂ n
+  let C : ℝ := c₁ * a₀ ^ 4 + c₂ / a₀
+  have hC_pos : 0 < C := by positivity
+  have hh_pos : ∀ n, 0 < h n := fun n ↦ by
+    by_cases hn : n = 0
+    · simp [h, hn]
+    · simp only [h, hn, ↓reduceIte]
+      exact (kde_mise_optimal_bandwidth (Nat.pos_of_ne_zero hn) hc1_pos hc2_pos).1
+  have hh_eq : ∀ n : ℕ, 0 < n → h n = a₀ * (n : ℝ) ^ (-((1 : ℝ) / 5)) := by
+    intro n hn
+    simp only [h, hn.ne', ↓reduceIte, kdeOptimalBandwidth]
+    rw [show c₂ / (4 * c₁ * (n : ℝ)) = (c₂ / (4 * c₁)) * (n : ℝ)⁻¹ by ring,
+      Real.mul_rpow (by positivity) (by positivity),
+      Real.inv_rpow (Nat.cast_nonneg n), ← Real.rpow_neg (Nat.cast_nonneg n)]
+  have hh_inv_top : Tendsto (fun n : ℕ ↦ (h n)⁻¹) atTop atTop := by
+    have h_ev : ∀ᶠ n : ℕ in atTop,
+        (h n)⁻¹ = a₀⁻¹ * (n : ℝ) ^ ((1 : ℝ) / 5) := by
+      refine Filter.eventually_atTop.mpr ⟨1, fun n hn ↦ ?_⟩
+      rw [hh_eq n hn, mul_inv, Real.rpow_neg (Nat.cast_nonneg n), inv_inv]
+    have hpow : Tendsto (fun n : ℕ ↦ a₀⁻¹ * (n : ℝ) ^ ((1 : ℝ) / 5)) atTop atTop :=
+      (tendsto_rpow_atTop (by norm_num)).comp tendsto_natCast_atTop_atTop |>.const_mul_atTop
+        (inv_pos.mpr ha₀_pos)
+    exact hpow.congr' (h_ev.mono fun n h => h.symm)
+  have hh_zero : Tendsto h atTop (𝓝 0) := by
+    have hev : ∀ᶠ n : ℕ in atTop, h n = ((h n)⁻¹)⁻¹ :=
+      Eventually.of_forall fun n ↦ (inv_inv (h n)).symm
+    exact (tendsto_inv_atTop_zero.comp hh_inv_top).congr' (hev.mono fun n hn ↦ hn.symm)
+  have hlog : Tendsto (fun n : ℕ ↦ (n : ℝ) * h n / Real.log ((h n)⁻¹)) atTop atTop := by
+    have h_gt1 : ∀ᶠ n : ℕ in atTop, 1 < (h n)⁻¹ := hh_inv_top.eventually_gt_atTop 1
+    have h_ge1 : ∀ᶠ n : ℕ in atTop, 1 ≤ n := Filter.eventually_ge_atTop 1
+    have hlow : Tendsto (fun n : ℕ ↦ (a₀ / (2 * (a₀⁻¹) ^ ((1 : ℝ) / 2))) *
+        (n : ℝ) ^ ((7 : ℝ) / 10)) atTop atTop :=
+      (tendsto_rpow_atTop (by norm_num)).comp tendsto_natCast_atTop_atTop |>.const_mul_atTop
+        (by positivity)
+    refine tendsto_atTop_mono' atTop ?_ hlow
+    filter_upwards [h_gt1, h_ge1] with n hgt1 hn1
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn1
+    have hlog_pos : 0 < Real.log ((h n)⁻¹) := Real.log_pos hgt1
+    have hlog_bd : Real.log ((h n)⁻¹) ≤ 2 * ((h n)⁻¹) ^ ((1 : ℝ) / 2) := by
+      have hr := Real.log_le_rpow_div (inv_pos.mpr (hh_pos n)).le (by norm_num : (0 : ℝ) < 1 / 2)
+      refine hr.trans_eq ?_; ring
+    have hinv_eq : (h n)⁻¹ = a₀⁻¹ * (n : ℝ) ^ ((1 : ℝ) / 5) := by
+      rw [hh_eq n hn1, mul_inv, Real.rpow_neg hn_pos.le, inv_inv]
+    have hnh_eq : (n : ℝ) * h n = a₀ * (n : ℝ) ^ ((4 : ℝ) / 5) := by
+      rw [hh_eq n hn1, ← mul_assoc, mul_comm (n : ℝ) a₀, mul_assoc]
+      congr 1
+      calc (n : ℝ) * (n : ℝ) ^ (-((1 : ℝ) / 5))
+          = (n : ℝ) ^ (1 : ℝ) * (n : ℝ) ^ (-((1 : ℝ) / 5)) := by rw [Real.rpow_one]
+        _ = (n : ℝ) ^ ((1 : ℝ) + -((1 : ℝ) / 5)) := (Real.rpow_add hn_pos _ _).symm
+        _ = (n : ℝ) ^ ((4 : ℝ) / 5) := by norm_num
+    have hden_bd : Real.log ((h n)⁻¹) ≤ 2 * (a₀⁻¹) ^ ((1 : ℝ) / 2) * (n : ℝ) ^ ((1 : ℝ) / 10) := by
+      refine hlog_bd.trans_eq ?_
+      rw [hinv_eq, Real.mul_rpow (by positivity) (by positivity), ← Real.rpow_mul hn_pos.le]
+      norm_num; ring
+    calc (a₀ / (2 * (a₀⁻¹) ^ ((1 : ℝ) / 2))) * (n : ℝ) ^ ((7 : ℝ) / 10)
+        = (a₀ * (n : ℝ) ^ ((4 : ℝ) / 5)) /
+            (2 * (a₀⁻¹) ^ ((1 : ℝ) / 2) * (n : ℝ) ^ ((1 : ℝ) / 10)) := by
+          have hpow : (n : ℝ) ^ ((4 : ℝ) / 5) =
+              (n : ℝ) ^ ((7 : ℝ) / 10) * (n : ℝ) ^ ((1 : ℝ) / 10) := by
+            rw [← Real.rpow_add hn_pos]; norm_num
+          rw [hpow]; field_simp [hn_pos.ne', ha₀_pos.ne']
+      _ ≤ (n : ℝ) * h n / Real.log ((h n)⁻¹) := by
+          rw [← hnh_eq]
+          exact div_le_div_of_nonneg_left
+            (mul_nonneg hn_pos.le (hh_pos n).le) hlog_pos hden_bd
+  have hmain := (nadarayaWatson_randomDesign_condMISE_asymptotic hK_nonneg hK_lip hK1 hK_symm
+    hK_second hK_decay hf hf_deriv hcont_f' hf_nn hf_le hr' hr'' hcont_r'' hr2_int X hX_meas
+    hX_law hX_indep h hh_pos hh_zero hlog hab_lt.le σ hf_pos).2.2 hI_pos hσ hab_lt
+  refine ⟨h, C, hh_pos, hC_pos, hh_zero, fun ε hε ↦ ?_⟩
+  have h_ev_eq : ∀ᶠ n : ℕ in atTop,
+      nwAsympMISE r' r'' f f' K a b σ n (h n) = C * (n : ℝ) ^ (-(4 : ℝ) / 5) := by
+    refine Filter.eventually_atTop.mpr ⟨1, fun n hn ↦ ?_⟩
+    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr hn
+    have h4 : h n ^ 4 = a₀ ^ 4 * (n : ℝ) ^ (-(4 : ℝ) / 5) := by
+      rw [hh_eq n hn, mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ (-((1 : ℝ) / 5))) 4,
+        ← Real.rpow_mul hn_pos.le]
+      norm_num
+    have h1 : ((n : ℝ) * h n)⁻¹ = a₀⁻¹ * (n : ℝ) ^ (-(4 : ℝ) / 5) := by
+      rw [hh_eq n hn, show (n : ℝ) * (a₀ * (n : ℝ) ^ (-((1 : ℝ) / 5))) =
+          a₀ * ((n : ℝ) ^ (1 : ℝ) * (n : ℝ) ^ (-((1 : ℝ) / 5))) by rw [Real.rpow_one]; ring,
+        ← Real.rpow_add hn_pos, show (1 : ℝ) + -((1 : ℝ) / 5) = (4 : ℝ) / 5 by norm_num,
+        mul_inv, ← Real.rpow_neg hn_pos.le, neg_div]
+    have hmise_rw : nwAsympMISE r' r'' f f' K a b σ n (h n) =
+        c₁ * h n ^ 4 + c₂ * ((n : ℝ) * h n)⁻¹ := by
+      dsimp only [nwAsympMISE, c₁, c₂]; ring
+    rw [hmise_rw, h4, h1]
+    dsimp only [C]; ring
+  refine (hmain ε hε).congr' ?_
+  filter_upwards [h_ev_eq] with n hn
+  rw [hn]
+
+/-- Standard Gaussian kernel `K(u) = (2π)^{-1/2} exp(-u² / 2)` (Wasserman, Example / Theorem 20.21).
+Satisfies every kernel assumption required for Nadaraya–Watson MISE asymptotics with explicit
+`μ₂(K) = 1` and `R(K) = (2 √π)⁻¹`. -/
+noncomputable def stdGaussianKernel (u : ℝ) : ℝ :=
+  (√(2 * Real.pi))⁻¹ * Real.exp (-(u ^ 2) / 2)
+
+/-- **Standard Gaussian Kernel Satisfies All Nadaraya–Watson MISE Hypotheses** (Wasserman,
+Theorem 20.21): `stdGaussianKernel` is non-negative, globally Lipschitz with constant `(2π)^{-1/2}`,
+integrates to `1`, has first moment `0`, finite second moment `kernelSecondMoment = 1`,
+L²-norm squared `kernelL2NormSq = (2 √π)⁻¹`, and cubic tail decay `|u|³ K(u) → 0`. -/
+theorem gaussianKernel_nw_hypotheses :
+    (∀ u, 0 ≤ stdGaussianKernel u) ∧
+      (∀ u v, |stdGaussianKernel u - stdGaussianKernel v| ≤ (√(2 * Real.pi))⁻¹ * |u - v|) ∧
+      (∫ u, stdGaussianKernel u = 1) ∧
+      (∫ z, z * stdGaussianKernel z = 0) ∧
+      Integrable (fun u ↦ u ^ 2 * stdGaussianKernel u) volume ∧
+      Tendsto (fun u : ℝ ↦ |u| ^ 3 * stdGaussianKernel u) (cocompact ℝ) (𝓝 0) ∧
+      kernelSecondMoment stdGaussianKernel = 1 ∧
+      kernelL2NormSq stdGaussianKernel = (2 * √Real.pi)⁻¹ := by
+  have hc_pos : 0 < (√(2 * Real.pi))⁻¹ := inv_pos.mpr (Real.sqrt_pos.mpr (by positivity))
+  have hnn : ∀ u, 0 ≤ stdGaussianKernel u := fun u ↦
+    mul_nonneg hc_pos.le (Real.exp_pos _).le
+  have hderiv : ∀ x : ℝ, HasDerivAt stdGaussianKernel (-(x * stdGaussianKernel x)) x := by
+    intro x
+    have h1 : HasDerivAt (fun t : ℝ ↦ -(t ^ 2) / 2) (-x) x := by
+      have hsq : HasDerivAt (fun t : ℝ ↦ t ^ 2) (2 * x) x := by
+        simpa using hasDerivAt_pow 2 x
+      simpa using (hsq.neg.div_const 2).congr_deriv (by ring)
+    have h2 := (h1.exp.const_mul (√(2 * Real.pi))⁻¹)
+    exact h2.congr_deriv (by dsimp only [stdGaussianKernel]; ring)
+  have hlip : ∀ u v, |stdGaussianKernel u - stdGaussianKernel v| ≤
+      (√(2 * Real.pi))⁻¹ * |u - v| := by
+    intro u v
+    have hdiff : ∀ x ∈ (Set.univ : Set ℝ), DifferentiableAt ℝ stdGaussianKernel x :=
+      fun x _ ↦ (hderiv x).differentiableAt
+    have hbd : ∀ x ∈ (Set.univ : Set ℝ), ‖deriv stdGaussianKernel x‖ ≤ (√(2 * Real.pi))⁻¹ := by
+      intro x _
+      rw [(hderiv x).deriv, Real.norm_eq_abs, abs_neg, abs_mul]
+      dsimp only [stdGaussianKernel]
+      rw [abs_mul, abs_of_pos hc_pos, abs_of_pos (Real.exp_pos _), ← mul_assoc, mul_comm |x| _]
+      rw [mul_assoc]
+      have h1 : |x| ≤ 1 + x ^ 2 / 2 := by nlinarith [sq_nonneg (|x| - 1), sq_abs x]
+      have h2 : 1 + x ^ 2 / 2 ≤ Real.exp (x ^ 2 / 2) := by
+        linarith [Real.add_one_le_exp (x ^ 2 / 2)]
+      have hle1 : |x| * Real.exp (-(x ^ 2) / 2) ≤ 1 := by
+        rw [show -(x ^ 2) / 2 = -(x ^ 2 / 2) by ring, Real.exp_neg, ← div_eq_mul_inv,
+          div_le_one (Real.exp_pos _)]
+        exact h1.trans h2
+      exact (mul_le_mul_of_nonneg_left hle1 hc_pos.le).trans_eq (mul_one _)
+    have hmvt := convex_univ.norm_image_sub_le_of_norm_deriv_le hdiff hbd
+      (Set.mem_univ v) (Set.mem_univ u)
+    simpa only [Real.norm_eq_abs] using hmvt
+  have hint1 : ∫ u, stdGaussianKernel u = 1 := by
+    have heq : stdGaussianKernel = fun u ↦ (√(2 * Real.pi))⁻¹ * Real.exp (-(1 / 2) * u ^ 2) := by
+      ext u; dsimp only [stdGaussianKernel]; congr 2; ring
+    rw [heq, integral_const_mul, integral_gaussian (1 / 2 : ℝ),
+      show Real.pi / (1 / 2 : ℝ) = 2 * Real.pi by ring, inv_mul_cancel₀]
+    exact (Real.sqrt_pos.mpr (by positivity)).ne'
+  have hsymm : ∫ z, z * stdGaussianKernel z = 0 := by
+    have hneg : ∫ z, (-z) * stdGaussianKernel (-z) = ∫ z, z * stdGaussianKernel z :=
+      integral_neg_eq_self (fun z ↦ z * stdGaussianKernel z) volume
+    have hev : (fun z ↦ (-z) * stdGaussianKernel (-z)) = fun z ↦ -(z * stdGaussianKernel z) := by
+      ext z; dsimp only [stdGaussianKernel]; simp
+    rw [hev, integral_neg] at hneg
+    linarith
+  have hsecond_int : Integrable (fun u ↦ u ^ 2 * stdGaussianKernel u) volume := by
+    have h1 := (integrable_rpow_mul_exp_neg_mul_sq (b := (1 / 2 : ℝ)) (by norm_num)
+      (s := (2 : ℝ)) (by norm_num)).const_mul (√(2 * Real.pi))⁻¹
+    refine h1.congr (ae_of_all _ fun u ↦ ?_)
+    dsimp only [stdGaussianKernel]
+    rw [Real.rpow_two, show -(1 / 2 : ℝ) * u ^ 2 = -(u ^ 2) / 2 by ring]; ring
+  have hdecay : Tendsto (fun u : ℝ ↦ |u| ^ 3 * stdGaussianKernel u) (cocompact ℝ) (𝓝 0) := by
+    rw [Metric.tendsto_nhds]
+    intro ε hε
+    let R : ℝ := max 1 (16 * (√(2 * Real.pi))⁻¹ / ε + 1)
+    have hR_pos : 0 < R := by positivity
+    rw [Filter.eventually_iff, Filter.mem_cocompact]
+    refine ⟨Set.Icc (-R) R, isCompact_Icc, fun u hu ↦ ?_⟩
+    have hu_gt : R < |u| := by
+      by_contra hle; rw [not_lt] at hle
+      exact hu (Set.mem_Icc.mpr (abs_le.mp hle))
+    have hu_pos : 0 < |u| := hR_pos.trans hu_gt
+    have hu1 : 1 ≤ |u| := (le_max_left _ _).trans hu_gt.le
+    have hbound : |u| ^ 3 * stdGaussianKernel u < ε := by
+      have hexp1 : 1 + u ^ 2 / 4 ≤ Real.exp (u ^ 2 / 4) := by
+        linarith [Real.add_one_le_exp (u ^ 2 / 4)]
+      have hexp2 : (u ^ 2 / 4) ^ 2 ≤ Real.exp (u ^ 2 / 2) := by
+        have hle_exp : u ^ 2 / 4 ≤ Real.exp (u ^ 2 / 4) := by linarith
+        have hsq := pow_le_pow_left₀ (by positivity : 0 ≤ u ^ 2 / 4) hle_exp 2
+        refine hsq.trans_eq ?_
+        rw [← Real.exp_natCast_mul]; congr 1; push_cast; ring
+      have hexp_pos : 0 < Real.exp (u ^ 2 / 2) := Real.exp_pos _
+      have hu_sq : u ^ 4 = |u| ^ 4 := by
+        rw [show u ^ 4 = (u ^ 2) ^ 2 by ring, ← sq_abs u]; ring
+      have hu4 : 0 < u ^ 4 := by rw [hu_sq]; positivity
+      have hinv_exp : Real.exp (-(u ^ 2) / 2) ≤ 16 / u ^ 4 := by
+        rw [show -(u ^ 2) / 2 = -(u ^ 2 / 2) by ring, Real.exp_neg, ← one_div]
+        calc 1 / Real.exp (u ^ 2 / 2) ≤ 1 / (u ^ 4 / 16) :=
+              div_le_div_of_nonneg_left zero_le_one (by positivity)
+                (by linarith [show (u ^ 2 / 4) ^ 2 = u ^ 4 / 16 by ring])
+          _ = 16 / u ^ 4 := by ring
+      have hmul : |u| ^ 3 * stdGaussianKernel u ≤ 16 * (√(2 * Real.pi))⁻¹ / |u| := by
+        dsimp only [stdGaussianKernel]
+        calc |u| ^ 3 * ((√(2 * Real.pi))⁻¹ * Real.exp (-(u ^ 2) / 2))
+            ≤ |u| ^ 3 * ((√(2 * Real.pi))⁻¹ * (16 / u ^ 4)) :=
+              mul_le_mul_of_nonneg_left
+                (mul_le_mul_of_nonneg_left hinv_exp hc_pos.le) (by positivity)
+          _ = 16 * (√(2 * Real.pi))⁻¹ / |u| := by
+              rw [hu_sq]; field_simp [hu_pos.ne']
+      have hu_big : 16 * (√(2 * Real.pi))⁻¹ / ε < |u| := by
+        have : 16 * (√(2 * Real.pi))⁻¹ / ε < R :=
+          lt_of_lt_of_le (lt_add_one _) (le_max_right _ _)
+        exact this.trans hu_gt
+      have hdiv_lt : 16 * (√(2 * Real.pi))⁻¹ / |u| < ε :=
+        (div_lt_iff₀ hu_pos).mpr (by linarith [(div_lt_iff₀ hε).mp hu_big])
+      exact hmul.trans_lt hdiv_lt
+    change dist (|u| ^ 3 * stdGaussianKernel u) 0 < ε
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg (mul_nonneg (by positivity) (hnn u))]
+    exact hbound
+  have hsecond_eq : kernelSecondMoment stdGaussianKernel = 1 := by
+    let F : ℝ → ℝ := fun u ↦ -u * stdGaussianKernel u
+    have hF_deriv : ∀ u : ℝ, HasDerivAt F ((u ^ 2 - 1) * stdGaussianKernel u) u := by
+      intro u
+      have hneg_u : HasDerivAt (fun t : ℝ ↦ -t) (-1) u := (hasDerivAt_id u).neg
+      have hmul := hneg_u.mul (hderiv u)
+      exact hmul.congr_deriv (by ring)
+    have hF_int : Integrable (fun u ↦ (u ^ 2 - 1) * stdGaussianKernel u) volume := by
+      have heq : (fun u ↦ (u ^ 2 - 1) * stdGaussianKernel u) =
+          fun u ↦ u ^ 2 * stdGaussianKernel u - stdGaussianKernel u := by ext u; ring
+      rw [heq]
+      have hK_int : Integrable stdGaussianKernel volume :=
+        (nw_noncompact_kernel_integrable hnn hlip hint1 hsecond_int hdecay).2.1
+      exact hsecond_int.sub hK_int
+    have hF_bd : ∀ ε > 0, ∃ R > 0, ∀ u : ℝ, R < |u| → |F u| < ε := by
+      intro ε hε
+      let R : ℝ := max 1 (2 * (√(2 * Real.pi))⁻¹ / ε + 1)
+      have hR_pos : 0 < R := by positivity
+      refine ⟨R, hR_pos, fun u hu_gt ↦ ?_⟩
+      have hu_pos : 0 < |u| := hR_pos.trans hu_gt
+      have hu2_pos : 0 < u ^ 2 := by rw [← sq_abs u]; positivity
+      dsimp only [F, stdGaussianKernel]
+      rw [abs_mul, abs_neg, abs_mul, abs_of_pos hc_pos, abs_of_pos (Real.exp_pos _)]
+      have hexp : u ^ 2 / 2 ≤ Real.exp (u ^ 2 / 2) := by
+        linarith [Real.add_one_le_exp (u ^ 2 / 2)]
+      have hinv : Real.exp (-(u ^ 2) / 2) ≤ 2 / u ^ 2 := by
+        rw [show -(u ^ 2) / 2 = -(u ^ 2 / 2) by ring, Real.exp_neg, ← one_div]
+        exact (div_le_div_of_nonneg_left zero_le_one (half_pos hu2_pos) hexp).trans_eq
+          (by ring)
+      have hmul : |u| * ((√(2 * Real.pi))⁻¹ * Real.exp (-(u ^ 2) / 2)) ≤
+          2 * (√(2 * Real.pi))⁻¹ / |u| := by
+        calc |u| * ((√(2 * Real.pi))⁻¹ * Real.exp (-(u ^ 2) / 2))
+            ≤ |u| * ((√(2 * Real.pi))⁻¹ * (2 / u ^ 2)) :=
+              mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hinv hc_pos.le) (abs_nonneg _)
+          _ = 2 * (√(2 * Real.pi))⁻¹ / |u| := by
+              rw [← sq_abs u]; field_simp [hu_pos.ne']
+      have hu_big : 2 * (√(2 * Real.pi))⁻¹ / ε < |u| :=
+        lt_of_lt_of_le (lt_add_one _) (le_max_right _ _) |>.trans hu_gt
+      have hdiv : 2 * (√(2 * Real.pi))⁻¹ / |u| < ε :=
+        (div_lt_iff₀ hu_pos).mpr (by linarith [(div_lt_iff₀ hε).mp hu_big])
+      exact hmul.trans_lt hdiv
+    have hbot : Tendsto F atBot (𝓝 0) := by
+      rw [Metric.tendsto_nhds]
+      intro ε hε
+      rw [Filter.eventually_atBot]
+      obtain ⟨R, hR_pos, hbd⟩ := hF_bd ε hε
+      refine ⟨-(R + 1), fun u hu ↦ ?_⟩
+      rw [Real.dist_eq, sub_zero]
+      exact hbd u (by rw [abs_of_neg (by linarith [hR_pos])]; linarith)
+    have htop : Tendsto F atTop (𝓝 0) := by
+      rw [Metric.tendsto_nhds]
+      intro ε hε
+      rw [Filter.eventually_atTop]
+      obtain ⟨R, hR_pos, hbd⟩ := hF_bd ε hε
+      refine ⟨R + 1, fun u hu ↦ ?_⟩
+      rw [Real.dist_eq, sub_zero]
+      exact hbd u (by rw [abs_of_pos (by linarith [hR_pos])]; linarith)
+    have h0 : ∫ u, (u ^ 2 - 1) * stdGaussianKernel u = 0 := by
+      simpa using integral_of_hasDerivAt_of_tendsto hF_deriv hF_int hbot htop
+    have hK_int : Integrable stdGaussianKernel volume :=
+      (nw_noncompact_kernel_integrable hnn hlip hint1 hsecond_int hdecay).2.1
+    have hsub_eq : (fun u ↦ (u ^ 2 - 1) * stdGaussianKernel u) =
+        fun u ↦ u ^ 2 * stdGaussianKernel u - stdGaussianKernel u := by ext u; ring
+    rw [hsub_eq, integral_sub hsecond_int hK_int, hint1] at h0
+    dsimp only [kernelSecondMoment]; linarith
+  have hL2_eq : kernelL2NormSq stdGaussianKernel = (2 * √Real.pi)⁻¹ := by
+    have heq : (fun u ↦ stdGaussianKernel u ^ 2) =
+        fun u ↦ (2 * Real.pi)⁻¹ * Real.exp (-1 * u ^ 2) := by
+      ext u; dsimp only [stdGaussianKernel]
+      rw [mul_pow, inv_pow, Real.sq_sqrt (by positivity), ← Real.exp_natCast_mul]
+      congr 2; push_cast; ring
+    dsimp only [kernelL2NormSq]
+    rw [heq, integral_const_mul, integral_gaussian (1 : ℝ), div_one]
+    field_simp [(Real.sqrt_pos.mpr Real.pi_pos).ne']
+    rw [Real.sq_sqrt Real.pi_pos.le]
+  exact ⟨hnn, hlip, hint1, hsymm, hsecond_int, hdecay, hsecond_eq, hL2_eq⟩
+
+end FidelityExtensions
 
 end AllOfStatistics.Ch20
 
