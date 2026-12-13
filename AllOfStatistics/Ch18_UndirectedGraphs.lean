@@ -2610,6 +2610,22 @@ theorem densityMargin_ne_top_ae_of_isProbabilityMeasure {V : Type*} [Fintype V] 
     dependsOn_densityMargin μ f T fun v hvT ↦ by simp [mergeIn, Finset.mem_coe.mp hvT]
   rwa [hdep] at hx
 
+private lemma neZero_of_isProbabilityMeasure_withDensity {V : Type*} [Fintype V]
+    {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)] (f : (∀ v, X v) → ℝ≥0)
+    [hP : IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))] :
+    ∀ v : V, NeZero (μ v) := by
+  intro v
+  refine ⟨fun h0 ↦ ?_⟩
+  have hpi0 : (Measure.pi μ) Set.univ = 0 := by
+    rw [Measure.pi_univ]
+    exact Finset.prod_eq_zero (Finset.mem_univ v) (by simp [h0])
+  have hP0 : ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)) Set.univ = 0 :=
+    withDensity_absolutelyContinuous _ _ hpi0
+  have h1 := hP.measure_univ
+  rw [hP0] at h1
+  exact zero_ne_one h1
+
 private lemma pi_rest_ne_zero {V : Type*} [Fintype V] [DecidableEq V]
     {X : V → Type*} [∀ v, MeasurableSpace (X v)]
     (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)] [∀ v, NeZero (μ v)] (E : Finset V) :
@@ -2624,9 +2640,8 @@ private lemma pi_rest_ne_zero {V : Type*} [Fintype V] [DecidableEq V]
 
 private lemma condExp_piPreimage_eq_densityMargin_div {V : Type*} [Fintype V] [DecidableEq V]
     {X : V → Type*} [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
-    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)] [∀ v, NeZero (μ v)]
-    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f) (hpos : ∀ x, 0 < f x)
-    (x₀ : ∀ v, X v)
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f) (x₀ : ∀ v, X v)
     [IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))]
     (S T : Finset V) (hTS : Disjoint T S)
     (E₀ : Set (∀ v : {v : V // v ∈ T}, X v.val)) (hE₀ : MeasurableSet E₀) :
@@ -2757,29 +2772,61 @@ private lemma condExp_piPreimage_eq_densityMargin_div {V : Type*} [Fintype V] [D
       ext ⟨v, hvS⟩
       simp [πS, mergeOut, mergeIn, hvS]
     by_cases hyS : yS ∈ U₀
-    · have hconst : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
-          φ_left (mergeOut S (mergeIn S x₀ yS) z) =
-            (∫⁻ yT : ∀ v : {v : V // v ∈ T}, X v.val, E₀.indicator (fun yT ↦
-              densityMargin μ f (T ∪ S) (mergeIn T (mergeIn S x₀ yS) yT)) yT
-              ∂Measure.pi (fun w : {w : V // w ∈ T} ↦ μ w.val)) /
-              densityMargin μ f S (mergeIn S x₀ yS) := fun z ↦ by
-        have hz_mem : mergeOut S (mergeIn S x₀ yS) z ∈ πS ⁻¹' U₀ := by
-          rw [Set.mem_preimage, hmerge_πS z]
-          exact hyS
-        simp only [φ_left, Set.indicator_of_mem hz_mem, N_val, hmerge_πS z]
-      simp_rw [hconst, mul_comm (f _ : ℝ≥0∞)]
-      have hf_out : Measurable
-          (fun z : ∀ v : {v : V // v ∉ S}, X v.val ↦
-            (f (mergeOut S (mergeIn S x₀ yS) z) : ℝ≥0∞)) :=
-        measurable_coe_nnreal_ennreal.comp
-          (hf.comp (measurable_mergeOut_right S (mergeIn S x₀ yS)))
-      rw [lintegral_const_mul _ hf_out, Set.indicator_of_mem hyS]
-      have hmS_out : (∫⁻ z : ∀ v : {v : V // v ∉ S}, X v.val,
-          (f (mergeOut S (mergeIn S x₀ yS) z) : ℝ≥0∞)
-          ∂Measure.pi (fun w : {w : V // w ∉ S} ↦ μ w.val)) =
-          densityMargin μ f S (mergeIn S x₀ yS) := rfl
-      rw [hmS_out, ENNReal.div_mul_cancel
-        (densityMargin_pos μ hf hpos S (mergeIn S x₀ yS)).ne' hyS_fin]
+    · by_cases hm0 : densityMargin μ f S (mergeIn S x₀ yS) = 0
+      · have hzero_z : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
+            φ_left (mergeOut S (mergeIn S x₀ yS) z) = 0 := fun z ↦ by
+          have hz_mem : mergeOut S (mergeIn S x₀ yS) z ∈ πS ⁻¹' U₀ := by
+            rw [Set.mem_preimage, hmerge_πS z]
+            exact hyS
+          have hz_x : densityMargin μ f S (mergeIn S x₀ (πS (mergeOut S (mergeIn S x₀ yS) z))) =
+              0 := by
+            rw [hmerge_πS z]; exact hm0
+          have hN_zero : N_val (mergeOut S (mergeIn S x₀ yS) z) = 0 := by
+            refine le_antisymm ?_ zero_le
+            calc N_val (mergeOut S (mergeIn S x₀ yS) z)
+                ≤ densityMargin μ f S (mergeOut S (mergeIn S x₀ yS) z) := hN_le _
+              _ = densityMargin μ f S (mergeIn S x₀ (πS (mergeOut S (mergeIn S x₀ yS) z))) :=
+                  (hmS_agree _).symm
+              _ = 0 := hz_x
+          simp only [φ_left, Set.indicator_of_mem hz_mem, hz_x, hN_zero, ENNReal.zero_div]
+        have hrhs_zero : (∫⁻ yT : ∀ v : {v : V // v ∈ T}, X v.val, E₀.indicator (fun yT ↦
+            densityMargin μ f (T ∪ S) (mergeIn T (mergeIn S x₀ yS) yT)) yT
+            ∂Measure.pi (fun w : {w : V // w ∈ T} ↦ μ w.val)) = 0 := by
+          refine le_antisymm ?_ zero_le
+          have hsdiff : (T ∪ S) \ T = S := Finset.union_sdiff_cancel_left hTS
+          calc (∫⁻ yT : ∀ v : {v : V // v ∈ T}, X v.val, E₀.indicator (fun yT ↦
+                densityMargin μ f (T ∪ S) (mergeIn T (mergeIn S x₀ yS) yT)) yT
+                ∂Measure.pi (fun w : {w : V // w ∈ T} ↦ μ w.val))
+              ≤ ∫⁻ yT, densityMargin μ f (T ∪ S) (mergeIn T (mergeIn S x₀ yS) yT)
+                  ∂Measure.pi (fun w : {w : V // w ∈ T} ↦ μ w.val) :=
+                lintegral_mono fun yT ↦ Set.indicator_le_self _ _ _
+            _ = densityMargin μ f S (mergeIn S x₀ yS) := by
+                rw [lintegral_densityMargin_eq_densityMargin_sdiff μ hf
+                  (subset_union_left : T ⊆ T ∪ S), hsdiff]
+            _ = 0 := hm0
+        simp only [hzero_z, mul_zero, lintegral_zero, Set.indicator_of_mem hyS, hrhs_zero]
+      · have hconst : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
+            φ_left (mergeOut S (mergeIn S x₀ yS) z) =
+              (∫⁻ yT : ∀ v : {v : V // v ∈ T}, X v.val, E₀.indicator (fun yT ↦
+                densityMargin μ f (T ∪ S) (mergeIn T (mergeIn S x₀ yS) yT)) yT
+                ∂Measure.pi (fun w : {w : V // w ∈ T} ↦ μ w.val)) /
+                densityMargin μ f S (mergeIn S x₀ yS) := fun z ↦ by
+          have hz_mem : mergeOut S (mergeIn S x₀ yS) z ∈ πS ⁻¹' U₀ := by
+            rw [Set.mem_preimage, hmerge_πS z]
+            exact hyS
+          simp only [φ_left, Set.indicator_of_mem hz_mem, N_val, hmerge_πS z]
+        simp_rw [hconst, mul_comm (f _ : ℝ≥0∞)]
+        have hf_out : Measurable
+            (fun z : ∀ v : {v : V // v ∉ S}, X v.val ↦
+              (f (mergeOut S (mergeIn S x₀ yS) z) : ℝ≥0∞)) :=
+          measurable_coe_nnreal_ennreal.comp
+            (hf.comp (measurable_mergeOut_right S (mergeIn S x₀ yS)))
+        rw [lintegral_const_mul _ hf_out, Set.indicator_of_mem hyS]
+        have hmS_out : (∫⁻ z : ∀ v : {v : V // v ∉ S}, X v.val,
+            (f (mergeOut S (mergeIn S x₀ yS) z) : ℝ≥0∞)
+            ∂Measure.pi (fun w : {w : V // w ∉ S} ↦ μ w.val)) =
+            densityMargin μ f S (mergeIn S x₀ yS) := rfl
+        rw [hmS_out, ENNReal.div_mul_cancel hm0 hyS_fin]
     · have hzero : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
           φ_left (mergeOut S (mergeIn S x₀ yS) z) = 0 := fun z ↦ by
         have hz_nmem : mergeOut S (mergeIn S x₀ yS) z ∉ πS ⁻¹' U₀ := by
@@ -2889,16 +2936,69 @@ private lemma condExp_piPreimage_eq_densityMargin_div {V : Type*} [Fintype V] [D
       simp [hzero]
   exact h_lhs_eq.trans h_rhs_eq.symm
 
-/-- **Bidirectional `CondIndepFun` ↔ `DensityCondIndepAE` Equivalence** (Wasserman, §17.1 & §18.1):
-for any strictly positive measurable probability density `f` wrt `Measure.pi μ` on standard Borel
-spaces and pairwise disjoint `A, B, S`, coordinate conditional independence `CondIndepFun` holds
-iff `DensityCondIndepAE μ f A B S` holds (without any uniform finite-marginal assumption `hfin`). -/
-theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq V]
+private lemma densityMargin_ne_zero_ae_withDensity {V : Type*} [Fintype V] [DecidableEq V]
+    {X : V → Type*} [∀ v, MeasurableSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f)
+    [IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))]
+    (S : Finset V) :
+    ∀ᵐ x ∂((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)), densityMargin μ f S x ≠ 0 := by
+  have _hne := nonempty_of_isProbabilityMeasure_withDensity μ f
+  let x₀ : ∀ v, X v := fun v ↦ Classical.arbitrary (X v)
+  let πS : (∀ v, X v) → (∀ v : {v : V // v ∈ S}, X v.val) := fun x v ↦ x v.val
+  have hπS : Measurable πS := Measurable.of_eval fun v ↦ measurable_pi_apply v.val
+  let E : Set (∀ v : {v : V // v ∈ S}, X v.val) :=
+    {yS | densityMargin μ f S (mergeIn S x₀ yS) = 0}
+  have hEm : MeasurableSet E :=
+    ((measurable_densityMargin μ hf S).comp (measurable_mergeIn S x₀)) (measurableSet_singleton 0)
+  have hset_eq : {x : ∀ v, X v | densityMargin μ f S x = 0} = πS ⁻¹' E := by
+    ext x
+    have hmS_agree : densityMargin μ f S (mergeIn S x₀ (πS x)) = densityMargin μ f S x :=
+      dependsOn_densityMargin μ f S fun v hvS ↦ by simp [mergeIn, Finset.mem_coe.mp hvS, πS]
+    simp [E, hmS_agree]
+  rw [ae_iff]
+  simp only [Classical.not_not, hset_eq]
+  rw [withDensity_apply _ (hπS hEm), ← lintegral_indicator (hπS hEm)]
+  have hGm : Measurable ((πS ⁻¹' E).indicator fun x : ∀ v, X v ↦ (f x : ℝ≥0∞)) :=
+    (measurable_coe_nnreal_ennreal.comp hf).indicator (hπS hEm)
+  rw [split_pi_lintegral μ x₀ S _ hGm]
+  have hzero : ∀ yS, (∫⁻ z : ∀ v : {v : V // v ∉ S}, X v.val,
+      (πS ⁻¹' E).indicator (fun x : ∀ v, X v ↦ (f x : ℝ≥0∞))
+        (mergeOut S (mergeIn S x₀ yS) z)
+      ∂Measure.pi (fun w : {w : V // w ∉ S} ↦ μ w.val)) = 0 := by
+    intro yS
+    by_cases hyS : yS ∈ E
+    · have hm0 : densityMargin μ f S (mergeIn S x₀ yS) = 0 := hyS
+      refine le_antisymm ?_ zero_le
+      calc (∫⁻ z, (πS ⁻¹' E).indicator (fun x : ∀ v, X v ↦ (f x : ℝ≥0∞))
+              (mergeOut S (mergeIn S x₀ yS) z)
+              ∂Measure.pi (fun w : {w : V // w ∉ S} ↦ μ w.val))
+          ≤ ∫⁻ z, (f (mergeOut S (mergeIn S x₀ yS) z) : ℝ≥0∞)
+              ∂Measure.pi (fun w : {w : V // w ∉ S} ↦ μ w.val) :=
+            lintegral_mono fun z ↦ Set.indicator_le_self _ _ _
+        _ = densityMargin μ f S (mergeIn S x₀ yS) := rfl
+        _ = 0 := hm0
+    · have hnot : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
+          mergeOut S (mergeIn S x₀ yS) z ∉ πS ⁻¹' E := by
+        intro z hz
+        apply hyS
+        have hπS_out : πS (mergeOut S (mergeIn S x₀ yS) z) = yS := by
+          ext ⟨v, hvS⟩; simp [πS, mergeOut, mergeIn, hvS]
+        rwa [Set.mem_preimage, hπS_out] at hz
+      simp_rw [Set.indicator_of_notMem (hnot _), lintegral_zero]
+  simp_rw [hzero, lintegral_zero]
+
+/-- **General `CondIndepFun` ↔ `DensityCondIndepAE` Equivalence** (Wasserman, §17.1 & §18.1):
+for any measurable probability density `f` wrt `Measure.pi μ` on standard Borel spaces and
+pairwise disjoint `A, B, S` (without requiring strict positivity `hpos`, uniform finite marginals
+`hfin`, or `NeZero (μ v)`), coordinate conditional independence `CondIndepFun` holds iff
+`DensityCondIndepAE μ f A B S` holds. -/
+theorem densityCondIndepAE_iff_condIndepFun_general {V : Type*} [Fintype V] [DecidableEq V]
     {X : V → Type*} [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
-    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)] [∀ v, NeZero (μ v)]
-    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f) (hpos : ∀ x, 0 < f x)
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)]
+    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f)
     {A B S : Finset V} (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S)
-    [hP : IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))] :
+    [IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))] :
     DensityCondIndepAE μ f A B S ↔
       CondIndepFun
         (MeasurableSpace.comap (fun (x : ∀ v, X v) (v : {v : V // v ∈ S}) ↦ x v.val) inferInstance)
@@ -2906,6 +3006,7 @@ theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq
         (fun (x : ∀ v, X v) (v : {v : V // v ∈ A}) ↦ x v.val)
         (fun (x : ∀ v, X v) (v : {v : V // v ∈ B}) ↦ x v.val)
         ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)) := by
+  have hnz : ∀ v, NeZero (μ v) := neZero_of_isProbabilityMeasure_withDensity μ f
   let P : Measure (∀ v, X v) := (Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)
   let πS : (∀ v, X v) → (∀ v : {v : V // v ∈ S}, X v.val) := fun x v ↦ x v.val
   let πA : (∀ v, X v) → (∀ v : {v : V // v ∈ A}, X v.val) := fun x v ↦ x v.val
@@ -3079,15 +3180,18 @@ theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq
               yB ⟨v, hvB⟩ :=
             Equiv.piFinsetUnion_right X hAB hvB (mem_union_right A hvB)
           exact heq_v.symm.trans hright
-    have hcA := condExp_piPreimage_eq_densityMargin_div μ hf hpos x₀ S A hAS s₀ hs₀
-    have hcB := condExp_piPreimage_eq_densityMargin_div μ hf hpos x₀ S B hBS t₀ ht₀
-    have hcAB := condExp_piPreimage_eq_densityMargin_div μ hf hpos x₀ S (A ∪ B) hAB_S E_AB
+    have hcA := condExp_piPreimage_eq_densityMargin_div μ hf x₀ S A hAS s₀ hs₀
+    have hcB := condExp_piPreimage_eq_densityMargin_div μ hf x₀ S B hBS t₀ ht₀
+    have hcAB := condExp_piPreimage_eq_densityMargin_div μ hf x₀ S (A ∪ B) hAB_S E_AB
       hE_AB_meas
     rw [hpre_eq]
-    filter_upwards [hcA, hcB, hcAB, h_outer_x, hpi_fin_S] with x hxA hxB hxAB hpt_x hmS_fin
+    have hP_nz : ∀ᵐ x ∂P, densityMargin μ f S (mergeIn S x₀ (πS x)) ≠ 0 := by
+      filter_upwards [densityMargin_ne_zero_ae_withDensity μ hf S] with x hx
+      rwa [hmS_agree]
+    filter_upwards [hcA, hcB, hcAB, h_outer_x, hpi_fin_S, hP_nz] with
+        x hxA hxB hxAB hpt_x hmS_fin hmS_pos
     rw [hxA, hxB, hxAB]
     let mS : ℝ≥0∞ := densityMargin μ f S (mergeIn S x₀ (πS x))
-    have hmS_pos : mS ≠ 0 := (densityMargin_pos μ hf hpos S _).ne'
     let F_AB : (∀ w : {w : V // w ∈ A ∪ B}, X w.val) → ℝ≥0∞ := fun yAB ↦
       densityMargin μ f ((A ∪ B) ∪ S) (mergeIn (A ∪ B) (mergeIn S x₀ (πS x)) yAB)
     let F_A : (∀ w : {w : V // w ∈ A}, X w.val) → ℝ≥0∞ := fun yA ↦
@@ -3188,14 +3292,6 @@ theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq
           simp only [div_eq_mul_inv]
           ring
   · intro hCIF
-    have hπ_ac : Measure.pi μ ≪ P := by
-      refine Measure.AbsolutelyContinuous.mk fun s hs hPs ↦ ?_
-      rw [withDensity_apply _ hs] at hPs
-      have hzero := (setLIntegral_eq_zero_iff hs
-        (measurable_coe_nnreal_ennreal.comp hf)).mp hPs
-      have hsub : s ⊆ {x | ¬ (0 < f x ∧ (x ∈ s → (f x : ℝ≥0∞) = 0))} :=
-        fun x hxs ⟨h1, h2⟩ ↦ (ENNReal.coe_pos.mpr h1).ne' (h2 hxs)
-      exact measure_mono_null hsub (ae_iff.mp ((ae_of_all _ hpos).and hzero))
     have hce := (condIndepFun_iff_condExp_inter_preimage_eq_mul hπA hπB).mp hCIF
     let d₁ : (∀ w : {w : V // w ∈ S}, X w.val) ×
         ((∀ w : {w : V // w ∈ A}, X w.val) × (∀ w : {w : V // w ∈ B}, X w.val)) → ℝ≥0∞ :=
@@ -3461,80 +3557,175 @@ theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq
                   yB ⟨v, hvB⟩ :=
                 Equiv.piFinsetUnion_right X hAB hvB (mem_union_right A hvB)
               exact heq_v.symm.trans hright
-        have hcA := condExp_piPreimage_eq_densityMargin_div μ hf hpos x₀ S A hAS s₀ hs₀
-        have hcB := condExp_piPreimage_eq_densityMargin_div μ hf hpos x₀ S B hBS t₀ ht₀
-        have hcAB := condExp_piPreimage_eq_densityMargin_div μ hf hpos x₀ S (A ∪ B) hAB_S E_AB
+        have hcA := condExp_piPreimage_eq_densityMargin_div μ hf x₀ S A hAS s₀ hs₀
+        have hcB := condExp_piPreimage_eq_densityMargin_div μ hf x₀ S B hBS t₀ ht₀
+        have hcAB := condExp_piPreimage_eq_densityMargin_div μ hf x₀ S (A ∪ B) hAB_S E_AB
           hE_AB_meas
-        have h_ce_ae : ∀ᵐ x ∂Measure.pi μ,
-            N_fn (A ∪ B) E_AB x =
-              N_fn A s₀ x * N_fn B t₀ x / densityMargin μ f S (mergeIn S x₀ (πS x)) := by
-          have hxP : ∀ᵐ x ∂P,
-              (N_fn (A ∪ B) E_AB x / densityMargin μ f S (mergeIn S x₀ (πS x))).toReal =
-                (N_fn A s₀ x / densityMargin μ f S (mergeIn S x₀ (πS x))).toReal *
-                  (N_fn B t₀ x / densityMargin μ f S (mergeIn S x₀ (πS x))).toReal := by
-            filter_upwards [hce s₀ t₀ hs₀ ht₀, hcA, hcB, hcAB] with x hce_x hxA hxB hxAB
-            rw [hpre_eq] at hce_x
-            rw [hxAB, hxA, hxB] at hce_x
-            exact hce_x
-          filter_upwards [hπ_ac hxP, densityMargin_ne_top_ae_of_isProbabilityMeasure μ hf S] with
-            x hx_eq hmS_fin
-          let mS_x : ℝ≥0∞ := densityMargin μ f S (mergeIn S x₀ (πS x))
-          have hmS_x_eq : mS_x = densityMargin μ f S x := hmS_agree x
-          have hmS_pos : mS_x ≠ 0 := (densityMargin_pos μ hf hpos S _).ne'
-          have hmS_fin' : mS_x ≠ ⊤ := hmS_x_eq ▸ hmS_fin
-          have hAB_ntop : N_fn (A ∪ B) E_AB x / mS_x ≠ ⊤ :=
-            ne_top_of_le_ne_top ENNReal.one_ne_top
-              (ENNReal.div_le_of_le_mul (by
-                simpa [one_mul, hmS_x_eq] using hN_le (A ∪ B) E_AB x hAB_S))
-          have hA_ntop : N_fn A s₀ x / mS_x ≠ ⊤ :=
-            ne_top_of_le_ne_top ENNReal.one_ne_top
-              (ENNReal.div_le_of_le_mul (by simpa [one_mul, hmS_x_eq] using hN_le A s₀ x hAS))
-          have hB_ntop : N_fn B t₀ x / mS_x ≠ ⊤ :=
-            ne_top_of_le_ne_top ENNReal.one_ne_top
-              (ENNReal.div_le_of_le_mul (by simpa [one_mul, hmS_x_eq] using hN_le B t₀ x hBS))
-          have hdiv_eq : N_fn (A ∪ B) E_AB x / mS_x =
-              (N_fn A s₀ x / mS_x) * (N_fn B t₀ x / mS_x) := by
-            have hof := congrArg ENNReal.ofReal hx_eq
-            rw [ENNReal.ofReal_toReal hAB_ntop, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
-              ENNReal.ofReal_toReal hA_ntop, ENNReal.ofReal_toReal hB_ntop] at hof
-            exact hof
-          calc N_fn (A ∪ B) E_AB x
-              = (N_fn (A ∪ B) E_AB x / mS_x) * mS_x :=
-                (ENNReal.div_mul_cancel hmS_pos hmS_fin').symm
-            _ = ((N_fn A s₀ x / mS_x) * (N_fn B t₀ x / mS_x)) * mS_x := by rw [hdiv_eq]
-            _ = (N_fn A s₀ x * N_fn B t₀ x) / mS_x := by
-                simp only [div_eq_mul_inv]
-                calc (N_fn A s₀ x * mS_x⁻¹) * (N_fn B t₀ x * mS_x⁻¹) * mS_x
-                    = (N_fn A s₀ x * N_fn B t₀ x * mS_x⁻¹) * (mS_x⁻¹ * mS_x) := by ring
-                  _ = N_fn A s₀ x * N_fn B t₀ x * mS_x⁻¹ := by
-                      rw [ENNReal.inv_mul_cancel hmS_pos hmS_fin', mul_one]
-        have hN_yS_ae : ∀ᵐ yS ∂μS,
-            N_fn (A ∪ B) E_AB (mergeIn S x₀ yS) =
-              N_fn A s₀ (mergeIn S x₀ yS) * N_fn B t₀ (mergeIn S x₀ yS) /
-                densityMargin μ f S (mergeIn S x₀ yS) := by
-          let ΦS := MeasurableEquiv.piEquivPiSubtypeProd X (fun v ↦ v ∈ S)
-          have hmpS : MeasurePreserving ΦS (Measure.pi μ)
-              (μS.prod (Measure.pi fun w : {w : V // w ∉ S} ↦ μ w.val)) := by
-            convert measurePreserving_piEquivPiSubtypeProd μ (fun v ↦ v ∈ S)
-          have hΦS_ae : ∀ᵐ p ∂((μS).prod
-              (Measure.pi fun w : {w : V // w ∉ S} ↦ μ w.val)),
-              N_fn (A ∪ B) E_AB (mergeIn S x₀ p.fst) =
-                N_fn A s₀ (mergeIn S x₀ p.fst) * N_fn B t₀ (mergeIn S x₀ p.fst) /
-                  densityMargin μ f S (mergeIn S x₀ p.fst) := by
-            refine (hmpS.symm.quasiMeasurePreserving.ae h_ce_ae).mono fun ⟨yS, z⟩ hzx ↦ ?_
-            have hπS_z : πS (ΦS.symm (yS, z)) = yS := by
-              ext ⟨v, hvS⟩
-              simp [πS, ΦS, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, hvS]
-            have hπS_m : πS (mergeIn S x₀ yS) = yS := by
-              ext ⟨v, hvS⟩
-              simp [πS, mergeIn, hvS]
-            dsimp only [N_fn] at hzx ⊢
-            rw [hπS_z] at hzx
-            rwa [hπS_m]
-          have hnzS : (ae (Measure.pi fun w : {w : V // w ∉ S} ↦ μ w.val)).NeBot :=
-            ae_neBot.mpr (pi_rest_ne_zero μ S)
-          exact (Measure.ae_ae_of_ae_prod hΦS_ae).mono fun _ hy ↦
-            (@Filter.eventually_const _ (ae _) hnzS _).mp hy
+        have hmN_yS : ∀ (T : Finset V) (E₀ : Set (∀ v : {v : V // v ∈ T}, X v.val)),
+            MeasurableSet E₀ → Measurable fun yS : ∀ v : {v : V // v ∈ S}, X v.val ↦
+              N_fn T E₀ (mergeIn S x₀ yS) := by
+          intro T E₀ hE₀
+          have hπS_id : ∀ yS : ∀ v : {v : V // v ∈ S}, X v.val,
+              πS (mergeIn S x₀ yS) = yS := fun yS ↦ by
+            ext ⟨v, hvS⟩; simp [πS, mergeIn, hvS]
+          have heq : (fun yS : ∀ v : {v : V // v ∈ S}, X v.val ↦
+                N_fn T E₀ (mergeIn S x₀ yS)) =
+              fun yS ↦ ∫⁻ yT : ∀ v : {v : V // v ∈ T}, X v.val,
+                E₀.indicator (fun yT ↦ densityMargin μ f (T ∪ S) (mergeIn T (mergeIn S x₀ yS) yT))
+                  yT
+                ∂Measure.pi (fun w : {w : V // w ∈ T} ↦ μ w.val) := by
+            ext yS; dsimp only [N_fn]; simp_rw [hπS_id]
+          rw [heq]
+          have hm_pair : Measurable (fun p : (∀ v : {v : V // v ∈ S}, X v.val) ×
+              (∀ v : {v : V // v ∈ T}, X v.val) ↦
+              E₀.indicator (fun yT ↦
+                densityMargin μ f (T ∪ S) (mergeIn T (mergeIn S x₀ p.fst) yT)) p.snd) := by
+            refine Measurable.indicator ?_ (measurable_snd hE₀)
+            refine (measurable_densityMargin μ hf (T ∪ S)).comp (Measurable.of_eval fun v ↦ ?_)
+            by_cases hvT : v ∈ T
+            · simp only [mergeIn, hvT, ↓reduceDIte]
+              exact (measurable_pi_apply (⟨v, hvT⟩ : {v : V // v ∈ T})).comp measurable_snd
+            · by_cases hvS : v ∈ S
+              · simp only [mergeIn, hvT, hvS, ↓reduceDIte]
+                exact (measurable_pi_apply (⟨v, hvS⟩ : {v : V // v ∈ S})).comp measurable_fst
+              · simp only [mergeIn, hvT, hvS, ↓reduceDIte]
+                exact measurable_const
+          exact hm_pair.lintegral_prod_right'
+        have hmS_m : Measurable fun yS : ∀ v : {v : V // v ∈ S}, X v.val ↦
+            densityMargin μ f S (mergeIn S x₀ yS) :=
+          (measurable_densityMargin μ hf S).comp (measurable_mergeIn S x₀)
+        let Q_lhs : (∀ w : {w : V // w ∈ S}, X w.val) → ℝ≥0∞ :=
+          fun yS ↦ N_fn (A ∪ B) E_AB (mergeIn S x₀ yS)
+        let Q_rhs : (∀ w : {w : V // w ∈ S}, X w.val) → ℝ≥0∞ := fun yS ↦
+          N_fn A s₀ (mergeIn S x₀ yS) * N_fn B t₀ (mergeIn S x₀ yS) /
+            densityMargin μ f S (mergeIn S x₀ yS)
+        have hQ_lhs_m : Measurable Q_lhs := hmN_yS (A ∪ B) E_AB hE_AB_meas
+        have hQ_rhs_m : Measurable Q_rhs :=
+          ((hmN_yS A s₀ hs₀).mul (hmN_yS B t₀ ht₀)).div hmS_m
+        let B₀ : Set (∀ w : {w : V // w ∈ S}, X w.val) :=
+          {yS | 0 < densityMargin μ f S (mergeIn S x₀ yS) ∧
+            densityMargin μ f S (mergeIn S x₀ yS) ≠ ⊤ ∧ Q_lhs yS ≠ Q_rhs yS}
+        have hB₀_m : MeasurableSet B₀ := by
+          have hne_m : MeasurableSet {yS | Q_lhs yS ≠ Q_rhs yS} := by
+            rw [show {yS | Q_lhs yS ≠ Q_rhs yS} =
+                {yS | Q_lhs yS < Q_rhs yS} ∪ {yS | Q_rhs yS < Q_lhs yS} from by
+              ext yS; exact ne_iff_lt_or_gt]
+            exact (measurableSet_lt hQ_lhs_m hQ_rhs_m).union
+              (measurableSet_lt hQ_rhs_m hQ_lhs_m)
+          have hmS_pos_m : MeasurableSet {yS | 0 < densityMargin μ f S (mergeIn S x₀ yS)} :=
+            hmS_m measurableSet_Ioi
+          have hmS_fin_m : MeasurableSet {yS | densityMargin μ f S (mergeIn S x₀ yS) ≠ ⊤} :=
+            hmS_m (measurableSet_singleton ⊤).compl
+          have hB₀_eq : B₀ = {yS | 0 < densityMargin μ f S (mergeIn S x₀ yS)} ∩
+              ({yS | densityMargin μ f S (mergeIn S x₀ yS) ≠ ⊤} ∩
+                {yS | Q_lhs yS ≠ Q_rhs yS}) := by
+            ext yS; simp [B₀]
+          rw [hB₀_eq]
+          exact hmS_pos_m.inter (hmS_fin_m.inter hne_m)
+        have hP_B₀ : P (πS ⁻¹' B₀) = 0 := by
+          have hP_ae_n : ∀ᵐ x ∂P, x ∉ πS ⁻¹' B₀ := by
+            have hP_pos_x : ∀ᵐ x ∂P, 0 < densityMargin μ f S (mergeIn S x₀ (πS x)) := by
+              filter_upwards [densityMargin_ne_zero_ae_withDensity μ hf S] with x hx
+              rw [hmS_agree]
+              exact pos_iff_ne_zero.mpr hx
+            filter_upwards [hce s₀ t₀ hs₀ ht₀, hcA, hcB, hcAB, hP_pos_x, hpi_fin_S] with
+                x hce_x hxA hxB hxAB hmS_pos hmS_fin
+            rintro ⟨_, _, hne_Q⟩
+            rw [hpre_eq, hxAB, hxA, hxB] at hce_x
+            let mS_x : ℝ≥0∞ := densityMargin μ f S (mergeIn S x₀ (πS x))
+            have hmS_x_eq : mS_x = densityMargin μ f S x := hmS_agree x
+            have hmS_pos' : mS_x ≠ 0 := hmS_pos.ne'
+            have hAB_ntop : N_fn (A ∪ B) E_AB x / mS_x ≠ ⊤ :=
+              ne_top_of_le_ne_top ENNReal.one_ne_top
+                (ENNReal.div_le_of_le_mul (by
+                  simpa [one_mul, hmS_x_eq] using hN_le (A ∪ B) E_AB x hAB_S))
+            have hA_ntop : N_fn A s₀ x / mS_x ≠ ⊤ :=
+              ne_top_of_le_ne_top ENNReal.one_ne_top
+                (ENNReal.div_le_of_le_mul (by simpa [one_mul, hmS_x_eq] using hN_le A s₀ x hAS))
+            have hB_ntop : N_fn B t₀ x / mS_x ≠ ⊤ :=
+              ne_top_of_le_ne_top ENNReal.one_ne_top
+                (ENNReal.div_le_of_le_mul (by simpa [one_mul, hmS_x_eq] using hN_le B t₀ x hBS))
+            have hdiv_eq : N_fn (A ∪ B) E_AB x / mS_x =
+                (N_fn A s₀ x / mS_x) * (N_fn B t₀ x / mS_x) := by
+              have hof := congrArg ENNReal.ofReal hce_x
+              rw [ENNReal.ofReal_toReal hAB_ntop, ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+                ENNReal.ofReal_toReal hA_ntop, ENNReal.ofReal_toReal hB_ntop] at hof
+              exact hof
+            have heq_N : N_fn (A ∪ B) E_AB x =
+                N_fn A s₀ x * N_fn B t₀ x / mS_x := by
+              calc N_fn (A ∪ B) E_AB x
+                  = (N_fn (A ∪ B) E_AB x / mS_x) * mS_x :=
+                    (ENNReal.div_mul_cancel hmS_pos' hmS_fin).symm
+                _ = ((N_fn A s₀ x / mS_x) * (N_fn B t₀ x / mS_x)) * mS_x := by rw [hdiv_eq]
+                _ = (N_fn A s₀ x * N_fn B t₀ x) / mS_x := by
+                    simp only [div_eq_mul_inv]
+                    calc (N_fn A s₀ x * mS_x⁻¹) * (N_fn B t₀ x * mS_x⁻¹) * mS_x
+                        = (N_fn A s₀ x * N_fn B t₀ x * mS_x⁻¹) * (mS_x⁻¹ * mS_x) := by ring
+                      _ = N_fn A s₀ x * N_fn B t₀ x * mS_x⁻¹ := by
+                          rw [ENNReal.inv_mul_cancel hmS_pos' hmS_fin, mul_one]
+            apply hne_Q
+            dsimp only [Q_lhs, Q_rhs]
+            have h1 : N_fn (A ∪ B) E_AB (mergeIn S x₀ (πS x)) = N_fn (A ∪ B) E_AB x := by
+              dsimp only [N_fn]; simp_rw [show πS (mergeIn S x₀ (πS x)) = πS x from by
+                ext ⟨v, hvS⟩; simp [πS, mergeIn, hvS]]
+            have h2 : N_fn A s₀ (mergeIn S x₀ (πS x)) = N_fn A s₀ x := by
+              dsimp only [N_fn]; simp_rw [show πS (mergeIn S x₀ (πS x)) = πS x from by
+                ext ⟨v, hvS⟩; simp [πS, mergeIn, hvS]]
+            have h3 : N_fn B t₀ (mergeIn S x₀ (πS x)) = N_fn B t₀ x := by
+              dsimp only [N_fn]; simp_rw [show πS (mergeIn S x₀ (πS x)) = πS x from by
+                ext ⟨v, hvS⟩; simp [πS, mergeIn, hvS]]
+            rw [h1, h2, h3]
+            exact heq_N
+          simpa [Set.preimage] using ae_iff.mp hP_ae_n
+        have hμS_B₀ : μS B₀ = 0 := by
+          rw [withDensity_apply _ (hπS hB₀_m), ← lintegral_indicator (hπS hB₀_m)] at hP_B₀
+          have hGm : Measurable ((πS ⁻¹' B₀).indicator fun x : ∀ v, X v ↦ (f x : ℝ≥0∞)) :=
+            (measurable_coe_nnreal_ennreal.comp hf).indicator (hπS hB₀_m)
+          rw [split_pi_lintegral μ x₀ S _ hGm] at hP_B₀
+          have hslice_eq : ∀ yS : ∀ v : {v : V // v ∈ S}, X v.val,
+              (∫⁻ z : ∀ v : {v : V // v ∉ S}, X v.val,
+                (πS ⁻¹' B₀).indicator (fun x : ∀ v, X v ↦ (f x : ℝ≥0∞))
+                  (mergeOut S (mergeIn S x₀ yS) z)
+                ∂Measure.pi (fun w : {w : V // w ∉ S} ↦ μ w.val)) =
+                B₀.indicator (fun yS ↦ densityMargin μ f S (mergeIn S x₀ yS)) yS := by
+            intro yS
+            have hπS_out : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
+                πS (mergeOut S (mergeIn S x₀ yS) z) = yS := fun z ↦ by
+              ext ⟨v, hvS⟩; simp [πS, mergeOut, mergeIn, hvS]
+            by_cases hyS : yS ∈ B₀
+            · have hz_in : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
+                  mergeOut S (mergeIn S x₀ yS) z ∈ πS ⁻¹' B₀ := fun z ↦ by
+                rw [Set.mem_preimage, hπS_out z]; exact hyS
+              simp_rw [Set.indicator_of_mem (hz_in _), Set.indicator_of_mem hyS]
+              rfl
+            · have hz_out : ∀ z : ∀ v : {v : V // v ∉ S}, X v.val,
+                  mergeOut S (mergeIn S x₀ yS) z ∉ πS ⁻¹' B₀ := fun z hz ↦ by
+                apply hyS; rwa [Set.mem_preimage, hπS_out z] at hz
+              simp_rw [Set.indicator_of_notMem (hz_out _), lintegral_zero,
+                Set.indicator_of_notMem hyS]
+          simp_rw [hslice_eq, lintegral_indicator hB₀_m] at hP_B₀
+          have h_zero_ae := (setLIntegral_eq_zero_iff hB₀_m hmS_m).mp hP_B₀
+          have h_nB0 : ∀ᵐ yS ∂μS, yS ∉ B₀ := by
+            filter_upwards [h_zero_ae] with yS hyS_z hyS_B₀
+            exact hyS_B₀.left.ne' (hyS_z hyS_B₀)
+          simpa using ae_iff.mp h_nB0
+        have hN_yS_ae : ∀ᵐ yS ∂μS, Q_lhs yS = Q_rhs yS := by
+          have hB₀_ae : ∀ᵐ yS ∂μS, yS ∉ B₀ := ae_iff.mpr (by simpa using hμS_B₀)
+          filter_upwards [hB₀_ae, densityMargin_ne_top_ae_slice μ hf x₀ S] with
+              yS hyS_nB hmS_fin
+          by_cases hm0 : densityMargin μ f S (mergeIn S x₀ yS) = 0
+          · have h_le_mS : ∀ (T : Finset V) (hTS : Disjoint T S)
+                (E_T : Set (∀ v : {v : V // v ∈ T}, X v.val)),
+                N_fn T E_T (mergeIn S x₀ yS) ≤ densityMargin μ f S (mergeIn S x₀ yS) := by
+              intro T hTS E_T
+              exact hN_le T E_T (mergeIn S x₀ yS) hTS
+            have hL0 : N_fn (A ∪ B) E_AB (mergeIn S x₀ yS) = 0 :=
+              le_antisymm ((h_le_mS (A ∪ B) hAB_S E_AB).trans hm0.le) zero_le
+            have hA0 : N_fn A s₀ (mergeIn S x₀ yS) = 0 :=
+              le_antisymm ((h_le_mS A hAS s₀).trans hm0.le) zero_le
+            simp [Q_lhs, Q_rhs, hL0, hA0, hm0]
+          · by_contra hne_Q
+            exact hyS_nB ⟨pos_iff_ne_zero.mpr hm0, hmS_fin, hne_Q⟩
         exact hN_yS_ae
       refine Measure.ext_prod fun {u₀} {w} hu₀ hw ↦ ?_
       let α₁ := (ν₁.restrict (u₀ ×ˢ Set.univ)).map Prod.snd
@@ -3568,17 +3759,88 @@ theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq
       have hnz : (ae μrest).NeBot := ae_neBot.mpr (pi_rest_ne_zero μ (A ∪ B ∪ S))
       exact (Measure.ae_ae_of_ae_prod h_prod).mono fun p hp ↦
         (@Filter.eventually_const _ (ae μrest) hnz _).mp hp
+    have hmS_zero_imp_A : ∀ᵐ p ∂μ_SABS,
+        densityMargin μ f S (m_SABS p) = 0 →
+          densityMargin μ f (A ∪ S) (m_SABS p) = 0 := by
+      let Z_S : Set (∀ w : {w : V // w ∈ S}, X w.val) :=
+        {yS | densityMargin μ f S (mergeIn S x₀ yS) = 0}
+      have hZ_Sm : MeasurableSet Z_S :=
+        ((measurable_densityMargin μ hf S).comp (measurable_mergeIn S x₀))
+          (measurableSet_singleton 0)
+      let g_ind : (∀ w : {w : V // w ∈ S}, X w.val) ×
+          ((∀ w : {w : V // w ∈ A}, X w.val) × (∀ w : {w : V // w ∈ B}, X w.val)) → ℝ≥0∞ :=
+        fun p ↦ Z_S.indicator (fun _ ↦ (1 : ℝ≥0∞)) p.fst * densityMargin μ f (A ∪ S) (m_SABS p)
+      have hg_m : Measurable g_ind :=
+        ((measurable_const.indicator hZ_Sm).comp measurable_fst).mul
+          ((measurable_densityMargin μ hf (A ∪ S)).comp hm_SABS)
+      have h_int_zero : ∫⁻ p, g_ind p ∂μ_SABS = 0 := by
+        dsimp only [μ_SABS]
+        rw [lintegral_prod _ hg_m.aemeasurable]
+        have hinner0 : ∀ yS, (∫⁻ yAB : (∀ w : {w : V // w ∈ A}, X w.val) ×
+              (∀ w : {w : V // w ∈ B}, X w.val), g_ind (yS, yAB) ∂μAB) = 0 := by
+          intro yS
+          by_cases hyS : yS ∈ Z_S
+          · have hm0 : densityMargin μ f S (mergeIn S x₀ yS) = 0 := hyS
+            have heq_yAB : ∀ p : (∀ w : {w : V // w ∈ A}, X w.val) ×
+                  (∀ w : {w : V // w ∈ B}, X w.val),
+                g_ind (yS, p) =
+                  densityMargin μ f (A ∪ S) (mergeIn A (mergeIn S x₀ yS) p.fst) := fun p ↦ by
+              simp only [g_ind, Set.indicator_of_mem hyS, one_mul]
+              exact dependsOn_densityMargin μ f (A ∪ S) fun v hvAS ↦ by
+                rcases mem_union.mp (Finset.mem_coe.mp hvAS) with hvA | hvS
+                · simp [m_SABS, mergeIn, hvA]
+                · have hvA : v ∉ A := disjoint_right.mp hAS hvS
+                  have hvB : v ∉ B := disjoint_right.mp hBS hvS
+                  simp [m_SABS, mergeIn, hvA, hvB, hvS]
+            simp_rw [heq_yAB]
+            have hm_A : AEMeasurable (fun yAB : (∀ w : {w : V // w ∈ A}, X w.val) ×
+                  (∀ w : {w : V // w ∈ B}, X w.val) ↦
+                densityMargin μ f (A ∪ S) (mergeIn A (mergeIn S x₀ yS) yAB.fst)) (μA.prod μB) :=
+              (((measurable_densityMargin μ hf (A ∪ S)).comp
+                (measurable_mergeIn A (mergeIn S x₀ yS))).comp measurable_fst).aemeasurable
+            dsimp only [μAB]
+            rw [lintegral_prod _ hm_A]
+            have hA_zero : (∫⁻ yA, densityMargin μ f (A ∪ S) (mergeIn A (mergeIn S x₀ yS) yA)
+                ∂μA) = 0 := by
+              have hsdiff : (A ∪ S) \ A = S := Finset.union_sdiff_cancel_left hAS
+              rw [lintegral_densityMargin_eq_densityMargin_sdiff μ hf
+                (subset_union_left : A ⊆ A ∪ S), hsdiff, hm0]
+            have hcon : ∀ yA, (∫⁻ _yB,
+                densityMargin μ f (A ∪ S) (mergeIn A (mergeIn S x₀ yS) yA) ∂μB) =
+                densityMargin μ f (A ∪ S) (mergeIn A (mergeIn S x₀ yS) yA) * μB Set.univ :=
+              fun _ ↦ by rw [lintegral_const]
+            simp_rw [hcon]
+            have hm_f : Measurable (fun yA ↦
+                densityMargin μ f (A ∪ S) (mergeIn A (mergeIn S x₀ yS) yA)) :=
+              (measurable_densityMargin μ hf (A ∪ S)).comp
+                (measurable_mergeIn A (mergeIn S x₀ yS))
+            rw [lintegral_mul_const (μB Set.univ) hm_f, hA_zero, zero_mul]
+          · simp_rw [g_ind, Set.indicator_of_notMem hyS, zero_mul, lintegral_zero]
+        simp_rw [hinner0, lintegral_zero]
+      have hg_ae0 := (lintegral_eq_zero_iff hg_m).mp h_int_zero
+      filter_upwards [hg_ae0] with p hp hmS0
+      have hp_mem : p.fst ∈ Z_S := by
+        dsimp only [Z_S]
+        have hm_eq_S : densityMargin μ f S (mergeIn S x₀ p.fst) =
+            densityMargin μ f S (m_SABS p) :=
+          dependsOn_densityMargin μ f S fun v hvS ↦ by
+            have hvA : v ∉ A := disjoint_right.mp hAS (Finset.mem_coe.mp hvS)
+            have hvB : v ∉ B := disjoint_right.mp hBS (Finset.mem_coe.mp hvS)
+            simp [m_SABS, mergeIn, hvA, hvB]
+        exact hm_eq_S.trans hmS0
+      simpa [g_ind, Set.indicator_of_mem hp_mem] using hp
     have h_p_ae : ∀ᵐ p ∂μ_SABS,
         densityMargin μ f S (m_SABS p) * densityMargin μ f (A ∪ B ∪ S) (m_SABS p) =
           densityMargin μ f (A ∪ S) (m_SABS p) * densityMargin μ f (B ∪ S) (m_SABS p) := by
-      filter_upwards [hd_ae, hmS_ntop_p] with p hdp hmS_fin
-      have hmS_pos : densityMargin μ f S (m_SABS p) ≠ 0 := (densityMargin_pos μ hf hpos S _).ne'
-      calc densityMargin μ f S (m_SABS p) * densityMargin μ f (A ∪ B ∪ S) (m_SABS p)
-          = densityMargin μ f S (m_SABS p) * d₁ p := rfl
-        _ = densityMargin μ f S (m_SABS p) * d₂ p := by rw [hdp]
-        _ = densityMargin μ f (A ∪ S) (m_SABS p) * densityMargin μ f (B ∪ S) (m_SABS p) := by
-            dsimp only [d₂]
-            rw [mul_comm (densityMargin μ f S (m_SABS p)), ENNReal.div_mul_cancel hmS_pos hmS_fin]
+      filter_upwards [hd_ae, hmS_ntop_p, hmS_zero_imp_A] with p hdp hmS_fin hmS0_A
+      by_cases hmS0 : densityMargin μ f S (m_SABS p) = 0
+      · rw [hmS0, zero_mul, hmS0_A hmS0, zero_mul]
+      · calc densityMargin μ f S (m_SABS p) * densityMargin μ f (A ∪ B ∪ S) (m_SABS p)
+            = densityMargin μ f S (m_SABS p) * d₁ p := rfl
+          _ = densityMargin μ f S (m_SABS p) * d₂ p := by rw [hdp]
+          _ = densityMargin μ f (A ∪ S) (m_SABS p) * densityMargin μ f (B ∪ S) (m_SABS p) := by
+              dsimp only [d₂]
+              rw [mul_comm (densityMargin μ f S (m_SABS p)), ENNReal.div_mul_cancel hmS0 hmS_fin]
     have h_prod_all : ∀ᵐ (q : ((∀ w : {w : V // w ∈ S}, X w.val) ×
           ((∀ w : {w : V // w ∈ A}, X w.val) × (∀ w : {w : V // w ∈ B}, X w.val))) ×
           (∀ w : {w : V // w ∉ A ∪ B ∪ S}, X w.val)) ∂(μ_SABS.prod μrest),
@@ -3600,6 +3862,25 @@ theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq
       hm_self (A ∪ S) (union_subset (subset_union_left.trans subset_union_left) subset_union_right),
       hm_self (B ∪ S) (union_subset (subset_union_right.trans subset_union_left)
         subset_union_right)] at hx
+
+/-- **Bidirectional `CondIndepFun` ↔ `DensityCondIndepAE` Equivalence** (Wasserman, §17.1 & §18.1):
+for any strictly positive measurable probability density `f` wrt `Measure.pi μ` on standard Borel
+spaces and pairwise disjoint `A, B, S`, coordinate conditional independence `CondIndepFun` holds
+iff `DensityCondIndepAE μ f A B S` holds (without any uniform finite-marginal assumption `hfin`). -/
+theorem densityCondIndepAE_iff_condIndepFun {V : Type*} [Fintype V] [DecidableEq V]
+    {X : V → Type*} [∀ v, MeasurableSpace (X v)] [∀ v, StandardBorelSpace (X v)]
+    (μ : ∀ v, Measure (X v)) [∀ v, SigmaFinite (μ v)] [∀ v, NeZero (μ v)]
+    {f : (∀ v, X v) → ℝ≥0} (hf : Measurable f) (_hpos : ∀ x, 0 < f x)
+    {A B S : Finset V} (hAB : Disjoint A B) (hAS : Disjoint A S) (hBS : Disjoint B S)
+    [IsProbabilityMeasure ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞))] :
+    DensityCondIndepAE μ f A B S ↔
+      CondIndepFun
+        (MeasurableSpace.comap (fun (x : ∀ v, X v) (v : {v : V // v ∈ S}) ↦ x v.val) inferInstance)
+        (Measurable.comap_le (Measurable.of_eval fun v ↦ measurable_pi_apply v.val))
+        (fun (x : ∀ v, X v) (v : {v : V // v ∈ A}) ↦ x v.val)
+        (fun (x : ∀ v, X v) (v : {v : V // v ∈ B}) ↦ x v.val)
+        ((Measure.pi μ).withDensity fun x ↦ (f x : ℝ≥0∞)) :=
+  densityCondIndepAE_iff_condIndepFun_general μ hf hAB hAS hBS
 
 /-- **Almost-Everywhere Intersection Property for Positive Probability Densities**
 (Wasserman, Theorem 17.2 / §18.1): for any strictly positive probability density wrt `Measure.pi μ`,

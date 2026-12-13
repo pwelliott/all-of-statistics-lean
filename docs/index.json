@@ -922,8 +922,8 @@
           "kind": "Theorem",
           "topic": "Minimal sufficiency partition characterization",
           "status": "proved",
-          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization", "isMinimalSufficientStatistic_of_countable_subfamily_factor", "isMinimalSufficientStatistic_of_factorization_and_countable_recovery", "minimalSufficient_iff_likelihoodRatio_of_separable", "exists_countable_subfamily_minimalSufficient_of_separableSpace", "exists_countable_subfamily_minimalSufficient_of_seq_limit", "exists_countable_subfamily_minimalSufficient_of_rightContinuous", "exists_countable_subfamily_minimalSufficient_of_leftContinuous"],
-          "note": "Countable, separable-continuous, sequential-limit, and right-/left-continuous varying-support (e.g. Uniform(0, θ] and Uniform(0, θ)) likelihood-ratio characterizations"
+          "lean": ["IsLikelihoodPartition", "minimalSufficient_likelihoodRatio", "isMinimalSufficientStatistic_iff_likelihoodEquiv_of_countable", "minimalSufficient_iff_likelihoodRatio_factorization", "isMinimalSufficientStatistic_of_countable_subfamily_factor", "isMinimalSufficientStatistic_of_factorization_and_countable_recovery", "minimalSufficient_iff_likelihoodRatio_of_separable", "exists_countable_subfamily_minimalSufficient_of_separableSpace", "exists_countableMixture_dominates", "exists_countable_subfamily_minimalSufficient_of_ae_seq_limit", "exists_countable_subfamily_minimalSufficient_of_seq_limit", "exists_countable_subfamily_minimalSufficient_of_rightContinuous", "exists_countable_subfamily_minimalSufficient_of_leftContinuous", "exists_countable_subfamily_minimalSufficient_of_ae_continuous", "minimalSufficient_iff_countableMixtureRatio_of_ae_seq_limit"],
+          "note": "Countable, separable-continuous, `μ`-a.e. sequential-limit, `μ`-a.e. continuous (e.g. `Uniform(θ, θ+1)`), and one-sided varying-support likelihood-ratio characterizations, plus Halmos–Savage mixture domination and universe-polymorphic characterization"
         },
         {
           "ref": "9.40",
@@ -1500,8 +1500,8 @@
           "kind": "Definition",
           "topic": "Conditional independence X ⫫ Y | Z",
           "status": "proved",
-          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms", "ProbCondIndep", "CondIndepRV", "probCondIndep_iff_condIndepRV", "probCondIndep_iff_densityCondIndepAE", "probCondIndep_count_iff_condIndep", "densityCondIndep_imp_probCondIndep", "densityCondIndep_count_iff"],
-          "note": "Via `TauCeti.GraphicalModel.CondIndep` (finite tables), `Ch18.DensityCondIndep` / `Ch18.DensityCondIndepAE` (`σ`-finite product densities), `ProbCondIndep` (coordinate projections), and `CondIndepRV` (general random variables via `ProbabilityTheory.CondIndepFun`), with bidirectional equivalences between `ProbCondIndep`, `DensityCondIndepAE`, and finite `CondIndep`"
+          "lean": ["condIndep_symmetry", "condIndep_graphoid_axioms", "ProbCondIndep", "CondIndepRV", "probCondIndep_iff_condIndepRV", "probCondIndep_iff_densityCondIndepAE", "probCondIndep_iff_densityCondIndepAE_general", "probCondIndep_count_iff_condIndep", "probCondIndep_count_iff_condIndep_general", "densityCondIndep_imp_probCondIndep", "densityCondIndep_count_iff"],
+          "note": "Via `TauCeti.GraphicalModel.CondIndep` (finite tables), `Ch18.DensityCondIndep` / `Ch18.DensityCondIndepAE` (`σ`-finite product densities without `hpos`/`hfin`/`NeZero`), `ProbCondIndep` (coordinate projections), and `CondIndepRV` (general random variables via `ProbabilityTheory.CondIndepFun`)"
         },
         {
           "ref": "17.2",
@@ -1522,14 +1522,14 @@
           "kind": "Theorem",
           "topic": "Local Markov condition equivalence to DAG factorization",
           "status": "proved",
-          "lean": ["IsLocalMarkovDAG", "factorsOverDAG_iff_localMarkov", "DensityIsLocalMarkovDAG", "densityIsLocalMarkovDAG_iff_sdiff", "measurableFactorsOverDAG_implies_densityLocalMarkov", "densityLocalMarkov_implies_measurableFactorsOverDAG", "measurableFactorsOverDAG_iff_densityLocalMarkov", "probCondIndep_localMarkov_of_measurableFactorsOverDAG"]
+          "lean": ["IsLocalMarkovDAG", "factorsOverDAG_iff_localMarkov", "DensityIsLocalMarkovDAG", "DensityIsLocalMarkovDAGAE", "densityIsLocalMarkovDAG_iff_sdiff", "measurableFactorsOverDAG_implies_densityLocalMarkov", "densityLocalMarkov_implies_measurableFactorsOverDAG", "measurableFactorsOverDAG_iff_densityLocalMarkov", "probCondIndep_localMarkov_of_measurableFactorsOverDAG", "probCondIndep_localMarkov_of_measurableFactorsOverDAG_general", "densityLocalMarkovAE_implies_exists_measurableFactorsOverDAG", "exists_measurableFactorsOverDAG_iff_densityLocalMarkovAE", "exists_measurableFactorsOverDAG_iff_probLocalMarkov"]
         },
         {
           "ref": "17.10",
           "kind": "Theorem",
           "topic": "d-separation theorem (faithful Markov distributions)",
           "status": "proved",
-          "lean": ["IsDSeparated", "isDSeparated_iff_isMoralSeparated", "d_separation_sound", "d_separation_complete", "d_separation_iff_forall_factorsOverDAG", "d_separation_iff_forall_factorsOverDAG_pi", "IsFaithful", "IsFaithfulPi", "IsFaithfulDisjoint", "d_separation_iff_condIndep_of_faithful", "d_separation_iff_condIndep_of_faithful_pi", "d_separation_iff_condIndep_of_faithfulDisjoint", "exists_pos_nonfaithful_distribution_iff", "density_d_separation_sound", "probCondIndep_of_isDSeparated", "DensityIsFaithful", "DensityIsFaithfulDisjoint", "density_d_separation_iff_of_faithful", "density_d_separation_iff_of_faithfulDisjoint", "density_d_separation_iff_forall_measurableFactorsOverDAG", "densityMargin_le_prod_of_bounded_kernels", "densityMargin_ne_top_of_bounded_kernels", "gaussianDAGKernel", "gaussianDAGDensity", "gaussianDAG_measurableFactorsOverDAG", "gaussianDAG_pos", "gaussianDAG_densityMargin_ne_top", "gaussianDAG_isProbabilityMeasure", "gaussianDAG_d_separation_sound", "gaussianDAG_probCondIndep_of_isDSeparated"]
+          "lean": ["IsDSeparated", "isDSeparated_iff_isMoralSeparated", "d_separation_sound", "d_separation_complete", "d_separation_iff_forall_factorsOverDAG", "d_separation_iff_forall_factorsOverDAG_pi", "IsFaithful", "IsFaithfulPi", "IsFaithfulDisjoint", "d_separation_iff_condIndep_of_faithful", "d_separation_iff_condIndep_of_faithful_pi", "d_separation_iff_condIndep_of_faithfulDisjoint", "exists_pos_nonfaithful_distribution_iff", "density_d_separation_sound", "probCondIndep_of_isDSeparated", "probCondIndep_of_isDSeparated_general", "DensityIsFaithful", "DensityIsFaithfulDisjoint", "ProbIsFaithfulDisjoint", "density_d_separation_iff_of_faithful", "density_d_separation_iff_of_faithfulDisjoint", "probCondIndep_d_separation_iff_of_faithfulDisjoint", "density_d_separation_iff_forall_measurableFactorsOverDAG", "probCondIndep_d_separation_iff_forall_measurableFactorsOverDAG", "densityMargin_le_prod_of_bounded_kernels", "densityMargin_ne_top_of_bounded_kernels", "gaussianDAGKernel", "gaussianDAGDensity", "gaussianDAG_measurableFactorsOverDAG", "gaussianDAG_pos", "gaussianDAG_densityMargin_ne_top", "gaussianDAG_isProbabilityMeasure", "gaussianDAG_d_separation_sound", "gaussianDAG_probCondIndep_of_isDSeparated"]
         },
         {
           "ref": "17.13",
@@ -1559,7 +1559,7 @@
           "kind": "Theorem",
           "topic": "Graph separation implies conditional independence under pairwise Markov",
           "status": "proved",
-          "lean": ["IsSeparated", "IsPairwiseMarkov", "IsGlobalMarkov", "IsPairwiseMarkov.isGlobalMarkov_of_pos", "GibbsFactorizes.isGlobalMarkov", "DensityIsPairwiseMarkov", "DensityIsGlobalMarkov", "DensityIsPairwiseMarkov.isGlobalMarkov_of_pos", "DensityCondIndepAE", "densityCondIndepAE_iff_condIndepFun", "densityCondIndepAE_intersection_of_pos", "densityCondIndep_imp_condIndepFun"]
+          "lean": ["IsSeparated", "IsPairwiseMarkov", "IsGlobalMarkov", "IsPairwiseMarkov.isGlobalMarkov_of_pos", "GibbsFactorizes.isGlobalMarkov", "DensityIsPairwiseMarkov", "DensityIsGlobalMarkov", "DensityIsPairwiseMarkov.isGlobalMarkov_of_pos", "DensityCondIndepAE", "densityCondIndepAE_iff_condIndepFun", "densityCondIndepAE_iff_condIndepFun_general", "densityCondIndepAE_intersection_of_pos", "densityCondIndep_imp_condIndepFun"]
         },
         {
           "ref": "18.3",
